@@ -222,8 +222,7 @@ static class HoldingListBoxStories
         var value = ui.State<UiKey>(Holding.Many.ItemAt(2).Name);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "Ten thousand rows: only those in view, and half a viewport either side, have containers, reused as it scrolls"
             );
             using (Sunken(ui, width: 360))
@@ -245,8 +244,7 @@ static class HoldingListBoxStories
         var chosen = ui.Remember(static () => new SelectionSet());
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "SelectionMode Multiple: a press, or Space on the item the arrows reached, adds or removes an item"
             );
             using (Sunken(ui, width: 280))
@@ -272,8 +270,7 @@ static class HoldingListBoxStories
         var value = ui.State<UiKey>(Holding.Shelf.ItemAt(1).Name);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "A container template reading IsSelected, :pointerover, :pressed, :focus and :disabled; the every-state toggle above holds each state"
             );
             using (
@@ -315,24 +312,6 @@ static class HoldingListBoxStories
             line: line
         );
     }
-
-    [FramePath]
-    internal static void Caption(
-        Ui ui,
-        string text,
-        UiKey key = default,
-        [System.Runtime.CompilerServices.CallerFilePath] string file = "",
-        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0
-    ) =>
-        ui.Text(
-            text,
-            color: ui.Theme.Color(ColorToken.FgMuted),
-            fontWeight: ui.Theme.Weight(WeightToken.Interface),
-            wrap: true,
-            key: key,
-            file: file,
-            line: line
-        );
 }
 
 [Stories<ListBox.Row>("Data")]
@@ -565,8 +544,7 @@ static class GridListBoxStories
         var value = ui.State<UiKey>(GridEntry.Many.ItemAt(0).Name);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "A thousand cards filling the width: a container per slot in view, handed new items as it scrolls"
             );
             ui.ListBox(
@@ -625,8 +603,7 @@ static class GridListBoxStories
         var value = ui.State<UiKey>(default);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "Exactly four columns across the width, each card keeping its aspect as it widens"
             );
             ui.ListBox(
@@ -653,8 +630,7 @@ static class GridListBoxStories
         var shown = ui.State(new ItemRange(0, -1));
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "The view model holds a preview for only the cards on screen, told which as the grid scrolls"
             );
             using (ui.Box(gap: 4))

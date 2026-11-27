@@ -73,7 +73,7 @@ static class TreeStories
                     item: item,
                     value: value.Value,
                     onValueChange: value.Setter,
-                    onExpandedChange: Branch.Expand,
+                    onExpandedChange: Tree<Branch>.ApplyExpanded,
                     width: width,
                     height: height
                 );

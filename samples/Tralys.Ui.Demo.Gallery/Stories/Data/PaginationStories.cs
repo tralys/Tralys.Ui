@@ -22,7 +22,7 @@ static class PaginationStories
         var page = ui.State(1);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            HoldingListBoxStories.Caption(ui, "Turns its own page: nothing handles the change");
+            ui.Caption("Turns its own page: nothing handles the change");
             ui.Pagination(
                 value: page.Value,
                 onValueChange: page.Setter,
@@ -38,7 +38,7 @@ static class PaginationStories
     {
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            HoldingListBoxStories.Caption(ui, "One page or none: the paginator hides");
+            ui.Caption("One page or none: the paginator hides");
             ui.Pagination(total: 0, pageSize: 10, width: 320);
         }
     }

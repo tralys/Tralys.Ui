@@ -26,6 +26,7 @@ Tralys.Ui.Components.TabsVariant.Enclosed = 1 -> Tralys.Ui.Components.TabsVarian
 Tralys.Ui.Components.TabsVariant.Line = 0 -> Tralys.Ui.Components.TabsVariant
 Tralys.Ui.Components.TooltipProps.Anchor.get -> Tralys.Ui.NodeRef
 Tralys.Ui.Components.TreeProps<TRow>.Scroll.get -> Tralys.Ui.ScrollHandle
+static readonly Tralys.Ui.Components.Tree<TRow>.ApplyExpanded -> Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>>
 Tralys.Ui.Dispatcher.Post(Tralys.Ui.Callback callback) -> void
 Tralys.Ui.Dispatcher.PostAt(System.TimeSpan due, Tralys.Ui.Callback callback) -> void
 Tralys.Ui.EffectContext.BoundsOf(Tralys.Ui.NodeRef node) -> Tralys.Ui.Rect

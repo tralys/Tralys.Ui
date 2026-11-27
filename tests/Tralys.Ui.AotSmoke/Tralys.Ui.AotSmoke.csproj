@@ -33,6 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/Smoke.cs" LinkBase="Shared" />
     <EmbeddedResource Include="../../tests/Fonts/Inter-Regular.otf" LogicalName="Inter-Regular.otf" />
   </ItemGroup>
 </Project>

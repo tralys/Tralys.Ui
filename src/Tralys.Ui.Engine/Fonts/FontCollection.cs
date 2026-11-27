@@ -32,6 +32,23 @@ public sealed class FontCollection : IDisposable
         return font;
     }
 
+    /// <summary>Reads <paramref name="fontData"/> from where it stands to its end, as an embedded font's resource
+    /// stream, and opens face <paramref name="faceIndex"/> of what it read. The collection keeps its own copy, so the
+    /// stream, which it leaves open, may close once this returns.</summary>
+    public Font Add(Stream fontData, int faceIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(fontData);
+        if (!fontData.CanSeek)
+        {
+            using var copy = new MemoryStream();
+            fontData.CopyTo(copy);
+            return Add(copy.ToArray(), faceIndex);
+        }
+        var bytes = new byte[fontData.Length - fontData.Position];
+        fontData.ReadExactly(bytes);
+        return Add(bytes, faceIndex);
+    }
+
     /// <summary>Appends <paramref name="font"/> to the fallback chain.</summary>
     public void AddFallback(Font font)
     {

@@ -16,7 +16,6 @@ static class ScrollToLastStories
     {
         public readonly ObservableList<int> Entries = new();
         public readonly IItemsSource<int> Items;
-        public ScrollHandle Scroll;
         public int Logged;
 
         public Log()
@@ -28,11 +27,11 @@ static class ScrollToLastStories
         }
 
         [FramePath]
-        public void Next()
+        public void Next(ScrollHandle scroll)
         {
             Entries.RemoveAt(0);
             Entries.Add(++Logged);
-            Scroll.ScrollToEnd();
+            scroll.ScrollToEnd();
         }
     }
 
@@ -40,8 +39,8 @@ static class ScrollToLastStories
     public static void ScrollToLast(Ui ui)
     {
         var log = ui.Remember(static () => new Log());
-        log.Scroll = ui.ScrollHandle();
-        ui.Effect(log, 0, static (l, _, _) => l.Scroll.ScrollToEnd());
+        var scroll = ui.ScrollHandle();
+        ui.Effect(scroll, 0, static (s, _, _) => s.ScrollToEnd());
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -56,16 +55,10 @@ static class ScrollToLastStories
             );
             ui.Button(
                 text: "Log an entry",
-                onClick: Callback.Of(log, static l => l.Next()),
+                onClick: Callback.Of(log, scroll, static (l, s) => l.Next(s)),
                 alignSelf: AlignSelf.Start
             );
-            ui.ListBox(
-                items: log.Items,
-                itemKey: ByNumber,
-                item: Row,
-                scroll: log.Scroll,
-                height: 160
-            );
+            ui.ListBox(items: log.Items, itemKey: ByNumber, item: Row, scroll: scroll, height: 160);
         }
     }
 }

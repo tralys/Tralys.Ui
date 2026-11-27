@@ -131,8 +131,7 @@ static class ComboboxStories
         var town = ui.State<UiKey>(Choices.FirstTown);
         using (ui.Box(direction: Direction.Column, gap: 8, width: 240))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "Ten thousand towns: the dropdown realizes only the rows in view; the arrows, Page Up and Page Down, and typing part of a town's name move through them"
             );
             ui.Combobox(
@@ -208,8 +207,7 @@ static class AccountComboboxStories
         var chosen = ui.State<UiKey>(default);
         using (ui.Box(direction: Direction.Column, gap: 8, width: 320))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "Each row's forget button runs the action the form hands its rows, across the dropdown"
             );
             ui.Combobox(
@@ -235,8 +233,7 @@ static class ComboboxItemStories
         var role = ui.State<UiKey>("Designer");
         using (ui.Box(direction: Direction.Column, gap: 8, width: 240, height: 220))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "The open dropdown's rows: the selected one in the accent, lit while the keyboard or the pointer is on it"
             );
             ui.Combobox(

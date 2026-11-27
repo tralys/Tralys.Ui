@@ -24,22 +24,20 @@ public sealed class GalleryFonts : IDisposable
     {
         ArgumentNullException.ThrowIfNull(textures);
         _fonts = new FontCollection();
-        var inter = _fonts.Add(Embedded("Inter-Regular.otf"));
+        var inter = Embedded("Inter-Regular.otf");
         foreach (var name in Faces)
-            _fonts.Add(Embedded(name));
+            Embedded(name);
         Services = new TextServices(_fonts, inter, textures);
     }
 
     public TextServices Services { get; }
 
-    static byte[] Embedded(string name)
+    Font Embedded(string name)
     {
         using var stream =
             typeof(GalleryFonts).Assembly.GetManifestResourceStream(name)
             ?? throw new InvalidOperationException($"{name} is not embedded.");
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        return bytes;
+        return _fonts.Add(stream);
     }
 
     public void Dispose()

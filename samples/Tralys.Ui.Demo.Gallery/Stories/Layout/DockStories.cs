@@ -114,7 +114,7 @@ static class DockStories
             itemText: Branch.Named,
             value: value.Value,
             onValueChange: value.Setter,
-            onExpandedChange: Branch.Expand,
+            onExpandedChange: Tree<Branch>.ApplyExpanded,
             grow: 1f
         );
     }

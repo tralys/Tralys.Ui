@@ -85,3 +85,4 @@ Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in
 *REMOVED*Tralys.Ui.TreeRows<T>.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
 *REMOVED*Tralys.Ui.TreeRows<T>.this[int index].get -> T!
 *REMOVED*Tralys.Ui.TreeRows<T>.TreeRows(Tralys.Ui.ITreeChildren<T!>! children) -> void
+Tralys.Ui.Fonts.FontCollection.Add(System.IO.Stream! fontData, int faceIndex = 0) -> Tralys.Ui.Fonts.Font!

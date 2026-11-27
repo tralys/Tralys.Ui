@@ -194,6 +194,12 @@ public static partial class Tree
 public sealed partial class Tree<TRow> : Component<TreeProps<TRow>>
     where TRow : TreeRow
 {
+    /// <summary>A <see cref="TreeProps{TRow}.OnExpandedChange"/> that opens or shuts the row as the tree asks, setting
+    /// its <see cref="TreeRow.IsExpanded"/>, for rows whose expansion nothing else decides.</summary>
+    public static readonly Callback<TreeExpandedChange<TRow>> ApplyExpanded = Callback<
+        TreeExpandedChange<TRow>
+    >.Of(static change => change.Row.IsExpanded = change.Expanded);
+
     protected override void Render(Ui ui, in TreeProps<TRow> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));

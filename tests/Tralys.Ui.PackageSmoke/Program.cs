@@ -1,14 +1,8 @@
-using System.Numerics;
-using Bgfx.Net;
-using Tralys.Ui.Bgfx;
 using Tralys.Ui.Components;
-using Tralys.Ui.DevTools;
 using Tralys.Ui.Docking;
-using Tralys.Ui.Fonts;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.PackageSmoke.ViewModels;
 using Tralys.Ui.Testing;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.PackageSmoke;
 
@@ -51,22 +45,13 @@ sealed class Tally : Component<TallyProps>
 
 static class Program
 {
-    static readonly TimeSpan FrameTime = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
-
-    static unsafe int Main()
+    static int Main()
     {
-        Bx.RenderFrame(0);
-        Init init;
-        Bx.InitCtor(&init);
-        init.Type = RendererType.Noop;
-        if (!Bx.Init(&init))
-        {
-            Console.Error.WriteLine("bgfx could not start its no-op renderer.");
+        if (!Smoke.TryStart(new Size(320, 120), 1f, out var smoke))
             return 1;
-        }
-
-        var shown = ShownAfterOneClick();
-        Bx.Shutdown();
+        string shown;
+        using (smoke)
+            shown = ShownAfterOneClick(smoke);
         if (shown != "1")
         {
             Console.Error.WriteLine($"The bound count shows {shown}, not 1.");
@@ -88,46 +73,18 @@ static class Program
         return 0;
     }
 
-    static string ShownAfterOneClick()
+    static string ShownAfterOneClick(Smoke smoke)
     {
-        using var fonts = new FontCollection();
-        using var text = new TextServices(
-            fonts,
-            fonts.Add(Embedded("Inter-Regular.otf")),
-            new BgfxTextureFactory()
-        );
-        using var device = new BgfxRenderDevice();
-        using var renderer = new BgfxViewRenderer(device);
-        using var context = new UiContext(text);
-        using var view = new UiView(context, new SmokeHost()) { Size = new Size(320, 120) };
+        var view = smoke.View;
         var shell = new ShellViewModel { Counter = new CounterViewModel() };
-        var now = TimeSpan.Zero;
-        context.Advance(now);
         view.Mount<CounterView, CounterProps>(new CounterProps { Shell = shell });
-
-        void Frame()
-        {
-            now += FrameTime;
-            context.Advance(now);
-            view.Update();
-            device.BeginFrame();
-            renderer.Render(view, 0);
-            Bx.Frame(0);
-        }
-
-        Frame();
-        if (Find(view.Root, "add") is not { ViewBounds: var add })
+        smoke.Frame();
+        if (Smoke.Find(view.Root, "add") is not { } add)
             return "no Add button";
-        var at = new Vector2(add.X + add.Width / 2f, add.Y + add.Height / 2f);
-        view.PointerMove(Pointer.Mouse, at, MouseButtons.None, false, ModifierKeys.None, now);
-        view.PointerDown(Pointer.Mouse, at, MouseButton.Left, ModifierKeys.None, now);
-        view.PointerUp(Pointer.Mouse, at, MouseButton.Left, ModifierKeys.None, now);
-        Frame();
-
-        using var inspector = new Inspector(view, new SmokeHost());
-        inspector.Update();
-        return renderer.DrawList.QuadCount > 0 && HasText(inspector.View.Root)
-            ? Find(view.Root, "count") is { } count
+        smoke.Click(smoke.CentreOf(add));
+        smoke.Frame();
+        return smoke.Renderer.DrawList.QuadCount > 0 && smoke.Inspects()
+            ? Smoke.Find(view.Root, "count") is { } count
                 ? Shown(count)
                 : "no count"
             : "nothing drawn or inspected";
@@ -147,21 +104,7 @@ static class Program
         var tool = new DockElement("tool", "Tool");
         dock.Register(tool);
         dock.Dock(tool, DockPosition.Left);
-        var layout = dock.SaveLayout();
-        dock.LoadLayout(layout);
-        return dock.SaveLayout() == layout && dock.ElementsAt(DockPosition.Left).Length == 1;
-    }
-
-    static Node? Find(Node node, string id)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Id == id)
-                return child;
-            if (Find(child, id) is { } found)
-                return found;
-        }
-        return null;
+        return Smoke.RoundTrips(dock);
     }
 
     static string Shown(Node node)
@@ -175,37 +118,4 @@ static class Program
         }
         return "";
     }
-
-    static bool HasText(Node node)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.Text || HasText(child))
-                return true;
-        }
-        return false;
-    }
-
-    static byte[] Embedded(string name)
-    {
-        using var stream =
-            typeof(Program).Assembly.GetManifestResourceStream(name)
-            ?? throw new InvalidOperationException($"{name} is not embedded.");
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        return bytes;
-    }
-}
-
-sealed class SmokeHost : IViewHost
-{
-    public void SetCursor(Cursor? cursor) { }
-
-    public string? GetClipboardText() => null;
-
-    public void SetClipboardText(ReadOnlySpan<char> text) { }
-
-    public void StartTextInput(TextInputKind kind, Rect area, bool byContact) { }
-
-    public void StopTextInput() { }
 }

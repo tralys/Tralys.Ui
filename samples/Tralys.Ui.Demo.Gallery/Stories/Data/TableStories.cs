@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Theming;
@@ -172,7 +171,7 @@ static class TableStories
         roster.Order(sort.Value);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(ui, "Click a header to sort; drag a divider to resize");
+            ui.Caption("Click a header to sort; drag a divider to resize");
             ui.Table(
                 realizeAll: true,
                 items: roster.Rows,
@@ -194,7 +193,7 @@ static class TableStories
         roster.Order(sort.Value);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(ui, "Only Name sorts; Role has no hover");
+            ui.Caption("Only Name sorts; Role has no hover");
             ui.Table(
                 realizeAll: true,
                 items: roster.Rows,
@@ -216,8 +215,7 @@ static class TableStories
         var value = ui.State<UiKey>(roster.Rows[0].Name);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "Ten thousand rows: only those in view have rows, reused as it scrolls; headers sort and resize"
             );
             ui.Table(
@@ -303,8 +301,7 @@ static class TableStories
     {
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "Cells shown by DisplayMemberBinding, compiled and typed by the rows; Level sizes to its widest cell"
             );
             ui.Table(
@@ -323,8 +320,7 @@ static class TableStories
     {
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "Name and Role fill what Level leaves of the table's width, each at least its own"
             );
             ui.Table(
@@ -337,22 +333,6 @@ static class TableStories
             );
         }
     }
-
-    [FramePath]
-    internal static void Caption(
-        Ui ui,
-        string text,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) =>
-        ui.Text(
-            text,
-            color: ui.Theme.Color(ColorToken.FgMuted),
-            fontWeight: ui.Theme.Weight(WeightToken.Interface),
-            wrap: true,
-            file: file,
-            line: line
-        );
 }
 
 [Stories<Table<object>>("Data")]
@@ -426,8 +406,7 @@ static class TableGroupStories
     {
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            TableStories.Caption(
-                ui,
+            ui.Caption(
                 "A heading row spans the columns, shown through the template the list's selector picks for it"
             );
             ui.Table(
@@ -487,8 +466,7 @@ static class TableHeaderRowStories
         roster.Order(sort.Value);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            TableStories.Caption(
-                ui,
+            ui.Caption(
                 "Level sorts descending, Role carries an info tip, and every column resizes by its gripper"
             );
             ui.Table(
@@ -510,8 +488,7 @@ static class TableHeaderRowStories
     {
         using (ui.Box(direction: Direction.Column, gap: 8, width: 360))
         {
-            TableStories.Caption(
-                ui,
+            ui.Caption(
                 "A header row on its own, over a table's columns; Level sizes to its header"
             );
             ui.TableHeaderRow(columns: Alone);
@@ -583,10 +560,7 @@ static class TableRowStories
         var value = ui.State<UiKey>(TeamRows.Ranked[0].Name);
         using (ui.Box(direction: Direction.Column, gap: 8))
         {
-            TableStories.Caption(
-                ui,
-                "Rows selectable, Alice selected, and the members under level 100 disabled"
-            );
+            ui.Caption("Rows selectable, Alice selected, and the members under level 100 disabled");
             ui.Table(
                 realizeAll: true,
                 items: Five,

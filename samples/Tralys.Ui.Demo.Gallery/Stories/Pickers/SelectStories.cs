@@ -132,8 +132,7 @@ static class SelectStories
         var town = ui.State<UiKey>(Choices.FirstTown);
         using (ui.Box(direction: Direction.Column, gap: 8, width: 240))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "Ten thousand towns: the dropdown realizes only the rows in view; the arrows, Page Up and Page Down, Home, End and typing a town's first letters move through them"
             );
             ui.Select(
@@ -225,8 +224,7 @@ static class AccountSelectStories
         var chosen = ui.State<UiKey>(default);
         using (ui.Box(direction: Direction.Column, gap: 8, width: 320))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "The closed box draws its own template; each row's forget button runs a command it reads from the form's root, across the dropdown"
             );
             ui.Select(
@@ -268,8 +266,7 @@ static class SelectItemStories
         var role = ui.State<UiKey>("Designer");
         using (ui.Box(direction: Direction.Column, gap: 8, width: 240, height: 220))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "The open dropdown's rows: the selected one in the accent, lit while the keyboard or the pointer is on it, a locked one disabled"
             );
             ui.Select(

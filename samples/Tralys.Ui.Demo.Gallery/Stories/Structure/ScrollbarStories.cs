@@ -1,6 +1,4 @@
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Gallery.Stories;
 
@@ -17,7 +15,7 @@ static class ScrollbarStories
         {
             using (ui.Box(direction: Direction.Column, gap: 16))
             {
-                Caption(ui, "Vertical");
+                ui.Caption("Vertical");
                 ui.Scrollbar(
                     value: vertical.Value,
                     onValueChange: Follow(vertical),
@@ -29,7 +27,7 @@ static class ScrollbarStories
             }
             using (ui.Box(direction: Direction.Column, gap: 16))
             {
-                Caption(ui, "Horizontal");
+                ui.Caption("Horizontal");
                 ui.Scrollbar(
                     value: horizontal.Value,
                     onValueChange: Follow(horizontal),
@@ -94,7 +92,7 @@ static class ScrollbarStories
                 var value = ui.State(Starts[i], key: i);
                 using (ui.Box(direction: Direction.Column, gap: 16, key: i))
                 {
-                    Caption(ui, Captions[i]);
+                    ui.Caption(Captions[i]);
                     ui.Scrollbar(
                         value: value.Value,
                         onValueChange: Follow(value),
@@ -106,24 +104,6 @@ static class ScrollbarStories
                 }
             }
     }
-
-    [FramePath]
-    static void Caption(
-        Ui ui,
-        string text,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) =>
-        ui.Text(
-            text,
-            color: ui.Theme.Color(ColorToken.FgMuted),
-            fontWeight: ui.Theme.Weight(WeightToken.Interface),
-            wrap: true,
-            key: key,
-            file: file,
-            line: line
-        );
 
     static Callback<ScrollbarChange> Follow(State<float> value) =>
         Callback<ScrollbarChange>.Of(value, static (v, change) => v.Value = change.Value);

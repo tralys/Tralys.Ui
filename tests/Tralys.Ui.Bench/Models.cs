@@ -93,14 +93,15 @@ public sealed class Item(int id)
 /// <summary>Inter on FreeType, with a glyph atlas in memory: each library gets its own.</summary>
 sealed class BenchFonts : IDisposable
 {
-    static readonly byte[] Inter = Load();
-
     readonly FontCollection _fonts;
 
     public BenchFonts()
     {
         _fonts = new FontCollection();
-        Services = new TextServices(_fonts, _fonts.Add(Inter), new MemoryTextures());
+        using var inter =
+            typeof(BenchFonts).Assembly.GetManifestResourceStream("Inter-Regular.otf")
+            ?? throw new InvalidOperationException("The bench embeds Inter-Regular.otf.");
+        Services = new TextServices(_fonts, _fonts.Add(inter), new MemoryTextures());
     }
 
     public TextServices Services { get; }
@@ -109,16 +110,6 @@ sealed class BenchFonts : IDisposable
     {
         Services.Dispose();
         _fonts.Dispose();
-    }
-
-    static byte[] Load()
-    {
-        using var stream =
-            typeof(BenchFonts).Assembly.GetManifestResourceStream("Inter-Regular.otf")
-            ?? throw new InvalidOperationException("The bench embeds Inter-Regular.otf.");
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        return bytes;
     }
 
     sealed class MemoryTextures : ITextureFactory

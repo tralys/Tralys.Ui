@@ -1,10 +1,11 @@
 using System.Runtime.CompilerServices;
+using Tralys.Ui.Components;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Gallery.Stories;
 
-/// <summary>The looks the stories share: a muted caption over a story's content, and the raised, outlined cell
-/// that stands for a child in the layout stories.</summary>
+/// <summary>The looks the stories share: a muted caption over a story's content, the raised, outlined cell that
+/// stands for a child in the layout stories, and a scroll bar laid over a bare list's edge.</summary>
 static class StoryParts
 {
     [FramePath]
@@ -19,11 +20,34 @@ static class StoryParts
         ui.Text(
             text,
             color: ui.Theme.Color(ColorToken.FgMuted),
+            fontWeight: ui.Theme.Weight(WeightToken.Interface),
             wrap: true,
             margin: margin,
             key: key,
             file: file,
             line: line
+        );
+
+    [FramePath]
+    public static void EdgeBar(
+        this Ui ui,
+        ScrollHandle scroll,
+        bool vertical,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    ) =>
+        ui.Component<ScrollAreaBar, ScrollAreaBarProps>(
+            new ScrollAreaBarProps
+            {
+                Handle = scroll,
+                Vertical = vertical,
+                Shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
+            },
+            ScrollAreaBar.Edge(vertical),
+            key,
+            file,
+            line
         );
 
     [FramePath]

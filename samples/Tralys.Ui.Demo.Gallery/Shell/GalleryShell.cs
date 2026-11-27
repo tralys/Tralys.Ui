@@ -165,7 +165,7 @@ sealed class GallerySidebar : Component<GalleryPartProps>
                     item: Row,
                     value: model.Shown,
                     onValueChange: model.Picked,
-                    onExpandedChange: GalleryEntry.Expand,
+                    onExpandedChange: Tree<GalleryEntry>.ApplyExpanded,
                     size: ComponentSize.Xs,
                     scroll: scroll,
                     grow: 1
@@ -216,16 +216,6 @@ sealed class GallerySidebar : Component<GalleryPartProps>
 sealed class GalleryBar : Component<GalleryPartProps>
 {
     static readonly IconGlyph[] DensityIcons = [Icons.MousePointer, Icons.Smartphone];
-
-    static readonly Slot<GalleryModel> ThemeMenu = Slot<GalleryModel>.Of(
-        static (ui, model, _) =>
-            Choices(ui, GalleryModel.ThemeNames, ThemeIndex(ui), model.ThemePicks)
-    );
-
-    static readonly Slot<GalleryModel> DensityMenu = Slot<GalleryModel>.Of(
-        static (ui, model, _) =>
-            Choices(ui, GalleryModel.DensityNames, (int)ui.Density, model.DensityPicks)
-    );
 
     protected override void Render(Ui ui, in GalleryPartProps p)
     {
@@ -386,15 +376,7 @@ sealed class GalleryStage : Component<GalleryPartProps>
                 )
             )
             {
-                if (story.Description is { } description)
-                    ui.Text(
-                        description,
-                        color: t.Color(ColorToken.FgMuted),
-                        fontWeight: t.Weight(WeightToken.Content),
-                        wrap: true,
-                        margin: new Thickness(16f, 16f, 16f, 0f),
-                        maxWidth: DescriptionWidth
-                    );
+                Description(ui, story, new Thickness(16f, 16f, 16f, 0f));
                 ui.GalleryStory(story: story, key: story.Key);
             }
             return;
@@ -402,28 +384,18 @@ sealed class GalleryStage : Component<GalleryPartProps>
 
         using (ui.Box(direction: Direction.Column, padding: 24, minHeight: 0, containsLayers: true))
         {
-            if (story.Description is { } description)
-                ui.Text(
-                    description,
-                    color: t.Color(ColorToken.FgMuted),
-                    fontWeight: t.Weight(WeightToken.Content),
-                    wrap: true,
-                    margin: new Thickness(0f, 0f, 0f, 16f),
-                    maxWidth: DescriptionWidth
-                );
+            Description(ui, story, new Thickness(0f, 0f, 0f, 16f));
             using (ui.ScrollArea(horizontal: ScrollbarVisibility.Disabled, grow: 1))
             using (ui.Box(wrap: FlexWrap.Wrap, align: Align.Start))
             {
                 for (var i = 0; i < StoryStates.All.Length; i++)
                 {
                     using (
-                        ui.Box(
-                            direction: Direction.Column,
+                        ui.Held(
+                            story: story,
+                            state: StoryStates.All[i],
                             gap: 8,
-                            align: Align.Start,
                             margin: new Thickness(0f, 0f, 24f, 24f),
-                            forceStates: StoryStates.All[i].Forced(),
-                            forceStatesOn: story.Component,
                             key: i
                         )
                     )
@@ -438,6 +410,30 @@ sealed class GalleryStage : Component<GalleryPartProps>
                 }
             }
         }
+    }
+
+    [FramePath]
+    static void Description(
+        Ui ui,
+        Story story,
+        Thickness margin,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        if (story.Description is not { } description)
+            return;
+        var t = ui.Theme;
+        ui.Text(
+            description,
+            color: t.Color(ColorToken.FgMuted),
+            fontWeight: t.Weight(WeightToken.Content),
+            wrap: true,
+            margin: margin,
+            maxWidth: DescriptionWidth,
+            file: file,
+            line: line
+        );
     }
 }
 

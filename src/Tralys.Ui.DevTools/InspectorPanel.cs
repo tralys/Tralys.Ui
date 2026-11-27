@@ -142,10 +142,6 @@ internal sealed class ElementTreePane : Component<InspectorProps>
 {
     static readonly KeyOf<InspectorRow> Key = static row => row.Key;
 
-    static readonly Callback<TreeExpandedChange<InspectorRow>> Expand = Callback<
-        TreeExpandedChange<InspectorRow>
-    >.Of(static change => change.Row.IsExpanded = change.Expanded);
-
     protected override void Render(Ui ui, in InspectorProps p)
     {
         var model = p.Model;
@@ -159,7 +155,7 @@ internal sealed class ElementTreePane : Component<InspectorProps>
             ),
             value: model.TreeValue,
             onValueChange: Callback<UiKey>.Of(model, static (m, key) => m.SelectRow(key)),
-            onExpandedChange: Expand,
+            onExpandedChange: Tree<InspectorRow>.ApplyExpanded,
             scroll: model.TreeScroll,
             size: ComponentSize.Xs,
             height: Length.Full

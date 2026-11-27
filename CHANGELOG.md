@@ -29,6 +29,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ui.Effect` takes any state: a class, a ui handle or a value.
 - `animate:` on `NodeRef.ScrollIntoView`.
 - `KeyEvent.Take()`: the key bubbles no further and skips its default action.
+- `FontCollection.Add(Stream)` reads a face from a stream, such as an embedded font's resource stream.
+- `Tree<TRow>.ApplyExpanded`: an `onExpandedChange` that sets the row's `IsExpanded` as the tree asks.
 - `ScrollAreaBar.Gutter(vertical, horizontal)` and `ScrollAreaBar.Edge(vertical, start, end)`: the room a scroller
   keeps for bars laid over its edges, and where such a bar lies, as a `ScrollArea` lays its own.
 - `invalid:` on `Combobox`, which draws its border in the danger colour as an `Input`'s.

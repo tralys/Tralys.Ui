@@ -28,8 +28,7 @@ static class PickerFieldStories
     {
         using (ui.Box(direction: Direction.Column, gap: 8, width: 280))
         {
-            HoldingListBoxStories.Caption(
-                ui,
+            ui.Caption(
                 "The field a picker opens from: a press opens it, turning the chevron and lighting the border"
             );
             ui.PickerField(text: "Europe West", sublabel: "Server");

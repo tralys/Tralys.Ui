@@ -15,10 +15,6 @@ public sealed class GalleryEntry(int id, string label, int story, List<GalleryEn
 
     public static readonly TextOf<GalleryEntry> Named = static e => e.Label;
 
-    public static readonly Callback<TreeExpandedChange<GalleryEntry>> Expand = Callback<
-        TreeExpandedChange<GalleryEntry>
-    >.Of(static change => change.Row.IsExpanded = change.Expanded);
-
     public int Id { get; } = id;
 
     public string Label { get; } = label;

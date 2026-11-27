@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
@@ -156,8 +155,7 @@ static class InputStories
         var name = ui.Remember(static () => new ObservableText("Aria"));
         using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "Bound both ways: what is typed reaches the model on every edit, and the line below follows it"
             );
             ui.Input(text: name, width: 280);
@@ -175,12 +173,11 @@ static class InputStories
         var password = ui.Remember(static () => new ObservableText("hunter2"));
         using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "PasswordChar shows a dot per character; nothing copies out and there is no undo history"
             );
             ui.Input(text: password, kind: TextInputKind.Password, width: 280);
-            Caption(ui, ui.Format($"The model holds: {password.Span}"));
+            ui.Caption(ui.Format($"The model holds: {password.Span}"));
         }
     }
 
@@ -192,8 +189,7 @@ static class InputStories
         );
         using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
         {
-            Caption(
-                ui,
+            ui.Caption(
                 "AcceptsReturn and Wrap: Enter types a line break, long lines wrap, and the box scrolls to the caret"
             );
             ui.Input(text: notes, multiline: true, width: 280, height: 96);
@@ -209,27 +205,11 @@ static class InputStories
         var disabled = ui.Remember(static () => new ObservableText("Disabled"));
         using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
         {
-            Caption(ui, "Read-only, MaxLength 8, centred, and disabled");
+            ui.Caption("Read-only, MaxLength 8, centred, and disabled");
             ui.Input(text: readOnly, readOnly: true, width: 280);
             ui.Input(text: limited, maxLength: 8, width: 280);
             ui.Input(text: centred, textAlign: TextAlign.Center, width: 280);
             ui.Input(text: disabled, disabled: true, width: 280);
         }
     }
-
-    [FramePath]
-    static void Caption(
-        Ui ui,
-        TextValue text,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) =>
-        ui.Text(
-            text,
-            color: ui.Theme.Color(ColorToken.FgMuted),
-            fontWeight: ui.Theme.Weight(WeightToken.Interface),
-            wrap: true,
-            file: file,
-            line: line
-        );
 }

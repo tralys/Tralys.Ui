@@ -303,17 +303,13 @@ static class VirtualListStories
                     item: Tile,
                     horizontal: true,
                     scroll: scroll,
-                    gutter: new ScrollGutter(ScrollAreaBar.Space),
+                    gutter: ScrollAreaBar.Gutter(
+                        vertical: ScrollbarVisibility.Hidden,
+                        horizontal: ScrollbarVisibility.Auto
+                    ),
                     grow: 1
                 );
-                ui.ScrollAreaBar(
-                    handle: scroll,
-                    shown: ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
-                    position: Position.Absolute,
-                    left: 0f,
-                    right: 0f,
-                    bottom: 0f
-                );
+                ui.EdgeBar(scroll: scroll, vertical: false);
             }
         }
     }
