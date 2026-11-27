@@ -438,7 +438,7 @@ public sealed partial class UiView
         var old = Focused;
         if (next is not null && cause is FocusCause.Tab or FocusCause.Arrow)
             RequestReveal(next, ScrollAlign.Nearest, animate: false);
-        if (old == next)
+        if (old == next && !_focusLost)
         {
             _focusVisible = visible;
             if (next is not null && !_windowInactive)
@@ -581,7 +581,6 @@ public sealed partial class UiView
             _focusLost = true;
         if (!_focusLost)
             return;
-        _focusLost = false;
         if (ReturnDeparted())
             return;
         Node? fallback = null;

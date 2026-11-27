@@ -25,7 +25,6 @@ internal sealed class SpanPayload : NodePayload
     internal int Start;
     internal int RunIndex = -1;
     internal bool Underlined;
-    internal Rect[] Rects = new Rect[2];
 
     internal ReadOnlySpan<char> Text => _chars.AsSpan(0, _length);
 

@@ -155,6 +155,37 @@ public sealed class KeyRoutingTests
     }
 
     [Test]
+    public async Task A_held_gamepad_button_comes_up_as_the_window_loses_the_focus_and_its_late_release_goes_nowhere()
+    {
+        var log = new Log();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    width: 20,
+                    height: 20,
+                    focusable: true,
+                    onGamepad: Handler<GamepadEvent>.Of(
+                        log,
+                        static (Log l, ref GamepadEvent e) => l.Add(e.IsDown ? "down" : "up")
+                    ),
+                    id: "pad"
+                )
+            ) { }
+        });
+        driver.Focus(driver.Get("pad"));
+
+        driver.View.Gamepad(GamepadButton.West, true);
+        driver.WindowFocus(false);
+        var away = log.ToString();
+        driver.WindowFocus(true);
+        driver.View.Gamepad(GamepadButton.West, false);
+
+        await Assert.That(away).IsEqualTo("down up");
+        await Assert.That(log.ToString()).IsEqualTo("down up");
+    }
+
+    [Test]
     public async Task Only_the_newest_active_scope_runs_actions_and_only_for_keys_passed_on()
     {
         var log = new Log();

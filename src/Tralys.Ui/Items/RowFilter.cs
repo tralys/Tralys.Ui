@@ -13,7 +13,12 @@ public abstract class RowFilter
     /// <summary>Has every table in a view showing the filter filter its rows again, once its layout settles, and every
     /// tree with listeners lay its rows out again at once.</summary>
     [FramePath]
-    public void Refresh() => UserCode.Raise(Refreshed);
+    public void Refresh()
+    {
+        var held = default(HeldFault);
+        held.Raise(Refreshed);
+        held.Rethrow();
+    }
 }
 
 /// <summary>A <see cref="RowFilter"/> showing the <typeparamref name="TRow"/> rows <c>matches</c> accepts.</summary>

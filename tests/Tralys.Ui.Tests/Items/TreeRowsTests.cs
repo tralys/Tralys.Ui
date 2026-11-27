@@ -83,6 +83,24 @@ public sealed class TreeRowsTests
     }
 
     [Test]
+    public async Task AFaultInjectedInAFiltersRefresh_LandsBeneathTheTree_WhichStillLaysItsRowsOut()
+    {
+        var rows = Forest.Fleet().Rows();
+        var shown = new HashSet<string> { "Ace" };
+        var filter = new RowFilter<Node>(node => shown.Contains(node.Name));
+        rows.Filter = filter;
+        rows.AddListener(new Deaf());
+
+        shown.Add("Rookie");
+        var faulted = Injection.FaultsFirstCall(filter.Refresh);
+
+        await Assert.That(faulted).IsTrue();
+        await Assert
+            .That(Names(rows))
+            .IsEquivalentTo(["Fleet", "Wing", "Ace", "Rookie"], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task ATreeNoLongerListenedTo_IsNotKeptAliveByAFilterThatOutlivesIt()
     {
         var filter = new RowFilter<Node>(static _ => true);

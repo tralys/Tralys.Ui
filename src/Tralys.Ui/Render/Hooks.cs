@@ -324,15 +324,10 @@ internal sealed class EffectHook<TState, TDep> : EffectHook
         Faulted = false;
         if (!Live || Host is not { IsMounted: true } || Fn is not { } fn)
             return;
-        try
-        {
-            UserCode.CountRetried();
-            fn(State, Dep.Value, new EffectContext(view));
-        }
-        catch (Exception fault) when (UserCode.Claim(fault))
-        {
-            Faulted = true;
-        }
+        Faulted = !UserCode.RunRetried(
+            (Fn: fn, State, Dep: Dep.Value, View: view),
+            static run => run.Fn(run.State, run.Dep, new EffectContext(run.View))
+        );
     }
 
     public override void Discard()

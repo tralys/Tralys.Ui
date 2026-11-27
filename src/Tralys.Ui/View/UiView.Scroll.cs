@@ -570,7 +570,7 @@ public sealed partial class UiView
             return true;
         for (var i = 0; i < _layers.Count; i++)
         {
-            if ((_layers[i].Dirty & Dirty.Layout) != 0)
+            if ((_layers[i].Dirty & Dirty.Layout) != 0 && Drawn(_layers[i]))
                 return true;
         }
         return false;

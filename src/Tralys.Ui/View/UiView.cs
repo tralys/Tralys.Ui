@@ -132,7 +132,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         _dirtyHosts.Count == 0
         && _deferred.Count == 0
         && _reconciling.Count == 0
-        && (_root.Dirty & Dirty.Layout) == 0
+        && !LayoutPending()
         && !_root.EnvBelow
         && MotionsIdle
         && ScrollSettled

@@ -160,6 +160,7 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
     {
         Node = null;
         View = null;
+        ReleaseKept();
     }
 }
 

@@ -96,6 +96,7 @@ internal static class UserCode
     }
 
     public static void Run<TState, TArg>(TState state, TArg arg, Action<TState, TArg> fn)
+        where TArg : allows ref struct
     {
         try
         {
@@ -128,6 +129,21 @@ internal static class UserCode
         {
             CountRetried();
             fn(state);
+            return true;
+        }
+        catch (Exception fault) when (Claim(fault))
+        {
+            return false;
+        }
+    }
+
+    public static bool RunRetried<TState, TArg>(TState state, TArg arg, Action<TState, TArg> fn)
+        where TArg : allows ref struct
+    {
+        try
+        {
+            CountRetried();
+            fn(state, arg);
             return true;
         }
         catch (Exception fault) when (Claim(fault))
@@ -258,6 +274,31 @@ internal struct HeldFault
     public readonly bool IsHeld => _first is not null;
 
     public void Hold(Exception fault) => _first ??= ExceptionDispatchInfo.Capture(fault);
+
+    public void Raise<THandler, TSender, TArgs>(
+        THandler? handlers,
+        TSender sender,
+        TArgs args,
+        Action<THandler, TSender, TArgs> tell
+    )
+        where THandler : Delegate
+        where TArgs : allows ref struct
+    {
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            try
+            {
+                tell(handler, sender, args);
+            }
+            catch (Exception fault)
+            {
+                Hold(fault);
+            }
+        }
+    }
+
+    public void Raise(Action? handlers) =>
+        Raise(handlers, 0, 0, static (handler, _, _) => handler());
 
     public void Rethrow()
     {

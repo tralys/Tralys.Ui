@@ -412,20 +412,9 @@ public sealed class ObservableListView<TItem, TRow>
         }
     }
 
-    bool Matches(TItem item)
-    {
-        if (_filter is not { } filter)
-            return true;
-        try
-        {
-            UserCode.Count();
-            return filter(item);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault))
-        {
-            return false;
-        }
-    }
+    bool Matches(TItem item) =>
+        _filter is not { } filter
+        || UserCode.Run((Filter: filter, Item: item), static m => m.Filter(m.Item), false);
 
     // A transform that throws leaves its item with no row, so the view stops following its list rather than show rows
     // out of step with the items.

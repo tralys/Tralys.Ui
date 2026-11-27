@@ -163,8 +163,11 @@ public sealed partial class UiView
     {
         if (_dpadHeld == b)
             _dpadHeld = null;
-        if (_buttonTargets.Take(b) is not { IsMounted: true } target)
-            return false;
+        return _buttonTargets.Take(b) is { IsMounted: true } target && Lift(b, target);
+    }
+
+    bool Lift(GamepadButton b, Node target)
+    {
         var pad = new GamepadEvent(b, isDown: false, isRepeat: false);
         BubbleGamepad(target, ref pad);
         if (pad.Stopped || pad.Prevented)

@@ -40,6 +40,19 @@ public sealed class ItemsTests
         await Assert.That(items.Count).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task AFaultInjectedInAChange_LandsInASubscriber_NeverInAViewOfTheList()
+    {
+        var list = new ObservableList<string>();
+        using var view = list.ToView();
+        using var subscriber = list.Subscribe(static (_, in _) => { });
+
+        var faulted = Injection.FaultsFirstCall(() => list.Add("first"));
+
+        await Assert.That(faulted).IsTrue();
+        await Assert.That(view.ShownCount).IsEqualTo(1);
+    }
+
     sealed class Counter(Counter? successor) : IItemsSourceListener
     {
         Counter? _successor = successor;

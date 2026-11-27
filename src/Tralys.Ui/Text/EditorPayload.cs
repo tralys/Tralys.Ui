@@ -508,10 +508,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         if (View is null)
             return;
         if (Handle(e.Key, e.Modifiers))
-        {
-            e.StopPropagation();
-            e.PreventDefault();
-        }
+            e.Take();
         else if (Editable && Types(e.Key, e.Modifiers))
         {
             e.StopPropagation();

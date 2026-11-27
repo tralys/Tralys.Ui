@@ -117,7 +117,7 @@ public static partial class ListPrimitives
             {
                 Items = items,
                 ItemKey = itemKey,
-                Row = item,
+                Item = item,
                 RowHeight = rowHeight,
                 FixedRowHeight = fixedRowHeight,
                 Columns = Math.Max(1, columns),
@@ -181,7 +181,7 @@ internal record struct ListProps<TItem>
 {
     public IItemsSource<TItem> Items;
     public KeyOf<TItem> ItemKey;
-    public Slot<TItem> Row;
+    public Slot<TItem> Item;
     public float RowHeight;
     public bool FixedRowHeight;
     public int Columns;

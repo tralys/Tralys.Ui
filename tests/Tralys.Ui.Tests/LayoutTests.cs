@@ -139,6 +139,26 @@ public sealed class LayoutTests
     }
 
     [Test]
+    public async Task A_scrolling_grid_lays_its_tracks_out_clear_of_the_gutter_it_keeps()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Grid(
+                    columns: new GridTracks(Track.Fr(1)),
+                    overflow: Overflow.ScrollY,
+                    gutter: new ScrollGutter(12, GutterMode.Always),
+                    width: 200,
+                    height: 100
+                )
+            )
+            using (ui.Box(height: 300, id: "cell")) { }
+        });
+
+        await Assert.That(driver.Get("cell").ViewBounds.Width).IsEqualTo(188f);
+    }
+
+    [Test]
     public async Task Fixed_then_content_then_fr_tracks_size_in_that_order()
     {
         using var driver = UiDriver.Render(ui =>

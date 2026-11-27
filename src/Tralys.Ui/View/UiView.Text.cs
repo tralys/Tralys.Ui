@@ -31,15 +31,8 @@ public sealed partial class UiView
         && Focused is { Payload: EditorPayload { CaretShown: true } } focused
         && Drawn(focused);
 
-    internal void Write(ObservableText text, ReadOnlySpan<char> value)
-    {
-        try
-        {
-            UserCode.Count();
-            text.Set(value);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
-    }
+    internal void Write(ObservableText text, ReadOnlySpan<char> value) =>
+        UserCode.Run(text, value, static (text, value) => text.Set(value));
 
     internal string? ClipboardText() => _host.GetClipboardText();
 

@@ -668,11 +668,11 @@ internal sealed class ListPayload<TItem>
         host.At = index;
         if (host.Stale || host.Index != index)
             host.Natural = 0f;
-        if (host.Stale || host.Dirty || host.Index != index || host.Row != _props.Row)
+        if (host.Stale || host.Dirty || host.Index != index || host.Row != _props.Item)
         {
             host.Item = item;
             host.Index = index;
-            host.Row = _props.Row;
+            host.Row = _props.Item;
             host.Stale = false;
             View.RenderRow(ListNode, row);
         }
@@ -1502,7 +1502,7 @@ internal sealed class ListPayload<TItem>
                 var toggled = KeyAt(current);
                 Report(SelectionAction.Toggle, toggled, toggled);
                 _focus.Anchor = toggled;
-                Take(ref e);
+                e.Take();
                 return;
             case Key.Enter when !control && !other:
                 if (
@@ -1512,11 +1512,11 @@ internal sealed class ListPayload<TItem>
                 )
                     return;
                 _props.OnAction.Invoke(KeyAt(current));
-                Take(ref e);
+                e.Take();
                 return;
             case Key.A when control && !other && _props.SelectionMode == SelectionMode.Multiple:
                 Report(SelectionAction.All, default, default);
-                Take(ref e);
+                e.Take();
                 return;
             default:
                 if (control || other || (target = Typeahead(e.Key, current)) < 0)
@@ -1526,13 +1526,7 @@ internal sealed class ListPayload<TItem>
         if (target < 0)
             return;
         MoveTo(target, rowFocused);
-        Take(ref e);
-    }
-
-    static void Take(ref KeyEvent e)
-    {
-        e.StopPropagation();
-        e.PreventDefault();
+        e.Take();
     }
 
     bool FocusedPressablePresses(bool byKeyboardEnter) =>
@@ -1566,7 +1560,7 @@ internal sealed class ListPayload<TItem>
 
     bool Navigable(int index) =>
         RealizedRoot(index) is not { } root
-        || ((root._states & InputStates.Disabled) == 0 && !root.Place.Collapsed);
+        || ((root._states & InputStates.Disabled) == 0 && UiView.Shown(root, ListNode));
 
     bool INavigableRows<TItem>.Navigable(TItem item, int index) => Navigable(index);
 

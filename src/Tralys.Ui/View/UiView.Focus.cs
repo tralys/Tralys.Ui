@@ -64,8 +64,8 @@ public sealed partial class UiView
     }
 
     /// <summary>The window gained or lost the keyboard focus; a view starts active. Losing it cancels drags, ends
-    /// presses and holds, releases captures, forgets touches and lifts held keys; the focused node stays tracked but
-    /// stops showing focused until the window comes back.</summary>
+    /// presses and holds, releases captures, forgets touches and lifts held keys and gamepad buttons; the focused node
+    /// stays tracked but stops showing focused until the window comes back.</summary>
     public void WindowFocus(bool focused)
     {
         using var entered = BeginInput();
@@ -120,6 +120,11 @@ public sealed partial class UiView
                 continue;
             var e = new KeyEvent(key, ModifierKeys.None, false);
             BubbleKey(target, ref e, down: false);
+        }
+        while (_buttonTargets.TakeLast(out var button, out var target))
+        {
+            if (target is { IsMounted: true })
+                Lift(button, target);
         }
 
         _windowInactive = true;

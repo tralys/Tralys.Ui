@@ -69,12 +69,7 @@ public sealed partial class UiView
         if (next == shown)
             return;
         InvalidateEnv(_root, EnvReads.SizeClass);
-        try
-        {
-            UserCode.Count();
-            SizeClassChanged?.Invoke(this, EventArgs.Empty);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
+        UserCode.Raise(SizeClassChanged, this);
     }
 
     static SizeClass Classify(Size usable) =>

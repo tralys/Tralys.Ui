@@ -49,7 +49,7 @@ public sealed partial class UiView
         return null;
     }
 
-    // A measure stops at a layer and at the list whose rows it is in; an arrange goes on to the root, which idleness reads.
+    // A layer lays itself out; an arrange passes the list laying out its rows, which may have arranged them already.
     void MarkLayoutUp(Node node, bool measure)
     {
         for (var n = node; n is not null; n = n._parent)
@@ -61,7 +61,7 @@ public sealed partial class UiView
             if ((n.Dirty & Dirty.Layout) != 0 && n != node)
                 return;
             n.Dirty |= Dirty.Layout;
-            if (measure && n.Kind == NodeKind.Layer)
+            if (n.Kind == NodeKind.Layer)
                 return;
         }
     }

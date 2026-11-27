@@ -177,7 +177,7 @@ public readonly ref partial struct Ui
     /// <summary>A model made for <paramref name="dep"/>, rented from the framework's pool of
     /// <typeparamref name="T"/>: a new one each time <paramref name="dep"/> changes, whose <c>Mounted</c> runs once the
     /// render that made it completes, and after the next one again if it threw.</summary>
-    public T Model<[Held(Holding.Kept)] TDep, T>(
+    public T Model<[Held(Holding.Kept | Holding.Compared)] TDep, T>(
         TDep dep,
         UiKey key = default,
         [CallerFilePath] string file = "",

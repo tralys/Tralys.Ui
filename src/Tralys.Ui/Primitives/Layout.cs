@@ -196,21 +196,17 @@ internal abstract class LayoutPayload : NodePayload
 internal sealed class LayoutPayload<TState> : LayoutPayload
 {
     LayoutAlgorithm<TState>? _algorithm;
-    TState? _state;
-    HeldText _held;
+    HeldValue<TState> _state;
 
-    [MemberNotNullWhen(true, nameof(_algorithm), nameof(_state))]
+    [MemberNotNullWhen(true, nameof(_algorithm))]
     bool Written => _algorithm is not null;
 
     internal bool Write(LayoutAlgorithm<TState> algorithm, TState state)
     {
-        if (
-            ReferenceEquals(_algorithm, algorithm)
-            && EqualityComparer<TState>.Default.Equals(_state, state)
-        )
+        if (ReferenceEquals(_algorithm, algorithm) && _state.Is(state))
             return false;
         _algorithm = algorithm;
-        _state = _held.Hold(state);
+        _state.Hold(state);
         return true;
     }
 
@@ -220,7 +216,7 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
         ref LayoutContext cx,
         AvailableSpace width,
         AvailableSpace height
-    ) => Written ? _algorithm.Measure(ref cx, _state, width, height) : throw Unwritten();
+    ) => Written ? _algorithm.Measure(ref cx, _state.Value, width, height) : throw Unwritten();
 
     internal override void Arrange(ref LayoutContext cx, Size size)
     {
@@ -229,7 +225,7 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
         try
         {
             UserCode.CountRetried();
-            _algorithm.Arrange(ref cx, _state, size);
+            _algorithm.Arrange(ref cx, _state.Value, size);
         }
         catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
@@ -240,7 +236,7 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
     public override void Release(UiView view)
     {
         _algorithm = null;
-        _state = default;
+        _state.Clear();
         Pool<LayoutPayload<TState>>.Return(this);
     }
 }

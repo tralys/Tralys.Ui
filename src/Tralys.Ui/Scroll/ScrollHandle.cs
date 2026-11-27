@@ -215,21 +215,14 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
 
     public void ScrollToIndex(int index, ScrollAlign align, bool animate)
     {
-        if (index < 0)
-            return;
-        AimAt(index, align, animate, shown: false);
-        if (!animate)
-            StopMotion();
-        Invalidate();
+        if (index >= 0)
+            ScrollToIndex(index, align, animate, shown: false);
     }
 
-    internal void ScrollToShown(int index)
-    {
-        AimAt(index, ScrollAlign.Nearest, animate: false, shown: true);
-        Invalidate();
-    }
+    internal void ScrollToShown(int index) =>
+        ScrollToIndex(index, ScrollAlign.Nearest, animate: false, shown: true);
 
-    void AimAt(int index, ScrollAlign align, bool animate, bool shown)
+    void ScrollToIndex(int index, ScrollAlign align, bool animate, bool shown)
     {
         ClearRequests();
         ToEnd = false;
@@ -237,6 +230,9 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         ToIndexAlign = align;
         ToIndexAnimate = animate;
         ToIndexShown = shown;
+        if (!animate)
+            StopMotion();
+        Invalidate();
     }
 
     internal void Rewind()
@@ -294,8 +290,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         if (node.Layout.Gutter.Keeps(vertical))
             return (vertical ? node.Gutter.Width : node.Gutter.Height) > 0f;
         return vertical
-            ? ExtentSize.Height > ViewportSize.Height
-            : ExtentSize.Width > ViewportSize.Width;
+            ? ScrollGutter.Overflows(ExtentSize.Height, ViewportSize.Height)
+            : ScrollGutter.Overflows(ExtentSize.Width, ViewportSize.Width);
     }
 
     internal void Notify() => _observers.Notify(this, 0);

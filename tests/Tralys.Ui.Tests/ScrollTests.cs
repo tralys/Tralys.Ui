@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -44,6 +45,44 @@ public sealed class ScrollTests
             },
             View
         );
+
+    [Test]
+    public async Task A_scroll_asked_of_a_scroller_in_a_layer_between_updates_leaves_the_view_with_work()
+    {
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(ui =>
+        {
+            var handle = ui.ScrollHandle();
+            scroll.Value = handle;
+            using (ui.Layer())
+            using (ui.Box(width: 100, height: 100, overflow: Overflow.ScrollY, scroll: handle))
+            using (ui.Box(height: 400)) { }
+        });
+
+        scroll.Value.ScrollTo(null, 50);
+        var idle = driver.View.IsIdle;
+        driver.Settle();
+
+        await Assert.That(idle).IsFalse();
+        await Assert.That(scroll.Value.Offset.Y).IsEqualTo(50f);
+    }
+
+    [Test]
+    public async Task An_auto_bar_over_a_scroller_with_no_gutter_stays_hidden_for_content_within_the_overflow_threshold()
+    {
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(ui =>
+        {
+            var handle = ui.ScrollHandle();
+            scroll.Value = handle;
+            using (ui.Box(width: 100, height: 100, overflow: Overflow.ScrollY, scroll: handle))
+            using (ui.Box(height: 100.0005f)) { }
+        });
+
+        await Assert
+            .That(ScrollAreaBar.Shows(scroll.Value, ScrollbarVisibility.Auto, vertical: true))
+            .IsFalse();
+    }
 
     [Test]
     public async Task A_wheel_turn_scrolls_the_innermost_container_that_can_still_move_that_way()

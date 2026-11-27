@@ -696,6 +696,8 @@ public sealed partial class AnalyzerTests
 
                 public sealed class Cache;
 
+                public sealed class Slate : UiModel;
+
                 public sealed class Spread : LayoutAlgorithm<Spot>
                 {
                     public static readonly Spread Instance = new();
@@ -722,6 +724,7 @@ public sealed partial class AnalyzerTests
                         ui.Effect(cache, (Cache: cache, Count: 1), static (c, s, cx) => { });
                         ui.Effect(cache, (Cache: cache, Spot: new Spot()), static (c, s, cx) => { });
                         using (ui.Layout(algorithm: Spread.Instance, state: new Spot())) { }
+                        var slate = ui.Model<Spot, Slate>(new Spot());
                     }
                 }
                 """;
@@ -735,6 +738,7 @@ public sealed partial class AnalyzerTests
                 ("TRL3012", Harness.LineOf(source, "ui.Effect(cache, new Spot()")),
                 ("TRL3012", Harness.LineOf(source, "ui.Effect(cache, (Cache: cache, Spot:")),
                 ("TRL3012", Harness.LineOf(source, "ui.Layout(algorithm")),
+                ("TRL3012", Harness.LineOf(source, "ui.Model<Spot, Slate>")),
             ]);
     }
 

@@ -691,7 +691,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
             var change = new ListChange<T>(kind, oldIndex, newIndex, oldItems, newItems);
             var held = default(HeldFault);
             _observers.Notify(this, Shape, ref held);
-            UserCode.Raise(ref held, _mirrors, this, change, Tell);
+            held.Raise(_mirrors, this, change, Tell);
             UserCode.Raise(ref held, _changed, this, change, Tell);
             held.Rethrow();
         }

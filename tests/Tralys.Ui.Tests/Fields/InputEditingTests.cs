@@ -516,6 +516,28 @@ public sealed class InputEditingTests
     }
 
     [Test]
+    public async Task Edit_commands_can_run_nowhere_once_the_focused_input_leaves()
+    {
+        var entry = new Entry("hello");
+        var probe = new EditProbe();
+        var shown = true;
+        using var driver = UiDriver.Render(ui =>
+        {
+            if (shown)
+                ui.Input(text: entry.Text, width: 200);
+            ui.EditCommands(probe: probe);
+        });
+        driver.CaretAt(0);
+        var focused = probe.Can;
+
+        shown = false;
+        driver.Rerender();
+
+        await Assert.That(focused).IsEqualTo("paste select-all delete");
+        await Assert.That(probe.Can).IsEqualTo("");
+    }
+
+    [Test]
     public async Task A_run_of_typing_backspaces_or_deletes_undoes_as_one_step_and_a_caret_move_starts_another()
     {
         var entry = new Entry();

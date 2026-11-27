@@ -69,23 +69,18 @@ internal abstract class CanvasPayload : NodePayload, Mvvm.IChangeObserver
 [FramePath]
 internal sealed class CanvasPayload<TState> : CanvasPayload
 {
-    TState? _state;
-    HeldText _held;
+    HeldValue<TState> _state;
     CanvasDraw<TState>? _draw;
     CanvasHit<TState>? _hit;
 
-    [MemberNotNullWhen(true, nameof(_state), nameof(_draw))]
+    [MemberNotNullWhen(true, nameof(_draw))]
     bool Written => _draw is not null;
 
     internal bool Write(TState state, CanvasDraw<TState> draw, CanvasHit<TState>? hit)
     {
-        if (
-            EqualityComparer<TState>.Default.Equals(_state, state)
-            && ReferenceEquals(_draw, draw)
-            && ReferenceEquals(_hit, hit)
-        )
+        if (_state.Is(state) && ReferenceEquals(_draw, draw) && ReferenceEquals(_hit, hit))
             return false;
-        _state = _held.Hold(state);
+        _state.Hold(state);
         _draw = draw;
         _hit = hit;
         return true;
@@ -99,13 +94,16 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
         var tracking = Mvvm.Observation.Track(this);
         try
         {
-            UserCode.CountRetried();
-            _draw(dc, _state, new CanvasInfo(size, scale, paths));
-            return true;
-        }
-        catch (Exception fault) when (UserCode.Claim(fault))
-        {
-            return false;
+            return UserCode.RunRetried(
+                (Draw: _draw, State: _state.Value, Size: size, Scale: scale, Paths: paths),
+                dc,
+                static (canvas, dc) =>
+                    canvas.Draw(
+                        dc,
+                        canvas.State,
+                        new CanvasInfo(canvas.Size, canvas.Scale, canvas.Paths)
+                    )
+            );
         }
         finally
         {
@@ -116,7 +114,7 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
     internal override bool HasHitTest => _hit is not null;
 
     internal override bool HitTest(Vector2 point, Size size) =>
-        Written && _hit is { } hit ? hit(_state, point, size) : throw Unwritten();
+        Written && _hit is { } hit ? hit(_state.Value, point, size) : throw Unwritten();
 
     static InvalidOperationException Unwritten() =>
         new("A canvas draws and hit-tests only after its primitive wrote it.");
@@ -124,7 +122,7 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
     public override void Release(UiView view)
     {
         _dependencies.Clear();
-        _state = default;
+        _state.Clear();
         _draw = null;
         _hit = null;
         Node = null;

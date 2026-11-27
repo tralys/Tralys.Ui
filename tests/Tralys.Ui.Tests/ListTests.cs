@@ -342,6 +342,54 @@ public sealed class ListTests
     }
 
     [Test]
+    public async Task An_arrow_passes_over_a_row_whose_root_is_hidden()
+    {
+        var state = new ListState(Line.Many(5));
+        using var driver = UiDriver.Render(ui =>
+            ui.VirtualList(
+                items: state.Items,
+                itemKey: Line.ById,
+                item: SecondHidden,
+                selectionMode: SelectionMode.Single,
+                selection: state.Selection,
+                onSelectionChange: state.OnSelectionChange,
+                height: 200
+            )
+        );
+        driver.Focus(driver.Get("line 0"));
+
+        driver.Press(Key.Down);
+
+        await Assert.That(state.Selection.Single).IsEqualTo((UiKey)2);
+        await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("line 2"));
+    }
+
+    static readonly Slot<Line> SecondHidden = Slot<Line>.Of(
+        static (ui, line, _) =>
+        {
+            using (ui.Box(height: 20, hidden: line.Id == 1, id: line.Name))
+                ui.Text(line.Name);
+        }
+    );
+
+    [Test]
+    public async Task An_arrow_stops_a_running_glide_and_shows_the_row_it_moves_to()
+    {
+        var lines = Line.Many(1000);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
+        driver.Focus(driver.Get("line 0"));
+        state.Scroll.ScrollToIndex(500, animate: true);
+        driver.Frame();
+
+        driver.Press(Key.Down);
+
+        var shown = driver.Get("line 1").ViewBounds;
+        await Assert.That(shown.Y).IsGreaterThanOrEqualTo(0f);
+        await Assert.That(shown.Bottom).IsLessThanOrEqualTo(200f);
+    }
+
+    [Test]
     public async Task Tab_enters_a_list_once_on_its_selected_row()
     {
         var lines = Line.Many(20);

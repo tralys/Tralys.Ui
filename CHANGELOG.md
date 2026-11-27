@@ -180,6 +180,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   boxes when compared, and TRL3006 passed a component's field-like event.
 - An anchor scrolled under a scroller's bars counted as shown, and a layer a scroller bounds reached under its bars.
 - A gamepad button's release went to the row its press went to even once that row was recycled for another item.
+- Losing the window's focus lifted held keys but not held gamepad buttons.
+- A focused node that left with nothing to take the focus back left the edit commands able to run, and a layer that
+  closes as the focus leaves its owner open.
+- An arrow in a list during a glide or coast scrolled to the row it moved to, then on with the glide; and a list's
+  arrows and typing stopped on a row whose root was hidden or whose render faulted.
+- `UiView.IsIdle`, and so `HasWork` and `NeedsFrame`, missed layout left to do inside a layer alone.
+- An auto scrollbar over a scroller with no gutter showed for content a rounding error taller than its viewport.
+- A `SizeClassChanged` handler that threw kept the handlers after it from hearing of the change.
+- `UiDriver`'s fault sweep injected faults into the framework's own views of a list and a filter's trees, where no
+  fault in an app's code could land.
+- TRL3012 passed a `ui.Model` dep that isn't `IEquatable<T>`, which boxes when compared.
 - A canvas `HitTest` that called the view's `HitTest` threw off where the rest of that hit test looked for the layers
   a box holds.
 - The inspector listed the rows a virtual list keeps spare, and wrote a selected node's position as `-0`.

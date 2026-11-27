@@ -64,12 +64,13 @@ internal struct HeldText
         if (!text.IsBorrowed)
             return value;
         var chars = text.Span;
-        if (_chars is null || _chars.Length < chars.Length)
-            _chars = new char[Math.Max(chars.Length, 16)];
+        SharedArrays<char>.Grow(ref _chars, chars.Length, 0);
         chars.CopyTo(_chars);
         var held = new TextValue(_chars, 0, chars.Length);
         return Unsafe.As<TextValue, T>(ref held);
     }
+
+    public void Release() => SharedArrays<char>.Release(ref _chars);
 }
 
 [FramePath]
@@ -85,7 +86,11 @@ internal struct HeldValue<T>
 
     public void Hold(T value) => _value = _text.Hold(value);
 
-    public void Clear() => _value = default;
+    public void Clear()
+    {
+        _value = default;
+        _text.Release();
+    }
 }
 
 /// <summary>Formats an interpolated string into the frame's arena, in the invariant culture, allocating nothing once

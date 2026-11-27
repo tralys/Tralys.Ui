@@ -80,8 +80,7 @@ internal sealed class ActionHook : Hook
         var text = label.Span;
         if (_hasLabel && text.SequenceEqual(_label.AsSpan(0, _labelLength)))
             return false;
-        if (_label.Length < text.Length)
-            _label = new char[text.Length];
+        SharedArrays<char>.Reserve(ref _label, text.Length);
         text.CopyTo(_label);
         _labelLength = text.Length;
         _hasLabel = true;
@@ -96,6 +95,7 @@ internal sealed class ActionHook : Hook
         Action = default;
         Hidden = false;
         _hasLabel = false;
+        SharedArrays<char>.Release(ref _label);
         Pool<ActionHook>.Return(this);
     }
 }

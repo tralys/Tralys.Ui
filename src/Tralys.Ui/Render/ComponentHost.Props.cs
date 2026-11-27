@@ -17,21 +17,34 @@ internal abstract partial class ComponentHost
         if (chars.IsEmpty)
             return "";
         var at = _textUsed;
-        if (_textBack is null || _textBack.Length - at < chars.Length)
-        {
-            _textBack = new char[
-                Math.Max(Math.Max(chars.Length, 32), (_textBack?.Length ?? 0) * 2)
-            ];
-            at = 0;
-        }
+        _textUsed += chars.Length;
+        // Past the buffer's end a text stays borrowed: the store keeps every text again in a buffer that fits them.
+        if (_textBack is null || _textBack.Length < _textUsed)
+            return text;
         chars.CopyTo(_textBack.AsSpan(at));
-        _textUsed = at + chars.Length;
         return new TextValue(_textBack, at, chars.Length);
     }
 
     private protected void BeginKeep() => _textUsed = 0;
 
+    private protected bool GrowKept(out char[]? outgrown)
+    {
+        outgrown = _textBack;
+        if (_textUsed <= (_textBack?.Length ?? 0))
+            return false;
+        _textBack = SharedArrays<char>.Rent(_textUsed);
+        _textUsed = 0;
+        return true;
+    }
+
     private protected void EndKeep() => (_textFront, _textBack) = (_textBack, _textFront);
+
+    private protected void ReleaseKept()
+    {
+        SharedArrays<char>.Release(ref _textFront);
+        SharedArrays<char>.Release(ref _textBack);
+        _textUsed = 0;
+    }
 
     private protected void WriteDisabled(bool disabled)
     {
@@ -55,6 +68,11 @@ internal sealed partial class ComponentHost<TProps>
             return;
         BeginKeep();
         shape.Retain(ref Value, new TextKeeper(this));
+        if (GrowKept(out var outgrown))
+        {
+            shape.Retain(ref Value, new TextKeeper(this));
+            SharedArrays<char>.Release(ref outgrown);
+        }
         EndKeep();
         if (shape.Disabled(in Value) is { } disabled)
             WriteDisabled(disabled);
