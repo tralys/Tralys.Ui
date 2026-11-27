@@ -26,7 +26,7 @@ internal record struct LayerProps
 [FramePath]
 internal sealed class LayerPayload : NodePayload
 {
-    public readonly FocusScope Scope = new();
+    FocusScope? _scope;
     public LayerProps Props;
     public Vector2 PointerAt;
     public Rect AnchorRect;
@@ -41,6 +41,20 @@ internal sealed class LayerPayload : NodePayload
     public bool AnchorLostPosted;
     public bool FocusWithinOwner;
 
+    public FocusScope Scope =>
+        _scope
+        ?? throw new InvalidOperationException("A layer has a focus scope only while it is open.");
+
+    public static LayerPayload Rent(UiView view, Node node)
+    {
+        var payload = Pool.Rent<LayerPayload>();
+        var scope = Pool.Rent<FocusScope>();
+        scope.Init(view, node, payload);
+        payload._scope = scope;
+        node.Payload = payload;
+        return payload;
+    }
+
     public bool Write(UiView view, in LayerProps props)
     {
         if (Props == props)
@@ -52,7 +66,8 @@ internal sealed class LayerPayload : NodePayload
 
     public override void Release(UiView view)
     {
-        Scope.Clear();
+        _scope?.Retire();
+        _scope = null;
         Props = default;
         PointerAt = default;
         AnchorRect = PlacedAgainst = PlacedWithin = Area = default;
@@ -94,11 +109,16 @@ internal sealed class FocusScope : Pooled
     public void Opened(Node opener)
     {
         Opener = new Held<Node>(opener);
-        OpenerAncestors.Clear();
-        for (var a = opener._parent; a is not null; a = a._parent)
+        SnapshotAncestors(opener, ref OpenerAncestors);
+    }
+
+    public static void SnapshotAncestors(Node? node, ref ValueList<Held<Node>> into)
+    {
+        into.Clear();
+        for (var a = node?._parent; a is not null; a = a._parent)
         {
             if (a.IsFocusable)
-                OpenerAncestors.Add(new Held<Node>(a));
+                into.Add(new Held<Node>(a));
         }
     }
 
@@ -111,5 +131,11 @@ internal sealed class FocusScope : Pooled
         Opener = Deferred = default;
         AutoFocusPending = false;
         Shown = Active = EnterPending = false;
+    }
+
+    public void Retire()
+    {
+        Clear();
+        Pool<FocusScope>.Return(this);
     }
 }

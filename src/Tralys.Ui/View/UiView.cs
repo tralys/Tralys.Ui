@@ -15,7 +15,6 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
     internal readonly Builder Builder;
     internal readonly FrameArena Arena = new();
 
-    // Per kind, so a recycled node's recording capacity already fits what it records next.
     readonly Spares<Node>?[] _nodes = new Spares<Node>?[KindCount];
     readonly SpareStack<Interaction> _interactions = new();
     ValueList<ComponentHost> _dirtyHosts;
@@ -200,13 +199,11 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
 
     void ForgetHistory(Node node)
     {
-        if (node.Scroller is { } scroll)
+        if (node.Scroller is { } cell)
         {
-            scroll.ClearRequests();
-            scroll.ToEnd = false;
-            scroll.StopMotion();
-            scroll.Current = scroll.ReportedOffset = default;
-            scroll.Notify();
+            cell.Rewind();
+            cell.ReportedOffset = default;
+            cell.Notify();
             InvalidateArrange(node);
         }
         if (node.Payload is ListPayload list)
@@ -289,7 +286,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
             RenderDirty();
             ReconcileEditors();
             Layout();
-            LayoutLayers();
+            PlaceLayers(beforePaint: false);
             SettleScroll();
             if (!RunEffects())
                 return;
@@ -434,10 +431,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         node.IsMounted = false;
         if (node.Host is { } host)
             host.Unmounted();
-        if (node.Payload is CanvasPayload canvas)
-            canvas.Detach();
-        if (node.Payload is EditorPayload editor)
-            EditorDetached(editor);
+        node.Payload?.Detached(this);
         if (node.Kind == NodeKind.Layer)
             LayerClosed(node);
         if (node.Scroller is not null || node.ScrollProps.Lead is not null)

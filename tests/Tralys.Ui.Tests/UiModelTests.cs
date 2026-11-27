@@ -16,7 +16,7 @@ public sealed class UiModelTests
                 var scroll = ui.ScrollHandle();
                 state.Scroll = scroll;
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         sink,

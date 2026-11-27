@@ -69,21 +69,14 @@ public sealed partial class UiView
     {
         if (NewestModal() is { } modal)
             return modal;
-        for (var tier = (int)LayerTier.Tooltip; tier >= 0; tier--)
+        foreach (var layer in ByTier(topmostFirst: true))
         {
-            for (var i = _layers.Count - 1; i >= 0; i--)
-            {
-                var layer = _layers[i];
-                ref readonly var props = ref PayloadOf(layer).Props;
-                if (
-                    (int)props.Tier == tier
-                    && props.Hit == LayerHit.Content
-                    && Drawn(layer)
-                    && !ExitingLayer(layer)
-                    && Reaches(layer)
-                )
-                    return layer;
-            }
+            if (
+                PayloadOf(layer).Props.Hit == LayerHit.Content
+                && LayerShown(layer)
+                && Reaches(layer)
+            )
+                return layer;
         }
         return null;
     }
@@ -132,8 +125,7 @@ public sealed partial class UiView
             if (modal)
                 continue;
             _modalBoxes.RemoveAt(i--);
-            scope.Clear();
-            Pool<FocusScope>.Return(scope);
+            scope.Retire();
         }
 
         for (var i = 0; i < _layers.Count; i++)
@@ -141,7 +133,7 @@ public sealed partial class UiView
             var layer = _layers[i];
             var payload = PayloadOf(layer);
             var scope = payload.Scope;
-            var shown = Drawn(layer) && !ExitingLayer(layer);
+            var shown = LayerShown(layer);
             SyncModal(scope, shown && layer.Interaction?.Props.Modal == true, live: true);
             if (shown != scope.Shown)
             {
@@ -252,12 +244,7 @@ public sealed partial class UiView
             var within = layer._parent is { } owner && FocusInside(owner);
             var left = payload.FocusWithinOwner && !within;
             payload.FocusWithinOwner = within;
-            if (
-                left
-                && (payload.Props.DismissOn & Dismiss.FocusOutside) != 0
-                && Drawn(layer)
-                && !ExitingLayer(layer)
-            )
+            if (left && (payload.Props.DismissOn & Dismiss.FocusOutside) != 0 && LayerShown(layer))
                 DismissLayer(payload);
         }
     }
@@ -308,11 +295,7 @@ public sealed partial class UiView
         }
         var owner = scope.Node?._parent;
         _return.Opener = new Held<Node>(owner);
-        for (var a = owner?._parent; a is not null; a = a._parent)
-        {
-            if (a.IsFocusable)
-                _returnAncestors.Add(new Held<Node>(a));
-        }
+        FocusScope.SnapshotAncestors(owner, ref _returnAncestors);
     }
 
     Node? PickReturn()

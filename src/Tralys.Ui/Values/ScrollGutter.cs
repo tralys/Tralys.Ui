@@ -24,5 +24,16 @@ public readonly record struct ScrollGutter(
     GutterMode Horizontal = GutterMode.Auto
 )
 {
-    internal bool Keeps(GutterMode mode) => Size > 0f && mode != GutterMode.None;
+    const float Threshold = 1e-3f;
+
+    internal GutterMode Mode(bool vertical) => vertical ? Vertical : Horizontal;
+
+    internal bool Keeps(bool vertical) => Size > 0f && Mode(vertical) != GutterMode.None;
+
+    internal float Room(bool vertical) =>
+        Keeps(vertical) && Mode(vertical) == GutterMode.Always ? Size : 0f;
+
+    internal bool Probes(bool vertical) => Keeps(vertical) && Mode(vertical) == GutterMode.Auto;
+
+    internal static bool Overflows(float content, float room) => content > room + Threshold;
 }

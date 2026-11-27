@@ -33,8 +33,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     Dependencies _dependencies;
     bool _selectionStale = true;
 
-    int _first = -1;
-    float _startU;
+    WindowState _window = new();
     ValueList<float> _sizes;
     ValueList<Node?> _cells;
     ValueList<float> _nextSizes;
@@ -44,26 +43,8 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     ValueList<Node> _rowNodes;
     Node? _kept;
     Node? _empty;
-    float _estimate = FirstEstimate;
-    float _widest;
-    float _nextWidest;
-    bool _narrowed;
-    bool _tracked;
-    bool _reportedUnbounded;
-    bool _measuredUnbounded;
-    int _poolKeeps;
-    float _poolWindow;
-    int _heldLine = -1;
-    float _heldU;
-    UiKey _pendingFocus;
-    bool _pendingFocusVisible;
-    bool _pendingHandoff;
-    UiKey _cursor;
-    UiKey _anchor;
-    bool _tapping;
-    Pointer _tapPointer;
-    UiKey _tapKey;
-    Vector2 _tapStart;
+    FocusState _focus;
+    TapState _tap;
     int _typedLength;
     TimeSpan _typedAt;
 
@@ -85,7 +66,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     Node ListNode => _node ?? throw Detached();
 
-    ScrollCell Handle =>
+    ScrollCell Cell =>
         ListNode.Scroller
         ?? throw new InvalidOperationException(
             "A virtual list scrolls with its own handle, which another scroll container has taken."
@@ -151,15 +132,9 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         _listening = items;
         items.AddListener(this);
         Loosen(stale: true);
-        _heldLine = -1;
-        _widest = 0f;
-        if (ListNode.Scroller is { } handle)
-        {
-            handle.StopMotion();
-            handle.ClearRequests();
-            handle.ToEnd = false;
-            handle.Current = default;
-        }
+        _window.HeldLine = -1;
+        _window.Widest = 0f;
+        ListNode.Scroller?.Rewind();
     }
 
     void Loosen(bool stale)
@@ -171,7 +146,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         }
         _cells.Clear();
         _sizes.Clear();
-        _first = -1;
+        _window.First = -1;
         if (!stale)
             return;
         for (var i = 0; i < _loose.Count; i++)
@@ -190,24 +165,60 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     UiKey KeyAt(int index) => _props.ItemKey(_props.Items.ItemAt(index));
 
-    float MainOffset() => Horizontal ? Handle.Current.X : Handle.Current.Y;
+    float MainOffset() => Horizontal ? Cell.Current.X : Cell.Current.Y;
+
+    float ViewStart =>
+        MainOffset() - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
+
+    float InsetU
+    {
+        get
+        {
+            ref readonly var layout = ref ListNode.Layout;
+            var (border, pad) = (layout.Border, layout.Padding);
+            return Horizontal
+                ? border.Left + border.Right + pad.Left + pad.Right
+                : border.Top + border.Bottom + pad.Top + pad.Bottom;
+        }
+    }
+
+    float InsetV
+    {
+        get
+        {
+            ref readonly var layout = ref ListNode.Layout;
+            var (border, pad) = (layout.Border, layout.Padding);
+            return Horizontal
+                ? border.Top + border.Bottom + pad.Top + pad.Bottom
+                : border.Left + border.Right + pad.Left + pad.Right;
+        }
+    }
+
+    float BorderV
+    {
+        get
+        {
+            ref readonly var border = ref ListNode.Layout.Border;
+            return Horizontal ? border.Top + border.Bottom : border.Left + border.Right;
+        }
+    }
 
     void SetMainOffset(float value)
     {
-        var current = Handle.Current;
-        Handle.Current = Horizontal ? new Vector2(value, current.Y) : new Vector2(current.X, value);
+        var current = Cell.Current;
+        Cell.Current = Horizontal ? new Vector2(value, current.Y) : new Vector2(current.X, value);
     }
 
     void ShiftOffset(float by)
     {
-        if (by == 0f || ListNode.Scroller is not { } handle)
+        if (by == 0f || ListNode.Scroller is not { } cell)
             return;
         var shift = Horizontal ? new Vector2(by, 0f) : new Vector2(0f, by);
-        handle.Current = Vector2.Max(default, handle.Current + shift);
-        if (handle.Motion == ScrollMotion.Glide)
+        cell.Current = Vector2.Max(default, cell.Current + shift);
+        if (cell.Motion == ScrollMotion.Glide)
         {
-            handle.GlideFrom += shift;
-            handle.GlideTo += shift;
+            cell.GlideFrom += shift;
+            cell.GlideTo += shift;
         }
     }
 
@@ -249,46 +260,35 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var horizontal = Horizontal;
         var main = horizontal ? width : height;
         var cross = horizontal ? height : width;
-        var layout = ListNode.Layout;
-        var border = layout.Border;
-        var pad = layout.Padding;
-        var pbU = horizontal
-            ? border.Left + border.Right + pad.Left + pad.Right
-            : border.Top + border.Bottom + pad.Top + pad.Bottom;
-        var pbV =
-            (
-                horizontal
-                    ? border.Top + border.Bottom + pad.Top + pad.Bottom
-                    : border.Left + border.Right + pad.Left + pad.Right
-            ) + GutterV(ListNode.Gutter);
+        var pbU = InsetU;
+        var pbV = InsetV + GutterV(ListNode.Gutter);
 
         float mainSize;
         float crossSize;
         var unbounded = !main.IsBounded && main.Kind != AvailKind.MinContent;
-        _measuredUnbounded |= unbounded && !_props.RealizeAll;
+        _window.MeasuredUnbounded |= unbounded && !_props.RealizeAll;
         if (!unbounded || !_props.RealizeAll)
         {
             mainSize = main.IsBounded ? main.Value : pbU;
-            crossSize = Cross(cross, pbV, _widest);
+            crossSize = Cross(cross, pbV, _window.Widest);
         }
         else
         {
-            // Only the arranged rows set _widest; setting it here flips it against the arrange every layout.
-            var borderV = horizontal ? border.Top + border.Bottom : border.Left + border.Right;
+            // Only the arranged rows set _window.Widest; setting it here flips it against the arrange every layout.
             var g = Measuring(
                 float.PositiveInfinity,
-                cross.IsExact ? cross.Value - borderV : float.NaN,
+                cross.IsExact ? cross.Value - BorderV : float.NaN,
                 cross.IsExact,
                 widest: !cross.IsExact
             );
             mainSize = pbU;
-            _nextWidest = 0f;
+            _window.NextWidest = 0f;
             if (g.Count > 0)
             {
                 Realize(ref g, anchor: 0, anchorU: 0f);
                 mainSize += RunEnd(g.Gap);
             }
-            crossSize = Cross(cross, pbV, _nextWidest);
+            crossSize = Cross(cross, pbV, _window.NextWidest);
         }
         return horizontal ? new Size(mainSize, crossSize) : new Size(crossSize, mainSize);
     }
@@ -309,33 +309,29 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var horizontal = Horizontal;
         var border = ListNode.Layout.Border;
         // A flex line probes its items unbounded before it sizes them, so only a list left at its padding faults.
-        if (_measuredUnbounded && !_reportedUnbounded)
+        if (_window.MeasuredUnbounded && !_window.ReportedUnbounded)
         {
-            var pad = ListNode.Layout.Padding;
-            var pbU = horizontal
-                ? border.Left + border.Right + pad.Left + pad.Right
-                : border.Top + border.Bottom + pad.Top + pad.Bottom;
-            if ((horizontal ? size.Width : size.Height) <= pbU)
+            if ((horizontal ? size.Width : size.Height) <= InsetU)
             {
-                _reportedUnbounded = true;
+                _window.ReportedUnbounded = true;
                 UserCode.Fault(Faults.UnboundedList(horizontal, _file, _line, _owner));
             }
         }
-        _measuredUnbounded = false;
+        _window.MeasuredUnbounded = false;
         var room = new Size(
             MathF.Max(0f, size.Width - border.Left - border.Right),
             MathF.Max(0f, size.Height - border.Top - border.Bottom)
         );
         var gutter = ListNode.Layout.Gutter;
-        var mode = horizontal ? gutter.Horizontal : gutter.Vertical;
-        if (!gutter.Keeps(mode))
+        var vertical = !horizontal;
+        if (!gutter.Keeps(vertical))
         {
             ListNode.Gutter = default;
             return ArrangeIn(room, gutterV: 0f, out _);
         }
-        var kept = mode == GutterMode.Always || GutterV(ListNode.Gutter) > 0f;
+        var kept = gutter.Room(vertical) > 0f || GutterV(ListNode.Gutter) > 0f;
         var remeasure = ArrangeIn(room, kept ? gutter.Size : 0f, out var overflows);
-        if (mode != GutterMode.Auto || overflows == kept)
+        if (!gutter.Probes(vertical) || overflows == kept)
             return remeasure;
         ArrangeIn(room, overflows ? gutter.Size : 0f, out _);
         return true;
@@ -345,8 +341,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     internal override void ForgetWidest()
     {
-        _widest = _nextWidest = 0f;
-        _tracked = false;
+        _window.Widest = _window.NextWidest = 0f;
         View.InvalidateMeasure(ListNode);
     }
 
@@ -366,9 +361,9 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         );
         if (_selectionStale)
             TrackSelection();
-        var handle = Handle;
-        var widest = _widest;
-        _nextWidest = 0f;
+        var cell = Cell;
+        var widest = _window.Widest;
+        _window.NextWidest = 0f;
 
         if (g.Count == 0)
         {
@@ -384,14 +379,14 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         {
             HideEmpty();
             var estimatedMax = MathF.Max(0f, ExtentU(g) - g.ViewportU);
-            View.ResolveRequests(ListNode, handle, MainVector(estimatedMax));
+            View.ResolveRequests(ListNode, cell, MainVector(estimatedMax));
             if (!ScrollToIndex(ref g))
                 Realize(ref g);
             for (var round = 0; round < 3; round++)
             {
                 var max = MathF.Max(0f, ExtentU(g) - g.ViewportU);
                 var offset = MainOffset();
-                var wanted = handle.ToEnd ? max : Math.Clamp(offset, 0f, max);
+                var wanted = cell.ToEnd ? max : Math.Clamp(offset, 0f, max);
                 if (wanted == offset)
                     break;
                 SetMainOffset(wanted);
@@ -403,24 +398,27 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         SettleLoose();
         overflows =
             g.Count > 0
-            && ExtentWithout(g, horizontal ? room.Height : room.Width)
-                > g.ViewportU + UiView.Epsilon;
+            && ScrollGutter.Overflows(
+                ExtentWithout(g, horizontal ? room.Height : room.Width),
+                g.ViewportU
+            );
         var extentU = g.Count == 0 ? g.ViewportU : ExtentU(g);
-        handle.ViewportSize = viewport;
-        handle.ExtentSize = horizontal
+        cell.ViewportSize = viewport;
+        cell.ExtentSize = horizontal
             ? new Size(extentU, viewport.Height)
             : new Size(viewport.Width, extentU);
-        View.SettleOffset(ListNode, handle, MainVector(MathF.Max(0f, extentU - g.ViewportU)));
+        View.SettleOffset(ListNode, cell, MainVector(MathF.Max(0f, extentU - g.ViewportU)));
         ArrangeRows(ref g, viewport);
         if (g.Count > 0)
         {
-            _widest = _narrowed || !_tracked ? _nextWidest : MathF.Max(_widest, _nextWidest);
-            _tracked = true;
+            _window.Widest = _window.Narrowed
+                ? _window.NextWidest
+                : MathF.Max(_window.Widest, _window.NextWidest);
         }
-        _narrowed = false;
+        _window.Narrowed = false;
         Order();
         Trim(ref g);
-        return _widest != widest;
+        return _window.Widest != widest;
     }
 
     Vector2 MainVector(float value) => Horizontal ? new Vector2(value, 0f) : new Vector2(0f, value);
@@ -428,7 +426,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     // The rows in view measured across the whole room, whether or not the room is kept, so both ways decide alike.
     float ExtentWithout(in Geometry g, float roomV)
     {
-        if (_props.FixedRowHeight || _first < 0 || _sizes.Count == 0)
+        if (_props.FixedRowHeight || _window.First < 0 || _sizes.Count == 0)
             return ExtentU(g);
         var whole = Measuring(g.ViewportU, roomV, crossExact: true, widest: false);
         var columns = whole.Columns;
@@ -462,15 +460,15 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             lines++;
         }
         if (lines > 0)
-            _estimate = total / lines;
-        return _estimate;
+            _window.Estimate = total / lines;
+        return _window.Estimate;
     }
 
     float RunEnd(float gap)
     {
-        if (_first < 0 || _sizes.Count == 0)
+        if (_window.First < 0 || _sizes.Count == 0)
             return 0f;
-        var u = _startU;
+        var u = _window.StartU;
         for (var i = 0; i < _sizes.Count; i++)
             u += _sizes[i] + gap;
         return u - gap;
@@ -479,48 +477,48 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     float ExtentU(in Geometry g)
     {
         var stride = Estimate() + g.Gap;
-        if (_first < 0 || _sizes.Count == 0)
+        if (_window.First < 0 || _sizes.Count == 0)
             return g.PadU + MathF.Max(0f, g.Lines * stride - g.Gap) + g.PadEndU;
-        var last = _first + _sizes.Count - 1;
+        var last = _window.First + _sizes.Count - 1;
         return g.PadU + RunEnd(g.Gap) + (g.Lines - 1 - last) * stride + g.PadEndU;
     }
 
     float LineStart(int line, float gap)
     {
-        var u = _startU;
-        for (var i = 0; i < line - _first; i++)
+        var u = _window.StartU;
+        for (var i = 0; i < line - _window.First; i++)
             u += _sizes[i] + gap;
         return u;
     }
 
     int LinePast(float u, float gap, out float lineU)
     {
-        lineU = _startU;
+        lineU = _window.StartU;
         for (var i = 0; i < _sizes.Count; i++)
         {
             var end = lineU + _sizes[i];
             if (end > u)
-                return _first + i;
+                return _window.First + i;
             lineU = end + gap;
         }
-        return _first + _sizes.Count;
+        return _window.First + _sizes.Count;
     }
 
     bool AnchorFor(in Geometry g, float start, float viewStart, out int line, out float u)
     {
         var offset = MainOffset();
-        if (offset > 0f && _first >= 0 && _sizes.Count > 0)
+        if (offset > 0f && _window.First >= 0 && _sizes.Count > 0)
         {
             line = LinePast(viewStart, g.Gap, out u);
-            if (line <= _first + _sizes.Count - 1 && u < viewStart + g.ViewportU)
+            if (line <= _window.First + _sizes.Count - 1 && u < viewStart + g.ViewportU)
                 return true;
         }
 
-        if (_heldLine >= 0)
+        if (_window.HeldLine >= 0)
         {
-            line = _heldLine;
-            u = _heldU;
-            _heldLine = -1;
+            line = _window.HeldLine;
+            u = _window.HeldU;
+            _window.HeldLine = -1;
             if (line < g.Lines && u <= viewStart && viewStart - u < g.ViewportU)
                 return false;
         }
@@ -582,22 +580,22 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
         var startMoved = 0f;
         var grown = 0f;
-        var oldLast = _first + _sizes.Count - 1;
-        var firstKept = Math.Max(nextFirst, _first);
-        if (holds && _first >= 0 && firstKept <= Math.Min(nextLast, oldLast))
+        var oldLast = _window.First + _sizes.Count - 1;
+        var firstKept = Math.Max(nextFirst, _window.First);
+        if (holds && _window.First >= 0 && firstKept <= Math.Min(nextLast, oldLast))
         {
             var nextKeptU = u;
             for (var l = nextFirst; l < firstKept; l++)
                 nextKeptU += _nextSizes[l - nextFirst] + g.Gap;
             startMoved = LineStart(firstKept, g.Gap) - nextKeptU;
             for (var l = firstKept; l < anchor; l++)
-                grown += _nextSizes[l - nextFirst] - _sizes[l - _first];
+                grown += _nextSizes[l - nextFirst] - _sizes[l - _window.First];
         }
 
         (_sizes, _nextSizes) = (_nextSizes, _sizes);
         (_cells, _nextCells) = (_nextCells, _cells);
-        _first = nextFirst;
-        _startU = u + startMoved;
+        _window.First = nextFirst;
+        _window.StartU = u + startMoved;
         foreach (var left in _byKey)
             _loose.Add(left.Value);
         _byKey.Clear();
@@ -605,11 +603,11 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         if (!settles)
             return;
         var slide = 0f;
-        if (_first == 0)
-            slide = -_startU;
-        else if (holds && _startU <= 0f)
-            slide = _first * (Estimate() + g.Gap) - _startU;
-        _startU += slide;
+        if (_window.First == 0)
+            slide = -_window.StartU;
+        else if (holds && _window.StartU <= 0f)
+            slide = _window.First * (Estimate() + g.Gap) - _window.StartU;
+        _window.StartU += slide;
         ShiftOffset(grown + slide);
     }
 
@@ -731,9 +729,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var crossAvail = g.CrossExact
             ? UiView.Stretched(node, horizontal, cellV)
             : Avail.MaxContent;
-        var size = horizontal
-            ? View.Measure(node, mainAvail, crossAvail)
-            : View.Measure(node, crossAvail, mainAvail);
+        var size = View.Measure(node, mainAvail, crossAvail, horizontal);
         natural = 0f;
         if (g.Widest)
         {
@@ -742,14 +738,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             node.PctBasis = horizontal
                 ? new Vector2(basis.X, float.NaN)
                 : new Vector2(float.NaN, basis.Y);
-            natural =
-                (
-                    horizontal
-                        ? View.Measure(node, mainAvail, Avail.MaxContent).Height
-                        : View.Measure(node, Avail.MaxContent, mainAvail).Width
-                ) + marginV;
+            var across = View.Measure(node, mainAvail, Avail.MaxContent, horizontal);
+            natural = (horizontal ? across.Height : across.Width) + marginV;
             node.PctBasis = basis;
-            _nextWidest = MathF.Max(_nextWidest, natural);
+            _window.NextWidest = MathF.Max(_window.NextWidest, natural);
         }
         return size;
     }
@@ -776,7 +768,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         if (!g.Widest)
             return;
         var host = HostOf(row);
-        _narrowed |= natural < host.Natural - UiView.Epsilon;
+        _window.Narrowed |= natural < host.Natural - UiView.Epsilon;
         host.Natural = natural;
     }
 
@@ -804,7 +796,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         }
 
         var columns = g.Columns;
-        var u = _startU;
+        var u = _window.StartU;
         for (var line = 0; line < _sizes.Count; line++)
         {
             var size = _sizes[line];
@@ -823,8 +815,8 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             var size = MeasureRow(ref g, kept);
             var estimated = keptLine * (Estimate() + g.Gap);
             var keptU =
-                keptLine < _first
-                    ? MathF.Min(estimated, _startU - size - g.Gap)
+                keptLine < _window.First
+                    ? MathF.Min(estimated, _window.StartU - size - g.Gap)
                     : MathF.Max(estimated, RunEnd(g.Gap) + g.Gap);
             ArrangeRow(ref g, kept, keptU, at % columns, size, toView, snapped);
         }
@@ -868,16 +860,16 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     bool ScrollToIndex(ref Geometry g)
     {
-        var handle = Handle;
-        var index = handle.ToIndex;
+        var cell = Cell;
+        var index = cell.ToIndex;
         if (index < 0 || g.ViewportU <= 0f)
             return false;
-        var align = handle.ToIndexAlign;
-        var animate = handle.ToIndexAnimate && View.Context.SmoothScrolling;
-        handle.ToIndex = -1;
-        if (!handle.ToIndexShown && _props.Items is IShownIndexes shown)
+        var align = cell.ToIndexAlign;
+        var animate = cell.ToIndexAnimate && View.Context.SmoothScrolling;
+        cell.ToIndex = -1;
+        if (!cell.ToIndexShown && _props.Items is IShownIndexes shown)
             index = shown.ShownIndex(index);
-        handle.ToIndexShown = false;
+        cell.ToIndexShown = false;
         if ((uint)index >= (uint)g.Count)
             return false;
 
@@ -886,14 +878,14 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         float u;
         float size;
         if (
-            _first >= 0
-            && line >= _first
-            && line < _first + _sizes.Count
-            && _cells[(line - _first) * g.Columns] is not null
+            _window.First >= 0
+            && line >= _window.First
+            && line < _window.First + _sizes.Count
+            && _cells[(line - _window.First) * g.Columns] is not null
         )
         {
             u = LineStart(line, g.Gap);
-            size = _sizes[line - _first];
+            size = _sizes[line - _window.First];
         }
         else
         {
@@ -903,7 +895,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             SetMainOffset(MathF.Max(0f, from + Reach(g, u, size, from, align)));
             Realize(ref g, line, u);
             u = LineStart(line, g.Gap);
-            size = _sizes[line - _first];
+            size = _sizes[line - _window.First];
         }
         var offset = MainOffset();
         var target = MathF.Max(0f, offset + Reach(g, u, size, offset, align));
@@ -915,10 +907,11 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         target = MainOffset();
         SetMainOffset(from);
         Realize(ref g);
-        var current = Handle.Current;
-        View.GlideFor(
-            handle,
-            Horizontal ? new Vector2(target, current.Y) : new Vector2(current.X, target)
+        var current = Cell.Current;
+        View.MoveTo(
+            cell,
+            Horizontal ? new Vector2(target, current.Y) : new Vector2(current.X, target),
+            animate: true
         );
         return true;
     }
@@ -959,10 +952,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     void FocusPending()
     {
-        if (!_pendingFocus.IsKeyed)
+        if (!_focus.Pending.IsKeyed)
             return;
-        var key = _pendingFocus;
-        _pendingFocus = default;
+        var key = _focus.Pending;
+        _focus.Pending = default;
         Node? target = null;
         for (var i = 0; i < _cells.Count; i++)
         {
@@ -972,14 +965,14 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 break;
             }
         }
-        if (_pendingHandoff)
+        if (_focus.Handoff)
             target ??= Keep(key);
         if (target is null || HostOf(target).Root is not { } root)
             return;
-        if (_pendingHandoff)
-            View.HandFocus(root, _pendingFocusVisible);
+        if (_focus.Handoff)
+            View.HandFocus(root, _focus.PendingVisible);
         else
-            View.Focus(root, FocusCause.Arrow, _pendingFocusVisible);
+            View.Focus(root, FocusCause.Arrow, _focus.PendingVisible);
     }
 
     Node? Keep(UiKey key)
@@ -1045,7 +1038,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         for (var i = 0; i < _cells.Count; i++)
         {
             if (_cells[i] is { } row && row.Site.Key == key)
-                return _first * columns + i;
+                return _window.First * columns + i;
         }
         var items = _props.Items;
         var count = items.Count;
@@ -1060,7 +1053,8 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     void Order()
     {
         Node? previous = null;
-        var keptBefore = _kept is { } kept && HostOf(kept).At / Columns < _first ? kept : null;
+        var keptBefore =
+            _kept is { } kept && HostOf(kept).At / Columns < _window.First ? kept : null;
         if (keptBefore is not null)
             Place(keptBefore, ref previous);
         for (var i = 0; i < _cells.Count; i++)
@@ -1096,12 +1090,12 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 realized++;
         }
         var window = g.Bounded ? g.ViewportU + 2f * g.Cache : float.PositiveInfinity;
-        _poolKeeps =
-            float.IsFinite(window) && window >= _poolWindow
-                ? Math.Max(_poolKeeps, realized)
+        _window.PoolKeeps =
+            float.IsFinite(window) && window >= _window.PoolWindow
+                ? Math.Max(_window.PoolKeeps, realized)
                 : realized;
-        _poolWindow = window;
-        while (_spares.Count > _poolKeeps)
+        _window.PoolWindow = window;
+        while (_spares.Count > _window.PoolKeeps)
             View.Unmount(_spares.Pop());
     }
 
@@ -1145,7 +1139,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 or ItemsChangeKind.Replace
                 or ItemsChangeKind.Reset
         )
-            _widest = 0f;
+            _window.Widest = 0f;
         if (change.Kind == ItemsChangeKind.Reset)
             Hold();
         else if (change.Kind == ItemsChangeKind.Replace)
@@ -1192,12 +1186,12 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 Retire(kept);
             }
         }
-        if (ListNode.Scroller is { } handle && handle.ToIndex >= 0)
+        if (ListNode.Scroller is { } cell && cell.ToIndex >= 0)
         {
             if (change.Kind == ItemsChangeKind.Reset)
-                handle.ToIndex = -1;
-            else if (handle.ToIndexShown || _props.Items is not IShownIndexes)
-                handle.ToIndex = Math.Max(-1, change.Follow(handle.ToIndex));
+                cell.ToIndex = -1;
+            else if (cell.ToIndexShown || _props.Items is not IShownIndexes)
+                cell.ToIndex = Math.Max(-1, change.Follow(cell.ToIndex));
         }
     }
 
@@ -1211,12 +1205,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     void Hold()
     {
-        if (_first >= 0 && _sizes.Count > 0)
+        if (_window.First >= 0 && _sizes.Count > 0)
         {
-            var viewStart =
-                MainOffset()
-                - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
-            _heldLine = LinePast(viewStart, Gap, out _heldU);
+            var viewStart = ViewStart;
+            _window.HeldLine = LinePast(viewStart, Gap, out _window.HeldU);
         }
         Loosen(stale: false);
     }
@@ -1244,7 +1236,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var columns = Columns;
         for (var i = 0; i < _cells.Count; i++)
         {
-            var at = _first * columns + i;
+            var at = _window.First * columns + i;
             if (at < index || at >= index + count || _cells[i] is not { } row)
                 continue;
             ReplaceRow(row, at);
@@ -1264,25 +1256,25 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         HostOf(row).Stale = true;
         if (View.HoldsFocus(row))
         {
-            _pendingFocus = KeyAt(at);
-            _pendingHandoff = true;
-            _pendingFocusVisible =
+            _focus.Pending = KeyAt(at);
+            _focus.Handoff = true;
+            _focus.PendingVisible =
                 View.Focused is { } focused && (focused._states & InputStates.FocusVisible) != 0;
         }
     }
 
     void Inserted(int index, int count)
     {
-        if (_first < 0 || _sizes.Count == 0)
+        if (_window.First < 0 || _sizes.Count == 0)
             return;
-        var at = index - _first;
+        var at = index - _window.First;
         if (at >= _sizes.Count)
             return;
         if (at < 0)
         {
-            _first += count;
+            _window.First += count;
             var moved = count * (Estimate() + Gap);
-            _startU += moved;
+            _window.StartU += moved;
             ShiftOffset(moved);
             return;
         }
@@ -1295,20 +1287,18 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     void Removed(int index, int count, bool moving)
     {
-        if (_first < 0 || _sizes.Count == 0)
+        if (_window.First < 0 || _sizes.Count == 0)
             return;
         var gap = Gap;
-        var startIndex = index - _first;
-        var endIndex = index + count - _first;
+        var startIndex = index - _window.First;
+        var endIndex = index + count - _window.First;
         var moved = 0f;
         if (endIndex > 0 && startIndex < _sizes.Count)
         {
             var start = Math.Max(startIndex, 0);
             var end = Math.Min(endIndex, _sizes.Count);
-            var viewStart =
-                MainOffset()
-                - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
-            var u = _startU;
+            var viewStart = ViewStart;
+            var u = _window.StartU;
             for (var i = 0; i < end; i++)
             {
                 u += _sizes[i];
@@ -1332,13 +1322,16 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         if (startIndex < 0)
         {
             var before = Math.Min(-startIndex, count);
-            _first -= before;
-            var startU = _first == 0 ? 0f : MathF.Max(0f, _startU - before * (Estimate() + gap));
-            moved += startU - _startU;
-            _startU = startU;
+            _window.First -= before;
+            var startU =
+                _window.First == 0
+                    ? 0f
+                    : MathF.Max(0f, _window.StartU - before * (Estimate() + gap));
+            moved += startU - _window.StartU;
+            _window.StartU = startU;
         }
         if (_sizes.Count == 0)
-            _first = -1;
+            _window.First = -1;
         ShiftOffset(moved);
     }
 
@@ -1350,10 +1343,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             return;
         if (e.Pointer.Kind != PointerKind.Mouse)
         {
-            _tapping = true;
-            _tapPointer = e.Pointer;
-            _tapKey = row.Site.Key;
-            _tapStart = e.ViewPosition;
+            _tap.Active = true;
+            _tap.Pointer = e.Pointer;
+            _tap.Key = row.Site.Key;
+            _tap.Start = e.ViewPosition;
             return;
         }
         Pick(row.Site.Key, e.Modifiers);
@@ -1363,22 +1356,22 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     void PointerUp(ref PointerEvent e)
     {
-        if (!_tapping || e.Pointer != _tapPointer)
+        if (!_tap.Active || e.Pointer != _tap.Pointer)
             return;
-        _tapping = false;
+        _tap.Active = false;
         if (
             RowAt(e.ViewPosition, out _, out var inner) is { } row
             && !inner
-            && row.Site.Key == _tapKey
-            && Vector2.Distance(e.ViewPosition, _tapStart) <= GestureSlop.Tap
+            && row.Site.Key == _tap.Key
+            && Vector2.Distance(e.ViewPosition, _tap.Start) <= GestureSlop.Tap
         )
             Pick(row.Site.Key, e.Modifiers);
     }
 
     void PointerCanceled(ref PointerEvent e)
     {
-        if (e.Pointer == _tapPointer)
-            _tapping = false;
+        if (e.Pointer == _tap.Pointer)
+            _tap.Active = false;
     }
 
     // A pressable inside the row, not its root, owns the press: it neither selects nor activates the row.
@@ -1406,23 +1399,23 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     void Pick(UiKey key, ModifierKeys modifiers)
     {
-        _cursor = key;
+        _focus.Cursor = key;
         switch (_props.SelectionMode)
         {
             case SelectionMode.Single:
                 Report(SelectionAction.Replace, key, key);
-                _anchor = key;
+                _focus.Anchor = key;
                 break;
             case SelectionMode.Multiple when (modifiers & ModifierKeys.Control) != 0:
                 Report(SelectionAction.Toggle, key, key);
-                _anchor = key;
+                _focus.Anchor = key;
                 break;
             case SelectionMode.Multiple when (modifiers & ModifierKeys.Shift) != 0:
-                Report(SelectionAction.Range, key, _anchor.IsKeyed ? _anchor : key);
+                Report(SelectionAction.Range, key, _focus.Anchor.IsKeyed ? _focus.Anchor : key);
                 break;
             case SelectionMode.Multiple:
                 Report(SelectionAction.Replace, key, key);
-                _anchor = key;
+                _focus.Anchor = key;
                 break;
         }
     }
@@ -1507,7 +1500,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                     return;
                 var toggled = KeyAt(current);
                 Report(SelectionAction.Toggle, toggled, toggled);
-                _anchor = toggled;
+                _focus.Anchor = toggled;
                 Take(ref e);
                 return;
             case Key.Enter when !control && !other:
@@ -1557,7 +1550,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 return host.At;
             }
         }
-        return IndexOfKey(_cursor);
+        return IndexOfKey(_focus.Cursor);
     }
 
     int Navigable(int index, int step, int count)
@@ -1574,30 +1567,29 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     Node? RealizedRoot(int index)
     {
-        var cell = index - _first * Columns;
-        return _first >= 0 && cell >= 0 && cell < _cells.Count && _cells[cell] is { } row
+        var cell = index - _window.First * Columns;
+        return _window.First >= 0 && cell >= 0 && cell < _cells.Count && _cells[cell] is { } row
             ? HostOf(row).Root
             : null;
     }
 
     int Page(int current, bool down, int count)
     {
-        if (_first < 0 || _sizes.Count == 0)
+        if (_window.First < 0 || _sizes.Count == 0)
             return down ? count - 1 : 0;
         var columns = Columns;
         var gap = Gap;
-        var pad = Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top;
-        var viewport = Horizontal ? Handle.ViewportSize.Width : Handle.ViewportSize.Height;
-        var viewStart = MainOffset() - pad;
+        var viewport = Horizontal ? Cell.ViewportSize.Width : Cell.ViewportSize.Height;
+        var viewStart = ViewStart;
         var viewEnd = viewStart + viewport;
         var whole = -1;
-        var u = _startU;
+        var u = _window.StartU;
         for (var line = 0; line < _sizes.Count; line++)
         {
             var end = u + _sizes[line];
             var inView = u >= viewStart - 0.5f && end <= viewEnd + 0.5f;
             if (inView && (down || whole < 0))
-                whole = _first + line;
+                whole = _window.First + line;
             u = end + gap;
         }
         if (whole < 0)
@@ -1654,32 +1646,25 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     void MoveTo(int target, bool rowFocused)
     {
         var key = KeyAt(target);
-        _cursor = key;
+        _focus.Cursor = key;
         if (_props.SelectionMode == SelectionMode.Single)
         {
             Report(SelectionAction.Replace, key, key);
-            _anchor = key;
+            _focus.Anchor = key;
         }
-        var handle = Handle;
-        handle.ClearRequests();
-        handle.ToEnd = false;
-        handle.ToIndex = target;
-        handle.ToIndexAlign = ScrollAlign.Nearest;
-        handle.ToIndexAnimate = false;
-        handle.ToIndexShown = true;
-        handle.Invalidate();
+        Cell.ScrollToShown(target);
         if (!rowFocused)
             return;
         if (RealizedRoot(target) is { } root && root.IsMounted)
         {
-            _pendingFocus = default;
+            _focus.Pending = default;
             View.Focus(root, FocusCause.Arrow, visible: true);
         }
         else
         {
-            _pendingFocus = key;
-            _pendingHandoff = false;
-            _pendingFocusVisible = true;
+            _focus.Pending = key;
+            _focus.Handoff = false;
+            _focus.PendingVisible = true;
         }
     }
 
@@ -1696,8 +1681,6 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         _dependencies.Clear();
         _props = default;
         _selectionStale = true;
-        _first = -1;
-        _startU = 0f;
         _sizes.Clear();
         _cells.Clear();
         _nextSizes.Clear();
@@ -1707,19 +1690,47 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         _rowNodes.Clear();
         _byKey.Clear();
         _kept = _empty = null;
-        _estimate = FirstEstimate;
-        _widest = _nextWidest = 0f;
-        _reportedUnbounded = _measuredUnbounded = _narrowed = _tracked = false;
-        _poolKeeps = 0;
-        _poolWindow = 0f;
-        _heldLine = -1;
-        _pendingFocus = _cursor = _anchor = _tapKey = default;
-        _tapping = false;
+        _window = new();
+        _focus = default;
+        _tap = default;
         _typedLength = 0;
         _owner = null;
         _view = null;
         _node = null;
         Pool<ListPayload<TItem>>.Return(this);
+    }
+
+    struct WindowState()
+    {
+        public int First = -1;
+        public float StartU;
+        public float Estimate = FirstEstimate;
+        public float Widest;
+        public float NextWidest;
+        public bool Narrowed;
+        public bool ReportedUnbounded;
+        public bool MeasuredUnbounded;
+        public int PoolKeeps;
+        public float PoolWindow;
+        public int HeldLine = -1;
+        public float HeldU;
+    }
+
+    struct FocusState
+    {
+        public UiKey Pending;
+        public bool PendingVisible;
+        public bool Handoff;
+        public UiKey Cursor;
+        public UiKey Anchor;
+    }
+
+    struct TapState
+    {
+        public bool Active;
+        public Pointer Pointer;
+        public UiKey Key;
+        public Vector2 Start;
     }
 
     struct Geometry

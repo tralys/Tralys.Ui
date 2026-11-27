@@ -21,14 +21,10 @@ internal sealed class GridPayload : NodePayload
     public static ref readonly GridStyle Of(Node grid) =>
         ref grid.Payload is GridPayload payload ? ref payload.Style : ref None;
 
-    public bool Write(UiView view, Node node, in GridStyle style)
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WriteNow(view, node, style);
-        var nudged = style;
-        nudge.Nudge(node, ref nudged);
-        return WriteNow(view, node, nudged);
-    }
+    public bool Write(UiView view, Node node, in GridStyle style) =>
+        WriteNudge.TryNudge(node, style, out var nudged)
+            ? WriteNow(view, node, nudged)
+            : WriteNow(view, node, style);
 
     bool WriteNow(UiView view, Node node, in GridStyle style)
     {

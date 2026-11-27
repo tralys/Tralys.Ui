@@ -129,7 +129,8 @@ internal partial record struct InheritStyle
 }
 
 [FramePath]
-internal record struct InteractionProps
+[Compared]
+internal partial record struct InteractionProps
 {
     public Callback OnClick;
     public PressMode PressMode;
@@ -254,6 +255,26 @@ internal record struct ResolvedStyle
             TextAlign = align,
             PointerEvents = pointer,
         };
+
+    public readonly Fonts.TextStyle TextStyle(
+        TextServices text,
+        Paint fill,
+        float strokeWidth = 0f,
+        Paint stroke = default
+    ) =>
+        new(
+            text.Resolve(
+                FontFamily,
+                FontWeight == 0 ? Fonts.FontWeight.Normal : FontWeight,
+                FontStyle
+            ),
+            FontSize > 0f ? FontSize : 14f,
+            fill,
+            strokeWidth,
+            stroke,
+            TabularDigits,
+            (int)MathF.Round(LetterSpacing * 1000f)
+        );
 
     public readonly ResolvedStyle Under(in InheritStyle own)
     {

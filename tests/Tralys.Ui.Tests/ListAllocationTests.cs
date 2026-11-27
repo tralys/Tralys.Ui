@@ -15,7 +15,7 @@ public sealed class ListAllocationTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     height: 400,
@@ -46,7 +46,7 @@ public sealed class ListAllocationTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         command,
@@ -83,7 +83,7 @@ public sealed class ListAllocationTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     selectionMode: SelectionMode.Single,
@@ -117,7 +117,7 @@ public sealed class ListAllocationTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     selectionMode: SelectionMode.Single,
@@ -165,7 +165,7 @@ public sealed class ListAllocationTests
             {
                 if ((model.Count & 1) == 0)
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: LineSlots.Rows,
                         height: 200
@@ -240,7 +240,7 @@ public sealed class ListAllocationTests
                 using (ui.Box(direction: Direction.Row))
                 {
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: LineSlots.Rows,
                         width: 200,
@@ -248,7 +248,7 @@ public sealed class ListAllocationTests
                         id: "virtual"
                     );
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: LineSlots.Rows,
                         realizeAll: true,
@@ -432,7 +432,7 @@ public sealed class ListAllocationTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: items,
+                    items: ItemsSource.From(items),
                     itemKey: ByReference,
                     row: LinesAndDividers,
                     scroll: scroll = ui.ScrollHandle(),
@@ -473,7 +473,7 @@ public sealed class ListAllocationTests
                 var scroll = ui.ScrollHandle();
                 state.Scroll = scroll;
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     scroll: scroll,

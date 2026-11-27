@@ -54,9 +54,6 @@ internal partial record struct EditorProps
     public int MaxBytes;
 
     [Reads]
-    public int TabIndex;
-
-    [Reads]
     public NodeRef Next;
 
     [Reads("DrawsLike")]
@@ -68,13 +65,12 @@ internal partial record struct EditorProps
     [Reads("DrawsLike")]
     public Paint PlaceholderColor;
 
-    public readonly bool Masking => Masked || Kind == TextInputKind.Password;
+    public readonly bool Secret => Masked || Kind == TextInputKind.Password;
 }
 
 [FramePath]
-internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarget
+internal sealed class EditorPayload : NodePayload, IEditCommandTarget
 {
-    const char MaskChar = '\u2022';
     const int Unsynced = -1;
     static readonly long BlinkTicks = TimeSpan.FromMilliseconds(530).Ticks;
 
@@ -89,11 +85,8 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     internal EditorProps Props;
     internal Node? Node;
     internal UiView? View;
-    internal RenderCommandBuffer? CaretCommands;
-    internal int CaretSpan = -1;
-    internal long CaretSpanList;
+    internal RecordedSpan CaretRecorded;
     internal bool CaretDirty;
-    internal Size CaretRecordedSize;
     internal bool Reconciling;
     internal bool Leaving;
     internal bool ByContact;
@@ -110,12 +103,9 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     TextAlign _align;
     float _lineHeight = float.NaN;
 
-    int _displayVersion = -1;
-    bool _displayMasked;
-    char[] _mask = [];
-    int[] _stops = [];
-    int _stopCount;
-    Rect[] _rects = new Rect[4];
+    MaskedDisplay _mask = new();
+    DragSelection _drag;
+    Rect[] _rects = [];
     int _paintedStart = -1;
     int _paintedEnd = -1;
 
@@ -132,12 +122,6 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     TimeSpan _blinkStart;
     bool _caretOn = true;
 
-    bool _selecting;
-    Pointer _selectingPointer;
-    DragUnit _dragUnit;
-    int _wordStart;
-    int _wordEnd;
-    bool _pressByContact;
     int _shownCaret;
     int _shownAnchor;
 
@@ -146,6 +130,13 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         _display = new TextBuffer(style);
         _placeholder = new TextBuffer(style);
     }
+
+    UiView Live => View ?? throw Unrented();
+
+    Node Owner => Node ?? throw Unrented();
+
+    static InvalidOperationException Unrented() =>
+        new("An editable text's payload is used only while its node holds it.");
 
     internal Handler<PointerEvent> OnPointerDown =>
         Handler<PointerEvent>.Of(
@@ -174,7 +165,16 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     internal Handler<KeyEvent> OnKeyDown =>
         Handler<KeyEvent>.Of(this, static (EditorPayload p, ref KeyEvent e) => p.KeyDown(ref e));
 
-    internal static EditorPayload Rent(UiView view, Node node)
+    internal static EditorPayload Of(UiView view, Node node)
+    {
+        if (node.Payload is EditorPayload held)
+            return held;
+        var payload = Rent(view, node);
+        node.Payload = payload;
+        return payload;
+    }
+
+    static EditorPayload Rent(UiView view, Node node)
     {
         var payload =
             Pool<EditorPayload>.TryRent()
@@ -206,11 +206,8 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         Props = default;
         Node = null;
         View = null;
-        CaretCommands?.Release();
-        CaretSpan = -1;
-        CaretSpanList = 0;
+        CaretRecorded.Release();
         CaretDirty = false;
-        CaretRecordedSize = default;
         Reconciling = Leaving = ByContact = false;
         _written = false;
         _text = null;
@@ -218,8 +215,9 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         _commitPending = false;
         _lineHeight = float.NaN;
         _align = default;
-        _displayVersion = -1;
-        _displayMasked = false;
+        _mask.Release();
+        _drag = default;
+        SharedArrays<Rect>.Release(ref _rects);
         _paintedStart = _paintedEnd = -1;
         _width = float.NaN;
         _height = 0f;
@@ -228,8 +226,6 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         _upstream = false;
         _column = float.NaN;
         _caretOn = true;
-        _selecting = false;
-        _pressByContact = false;
         _shownCaret = _shownAnchor = 0;
         Pool<EditorPayload>.Return(this);
     }
@@ -249,11 +245,11 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
 
     bool SelectionShown => Focused && Editor.HasSelection && _selectionFill.IsVisible;
 
-    internal TextInputKind InputKind => Props.Masking ? TextInputKind.Password : Props.Kind;
+    internal TextInputKind InputKind => Props.Secret ? TextInputKind.Password : Props.Kind;
 
     bool LinesMove => Props.Multiline || Props.Wrap;
 
-    bool CanCopy => Editor.HasSelection && !Props.Masking;
+    bool CanCopy => Editor.HasSelection && !Props.Secret;
 
     bool CanCut => CanCopy && !Props.ReadOnly;
 
@@ -262,30 +258,20 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     bool CanRedo => !Props.ReadOnly && Editor.CanRedo;
 
     internal bool Write(
-        UiView view,
-        Node node,
         ObservableText text,
         in EditorProps props,
         ReadOnlySpan<char> placeholder
-    )
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WriteNow(view, node, text, props, placeholder);
-        var nudged = props;
-        nudge.Nudge(node, ref nudged);
-        return WriteNow(view, node, text, nudged, placeholder);
-    }
+    ) =>
+        WriteNudge.TryNudge(Owner, props, out var nudged)
+            ? WriteNow(text, nudged, placeholder)
+            : WriteNow(text, props, placeholder);
 
-    bool WriteNow(
-        UiView view,
-        Node node,
-        ObservableText text,
-        in EditorProps props,
-        ReadOnlySpan<char> placeholder
-    )
+    bool WriteNow(ObservableText text, in EditorProps props, ReadOnlySpan<char> placeholder)
     {
+        var view = Live;
+        var node = Owner;
         var changed = false;
-        if (Props != props)
+        if (!Props.Same(props))
         {
             var old = Props;
             Props = props;
@@ -293,9 +279,9 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             Editor.MaxLength = props.MaxLength;
             Editor.MaxBytes = props.MaxBytes;
             Editor.AcceptsLineBreaks = props.Multiline;
-            if (props.Masking != old.Masking || !_written)
-                Editor.SetMasked(props.Masking);
-            if (props.ReadOnly != old.ReadOnly || props.Masking != old.Masking)
+            if (props.Secret != old.Secret || !_written)
+                Editor.SetMasked(props.Secret);
+            if (props.ReadOnly != old.ReadOnly || props.Secret != old.Secret)
                 view.EditStateChanged();
             if (!old.LaysOutLike(props))
             {
@@ -342,7 +328,7 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         return changed;
     }
 
-    internal void Reconcile(UiView view)
+    internal void Reconcile()
     {
         Reconciling = false;
         if (Node is not { IsMounted: true } || _text is not { } text || text.Version == _synced)
@@ -352,25 +338,22 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         if (!Editor.Replace(text.Span))
         {
             if (caret is { } at)
-                PlaceCaret(view, at);
+                PlaceCaret(at);
             return;
         }
-        _upstream = false;
-        _column = float.NaN;
-        TextChanged(view);
-        ReportSelection(view);
+        TextChanged();
+        ReportSelection();
         _commitPending = true;
-        Commit(view);
+        Commit();
         if (caret is { } placed)
-            PlaceCaret(view, placed);
+            PlaceCaret(placed);
     }
 
-    void Edited(UiView view)
+    void Edited()
     {
-        _upstream = false;
-        _column = float.NaN;
-        TextChanged(view);
+        TextChanged();
         _commitPending = true;
+        var view = Live;
         if (_text is { } text)
         {
             view.Write(text, Editor.Text);
@@ -379,16 +362,19 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             else
                 view.QueueReconcile(this);
         }
-        ReportSelection(view);
+        ReportSelection();
         if (!Props.OnEdit.IsEmpty)
             view.Raise(Props.OnEdit);
     }
 
-    void TextChanged(UiView view)
+    void TextChanged()
     {
+        _upstream = false;
+        _column = float.NaN;
+        var view = Live;
         view.EditStateChanged();
         _reveal = true;
-        RestartBlink(view);
+        RestartBlink();
         if (Node is { IsMounted: true } node)
         {
             view.InvalidateMeasure(node);
@@ -397,13 +383,14 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         }
     }
 
-    void Moved(UiView view, bool keepColumn = false)
+    void Moved(bool keepColumn = false)
     {
+        var view = Live;
         view.EditStateChanged();
         if (!keepColumn)
             _column = float.NaN;
         _reveal = true;
-        RestartBlink(view);
+        RestartBlink();
         if (Node is { IsMounted: true } node)
         {
             view.MarkCaret(node);
@@ -412,33 +399,34 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
                 : _paintedStart >= 0;
             if (selectionStale)
                 view.MarkPaint(node);
-            if (!float.IsNaN(_width) && LaidOut(view))
-                Scroll(view, node);
+            if (!float.IsNaN(_width) && LaidOut())
+                Scroll();
         }
-        ReportSelection(view);
+        ReportSelection();
     }
 
-    void ReportSelection(UiView view)
+    void ReportSelection()
     {
         if (Editor.Caret == _shownCaret && Editor.Anchor == _shownAnchor)
             return;
         _shownCaret = Editor.Caret;
         _shownAnchor = Editor.Anchor;
         if (!Props.OnSelectionChange.IsEmpty)
-            view.Raise(Props.OnSelectionChange, new TextSelection(_shownAnchor, _shownCaret));
+            Live.Raise(Props.OnSelectionChange, new TextSelection(_shownAnchor, _shownCaret));
     }
 
-    internal void Commit(UiView view)
+    internal void Commit()
     {
         if (!_commitPending)
             return;
         _commitPending = false;
         if (!Props.OnCommit.IsEmpty)
-            view.Raise(Props.OnCommit);
+            Live.Raise(Props.OnCommit);
     }
 
-    void RestartBlink(UiView view)
+    void RestartBlink()
     {
+        var view = Live;
         _blinkStart = view.Context.Now;
         if (_caretOn)
             return;
@@ -447,7 +435,7 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             view.MarkCaret(node);
     }
 
-    internal void Blink(UiView view, TimeSpan now)
+    internal void Blink(TimeSpan now)
     {
         if (!CaretShown || Node is not { } node)
             return;
@@ -455,10 +443,10 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         if (on == _caretOn)
             return;
         _caretOn = on;
-        view.MarkCaret(node);
+        Live.MarkCaret(node);
     }
 
-    internal void StatesChanged(UiView view, Node node, InputStates changed)
+    public override void StatesChanged(UiView view, Node node, InputStates changed)
     {
         if ((changed & InputStates.Focused) == 0)
             return;
@@ -481,54 +469,48 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
                 Editor.SelectAll();
                 _upstream = false;
             }
-            ByContact = change.Cause == FocusCause.Pointer && _pressByContact;
-            Moved(view);
+            ByContact = change.Cause == FocusCause.Pointer && _drag.ByContact;
+            Moved();
             return;
         }
 
-        EndSelecting(view);
+        EndSelecting();
         view.StopTyping(this);
-        Commit(view);
+        Commit();
     }
 
-    internal void Detached(UiView view)
+    public override void Detached(UiView view)
     {
-        _selecting = false;
+        _drag.Stop();
         view.StopTyping(this);
         if (_commitPending)
             view.QueueLeft(this);
+        view.ForgetReconcile(this);
     }
 
-    internal void CaretToEnd(UiView view) => CaretTo(view, Index.End);
+    internal void CaretToEnd() => MoveTo(Editor.Length, extend: false, upstream: false);
 
-    void CaretTo(UiView view, Index at)
-    {
-        Editor.MoveCaret(at.GetOffset(Editor.Length), extend: false);
-        _upstream = false;
-        Moved(view);
-    }
-
-    void PlaceCaret(UiView view, Index at)
+    void PlaceCaret(Index at)
     {
         Editor.PlaceCaret(at.GetOffset(Editor.Length));
         _upstream = false;
-        Moved(view);
+        Moved();
     }
 
-    internal bool TypeText(UiView view, ReadOnlySpan<char> text)
+    internal bool TypeText(ReadOnlySpan<char> text)
     {
         if (Props.ReadOnly)
             return false;
         if (Editor.Type(text))
-            Edited(view);
+            Edited();
         return true;
     }
 
     void KeyDown(ref KeyEvent e)
     {
-        if (View is not { } view)
+        if (View is null)
             return;
-        if (Handle(view, e.Key, e.Modifiers))
+        if (Handle(e.Key, e.Modifiers))
         {
             e.StopPropagation();
             e.PreventDefault();
@@ -549,18 +531,18 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
                 or (>= Key.NumPad0 and <= Key.Divide)
                 or (>= Key.OemSemicolon and <= Key.OemQuotes);
 
-    bool Handle(UiView view, Key key, ModifierKeys modifiers)
+    bool Handle(Key key, ModifierKeys modifiers)
     {
         if (key == Key.Escape)
         {
             if (Props.OnEscape.IsEmpty)
                 return false;
-            Commit(view);
-            view.Raise(Props.OnEscape);
+            Commit();
+            Live.Raise(Props.OnEscape);
             return true;
         }
         if (key == Key.Enter)
-            return Enter(view);
+            return Enter();
         if ((modifiers & (ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return false;
 
@@ -569,74 +551,72 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         switch (key)
         {
             case Key.Left or Key.Right:
-                Step(view, key == Key.Right, control, shift);
+                Step(key == Key.Right, control, shift);
                 return true;
             case Key.Up or Key.Down when LinesMove:
             {
-                var index = LineStep(view, key == Key.Down, out var upstream);
-                MoveTo(view, index, shift, upstream, keepColumn: true);
+                var index = LineStep(key == Key.Down, out var upstream);
+                MoveTo(index, shift, upstream, keepColumn: true);
                 return true;
             }
             case Key.Home or Key.End when control:
-                MoveTo(view, key == Key.End ? Editor.Length : 0, shift, upstream: false);
+                MoveTo(key == Key.End ? Editor.Length : 0, shift, upstream: false);
                 return true;
             case Key.Home or Key.End:
             {
-                var index = LineEdge(view, key == Key.End, out var upstream);
-                MoveTo(view, index, shift, upstream);
+                var index = LineEdge(key == Key.End, out var upstream);
+                MoveTo(index, shift, upstream);
                 return true;
             }
             case Key.BackSpace:
-                return Erase(view, forward: false, word: control);
+                return Erase(forward: false, word: control);
             case Key.Delete when shift && !control:
-                return Perform(view, EditCommand.Cut);
+                return Perform(EditCommand.Cut);
             case Key.Delete:
-                return Erase(view, forward: true, word: control);
+                return Erase(forward: true, word: control);
             case Key.Insert when control && !shift:
-                return Perform(view, EditCommand.Copy);
+                return Perform(EditCommand.Copy);
             case Key.Insert when shift && !control:
-                return Perform(view, EditCommand.Paste);
+                return Perform(EditCommand.Paste);
             case Key.X when control && !shift:
-                return Perform(view, EditCommand.Cut);
+                return Perform(EditCommand.Cut);
             case Key.C when control && !shift:
-                return Perform(view, EditCommand.Copy);
+                return Perform(EditCommand.Copy);
             case Key.V when control && !shift:
-                return Perform(view, EditCommand.Paste);
+                return Perform(EditCommand.Paste);
             case Key.A when control && !shift:
-                return Perform(view, EditCommand.SelectAll);
+                return Perform(EditCommand.SelectAll);
             case Key.Z when control:
-                return Perform(view, shift ? EditCommand.Redo : EditCommand.Undo);
+                return Perform(shift ? EditCommand.Redo : EditCommand.Undo);
             case Key.Y when control && !shift:
-                return Perform(view, EditCommand.Redo);
+                return Perform(EditCommand.Redo);
             default:
                 return false;
         }
     }
 
-    bool Enter(UiView view)
+    bool Enter()
     {
         if (Props.ReadOnly)
             return false;
         if (Props.Next.Focus())
             return true;
-        Commit(view);
+        Commit();
         if (!Props.OnSubmit.IsEmpty)
         {
-            view.Raise(Props.OnSubmit);
+            Live.Raise(Props.OnSubmit);
             return true;
         }
         if (!Props.Multiline)
             return false;
         if (Editor.Insert("\n"))
-            Edited(view);
+            Edited();
         return true;
     }
 
-    int ITabIndexed.TabIndex => Props.TabIndex;
-
     bool IEditCommandTarget.CanRun(EditCommand command) => CanPerform(command);
 
-    void IEditCommandTarget.Run(UiView view, EditCommand command) => Perform(view, command);
+    void IEditCommandTarget.Run(UiView view, EditCommand command) => Perform(command);
 
     internal bool CanPerform(EditCommand command) =>
         command switch
@@ -650,53 +630,53 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             _ => false,
         };
 
-    internal bool Perform(UiView view, EditCommand command)
+    internal bool Perform(EditCommand command)
     {
         if (!CanPerform(command))
             return false;
         switch (command)
         {
             case EditCommand.Copy:
-                view.SetClipboard(Editor.SelectedText);
+                Live.SetClipboard(Editor.SelectedText);
                 break;
             case EditCommand.Cut:
-                view.SetClipboard(Editor.SelectedText);
+                Live.SetClipboard(Editor.SelectedText);
                 if (Editor.Backspace())
-                    Edited(view);
+                    Edited();
                 break;
             case EditCommand.Paste:
-                if (view.ClipboardText() is { Length: > 0 } pasted && Editor.Insert(pasted))
-                    Edited(view);
+                if (Live.ClipboardText() is { Length: > 0 } pasted && Editor.Insert(pasted))
+                    Edited();
                 break;
             case EditCommand.Delete:
-                return Erase(view, forward: true, word: false);
+                return Erase(forward: true, word: false);
             case EditCommand.Undo:
                 if (Editor.Undo())
-                    Edited(view);
+                    Edited();
                 break;
             case EditCommand.Redo:
                 if (Editor.Redo())
-                    Edited(view);
+                    Edited();
                 break;
             case EditCommand.SelectAll:
                 Editor.SelectAll();
                 _upstream = false;
-                Moved(view);
+                Moved();
                 break;
         }
         return true;
     }
 
-    bool Erase(UiView view, bool forward, bool word)
+    bool Erase(bool forward, bool word)
     {
         if (Props.ReadOnly)
             return false;
         if (forward ? Editor.Delete(word) : Editor.Backspace(word))
-            Edited(view);
+            Edited();
         return true;
     }
 
-    void Step(UiView view, bool forward, bool word, bool extend)
+    void Step(bool forward, bool word, bool extend)
     {
         var caret = Editor.Caret;
         int index;
@@ -706,14 +686,14 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             index = forward ? Editor.NextWord(caret) : Editor.PreviousWord(caret);
         else
             index = forward ? Editor.NextCluster(caret) : Editor.PreviousCluster(caret);
-        MoveTo(view, index, extend, upstream: false);
+        MoveTo(index, extend, upstream: false);
     }
 
-    void MoveTo(UiView view, int index, bool extend, bool upstream, bool keepColumn = false)
+    void MoveTo(int index, bool extend, bool upstream, bool keepColumn = false)
     {
         Editor.MoveCaret(index, extend);
         _upstream = upstream;
-        Moved(view, keepColumn);
+        Moved(keepColumn);
     }
 
     void PointerDown(ref PointerEvent e)
@@ -723,72 +703,60 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         var touch = e.Pointer.Kind != PointerKind.Mouse;
         if (!touch && e.Button != MouseButton.Left)
             return;
-        _pressByContact = touch;
         if (touch)
             view.TouchedWhileTyping(this);
-
-        _dragUnit = e.ClickCount switch
-        {
-            >= 3 => DragUnit.All,
-            2 => DragUnit.Word,
-            _ => DragUnit.Cluster,
-        };
-        DragTo(
-            view,
-            e.Position,
-            extend: _dragUnit == DragUnit.Cluster && (e.Modifiers & ModifierKeys.Shift) != 0
-        );
-        _selecting = true;
-        _selectingPointer = e.Pointer;
+        var extend = _drag.Press(e.ClickCount, touch, (e.Modifiers & ModifierKeys.Shift) != 0);
+        DragTo(e.Position, extend);
+        _drag.Follow(e.Pointer);
         e.Capture();
-        Moved(view);
+        Moved();
         e.StopPropagation();
     }
 
     void PointerMove(ref PointerEvent e)
     {
-        if (!_selecting || e.Pointer != _selectingPointer || View is not { } view)
+        if (!_drag.Follows(e.Pointer) || View is null)
             return;
         if ((e.Buttons & MouseButtons.Left) == 0)
         {
-            _selecting = false;
+            _drag.Stop();
             e.ReleaseCapture();
             return;
         }
-        DragTo(view, e.Position, extend: true);
-        Moved(view);
+        DragTo(e.Position, extend: true);
+        Moved();
         e.StopPropagation();
     }
 
     void PointerUp(ref PointerEvent e)
     {
-        if (!_selecting || e.Pointer != _selectingPointer)
+        if (!_drag.Follows(e.Pointer))
             return;
         if (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             return;
-        _selecting = false;
+        _drag.Stop();
         e.ReleaseCapture();
         e.StopPropagation();
     }
 
     void PointerCancel(ref PointerEvent e)
     {
-        if (e.Pointer == _selectingPointer)
-            _selecting = false;
+        if (_drag.Follows(e.Pointer))
+            _drag.Stop();
     }
 
-    void EndSelecting(UiView view)
+    void EndSelecting()
     {
-        if (!_selecting)
+        if (!_drag.Active)
             return;
-        _selecting = false;
+        _drag.Stop();
         if (Node is { } node)
-            view.ReleaseCapture(node, _selectingPointer);
+            Live.ReleaseCapture(node, _drag.Pointer);
     }
 
-    void DragTo(UiView view, Vector2 point, bool extend)
+    void DragTo(Vector2 point, bool extend)
     {
-        switch (_dragUnit)
+        switch (_drag.Unit)
         {
             case DragUnit.All:
                 Editor.SelectAll();
@@ -796,19 +764,15 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
                 break;
             case DragUnit.Word:
             {
-                var (start, end) = Editor.WordAt(ClusterAt(view, point));
-                if (!extend)
-                    (_wordStart, _wordEnd) = (start, end);
-                if (start < _wordStart)
-                    Editor.Select(_wordEnd, start);
-                else
-                    Editor.Select(_wordStart, Math.Max(end, _wordEnd));
+                var (start, end) = Editor.WordAt(ClusterAt(point));
+                var (anchor, caret) = _drag.Words(start, end, extend);
+                Editor.Select(anchor, caret);
                 _upstream = false;
                 break;
             }
             default:
             {
-                var index = HitTest(view, point, out var upstream);
+                var index = HitTest(point, out var upstream);
                 Editor.MoveCaret(index, extend);
                 _upstream = upstream;
                 break;
@@ -818,22 +782,22 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
 
     Vector2 Origin => new(_alignX - _scrollX, -_scrollY);
 
-    int HitTest(UiView view, Vector2 point, out bool upstream)
+    int HitTest(Vector2 point, out bool upstream)
     {
         upstream = false;
-        if (!LaidOut(view))
+        if (!LaidOut())
             return 0;
-        return FromDisplay(_layout.HitTest(point - Origin, out upstream));
+        return _mask.FromDisplay(_layout.HitTest(point - Origin, out upstream));
     }
 
     // A letter's right half belongs to that letter's word, though the caret lands after it.
-    int ClusterAt(UiView view, Vector2 point)
+    int ClusterAt(Vector2 point)
     {
-        if (!LaidOut(view))
+        if (!LaidOut())
             return 0;
         var local = point - Origin;
         var display = _layout.HitTest(local, out var upstream);
-        var index = FromDisplay(display);
+        var index = _mask.FromDisplay(display);
         var line = _layout.GetLineAt(display, upstream);
         return
             display > _layout.Lines[line].Start
@@ -842,26 +806,26 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             : index;
     }
 
-    int LineEdge(UiView view, bool end, out bool upstream)
+    int LineEdge(bool end, out bool upstream)
     {
         upstream = false;
-        if (!LaidOut(view))
+        if (!LaidOut())
             return end ? Editor.Length : 0;
         var lines = _layout.Lines;
-        var line = _layout.GetLineAt(ToDisplay(Editor.Caret), _upstream);
+        var line = _layout.GetLineAt(_mask.ToDisplay(Editor.Caret), _upstream);
         if (!end)
-            return FromDisplay(lines[line].Start);
+            return _mask.FromDisplay(lines[line].Start);
         var edge = _layout.GetLineEnd(line);
         upstream = line < lines.Length - 1 && edge == lines[line + 1].Start;
-        return FromDisplay(edge);
+        return _mask.FromDisplay(edge);
     }
 
-    int LineStep(UiView view, bool down, out bool upstream)
+    int LineStep(bool down, out bool upstream)
     {
         upstream = false;
-        if (!LaidOut(view))
+        if (!LaidOut())
             return down ? Editor.Length : 0;
-        var display = ToDisplay(Editor.Caret);
+        var display = _mask.ToDisplay(Editor.Caret);
         var line = _layout.GetLineAt(display, _upstream);
         if (float.IsNaN(_column))
             _column = _layout.GetCaretRect(display, _upstream).X;
@@ -872,32 +836,21 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         if (target >= lines.Length)
             return Editor.Length;
         ref readonly var to = ref lines[target];
-        return FromDisplay(
+        return _mask.FromDisplay(
             _layout.HitTest(new Vector2(_column, to.Top + to.Height * 0.5f), out upstream)
         );
     }
 
-    internal void Restyle(UiView view, Node node)
+    public override void Restyle(UiView view, Node node)
     {
         ref readonly var env = ref node.Env;
-        var font = view.Context.Text.Resolve(
-            env.FontFamily,
-            env.FontWeight == 0 ? FontWeight.Normal : env.FontWeight,
-            env.FontStyle
-        );
-        var style = new TextStyle(
-            font,
-            env.FontSize > 0f ? env.FontSize : 14f,
-            env.Color,
-            0f,
-            default,
-            env.TabularDigits,
-            (int)MathF.Round(env.LetterSpacing * 1000f)
-        );
+        var style = env.TextStyle(view.Context.Text, env.Color);
         var lineHeight = env.LineHeight > 0f ? env.LineHeight : float.NaN;
         var current = _display.Style;
         var lays =
             current.LaysOutLike(style) && _lineHeight.Equals(lineHeight) && _align == env.TextAlign;
+        if (lays && current.PaintsLike(style) && !Recolors(env.Theme))
+            return;
         _textFill = env.Color;
         _lineHeight = lineHeight;
         _align = env.TextAlign;
@@ -912,20 +865,28 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         view.MarkCaret(node);
     }
 
+    bool Recolors(Theme? theme) =>
+        theme is not null
+        && (SelectionFill(theme) != _selectionFill || PlaceholderFill(theme) != _placeholderFill);
+
+    Paint SelectionFill(Theme theme) =>
+        Props.SelectionColor.Kind != PaintKind.None
+            ? Props.SelectionColor
+            : theme.Color(ColorToken.BgTextSelection);
+
+    Paint PlaceholderFill(Theme theme) =>
+        Props.PlaceholderColor.Kind != PaintKind.None
+            ? Props.PlaceholderColor
+            : theme.Color(ColorToken.FgPlaceholder);
+
     void Recolor(Node node)
     {
         var theme = node.Env.Theme;
         if (theme is null)
             return;
-        _selectionFill =
-            Props.SelectionColor.Kind != PaintKind.None
-                ? Props.SelectionColor
-                : theme.Color(ColorToken.BgTextSelection);
+        _selectionFill = SelectionFill(theme);
         _caretFill = Props.CaretColor.Kind != PaintKind.None ? Props.CaretColor : _textFill;
-        _placeholderFill =
-            Props.PlaceholderColor.Kind != PaintKind.None
-                ? Props.PlaceholderColor
-                : theme.Color(ColorToken.FgPlaceholder);
+        _placeholderFill = PlaceholderFill(theme);
         var style = _display.Style;
         _placeholder.Style = new TextStyle(
             style.Font,
@@ -938,59 +899,7 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         );
     }
 
-    void Prepare()
-    {
-        var masked = Props.Masked;
-        if (_displayVersion != Editor.Version || masked != _displayMasked)
-            Show(masked);
-    }
-
-    void Show(bool masked)
-    {
-        var text = Editor.Text;
-        _displayVersion = Editor.Version;
-        _displayMasked = masked;
-        if (!masked)
-        {
-            _display.SetText(text);
-            return;
-        }
-        ValueList.EnsureCapacity(ref _stops, text.Length + 1);
-        ValueList.EnsureCapacity(ref _mask, text.Length);
-        var count = 0;
-        for (
-            var index = 0;
-            index < text.Length;
-            index = TextClusters.Next(text, index, text.Length)
-        )
-        {
-            _stops[count] = index;
-            _mask[count++] = MaskChar;
-        }
-        _stops[count] = text.Length;
-        _stopCount = count + 1;
-        _display.SetText(_mask.AsSpan(0, count));
-    }
-
-    int ToDisplay(int index)
-    {
-        if (!_displayMasked)
-            return index;
-        var low = 0;
-        var high = _stopCount - 1;
-        while (low < high)
-        {
-            var middle = (low + high + 1) >> 1;
-            if (_stops[middle] <= index)
-                low = middle;
-            else
-                high = middle - 1;
-        }
-        return low;
-    }
-
-    int FromDisplay(int index) =>
-        _displayMasked ? _stops[Math.Clamp(index, 0, _stopCount - 1)] : index;
+    void Prepare() => _mask.Show(Editor, _display, Props.Masked);
 
     void Lay(TextLayout layout, TextBuffer buffer, float maxWidth, float scale)
     {
@@ -1002,23 +911,21 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     }
 
     // An edit since the last layout still has to be laid out before a caret or a hit is placed in it.
-    bool LaidOut(UiView view)
+    bool LaidOut()
     {
         if (float.IsNaN(_width))
             return false;
         Prepare();
-        var caret = CaretWidth(view.Scale);
-        Lay(_layout, _display, _width - caret, view.Scale);
+        var scale = Live.Scale;
+        Lay(_layout, _display, _width - CaretWidth(scale), scale);
         return true;
     }
 
     static float CaretWidth(float scale) => MathF.Max(1f, MathF.Round(scale)) / scale;
 
-    static float Ceil(float value, float scale) => MathF.Ceiling(value * scale - 1e-3f) / scale;
-
-    internal Size Measure(UiView view, Avail width)
+    internal Size Measure(Avail width)
     {
-        var scale = view.Scale;
+        var scale = Live.Scale;
         Prepare();
         var caret = CaretWidth(scale);
         var room = width.IsBounded ? width.Value - caret : float.PositiveInfinity;
@@ -1027,7 +934,7 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         var text = _measured.Size;
         var placeholder = _placeholder.Text.IsEmpty ? default : _placeholderMeasured.Size;
         var height = MathF.Max(text.Height, placeholder.Height);
-        var wants = Ceil(MathF.Max(text.Width, placeholder.Width) + caret, scale);
+        var wants = UiView.CeilToPixel(MathF.Max(text.Width, placeholder.Width) + caret, scale);
         var w = width.Kind switch
         {
             AvailKind.Exact => width.Value,
@@ -1038,34 +945,36 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         return new Size(w, height);
     }
 
-    internal float Baseline(UiView view, float width)
+    internal float Baseline(float width)
     {
+        var scale = Live.Scale;
         Prepare();
-        Lay(_measured, _display, width - CaretWidth(view.Scale), view.Scale);
+        Lay(_measured, _display, width - CaretWidth(scale), scale);
         var lines = _measured.Lines;
         return lines.Length > 0 ? lines[0].Baseline : _measured.Size.Height;
     }
 
-    internal void Arrange(UiView view, Node node, Size size)
+    internal void Arrange(Size size)
     {
         if (size.Width != _width || size.Height != _height)
             _reveal = true;
         _width = size.Width;
         _height = size.Height;
-        LaidOut(view);
-        Lay(_placeholderLayout, _placeholder, _width - CaretWidth(view.Scale), view.Scale);
-        Scroll(view, node);
+        LaidOut();
+        var scale = Live.Scale;
+        Lay(_placeholderLayout, _placeholder, _width - CaretWidth(scale), scale);
+        Scroll();
     }
 
-    void Scroll(UiView view, Node node)
+    void Scroll()
     {
-        var caret = CaretWidth(view.Scale);
+        var caret = CaretWidth(Live.Scale);
         var size = _layout.Size;
         var wraps = Props.Wrap;
         var alignX = Aligned(size.Width, caret, wraps);
         var scrollX = _scrollX;
         var scrollY = _scrollY;
-        var at = _layout.GetCaretRect(ToDisplay(Editor.Caret), _upstream);
+        var at = _layout.GetCaretRect(_mask.ToDisplay(Editor.Caret), _upstream);
         var left = alignX + at.X;
         if (_reveal)
         {
@@ -1090,6 +999,8 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         _scrollX = scrollX;
         _scrollY = scrollY;
         _alignX = alignX;
+        var view = Live;
+        var node = Owner;
         view.MarkPaint(node);
         view.MarkCaret(node);
     }
@@ -1103,10 +1014,10 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             : 0f;
     }
 
-    internal void Record(DrawingContext dc, UiView view, Size size)
+    internal void Record(DrawingContext dc, Size size)
     {
         _paintedStart = _paintedEnd = -1;
-        if (!LaidOut(view))
+        if (!LaidOut())
             return;
         dc.PushClip(new Rect(size));
         var origin = Origin;
@@ -1114,8 +1025,12 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         {
             var start = Editor.SelectionStart;
             var end = Editor.SelectionEnd;
-            ValueList.EnsureCapacity(ref _rects, _layout.Lines.Length);
-            var count = _layout.GetSelectionRects(ToDisplay(start), ToDisplay(end), _rects);
+            SharedArrays<Rect>.Reserve(ref _rects, _layout.Lines.Length);
+            var count = _layout.GetSelectionRects(
+                _mask.ToDisplay(start),
+                _mask.ToDisplay(end),
+                _rects
+            );
             for (var i = 0; i < count; i++)
             {
                 var rect = _rects[i];
@@ -1127,7 +1042,7 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
             _paintedStart = start;
             _paintedEnd = end;
         }
-        var atlas = view.Context.Text.Atlas;
+        var atlas = Live.Context.Text.Atlas;
         if (Editor.Length > 0)
             _layout.Draw(dc, atlas, origin);
         else if (!_placeholder.Text.IsEmpty)
@@ -1135,13 +1050,12 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         dc.Pop();
     }
 
-    internal void RecordCaret(DrawingContext dc, UiView view, Size size)
+    internal void RecordCaret(DrawingContext dc, Size size)
     {
         CaretDirty = false;
-        CaretRecordedSize = size;
-        if (!CaretShown || !LaidOut(view))
+        if (!CaretShown || !LaidOut())
             return;
-        var rect = CaretRect(view.Scale);
+        var rect = CaretRect(Live.Scale);
         dc.PushClip(new Rect(size));
         if (_caretOn)
             dc.DrawRectangle(_caretFill, rect);
@@ -1152,24 +1066,17 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
 
     Rect CaretRect(float scale)
     {
-        var at = _layout.GetCaretRect(ToDisplay(Editor.Caret), _upstream);
+        var at = _layout.GetCaretRect(_mask.ToDisplay(Editor.Caret), _upstream);
         var origin = Origin;
         var x = MathF.Round((origin.X + at.X) * scale) / scale;
         return new Rect(x, origin.Y + at.Y, CaretWidth(scale), at.Height);
     }
 
-    internal Rect CaretArea(UiView view, Node node)
+    internal Rect CaretArea()
     {
-        var scale = view.Scale;
-        var local = LaidOut(view) ? CaretRect(scale) : new Rect(0f, 0f, CaretWidth(scale), _height);
-        var area = local.TransformedBy(node.SnappedToView);
+        var scale = Live.Scale;
+        var local = LaidOut() ? CaretRect(scale) : new Rect(0f, 0f, CaretWidth(scale), _height);
+        var area = local.TransformedBy(Owner.SnappedToView);
         return new Rect(area.X * scale, area.Y * scale, area.Width * scale, area.Height * scale);
-    }
-
-    enum DragUnit : byte
-    {
-        Cluster,
-        Word,
-        All,
     }
 }

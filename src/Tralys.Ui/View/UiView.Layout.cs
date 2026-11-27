@@ -11,6 +11,7 @@ public sealed partial class UiView
     ValueList<FlexLine> _lines;
     Node? _widthOf;
     float _laidOutWidth;
+    bool _rechecking;
 
     internal void InvalidateMeasure(Node node)
     {
@@ -19,27 +20,19 @@ public sealed partial class UiView
             ContentChanged(node);
             return;
         }
-        var clearing = true;
         for (var n = node; n is not null; n = n._parent)
         {
             if (n == _rowBarrier)
                 return;
             if (n.IsTransparent)
                 continue;
-            if (clearing)
+            n.ClearCache();
+            if (IsLayoutRoot(n))
             {
-                n.ClearCache();
-                n.Dirty |= Dirty.Layout;
-                clearing = !IsLayoutRoot(n);
-            }
-            else
-            {
-                if ((n.Dirty & Dirty.Layout) != 0)
-                    return;
-                n.Dirty |= Dirty.Layout;
-            }
-            if (n.Kind == NodeKind.Layer)
+                MarkLayoutUp(n, measure: true);
                 return;
+            }
+            n.Dirty |= Dirty.Layout;
         }
     }
 
@@ -87,16 +80,9 @@ public sealed partial class UiView
         SettleMeasures();
         if ((_root.Dirty & Dirty.Layout) == 0 && _root.Arranged)
             return;
-        _measuring++;
-        try
-        {
-            _root.PctBasis = new Vector2(_size.Width, _size.Height);
-            Arrange(_root, new Rect(_size), Matrix3x2.Identity, Matrix3x2.Identity);
-        }
-        finally
-        {
-            _measuring--;
-        }
+        using var measuring = Measuring();
+        _root.PctBasis = new Vector2(_size.Width, _size.Height);
+        Arrange(_root, new Rect(_size), Matrix3x2.Identity, Matrix3x2.Identity);
     }
 
     void ResolveEnv(Node node, in ResolvedStyle parent, bool force)
@@ -109,12 +95,8 @@ public sealed partial class UiView
         node.Env = env;
         node.Dirty &= ~Dirty.Env;
         node.EnvBelow = false;
-        if (changed && node.Payload is TextPayload text)
-            text.Restyle(this, node);
-        else if (changed && node.Payload is EditorPayload editor)
-            editor.Restyle(this, node);
-        else if (changed && node.Payload is SpanPayload span)
-            span.Restyle(this, node);
+        if (changed)
+            node.Payload?.Restyle(this, node);
         for (var child = node._first; child is not null; child = child._next)
             ResolveEnv(child, env, changed);
     }
@@ -123,8 +105,7 @@ public sealed partial class UiView
     {
         if (!node.QuarterTurned)
             return MeasureFrame(node, width, height);
-        var turned = MeasureFrame(node, height, width);
-        return new Size(turned.Height, turned.Width);
+        return Own(node, MeasureFrame(node, height, width));
     }
 
     Size MeasureFrame(Node node, Avail width, Avail height)
@@ -181,11 +162,31 @@ public sealed partial class UiView
     Size CachedContent(Node node, Avail width, Avail height)
     {
         if (node.TryCached(width, height, out var content))
+        {
+            if (Context.Checks && !_rechecking)
+                Recheck(node, width, height, content);
             return content;
+        }
         Stats.Layouts++;
         content = Content(node, width, height);
         node.Cache(width, height, content);
         return content;
+    }
+
+    void Recheck(Node node, Avail width, Avail height, Size kept)
+    {
+        var layouts = Stats.Layouts;
+        _rechecking = true;
+        try
+        {
+            if (Content(node, width, height) != kept)
+                throw Memos.StaleMeasure(node.Kind);
+        }
+        finally
+        {
+            _rechecking = false;
+            Stats.Layouts = layouts;
+        }
     }
 
     static Avail Bounded(Avail space, float min, float max) =>
@@ -194,11 +195,15 @@ public sealed partial class UiView
     Size Content(Node node, Avail width, Avail height) =>
         node.Kind switch
         {
-            NodeKind.Box or NodeKind.Layer => Flex(node, width, height, perform: false),
-            NodeKind.Grid => GridLayout(node, width, height, perform: false),
+            NodeKind.Box or NodeKind.Layer or NodeKind.Grid => Container(
+                node,
+                width,
+                height,
+                perform: false
+            ),
             NodeKind.Layout => CustomLayout(node, width, height, perform: false),
             NodeKind.Text => node.PayloadOf<TextPayload>().Measure(this, node, width),
-            NodeKind.EditableText => node.PayloadOf<EditorPayload>().Measure(this, width),
+            NodeKind.EditableText => node.PayloadOf<EditorPayload>().Measure(width),
             NodeKind.Canvas or NodeKind.Image => node.Layout.IntrinsicSize,
             NodeKind.VirtualList => ListMeasured(node, width, height),
             _ => default,
@@ -232,26 +237,18 @@ public sealed partial class UiView
         node.Frame = frame;
         node.ArrangedParent = parentToView;
         node.Arranged = true;
-        node.FrameToView =
-            Turn(node, frame.Size) * Matrix3x2.CreateTranslation(frame.X, frame.Y) * parentToView;
-        node.SnappedToView =
-            Turn(node, bounds.Size)
-            * Matrix3x2.CreateTranslation(bounds.X, bounds.Y)
-            * parentSnappedToView;
+        SetTransforms(node, parentToView, parentSnappedToView);
         node.Ref?.LaidOut(view);
         node.Dirty &= ~Dirty.Layout;
 
-        var size = node.QuarterTurned ? new Size(frame.Height, frame.Width) : frame.Size;
+        var size = Own(node, frame.Size);
         switch (node.Kind)
         {
             case NodeKind.Root:
                 RootLayout(node, size);
                 break;
-            case NodeKind.Box or NodeKind.Layer:
-                Flex(node, Avail.Exact(size.Width), Avail.Exact(size.Height), perform: true);
-                break;
-            case NodeKind.Grid:
-                GridLayout(node, Avail.Exact(size.Width), Avail.Exact(size.Height), perform: true);
+            case NodeKind.Box or NodeKind.Layer or NodeKind.Grid:
+                Container(node, Avail.Exact(size.Width), Avail.Exact(size.Height), perform: true);
                 break;
             case NodeKind.Layout:
                 CustomLayout(
@@ -265,7 +262,7 @@ public sealed partial class UiView
                 node.PayloadOf<TextPayload>().Arrange(this, node, size.Width);
                 break;
             case NodeKind.EditableText:
-                node.PayloadOf<EditorPayload>().Arrange(this, node, size);
+                node.PayloadOf<EditorPayload>().Arrange(size);
                 break;
             case NodeKind.VirtualList:
                 ListArranged(node, size);
@@ -273,6 +270,35 @@ public sealed partial class UiView
         }
         if (node.Scroller is { } scroller && node.Kind is NodeKind.Box or NodeKind.Grid)
             ScrollerArranged(node, scroller);
+    }
+
+    static void SetTransforms(Node node, in Matrix3x2 parentToView, in Matrix3x2 parentSnapped)
+    {
+        var frame = node.Frame;
+        var bounds = node._bounds;
+        node.FrameToView =
+            Turn(node, frame.Size) * Matrix3x2.CreateTranslation(frame.X, frame.Y) * parentToView;
+        node.SnappedToView =
+            Turn(node, bounds.Size)
+            * Matrix3x2.CreateTranslation(bounds.X, bounds.Y)
+            * parentSnapped;
+    }
+
+    static Size Own(Node node, Size size) =>
+        node.QuarterTurned ? new Size(size.Height, size.Width) : size;
+
+    static Vector2 Own(Node node, Vector2 size) =>
+        node.QuarterTurned ? new Vector2(size.Y, size.X) : size;
+
+    static Rect PaddingBox(Node node, Size size)
+    {
+        var border = node.Layout.Border;
+        return Rect.FromEdges(
+            border.Left,
+            border.Top,
+            size.Width - border.Right - node.Gutter.Width,
+            size.Height - border.Bottom - node.Gutter.Height
+        );
     }
 
     internal static Matrix3x2 Turn(Node node, Size bounds) =>
@@ -328,6 +354,9 @@ public sealed partial class UiView
         return MathF.Abs(pixels - whole) < Epsilon ? whole / _scale : edge;
     }
 
+    internal static float CeilToPixel(float value, float scale) =>
+        MathF.Ceiling(value * scale - Epsilon) / scale;
+
     void RootLayout(Node root, Size size)
     {
         var start = _layoutChildren.Count;
@@ -362,45 +391,48 @@ public sealed partial class UiView
         _layoutChildren.Truncate(start);
     }
 
+    static bool InLayout(Node child) => !child.Place.Collapsed && child.Kind != NodeKind.Layer;
+
+    static bool InFlow(Node child) => InLayout(child) && child.Place.Position != Position.Absolute;
+
     internal static void CollectChildren(Node parent, ref ValueList<Node> into)
     {
         for (var child = parent._first; child is not null; child = child._next)
         {
             if (child.IsTransparent)
                 CollectChildren(child, ref into);
-            else if (!child.Place.Collapsed && child.Kind != NodeKind.Layer)
+            else if (InLayout(child))
                 into.Add(child);
         }
     }
 
-    static bool Scrolls(Overflow overflow, bool horizontal) =>
-        overflow == Overflow.Scroll
-        || overflow == (horizontal ? Overflow.ScrollX : Overflow.ScrollY);
-
     // The parent sets the basis along its own axes, which a quarter turn swaps for the node's.
-    static Vector2 PctBasisFor(Node node) =>
-        node.QuarterTurned ? new Vector2(node.PctBasis.Y, node.PctBasis.X) : node.PctBasis;
+    static Vector2 PctBasisFor(Node node) => Own(node, node.PctBasis);
 
-    Size Flex(Node box, Avail width, Avail height, bool perform)
+    Size Container(Node box, Avail width, Avail height, bool perform)
     {
         var gutter = Gutters(box, width, height);
         if (perform)
             box.Gutter = gutter;
-        return Flex(box, width, height, perform, gutter);
+        return Container(box, width, height, perform, gutter);
     }
+
+    Size Container(Node box, Avail width, Avail height, bool perform, Size gutter) =>
+        box.Kind == NodeKind.Grid
+            ? GridLayout(box, width, height, perform, gutter)
+            : Flex(box, width, height, perform, gutter);
 
     // Laid out in the room, content whose height follows its width can fit and give the room back, so the content
     // laid out without it decides, in the order a browser's bars take: down, across, then down again in what is left.
     Size Gutters(Node box, Avail width, Avail height)
     {
-        ref readonly var style = ref box.Layout;
-        var gutter = style.Gutter;
-        var down = Scrolls(style.Overflow, horizontal: false) && gutter.Keeps(gutter.Vertical);
-        var across = Scrolls(style.Overflow, horizontal: true) && gutter.Keeps(gutter.Horizontal);
+        var gutter = box.Layout.Gutter;
+        var down = box.ScrollsY && gutter.Keeps(vertical: true);
+        var across = box.ScrollsX && gutter.Keeps(vertical: false);
         if (!down && !across)
             return default;
-        var right = down && gutter.Vertical == GutterMode.Always ? gutter.Size : 0f;
-        var bottom = across && gutter.Horizontal == GutterMode.Always ? gutter.Size : 0f;
+        var right = down ? gutter.Room(vertical: true) : 0f;
+        var bottom = across ? gutter.Room(vertical: false) : 0f;
         if (down && right == 0f && OverflowsDown(box, width, height, new Size(right, bottom)))
             right = gutter.Size;
         if (across && bottom == 0f && OverflowsAcross(box, width, height, new Size(right, bottom)))
@@ -417,13 +449,17 @@ public sealed partial class UiView
 
     bool OverflowsDown(Node box, Avail width, Avail height, Size gutter) =>
         height.IsBounded
-        && Flex(box, width, Avail.MaxContent, perform: false, gutter).Height
-            > height.Value + Epsilon;
+        && ScrollGutter.Overflows(
+            Container(box, width, Avail.MaxContent, perform: false, gutter).Height,
+            height.Value
+        );
 
     bool OverflowsAcross(Node box, Avail width, Avail height, Size gutter) =>
         width.IsBounded
-        && Flex(box, Avail.MaxContent, height, perform: false, gutter).Width
-            > width.Value + Epsilon;
+        && ScrollGutter.Overflows(
+            Container(box, Avail.MaxContent, height, perform: false, gutter).Width,
+            width.Value
+        );
 
     Size Flex(Node box, Avail width, Avail height, bool perform, Size gutter)
     {
@@ -437,8 +473,8 @@ public sealed partial class UiView
         var crossSpace = row ? height : width;
         var pbMain = row ? pbW : pbH;
         var pbCross = row ? pbH : pbW;
-        var scrollMain = Scrolls(style.Overflow, row);
-        var scrollCross = Scrolls(style.Overflow, !row);
+        var scrollMain = box.Scrolls(horizontal: row);
+        var scrollCross = box.Scrolls(horizontal: !row);
         var innerMain =
             mainSpace.IsBounded && !scrollMain
                 ? MathF.Max(0f, mainSpace.Value - pbMain)
@@ -486,7 +522,7 @@ public sealed partial class UiView
             if (!float.IsNaN(basis))
                 itemBase = basis;
             else if (
-                Scrolls(child.Layout.Overflow, row != child.QuarterTurned)
+                child.Scrolls(horizontal: row != child.QuarterTurned)
                 && mainDefinite
                 && MainIsAuto(child, row)
             )
@@ -823,15 +859,7 @@ public sealed partial class UiView
                 : crossPos + flexLine.Cross + gapCross + lineBetween;
         }
 
-        var frame = box.QuarterTurned
-            ? new Size(box.Frame.Height, box.Frame.Width)
-            : box.Frame.Size;
-        var paddingBox = Rect.FromEdges(
-            border.Left,
-            border.Top,
-            frame.Width - border.Right - box.Gutter.Width,
-            frame.Height - border.Bottom - box.Gutter.Height
-        );
+        var paddingBox = PaddingBox(box, Own(box, box.Frame.Size));
         for (var c = childStart; c < childEnd; c++)
         {
             var child = _layoutChildren[c];
@@ -1040,7 +1068,7 @@ public sealed partial class UiView
         return Avail.Exact(Clamp(room, Definite(min, 0f), max));
     }
 
-    Size Measure(Node child, Avail main, Avail cross, bool row) =>
+    internal Size Measure(Node child, Avail main, Avail cross, bool row) =>
         row ? Measure(child, main, cross) : Measure(child, cross, main);
 
     static float MainOf(Size size, bool row) => row ? size.Width : size.Height;
@@ -1085,7 +1113,7 @@ public sealed partial class UiView
         if (child.Payload is TextPayload text)
             return text.Baseline(this, measured.Width);
         if (child.Payload is EditorPayload editor)
-            return editor.Baseline(this, measured.Width);
+            return editor.Baseline(measured.Width);
         if (
             child.Kind == NodeKind.Box
             && FirstLayoutChild(child) is { Payload: TextPayload first } inner
@@ -1106,8 +1134,8 @@ public sealed partial class UiView
         var (outerItem, outerWidth) = (_widthOf, _laidOutWidth);
         _widthOf = item;
         _laidOutWidth = 0f;
-        var frame = box.QuarterTurned ? new Size(size.Height, size.Width) : size;
-        Flex(box, Avail.Exact(frame.Width), Avail.Exact(frame.Height), perform: false);
+        var frame = Own(box, size);
+        Container(box, Avail.Exact(frame.Width), Avail.Exact(frame.Height), perform: false);
         var width = _laidOutWidth;
         (_widthOf, _laidOutWidth) = (outerItem, outerWidth);
         return width;
@@ -1122,11 +1150,7 @@ public sealed partial class UiView
                 if (FirstLayoutChild(child) is { } inner)
                     return inner;
             }
-            else if (
-                !child.Place.Collapsed
-                && child.Place.Position != Position.Absolute
-                && child.Kind != NodeKind.Layer
-            )
+            else if (InFlow(child))
                 return child;
         }
         return null;

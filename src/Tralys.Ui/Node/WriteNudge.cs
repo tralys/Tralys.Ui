@@ -15,4 +15,17 @@ internal abstract class WriteNudge
 
     internal abstract void Nudge<T>(Node node, ref T record)
         where T : struct;
+
+    internal static bool TryNudge<T>(Node node, in T record, out T nudged)
+        where T : struct
+    {
+        if (t_current is not { } nudge)
+        {
+            nudged = default;
+            return false;
+        }
+        nudged = record;
+        nudge.Nudge(node, ref nudged);
+        return true;
+    }
 }

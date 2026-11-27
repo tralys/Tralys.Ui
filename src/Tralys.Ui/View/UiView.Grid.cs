@@ -8,14 +8,14 @@ public sealed partial class UiView
     ValueList<GridTrack> _tracks;
     ValueList<bool> _occupied;
 
-    Size GridLayout(Node grid, Avail width, Avail height, bool perform)
+    Size GridLayout(Node grid, Avail width, Avail height, bool perform, Size gutter)
     {
         ref readonly var style = ref grid.Layout;
         var tracks = GridPayload.Of(grid);
         var pad = style.Padding;
         var border = style.Border;
-        var pbW = pad.Left + pad.Right + border.Left + border.Right;
-        var pbH = pad.Top + pad.Bottom + border.Top + border.Bottom;
+        var pbW = pad.Left + pad.Right + border.Left + border.Right + gutter.Width;
+        var pbH = pad.Top + pad.Bottom + border.Top + border.Bottom + gutter.Height;
         var innerW = width.IsExact ? MathF.Max(0f, width.Value - pbW) : float.NaN;
         var innerH = height.IsExact ? MathF.Max(0f, height.Value - pbH) : float.NaN;
         var oneCell = tracks.Columns.Count == 0 && tracks.Rows.Count == 0;
@@ -128,15 +128,7 @@ public sealed partial class UiView
                     toView
                 );
 
-            var frame = grid.QuarterTurned
-                ? new Size(grid.Frame.Height, grid.Frame.Width)
-                : grid.Frame.Size;
-            var paddingBox = Rect.FromEdges(
-                border.Left,
-                border.Top,
-                frame.Width - border.Right,
-                frame.Height - border.Bottom
-            );
+            var paddingBox = PaddingBox(grid, Own(grid, grid.Frame.Size));
             for (var c = childStart; c < childEnd; c++)
             {
                 var child = _layoutChildren[c];

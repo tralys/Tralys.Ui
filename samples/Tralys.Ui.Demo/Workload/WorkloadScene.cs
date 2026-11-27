@@ -131,7 +131,7 @@ sealed class WorkloadFeed : Component<WorkloadFeedProps>
         )
         {
             ui.VirtualList(
-                items: p.Feed.Rows,
+                items: ItemsSource.From(p.Feed.Rows),
                 itemKey: FeedRow.ById,
                 row: Line,
                 scroll: scroll,

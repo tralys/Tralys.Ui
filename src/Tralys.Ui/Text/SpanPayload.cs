@@ -84,23 +84,9 @@ internal sealed class SpanPayload : NodePayload
         return changed;
     }
 
-    internal void Restyle(UiView view, Node node)
+    public override void Restyle(UiView view, Node node)
     {
-        ref readonly var env = ref node.Env;
-        var font = view.Context.Text.Resolve(
-            env.FontFamily,
-            env.FontWeight == 0 ? FontWeight.Normal : env.FontWeight,
-            env.FontStyle
-        );
-        var style = new TextStyle(
-            font,
-            env.FontSize > 0f ? env.FontSize : 14f,
-            Fill(node),
-            0f,
-            default,
-            env.TabularDigits,
-            (int)MathF.Round(env.LetterSpacing * 1000f)
-        );
+        var style = node.Env.TextStyle(view.Context.Text, Fill(node));
         if (Styled && style.LaysOutLike(Style) && style.Fill == Style.Fill)
             return;
         var lays = !Styled || !style.LaysOutLike(Style);
@@ -126,7 +112,7 @@ internal sealed class SpanPayload : NodePayload
         );
     }
 
-    internal void StatesChanged(UiView view, Node node, InputStates changed)
+    public override void StatesChanged(UiView view, Node node, InputStates changed)
     {
         if (!Props.IsLink)
             return;

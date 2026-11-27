@@ -10,6 +10,6 @@ public static class UiChecks
     public static void Enable(UiContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        context.Checks = Checks.All;
+        context.Checks = true;
     }
 }

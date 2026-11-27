@@ -197,7 +197,7 @@ public static class TextPrimitives
         var hooks = b.HookDepth;
         var node = b.Claim(NodeKind.Text, null, key, file, line, out _);
         var view = b.View;
-        var payload = TextOf(view, node);
+        var payload = TextPayload.Of(view, node);
         var changed = payload.SetRich(view, node);
         changed |= payload.WriteProps(
             view,
@@ -246,7 +246,6 @@ public static class TextPrimitives
                 TextVariant = variant,
                 PointerEvents = pointerEvents,
             },
-            new InteractionProps { Cursor = cursor },
             new Placement
             {
                 Grow = grow,
@@ -271,7 +270,7 @@ public static class TextPrimitives
             },
             false,
             nodeRef,
-            changed
+            changed | node.WriteClick(default, cursor)
         );
         b.Push(node);
         return new Scope(b, depth, hooks);
@@ -430,9 +429,6 @@ public static class TextPrimitives
             b.Close(depth, hooks);
     }
 
-    static TextPayload TextOf(UiView view, Node node) =>
-        node.Payload as TextPayload ?? TextPayload.Rent(view, node);
-
     static bool InRichText(Builder b)
     {
         for (var n = b.OpenNode; n is not null; n = n._parent)
@@ -453,7 +449,7 @@ public static class TextPrimitives
             return false;
         var node = b.Claim(NodeKind.Text, null, key, file, line, out _);
         var view = b.View;
-        var payload = TextOf(view, node);
+        var payload = TextPayload.Of(view, node);
         var changed = payload.SetRich(view, node);
         changed |= payload.WriteProps(view, node, default);
         Primitives.Write(
@@ -487,11 +483,7 @@ public static class TextPrimitives
     {
         var node = b.Claim(NodeKind.Span, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not SpanPayload payload)
-        {
-            payload = Pool.Rent<SpanPayload>();
-            node.Payload = payload;
-        }
+        var payload = node.PayloadAs<SpanPayload>(view, out _);
         var changed = payload.Write(view, node, text, props);
         Primitives.Write(
             view,

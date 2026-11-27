@@ -5,10 +5,15 @@ namespace Tralys.Ui;
 
 public sealed partial class UiView
 {
-    internal UiTheme ReadTheme(Builder builder)
+    static void Reads(Builder builder, EnvReads reads)
     {
         if (builder.CurrentHost is { } host)
-            host.EnvReads |= EnvReads.Theme | EnvReads.Density;
+            host.EnvReads |= reads;
+    }
+
+    internal UiTheme ReadTheme(Builder builder)
+    {
+        Reads(builder, EnvReads.Theme | EnvReads.Density);
         return new UiTheme(
             ThemeAt(builder.OpenNode),
             DensityAt(builder.OpenNode),
@@ -19,22 +24,19 @@ public sealed partial class UiView
 
     internal Density ReadDensity(Builder builder)
     {
-        if (builder.CurrentHost is { } host)
-            host.EnvReads |= EnvReads.Density;
+        Reads(builder, EnvReads.Density);
         return DensityAt(builder.OpenNode);
     }
 
     internal Size ReadViewSize(Builder builder)
     {
-        if (builder.CurrentHost is { } host)
-            host.EnvReads |= EnvReads.ViewSize;
+        Reads(builder, EnvReads.ViewSize);
         return _size;
     }
 
     internal UiView ReadInsets(Builder builder)
     {
-        if (builder.CurrentHost is { } host)
-            host.EnvReads |= EnvReads.Insets;
+        Reads(builder, EnvReads.Insets);
         return this;
     }
 
@@ -86,7 +88,7 @@ public sealed partial class UiView
     {
         var held = InputStates.None;
         for (var n = node; n is not null; n = n._parent)
-            held |= n.Inherit.ForcedInside | n.ForcedByView | n.ForcedByScope;
+            held |= n.Forced;
         if ((held & InputStates.Focused) != 0)
             held |= InputStates.FocusVisible;
         if ((held & InputStates.Pressed) != 0)
@@ -159,34 +161,28 @@ public sealed partial class UiView
     internal void HeldChanged(Node node)
     {
         InvalidateEnv(node, EnvReads.Held);
+        InvalidateWrappers(node, EnvReads.Held, InputStates.None);
+    }
+
+    static void InvalidateWrappers(Node node, EnvReads env, InputStates states)
+    {
         for (var p = node._parent; p is not null && p.IsTransparent; p = p._parent)
         {
             if (p.Host is not { } host)
                 continue;
             if (host.Root != node)
                 break;
-            if ((host.EnvReads & EnvReads.Held) != 0)
+            if ((host.EnvReads & env) != 0 || (host.StateReads & states) != 0)
                 host.Invalidate();
         }
     }
 
     internal void StatesChanged(Node node, InputStates changed)
     {
-        if (node.Payload is SpanPayload span)
-            span.StatesChanged(this, node, changed);
-        else if (node.Payload is EditorPayload editor)
-            editor.StatesChanged(this, node, changed);
+        node.Payload?.StatesChanged(this, node, changed);
         if (node.Host is { } own && (own.StateReads & changed) != 0)
             own.Invalidate();
-        for (var p = node._parent; p is not null && p.IsTransparent; p = p._parent)
-        {
-            if (p.Host is not { } host)
-                continue;
-            if (host.Root != node)
-                break;
-            if ((host.StateReads & changed) != 0)
-                host.Invalidate();
-        }
+        InvalidateWrappers(node, EnvReads.None, changed);
     }
 
     internal void UpdateDisabled(Node node)
@@ -202,10 +198,7 @@ public sealed partial class UiView
             parentDisabled
             || node.Inherit.Disabled
             || node.CommandRefusals > 0
-            || (
-                (node.Inherit.ForcedInside | node.ForcedByView | node.ForcedByScope)
-                & InputStates.Disabled
-            ) != 0;
+            || (node.Forced & InputStates.Disabled) != 0;
         node.SetStates(
             disabled ? node._states | InputStates.Disabled : node._states & ~InputStates.Disabled
         );

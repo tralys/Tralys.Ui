@@ -35,8 +35,7 @@ public sealed partial class UiView
 
     internal UiView ReadDevice(Builder builder)
     {
-        if (builder.CurrentHost is { } host)
-            host.EnvReads |= EnvReads.Device;
+        Reads(builder, EnvReads.Device);
         return this;
     }
 

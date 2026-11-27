@@ -65,6 +65,9 @@ public readonly struct TextStyle
         && TabularDigits == other.TabularDigits
         && CharacterSpacing == other.CharacterSpacing;
 
+    internal bool PaintsLike(in TextStyle other) =>
+        Fill == other.Fill && Stroke == other.Stroke && StrokeWidth == other.StrokeWidth;
+
     internal static void ThrowIfDefault(in TextStyle style, string paramName)
     {
         if (style.Font is null)

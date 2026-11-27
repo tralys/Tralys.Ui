@@ -11,30 +11,15 @@ public sealed partial class UiView
     /// <summary>The open layers, in the order they opened.</summary>
     public ReadOnlySpan<Node> Layers => _layers.AsSpan();
 
-    bool DismissableLayerOver(Vector2 at)
-    {
-        for (var i = 0; i < _layers.Count; i++)
-        {
-            var layer = _layers[i];
-            var payload = PayloadOf(layer);
-            if (
-                (payload.Props.DismissOn & Dismiss.OutsidePress) != 0
-                && Drawn(layer)
-                && !ExitingLayer(layer)
-                && !(payload.Bounded && !payload.Area.Contains(at))
-            )
-                return true;
-        }
-        return false;
-    }
-
     static LayerPayload PayloadOf(Node layer) => layer.PayloadOf<LayerPayload>();
+
+    static bool LayerShown(Node layer) => Drawn(layer) && !ExitingLayer(layer);
+
+    LayersByTier ByTier(bool topmostFirst) => new(this, topmostFirst);
 
     internal void LayerOpened(Node node)
     {
-        var payload = Pool.Rent<LayerPayload>();
-        node.Payload = payload;
-        payload.Scope.Init(this, node, payload);
+        var payload = LayerPayload.Rent(this, node);
         payload.PointerAt = _pointerAt;
         if (Focused is { } focused)
         {
@@ -99,32 +84,31 @@ public sealed partial class UiView
         _compositeDirty = true;
     }
 
-    void LayoutLayers()
+    // Between layout and paint only a scroll offset or a transform moves an anchor or a boundary.
+    void PlaceLayers(bool beforePaint)
     {
         if (_layers.Count == 0)
             return;
         SettleMeasures();
-        _measuring++;
-        try
+        using var measuring = Measuring();
+        var view = LayerArea();
+        for (var i = 0; i < _layers.Count; i++)
         {
-            var view = LayerArea();
-            for (var i = 0; i < _layers.Count; i++)
-            {
-                var layer = _layers[i];
-                if (!Drawn(layer))
-                    continue;
-                var payload = PayloadOf(layer);
-                var area = AreaOf(layer, payload, view);
-                Contain(payload, area);
-                if (payload.Props.Positioned)
-                    PlaceLayer(layer, payload, area, beforePaint: false);
-                else
-                    Fill(layer, area);
-            }
-        }
-        finally
-        {
-            _measuring--;
+            var layer = _layers[i];
+            if (!Drawn(layer))
+                continue;
+            var payload = PayloadOf(layer);
+            var positioned = payload.Props.Positioned;
+            if (beforePaint && !(positioned ? payload.Placed : payload.Bounded))
+                continue;
+            var area = AreaOf(layer, payload, view);
+            if (beforePaint && !positioned && area == payload.Area)
+                continue;
+            Contain(payload, area);
+            if (positioned)
+                PlaceLayer(layer, payload, area, beforePaint);
+            else
+                Fill(layer, area);
         }
     }
 
@@ -132,47 +116,6 @@ public sealed partial class UiView
     {
         layer.PctBasis = new Vector2(area.Width, area.Height);
         Arrange(layer, area, Matrix3x2.Identity, Matrix3x2.Identity);
-    }
-
-    // Between layout and paint only a scroll offset or a transform moves an anchor or a boundary.
-    void RepositionLayers()
-    {
-        if (_layers.Count == 0)
-            return;
-        SettleMeasures();
-        _measuring++;
-        try
-        {
-            var view = LayerArea();
-            for (var i = 0; i < _layers.Count; i++)
-            {
-                var layer = _layers[i];
-                if (!Drawn(layer))
-                    continue;
-                var payload = PayloadOf(layer);
-                if (payload.Props.Positioned)
-                {
-                    if (payload.Placed)
-                    {
-                        var area = AreaOf(layer, payload, view);
-                        Contain(payload, area);
-                        PlaceLayer(layer, payload, area, beforePaint: true);
-                    }
-                }
-                else if (payload.Bounded)
-                {
-                    var area = AreaOf(layer, payload, view);
-                    if (area == payload.Area)
-                        continue;
-                    Contain(payload, area);
-                    Fill(layer, area);
-                }
-            }
-        }
-        finally
-        {
-            _measuring--;
-        }
     }
 
     void PlaceLayer(Node layer, LayerPayload payload, Rect area, bool beforePaint)
@@ -328,24 +271,12 @@ public sealed partial class UiView
             }
             if (
                 parent.Layout.Overflow != Overflow.Visible
-                && !Clip(ref visible, PaddingBox(parent))
+                && !Clip(ref visible, PaddingBox(parent, FrameSize(parent)))
             )
                 return false;
             n = parent;
         }
         return true;
-    }
-
-    static Rect PaddingBox(Node node)
-    {
-        var size = FrameSize(node);
-        var border = node.Layout.Border;
-        return Rect.FromEdges(
-            border.Left,
-            border.Top,
-            size.Width - border.Right,
-            size.Height - border.Bottom
-        );
     }
 
     // A point or a line anchor stays visible on the clip's edge; an area needs some of itself inside.
@@ -374,39 +305,24 @@ public sealed partial class UiView
 
     void AnchorLost(LayerPayload payload)
     {
-        if (!payload.AnchorLostPosted)
-            return;
         payload.AnchorLostPosted = false;
-        if (
-            payload.Scope.IsLive
-            && !payload.AnchorValid
-            && Drawn(payload.Scope.Node)
-            && !ExitingLayer(payload.Scope.Node)
-        )
+        if (payload.Scope.IsLive && !payload.AnchorValid && LayerShown(payload.Scope.Node))
             DismissLayer(payload);
     }
 
     // A layer a boundary holds draws with that box, in view space, so what is stacked above the box covers it too.
     void DrawLayers(DrawList list, Node? boundary)
     {
-        for (var tier = 0; tier <= (int)LayerTier.Tooltip; tier++)
+        foreach (var layer in ByTier(topmostFirst: false))
         {
-            for (var i = 0; i < _layers.Count; i++)
-            {
-                var layer = _layers[i];
-                var payload = PayloadOf(layer);
-                if (
-                    (int)payload.Props.Tier != tier
-                    || payload.Boundary != boundary
-                    || !Drawn(layer)
-                )
-                    continue;
-                if (payload.Bounded)
-                    list.PushClip(payload.Area, default);
-                DrawNode(layer, list);
-                if (payload.Bounded)
-                    list.Pop();
-            }
+            var payload = PayloadOf(layer);
+            if (payload.Boundary != boundary || !Drawn(layer))
+                continue;
+            if (payload.Bounded)
+                list.PushClip(payload.Area, default);
+            DrawNode(layer, list);
+            if (payload.Bounded)
+                list.Pop();
         }
     }
 
@@ -433,25 +349,18 @@ public sealed partial class UiView
 
     Node? HitLayers(Vector2 point, bool pick = false, Node? boundary = null)
     {
-        for (var tier = (int)LayerTier.Tooltip; tier >= 0; tier--)
+        foreach (var layer in ByTier(topmostFirst: true))
         {
-            for (var i = _layers.Count - 1; i >= 0; i--)
-            {
-                var layer = _layers[i];
-                var payload = PayloadOf(layer);
-                ref readonly var props = ref payload.Props;
-                if (
-                    (int)props.Tier != tier
-                    || payload.Boundary != boundary
-                    || (props.Hit == LayerHit.PassThrough && !pick)
-                    || !Drawn(layer)
-                    || ExitingLayer(layer)
-                    || (payload.Bounded && !payload.Area.Contains(point))
-                )
-                    continue;
-                if (Hit(layer, point, pick) is { } hit)
-                    return hit;
-            }
+            var payload = PayloadOf(layer);
+            if (
+                payload.Boundary != boundary
+                || (payload.Props.Hit == LayerHit.PassThrough && !pick)
+                || !LayerShown(layer)
+                || (payload.Bounded && !payload.Area.Contains(point))
+            )
+                continue;
+            if (Hit(layer, point, pick) is { } hit)
+                return hit;
         }
         return null;
     }
@@ -487,8 +396,7 @@ public sealed partial class UiView
 
     bool PressDismisses(Node layer, LayerPayload payload, Vector2 at, Node? hit) =>
         (payload.Props.DismissOn & Dismiss.OutsidePress) != 0
-        && Drawn(layer)
-        && !ExitingLayer(layer)
+        && LayerShown(layer)
         && !(payload.Bounded && !payload.Area.Contains(at))
         && !Inside(layer, payload, hit);
 
@@ -523,23 +431,17 @@ public sealed partial class UiView
 
     internal bool DismissTopmostLayer()
     {
-        for (var tier = (int)LayerTier.Tooltip; tier >= 0; tier--)
+        foreach (var layer in ByTier(topmostFirst: true))
         {
-            for (var i = _layers.Count - 1; i >= 0; i--)
-            {
-                var layer = _layers[i];
-                var payload = PayloadOf(layer);
-                if (
-                    (int)payload.Props.Tier != tier
-                    || (payload.Props.DismissOn & Dismiss.Escape) == 0
-                    || !Drawn(layer)
-                    || ExitingLayer(layer)
-                    || !Reaches(layer)
-                )
-                    continue;
-                DismissLayer(payload);
-                return true;
-            }
+            var payload = PayloadOf(layer);
+            if (
+                (payload.Props.DismissOn & Dismiss.Escape) == 0
+                || !LayerShown(layer)
+                || !Reaches(layer)
+            )
+                continue;
+            DismissLayer(payload);
+            return true;
         }
         return false;
     }
@@ -552,11 +454,43 @@ public sealed partial class UiView
             ? null
             : node._parent;
 
-    void DismissLayer(LayerPayload payload)
+    static void DismissLayer(LayerPayload payload) => payload.Props.OnDismiss.Invoke();
+
+    struct LayersByTier
     {
-        var onDismiss = payload.Props.OnDismiss;
-        if (onDismiss.IsEmpty)
-            return;
-        onDismiss.Invoke();
+        readonly UiView _view;
+        readonly bool _down;
+        int _tier;
+        int _index;
+
+        public LayersByTier(UiView view, bool topmostFirst)
+        {
+            _view = view;
+            _down = topmostFirst;
+            _tier = topmostFirst ? (int)LayerTier.Tooltip : 0;
+            _index = topmostFirst ? view._layers.Count : -1;
+        }
+
+        public readonly Node Current => _view._layers[_index];
+
+        public readonly LayersByTier GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            var layers = _view._layers.AsSpan();
+            while (_tier is >= 0 and <= (int)LayerTier.Tooltip)
+            {
+                _index += _down ? -1 : 1;
+                if (_index < 0 || _index >= layers.Length)
+                {
+                    _tier += _down ? -1 : 1;
+                    _index = _down ? layers.Length : -1;
+                    continue;
+                }
+                if ((int)PayloadOf(layers[_index]).Props.Tier == _tier)
+                    return true;
+            }
+            return false;
+        }
     }
 }

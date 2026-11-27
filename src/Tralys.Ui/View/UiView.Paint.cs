@@ -17,10 +17,22 @@ public sealed partial class UiView
     internal void MarkPaint(Node node)
     {
         node.Dirty |= Dirty.Paint;
+        QueuePaint(node);
+    }
+
+    void QueuePaint(Node node)
+    {
         if (node.PaintQueued || !node.IsMounted)
             return;
         node.PaintQueued = true;
         _paintDirty.Add(node);
+    }
+
+    void ClearPaintQueue()
+    {
+        for (var i = 0; i < _paintDirty.Count; i++)
+            _paintDirty[i].PaintQueued = false;
+        _paintDirty.Clear();
     }
 
     internal void MarkComposite() => _compositeDirty = true;
@@ -41,7 +53,7 @@ public sealed partial class UiView
         using var entered = Context.Enter();
         ArgumentNullException.ThrowIfNull(list);
         VerifyAccess();
-        RepositionLayers();
+        PlaceLayers(beforePaint: true);
         var rebuild =
             _compositeDirty
             || list != _lastList
@@ -53,7 +65,7 @@ public sealed partial class UiView
                 rebuild = true;
             else if (_paintDirty.Count == 0 && _faded.Count == 0)
             {
-                if ((Context.Checks & Checks.Frames) != 0)
+                if (Context.Checks)
                     Verify(list);
                 return false;
             }
@@ -74,7 +86,7 @@ public sealed partial class UiView
 
         if (rebuild)
             Rebuild(list);
-        else if ((Context.Checks & Checks.Frames) != 0)
+        else if (Context.Checks)
             Verify(list);
         return true;
     }
@@ -103,18 +115,13 @@ public sealed partial class UiView
                 return false;
             if ((node.Dirty & Dirty.Paint) == 0)
                 continue;
-            if (node.Span < 0 || node.SpanList != list.Generation)
-                return false;
-            var commands = Record(node, FrameSize(node));
-            if (!list.BeginPatch(node.Span))
-                return false;
-            list.Draw(commands);
-            if (!list.EndPatch())
+            if (
+                !node.Recorded.In(list, out var span)
+                || !PatchSpan(list, span, Record(node, FrameSize(node)))
+            )
                 return false;
         }
-        for (var i = 0; i < _paintDirty.Count; i++)
-            _paintDirty[i].PaintQueued = false;
-        _paintDirty.Clear();
+        ClearPaintQueue();
         return true;
     }
 
@@ -138,9 +145,7 @@ public sealed partial class UiView
     {
         Stats.Rebuilt = true;
         DrawFrame(list);
-        for (var i = 0; i < _paintDirty.Count; i++)
-            _paintDirty[i].PaintQueued = false;
-        _paintDirty.Clear();
+        ClearPaintQueue();
         ClearFades();
         _compositeDirty = false;
         _lastList = list;
@@ -209,8 +214,7 @@ public sealed partial class UiView
         }
     }
 
-    static Size FrameSize(Node node) =>
-        node.QuarterTurned ? new Size(node._bounds.Height, node._bounds.Width) : node._bounds.Size;
+    static Size FrameSize(Node node) => Own(node, node._bounds.Size);
 
     internal static Matrix3x2 LocalTransform(Node node)
     {
@@ -250,33 +254,15 @@ public sealed partial class UiView
             : (DropShadow?)null;
         if (shadow is { } drop)
             list.PushDropShadow(drop);
-        var span = list.BeginSpan();
-        list.Draw(commands);
-        list.EndSpan(span);
+        DrawSpan(list, ref node.Recorded, commands);
         if (shadow is not null)
             list.Pop();
-        if (list.RecordsSpans)
-        {
-            node.Span = span;
-            node.SpanList = list.Generation;
-        }
         if (node.Payload is EditorPayload editor)
             DrawCaret(editor, list, size);
 
         var clips = node.Layout.Overflow != Overflow.Visible;
         if (clips)
-        {
-            var border = node.Layout.Border;
-            list.PushClip(
-                Rect.FromEdges(
-                    border.Left,
-                    border.Top,
-                    size.Width - border.Right - node.Gutter.Width,
-                    size.Height - border.Bottom - node.Gutter.Height
-                ),
-                visual.Radius.Deflate(border)
-            );
-        }
+            list.PushClip(PaddingBox(node, size), visual.Radius.Deflate(node.Layout.Border));
 
         var scrolled = node.ScrollApplied != default;
         if (scrolled)
@@ -297,18 +283,36 @@ public sealed partial class UiView
         list.Trace?.Leave(outer);
     }
 
+    static void DrawSpan(DrawList list, ref RecordedSpan recorded, RenderCommandBuffer commands)
+    {
+        var span = list.BeginSpan();
+        list.Draw(commands);
+        list.EndSpan(span);
+        recorded.Drawn(list, span);
+    }
+
+    static bool PatchSpan(DrawList list, int span, RenderCommandBuffer commands)
+    {
+        if (!list.BeginPatch(span))
+            return false;
+        list.Draw(commands);
+        return list.EndPatch();
+    }
+
     static bool NeedsRecord(Node node, Size size) =>
         (node.Dirty & Dirty.Paint) != 0
-        || node.Commands is null
+        || node.Recorded.Commands is null
         || node.RecordedSize != size
-        || node.Commands.IsStale;
+        || node.Recorded.Commands.IsStale;
 
     RenderCommandBuffer CommandsOf(Node node, Size size) =>
-        node.Commands is { } commands && !NeedsRecord(node, size) ? commands : Record(node, size);
+        node.Recorded.Commands is { } commands && !NeedsRecord(node, size)
+            ? commands
+            : Record(node, size);
 
     RenderCommandBuffer Record(Node node, Size size)
     {
-        var buffer = node.Commands ??= CommandBuffers.Rent();
+        var buffer = node.Recorded.Buffer();
         var dc = buffer.Open();
         var recorded = false;
         try
@@ -322,7 +326,7 @@ public sealed partial class UiView
                     node.PayloadOf<TextPayload>().Record(dc, this);
                     break;
                 case NodeKind.EditableText:
-                    node.PayloadOf<EditorPayload>().Record(dc, this, size);
+                    node.PayloadOf<EditorPayload>().Record(dc, size);
                     break;
                 case NodeKind.Canvas:
                     DrawCanvas(buffer, dc, node.PayloadOf<CanvasPayload>(), size);

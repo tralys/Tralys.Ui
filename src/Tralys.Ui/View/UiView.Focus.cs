@@ -201,7 +201,7 @@ public sealed partial class UiView
                 continue;
             focusedOne = true;
             if (node.Payload is EditorPayload { Props.KeepSelectionOnFocus: true } editor)
-                editor.CaretToEnd(this);
+                editor.CaretToEnd();
             Focus(node, FocusCause.Code, visible: false);
         }
     }

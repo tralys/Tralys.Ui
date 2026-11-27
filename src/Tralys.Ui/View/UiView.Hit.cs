@@ -147,7 +147,7 @@ public sealed partial class UiView
                 var canvas = node.PayloadOf<CanvasPayload>();
                 return canvas.HasHitTest
                     ? CanvasHits(canvas, point, size)
-                    : node.Commands is { } commands && Drawn(commands, point);
+                    : node.Recorded.Commands is { } commands && Drawn(commands, point);
             case NodeKind.Image:
                 return node.PayloadOf<ImagePayload>().Hits(point, size);
             default:
@@ -164,15 +164,9 @@ public sealed partial class UiView
 
     static bool InClip(Node node, Size size, Vector2 point)
     {
-        var border = node.Layout.Border;
-        var padding = Rect.FromEdges(
-            border.Left,
-            border.Top,
-            size.Width - border.Right - node.Gutter.Width,
-            size.Height - border.Bottom - node.Gutter.Height
-        );
+        var padding = PaddingBox(node, size);
         return padding.Contains(point)
-            && InRounded(padding, node.Visual.Radius.Deflate(border), point);
+            && InRounded(padding, node.Visual.Radius.Deflate(node.Layout.Border), point);
     }
 
     static bool InRounded(Rect rect, CornerRadius radius, Vector2 point)

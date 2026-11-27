@@ -13,8 +13,7 @@ public sealed partial class UiContext : IDisposable, IFaultSink
     HeldFault _held;
     int _entered;
     bool _injected;
-    Checks _checks;
-    bool _memosVerifiedOutside;
+    bool _checks;
     Theme _theme;
     Density _density;
     bool _clockStarted;
@@ -137,9 +136,9 @@ public sealed partial class UiContext : IDisposable, IFaultSink
         }
     }
 
-    internal Checks Checks
+    internal bool Checks
     {
-        get => AllocationGate.IsMeasuring ? Checks.None : _checks;
+        get => _checks && !AllocationGate.IsMeasuring;
         set => _checks = value;
     }
 
@@ -173,21 +172,16 @@ public sealed partial class UiContext : IDisposable, IFaultSink
     /// the first fault that had no <see cref="OnFault"/> to go to.</summary>
     internal Entry Enter()
     {
-        if (_entered++ == 0)
-        {
-            _memosVerifiedOutside = Memos.Verifies;
-            Memos.Verifies = (Checks & Checks.Memos) != 0;
-        }
+        _entered++;
         return new Entry(this, UserCode.Enter(this));
     }
 
     void Left()
     {
-        Memos.Verifies = _memosVerifiedOutside;
         var held = _held;
         _held = default;
         // A fault injected in place of user code is claimed like a real one; the framework then has to have kept itself whole.
-        if (_injected || (Checks & Checks.Integrity) != 0)
+        if (_injected || Checks)
         {
             _injected = false;
             for (var i = 0; i < _views.Count; i++)

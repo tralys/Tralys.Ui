@@ -308,12 +308,7 @@ public static class LayoutPrimitive
         var hooks = b.HookDepth;
         var node = b.Claim(NodeKind.Layout, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not LayoutPayload<TState> payload)
-        {
-            node.Payload?.Release(view);
-            payload = Pool.Rent<LayoutPayload<TState>>();
-            node.Payload = payload;
-        }
+        var payload = node.PayloadAs<LayoutPayload<TState>>(view, out _);
         var changed = payload.Write(algorithm, state);
         if (changed)
             view.InvalidateMeasure(node);

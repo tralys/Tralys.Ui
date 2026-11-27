@@ -14,9 +14,9 @@ public sealed partial class UiView
         var stopped = false;
         for (var node = target; node is not null; node = node._parent)
         {
-            if (node.Scroller is { Motion: ScrollMotion.Coast } handle)
+            if (node.Scroller is { Motion: ScrollMotion.Coast } cell)
             {
-                handle.StopMotion();
+                cell.StopMotion();
                 stopped = true;
             }
         }
@@ -115,9 +115,9 @@ public sealed partial class UiView
             && pointer.Kind != PointerKind.Mouse
             && time - pan.SampledAt <= StillAfter
             && velocity.LengthSquared() >= CoastFrom * CoastFrom
-            && pan.Moved.Item is { IsMounted: true, Scroller: { } handle }
+            && pan.Moved.Item is { IsMounted: true, Scroller: { } cell }
         )
-            Coast(handle, velocity);
+            Coast(cell, velocity);
         return true;
     }
 
@@ -195,11 +195,11 @@ public sealed partial class UiView
         var pressable = origin is null ? null : PressableOf(origin);
         for (var node = origin; node is not null; node = node._parent)
         {
-            if (node.Scroller is { } handle && (node.ScrollsX || node.ScrollsY))
+            if (node.ActiveScroller is { } cell)
             {
-                var max = MaxOffset(node, handle);
-                var alongX = CanMove(node.ScrollsX, -travel.X, handle.Current.X, max.X);
-                var alongY = CanMove(node.ScrollsY, -travel.Y, handle.Current.Y, max.Y);
+                var max = MaxOffset(node, cell);
+                var alongX = CanMove(node.ScrollsX, -travel.X, cell.Current.X, max.X);
+                var alongY = CanMove(node.ScrollsY, -travel.Y, cell.Current.Y, max.Y);
                 if (kind == PointerKind.Mouse)
                 {
                     if (
@@ -252,18 +252,18 @@ public sealed partial class UiView
         {
             if (node != container && !chain)
                 break;
-            if (node.Scroller is { } handle && (node.ScrollsX || node.ScrollsY))
+            if (node.ActiveScroller is { } cell)
             {
                 var along = node == container ? Vector2.One : Axes(node.ScrollProps.Panning);
-                var max = MaxOffset(node, handle);
-                var from = handle.Current;
+                var max = MaxOffset(node, cell);
+                var from = cell.Current;
                 var to = Clamp(from + delta * along, max);
                 if (to != from)
                 {
-                    handle.StopMotion();
-                    handle.ToEnd = false;
-                    handle.Current = to;
-                    Scrolled(node, handle);
+                    cell.StopMotion();
+                    cell.ToEnd = false;
+                    cell.Current = to;
+                    Scrolled(node, cell);
                     moved = node;
                     delta -= to - from;
                 }

@@ -49,16 +49,7 @@ public sealed partial class UiView
 
     void PlaceAbsoluteChildren(Node node, Thickness pad)
     {
-        var border = node.Layout.Border;
-        var frame = node.QuarterTurned
-            ? new Size(node.Frame.Height, node.Frame.Width)
-            : node.Frame.Size;
-        var paddingBox = Rect.FromEdges(
-            border.Left,
-            border.Top,
-            frame.Width - border.Right,
-            frame.Height - border.Bottom
-        );
+        var paddingBox = PaddingBox(node, Own(node, node.Frame.Size));
         var start = _layoutChildren.Count;
         CollectChildren(node, ref _layoutChildren);
         for (var c = start; c < _layoutChildren.Count; c++)
@@ -89,11 +80,7 @@ public sealed partial class UiView
         {
             if (child.IsTransparent)
                 CollectFlow(child, ref into);
-            else if (
-                !child.Place.Collapsed
-                && child.Kind != NodeKind.Layer
-                && child.Place.Position != Position.Absolute
-            )
+            else if (InFlow(child))
                 into.Add(child);
         }
     }

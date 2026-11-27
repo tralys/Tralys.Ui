@@ -5,14 +5,10 @@ namespace Tralys.Ui;
 
 public sealed partial class Node
 {
-    internal bool WriteLayout(in LayoutStyle written)
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WriteLayoutNow(written);
-        var nudged = written;
-        nudge.Nudge(this, ref nudged);
-        return WriteLayoutNow(nudged);
-    }
+    internal bool WriteLayout(in LayoutStyle written) =>
+        WriteNudge.TryNudge(this, written, out var nudged)
+            ? WriteLayoutNow(nudged)
+            : WriteLayoutNow(written);
 
     bool WriteLayoutNow(in LayoutStyle written)
     {
@@ -20,7 +16,7 @@ public sealed partial class Node
             return false;
         var style = written;
         InRange(ref style, Layout);
-        if (Layout.Equals(style))
+        if (Layout.Same(style))
             return false;
         Layout = style;
         var view = MountedView;
@@ -30,14 +26,10 @@ public sealed partial class Node
         return true;
     }
 
-    internal bool WriteVisual(in VisualStyle written)
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WriteVisualNow(written);
-        var nudged = written;
-        nudge.Nudge(this, ref nudged);
-        return WriteVisualNow(nudged);
-    }
+    internal bool WriteVisual(in VisualStyle written) =>
+        WriteNudge.TryNudge(this, written, out var nudged)
+            ? WriteVisualNow(nudged)
+            : WriteVisualNow(written);
 
     bool WriteVisualNow(in VisualStyle written)
     {
@@ -45,7 +37,7 @@ public sealed partial class Node
             return false;
         var style = written;
         InRange(ref style, Visual);
-        if (Visual.Equals(style))
+        if (Visual.Same(style))
             return false;
         var draws = Visual.DrawsLike(style);
         var composites = Visual.CompositesLike(style);
@@ -61,14 +53,10 @@ public sealed partial class Node
         return true;
     }
 
-    internal bool WriteInherit(in InheritStyle written)
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WriteInheritNow(written);
-        var nudged = written;
-        nudge.Nudge(this, ref nudged);
-        return WriteInheritNow(nudged);
-    }
+    internal bool WriteInherit(in InheritStyle written) =>
+        WriteNudge.TryNudge(this, written, out var nudged)
+            ? WriteInheritNow(nudged)
+            : WriteInheritNow(written);
 
     bool WriteInheritNow(in InheritStyle written)
     {
@@ -76,7 +64,7 @@ public sealed partial class Node
             return false;
         var style = written;
         InRange(ref style, Inherit);
-        if (Inherit.Equals(style))
+        if (Inherit.Same(style))
             return false;
         var old = Inherit;
         Inherit = style;
@@ -111,14 +99,10 @@ public sealed partial class Node
         return true;
     }
 
-    internal bool WritePlacement(in Placement written)
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WritePlacementNow(written);
-        var nudged = written;
-        nudge.Nudge(this, ref nudged);
-        return WritePlacementNow(nudged);
-    }
+    internal bool WritePlacement(in Placement written) =>
+        WriteNudge.TryNudge(this, written, out var nudged)
+            ? WritePlacementNow(nudged)
+            : WritePlacementNow(written);
 
     bool WritePlacementNow(in Placement written)
     {
@@ -126,7 +110,7 @@ public sealed partial class Node
             return false;
         var place = written;
         InRange(ref place, Place);
-        if (Place.Equals(place))
+        if (Place.Same(place))
             return false;
         var lays = Place.LaysOutLike(place);
         var paints = Place.PaintsLike(place);
@@ -157,7 +141,7 @@ public sealed partial class Node
             }
             Interaction = MountedView.RentInteraction();
         }
-        if (Interaction.Props.Equals(props))
+        if (Interaction.Props.Same(props))
             return false;
         var old = Interaction.Props;
         Interaction.Props = props;
@@ -177,10 +161,15 @@ public sealed partial class Node
     internal bool WriteSelected(bool selected)
     {
         OwnSelected = selected;
-        selected |= RowSelected;
-        if (((_states & InputStates.Selected) != 0) == selected)
+        return ShowSelected();
+    }
+
+    bool ShowSelected()
+    {
+        var shown = OwnSelected || RowSelected;
+        if (((_states & InputStates.Selected) != 0) == shown)
             return false;
-        SetStates(selected ? _states | InputStates.Selected : _states & ~InputStates.Selected);
+        SetStates(shown ? _states | InputStates.Selected : _states & ~InputStates.Selected);
         return true;
     }
 

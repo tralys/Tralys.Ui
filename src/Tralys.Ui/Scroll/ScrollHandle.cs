@@ -205,14 +205,34 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
     {
         if (index < 0)
             return;
+        AimAt(index, align, animate, shown: false);
+        if (!animate)
+            StopMotion();
+        Invalidate();
+    }
+
+    internal void ScrollToShown(int index)
+    {
+        AimAt(index, ScrollAlign.Nearest, animate: false, shown: true);
+        Invalidate();
+    }
+
+    void AimAt(int index, ScrollAlign align, bool animate, bool shown)
+    {
         ClearRequests();
         ToEnd = false;
         ToIndex = index;
         ToIndexAlign = align;
         ToIndexAnimate = animate;
-        if (!animate)
-            StopMotion();
-        Invalidate();
+        ToIndexShown = shown;
+    }
+
+    internal void Rewind()
+    {
+        ClearRequests();
+        ToEnd = false;
+        StopMotion();
+        Current = default;
     }
 
     internal bool ScrollsVertically() =>
@@ -259,8 +279,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         Observation.Read(this, 0);
         if (Node is not { } node)
             return false;
-        var gutter = node.Layout.Gutter;
-        if (gutter.Keeps(vertical ? gutter.Vertical : gutter.Horizontal))
+        if (node.Layout.Gutter.Keeps(vertical))
             return (vertical ? node.Gutter.Width : node.Gutter.Height) > 0f;
         return vertical
             ? ExtentSize.Height > ViewportSize.Height

@@ -158,13 +158,12 @@ public sealed partial class UiView
             return true;
         if (
             !owner.IsMounted
-            || owner.Span < 0
-            || owner.SpanList != list.Generation
-            || owner.Commands is not { } commands
+            || !owner.Recorded.In(list, out var span)
+            || owner.Recorded.Commands is not { } commands
         )
             return false;
         var under = top.FadeBase * Math.Clamp(top.Visual.Opacity ?? 1f, 0f, 1f);
-        if (!list.BeginPatchAtOpacity(owner.Span, OpacityAt(owner, top, under)))
+        if (!list.BeginPatchAtOpacity(span, OpacityAt(owner, top, under)))
             return false;
         list.Draw(commands);
         return list.EndPatch();

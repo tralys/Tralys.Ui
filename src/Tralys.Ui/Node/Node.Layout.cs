@@ -28,6 +28,42 @@ internal readonly record struct Avail(AvailKind Kind, float Value)
     public bool IsBounded => Kind is AvailKind.Exact or AvailKind.AtMost;
 }
 
+[FramePath]
+internal struct RecordedSpan
+{
+    public RenderCommandBuffer? Commands;
+    int _span;
+    long _list;
+    bool _drawn;
+
+    public RenderCommandBuffer Buffer() => Commands ??= CommandBuffers.Rent();
+
+    public readonly bool In(DrawList list, out int span)
+    {
+        span = _span;
+        return _drawn && _list == list.Generation;
+    }
+
+    public void Drawn(DrawList list, int span)
+    {
+        if (!list.RecordsSpans)
+            return;
+        _drawn = true;
+        _span = span;
+        _list = list.Generation;
+    }
+
+    public void Release()
+    {
+        if (Commands is { } commands)
+        {
+            commands.Release();
+            CommandBuffers.Return(commands);
+        }
+        this = default;
+    }
+}
+
 public sealed partial class Node
 {
     const int CacheSize = 4;
@@ -42,9 +78,7 @@ public sealed partial class Node
     internal bool Arranged;
     internal Vector2 PctBasis = new(float.NaN, float.NaN);
     internal ResolvedStyle Env;
-    internal RenderCommandBuffer? Commands;
-    internal int Span = -1;
-    internal long SpanList;
+    internal RecordedSpan Recorded;
     internal Size RecordedSize;
     internal Rect ContentExtent;
     internal Size Gutter;
@@ -103,14 +137,7 @@ public sealed partial class Node
         Arranged = false;
         PctBasis = new Vector2(float.NaN, float.NaN);
         Env = default;
-        if (Commands is { } commands)
-        {
-            commands.Release();
-            CommandBuffers.Return(commands);
-            Commands = null;
-        }
-        Span = -1;
-        SpanList = 0;
+        Recorded.Release();
         RecordedSize = default;
         ContentExtent = default;
         Gutter = default;

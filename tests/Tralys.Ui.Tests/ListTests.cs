@@ -22,7 +22,7 @@ public sealed class ListTests
                 var scroll = ui.ScrollHandle();
                 state.Scroll = scroll;
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     rowHeight: rowHeight,
@@ -76,7 +76,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         seen,
@@ -111,7 +111,7 @@ public sealed class ListTests
                     scroll.ScrollToIndex(5000);
                 }
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         seen,
@@ -406,7 +406,7 @@ public sealed class ListTests
                 {
                     using (ui.Box(height: 20, focusable: true, id: "before")) { }
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: LineSlots.Rows,
                         selectionMode: SelectionMode.Single,
@@ -454,7 +454,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: SpaceOnlyRows,
                     onAction: Callback<UiKey>.Of(log, static (l, key) => l.Add(key.ToString())),
@@ -479,7 +479,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         log,
@@ -523,7 +523,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: SpaceOnlyRows,
                     selectionMode: SelectionMode.Single,
@@ -555,7 +555,7 @@ public sealed class ListTests
             {
                 using (ui.Box(direction: Direction.Row, overflow: Overflow.ScrollX))
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: Squares,
                         columns: 3,
@@ -642,7 +642,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     empty: Slot.Of(static ui =>
@@ -679,7 +679,7 @@ public sealed class ListTests
                     var scroll = ui.ScrollHandle();
                     state.Scroll = scroll;
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: Slot<Line>.Of(
                             static (ui, line, _) =>
@@ -712,7 +712,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         static (ui, line, _) =>
@@ -746,7 +746,7 @@ public sealed class ListTests
                 {
                     ui.Text("Head");
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: Slot<Line>.Of(
                             seen,
@@ -891,7 +891,7 @@ public sealed class ListTests
                 {
                     ui.Text("Head");
                     ui.VirtualList(
-                        items: lines,
+                        items: ItemsSource.From(lines),
                         itemKey: Line.ById,
                         row: Slot<Line>.Of(
                             seen,
@@ -932,7 +932,11 @@ public sealed class ListTests
                 if (!shown)
                     return;
                 using (ui.Box(direction: Direction.Column, overflow: Overflow.ScrollY, height: 200))
-                    ui.VirtualList(items: lines, itemKey: Line.ById, row: Squares);
+                    ui.VirtualList(
+                        items: ItemsSource.From(lines),
+                        itemKey: Line.ById,
+                        row: Squares
+                    );
             },
             View
         );
@@ -975,7 +979,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         static (ui, line, _) =>
@@ -1160,7 +1164,7 @@ public sealed class ListTests
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     realizeAll: true,
@@ -1209,7 +1213,7 @@ public sealed class ListTests
                 var scroll = ui.ScrollHandle();
                 state.Scroll = scroll;
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: Slot<Line>.Of(
                         static (ui, line, _) =>
@@ -1371,7 +1375,7 @@ public sealed class ListTests
                 var scroll = ui.ScrollHandle();
                 allState.Scroll = scroll;
                 ui.VirtualList(
-                    items: all,
+                    items: ItemsSource.From(all),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     realizeAll: true,
@@ -1389,7 +1393,7 @@ public sealed class ListTests
                 var scroll = ui.ScrollHandle();
                 state.Scroll = scroll;
                 ui.VirtualList(
-                    items: lines,
+                    items: ItemsSource.From(lines),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     scroll: scroll,
@@ -1496,7 +1500,7 @@ public sealed class ListTests
         using var stack = UiDriver.Render(
             ui =>
                 ui.VirtualList(
-                    items: all,
+                    items: ItemsSource.From(all),
                     itemKey: Line.ById,
                     row: LineSlots.Rows,
                     realizeAll: true

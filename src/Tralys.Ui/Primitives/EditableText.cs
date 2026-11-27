@@ -90,14 +90,8 @@ public static class EditableTextPrimitive
             return;
         var node = b.Claim(NodeKind.EditableText, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not EditorPayload editor)
-        {
-            editor = EditorPayload.Rent(view, node);
-            node.Payload = editor;
-        }
+        var editor = EditorPayload.Of(view, node);
         var changed = editor.Write(
-            view,
-            node,
             text,
             new EditorProps
             {
@@ -114,7 +108,6 @@ public static class EditableTextPrimitive
                 KeepSelectionOnFocus = keepSelectionOnFocus,
                 MaxLength = maxLength,
                 MaxBytes = maxBytes,
-                TabIndex = tabIndex,
                 Next = next,
                 SelectionColor = selectionColor,
                 CaretColor = caretColor,
@@ -161,6 +154,7 @@ public static class EditableTextPrimitive
                 OnKeyDown = editor.OnKeyDown,
                 Focusable = true,
                 AutoFocus = autoFocus,
+                TabIndex = tabIndex,
                 Cursor = cursor ?? Cursors.IBeam,
             },
             new Placement

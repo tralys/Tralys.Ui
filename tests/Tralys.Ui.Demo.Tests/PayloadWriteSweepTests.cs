@@ -15,13 +15,14 @@ public sealed class PayloadWriteSweepTests
         typeof(Callback<>),
         typeof(Handler<>),
         typeof(NodeRef),
+        typeof(InteractionProps),
     ];
 
     static readonly FieldInfo[] Fields =
     [
         .. typeof(Node)
             .Assembly.GetTypes()
-            .Where(t => t.GetCustomAttribute<ComparedAttribute>() is not null)
+            .Where(t => t.GetCustomAttribute<ComparedAttribute>() is not null && !IsUnread(t))
             .SelectMany(t =>
                 t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             )
@@ -87,6 +88,32 @@ public sealed class PayloadWriteSweepTests
         await Assert.That(string.Join("; ", stale)).IsEqualTo("");
     }
 
+    [Test]
+    public async Task Each_record_the_sweep_changes_is_nudged_where_a_story_writes_it()
+    {
+        var swept = Fields.Select(f => f.DeclaringType).OfType<Type>().ToHashSet();
+        var seen = new SeenNudge();
+        foreach (var story in StoryRegistry.All)
+        {
+            if (seen.Types.IsSupersetOf(swept))
+                break;
+            using var stage = new StoryStage();
+            WriteNudge.Current = seen;
+            try
+            {
+                stage.Settle(story);
+            }
+            finally
+            {
+                WriteNudge.Current = null;
+            }
+        }
+
+        await Assert
+            .That(string.Join(", ", swept.Where(t => !seen.Types.Contains(t)).Select(t => t.Name)))
+            .IsEqualTo("");
+    }
+
     static bool Idle(StoryStage stage)
     {
         var idle = 0;
@@ -102,6 +129,13 @@ public sealed class PayloadWriteSweepTests
     {
         var shape = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
         return Unread.Contains(shape);
+    }
+
+    sealed class SeenNudge : WriteNudge
+    {
+        public readonly HashSet<Type> Types = [];
+
+        internal override void Nudge<T>(Node node, ref T record) => Types.Add(typeof(T));
     }
 
     sealed class FieldNudge(FieldInfo field) : WriteNudge

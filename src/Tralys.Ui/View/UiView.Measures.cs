@@ -5,6 +5,12 @@ public sealed partial class UiView
     ValueList<PendingMeasure> _pendingMeasures;
     int _measuring;
 
+    MeasuringScope Measuring()
+    {
+        _measuring++;
+        return new MeasuringScope(this);
+    }
+
     // Outside layout a change keeps its ancestors' measures until layout finds the sizes they read have moved.
     bool Deferring => _measuring == 0 && _rowBarrier is null;
 
@@ -19,7 +25,7 @@ public sealed partial class UiView
             InvalidateMeasure(parent ?? node);
             return;
         }
-        MarkLayout(node);
+        MarkLayoutUp(node, measure: true);
         if (parent is not null)
             Hold(parent);
     }
@@ -28,7 +34,7 @@ public sealed partial class UiView
     {
         if (Measured(node) is not { } changed)
             return;
-        MarkLayout(changed);
+        MarkLayoutUp(changed, measure: true);
         Hold(changed);
     }
 
@@ -43,19 +49,19 @@ public sealed partial class UiView
         return null;
     }
 
-    void MarkLayout(Node node)
+    // A measure stops at a layer and at the list whose rows it is in; an arrange goes on to the root, which idleness reads.
+    void MarkLayoutUp(Node node, bool measure)
     {
-        node.Dirty |= Dirty.Layout;
-        if (node.Kind == NodeKind.Layer)
-            return;
-        for (var n = node._parent; n is not null; n = n._parent)
+        for (var n = node; n is not null; n = n._parent)
         {
+            if (measure && n == _rowBarrier)
+                return;
             if (n.IsTransparent)
                 continue;
-            if ((n.Dirty & Dirty.Layout) != 0)
+            if ((n.Dirty & Dirty.Layout) != 0 && n != node)
                 return;
             n.Dirty |= Dirty.Layout;
-            if (n.Kind == NodeKind.Layer)
+            if (measure && n.Kind == NodeKind.Layer)
                 return;
         }
     }
@@ -73,38 +79,31 @@ public sealed partial class UiView
     {
         if (_pendingMeasures.Count == 0)
             return;
-        _measuring++;
-        try
+        using var measuring = Measuring();
+        while (_pendingMeasures.Count > 0)
         {
-            while (_pendingMeasures.Count > 0)
+            var deepest = -1;
+            for (var i = 0; i < _pendingMeasures.Count; i++)
+                deepest = Math.Max(deepest, _pendingMeasures[i].Node.Item?.Depth ?? -1);
+            for (var i = _pendingMeasures.Count - 1; i >= 0; i--)
             {
-                var deepest = -1;
-                for (var i = 0; i < _pendingMeasures.Count; i++)
-                    deepest = Math.Max(deepest, _pendingMeasures[i].Node.Item?.Depth ?? -1);
-                for (var i = _pendingMeasures.Count - 1; i >= 0; i--)
-                {
-                    var pending = _pendingMeasures[i];
-                    var node = pending.Node.Item;
-                    if ((node?.Depth ?? -1) != deepest)
-                        continue;
-                    _pendingMeasures.RemoveAtSwap(i);
-                    if (node is null)
-                        continue;
-                    node.MeasurePending = false;
-                    if (
-                        !node.IsMounted
-                        || node.Kind is NodeKind.Layer or NodeKind.Root
-                        || !Moved(node, pending.Cache)
-                    )
-                        continue;
-                    if (Measured(node._parent) is { } parent)
-                        Hold(parent);
-                }
+                var pending = _pendingMeasures[i];
+                var node = pending.Node.Item;
+                if ((node?.Depth ?? -1) != deepest)
+                    continue;
+                _pendingMeasures.RemoveAtSwap(i);
+                if (node is null)
+                    continue;
+                node.MeasurePending = false;
+                if (
+                    !node.IsMounted
+                    || node.Kind is NodeKind.Layer or NodeKind.Root
+                    || !Moved(node, pending.Cache)
+                )
+                    continue;
+                if (Measured(node._parent) is { } parent)
+                    Hold(parent);
             }
-        }
-        finally
-        {
-            _measuring--;
         }
     }
 
@@ -125,4 +124,9 @@ public sealed partial class UiView
     }
 
     record struct PendingMeasure(Held<Node> Node, Node.MeasureCache Cache);
+
+    readonly ref struct MeasuringScope(UiView view)
+    {
+        public void Dispose() => view._measuring--;
+    }
 }

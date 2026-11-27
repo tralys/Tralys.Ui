@@ -45,8 +45,7 @@ public sealed partial class UiView
 
     internal SizeClass ReadSizeClass(Builder builder)
     {
-        if (builder.CurrentHost is { } host)
-            host.EnvReads |= EnvReads.SizeClass;
+        Reads(builder, EnvReads.SizeClass);
         return SizeClass;
     }
 

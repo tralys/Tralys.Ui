@@ -24,7 +24,7 @@ public sealed partial class UiView
         var target = KeyReceiver();
         return target is { Payload: EditorPayload editor }
             && (target._states & InputStates.Disabled) == 0
-            && editor.TypeText(this, text);
+            && editor.TypeText(text);
     }
 
     internal bool CaretBlinks =>
@@ -55,10 +55,7 @@ public sealed partial class UiView
         if (node.Payload is not EditorPayload editor)
             return;
         editor.CaretDirty = true;
-        if (node.PaintQueued || !node.IsMounted)
-            return;
-        node.PaintQueued = true;
-        _paintDirty.Add(node);
+        QueuePaint(node);
     }
 
     internal void QueueReconcile(EditorPayload editor)
@@ -72,7 +69,7 @@ public sealed partial class UiView
     void ReconcileEditors()
     {
         for (var i = 0; i < _reconciling.Count; i++)
-            _reconciling[i].Reconcile(this);
+            _reconciling[i].Reconcile();
         _reconciling.Clear();
     }
 
@@ -84,9 +81,8 @@ public sealed partial class UiView
         _leftEditors.Add(editor);
     }
 
-    void EditorDetached(EditorPayload editor)
+    internal void ForgetReconcile(EditorPayload editor)
     {
-        editor.Detached(this);
         Unlist(ref _reconciling, editor);
         editor.Reconciling = false;
     }
@@ -104,7 +100,7 @@ public sealed partial class UiView
         {
             var editor = _leftEditors[i];
             editor.Leaving = false;
-            editor.Commit(this);
+            editor.Commit();
         }
         _leftEditors.Clear();
     }
@@ -115,9 +111,9 @@ public sealed partial class UiView
             !_windowInactive && Focused is { Payload: EditorPayload editor } node && Drawn(node)
                 ? editor
                 : null;
-        focused?.Blink(this, Context.Now);
+        focused?.Blink(Context.Now);
         if (
-            focused is not { Editable: true, Node: { } at } typing
+            focused is not { Editable: true, Node: not null } typing
             || typing.InputKind == TextInputKind.None
         )
         {
@@ -126,7 +122,7 @@ public sealed partial class UiView
             return;
         }
 
-        var area = typing.CaretArea(this, at);
+        var area = typing.CaretArea();
         var kind = typing.InputKind;
         if (ReferenceEquals(_typing, typing) && kind == _typingKind)
         {
@@ -163,39 +159,24 @@ public sealed partial class UiView
             SetCaptor(state, null);
     }
 
-    void DrawCaret(EditorPayload editor, DrawList list, Size size)
-    {
-        var commands = RecordCaret(editor, size);
-        var span = list.BeginSpan();
-        list.Draw(commands);
-        list.EndSpan(span);
-        if (!list.RecordsSpans)
-            return;
-        editor.CaretSpan = span;
-        editor.CaretSpanList = list.Generation;
-    }
+    void DrawCaret(EditorPayload editor, DrawList list, Size size) =>
+        DrawSpan(list, ref editor.CaretRecorded, RecordCaret(editor, size));
 
-    bool PatchCaret(Node node, EditorPayload editor, DrawList list)
-    {
-        if (!editor.CaretDirty)
-            return true;
-        if (editor.CaretSpan < 0 || editor.CaretSpanList != list.Generation)
-            return false;
-        var commands = RecordCaret(editor, FrameSize(node));
-        if (!list.BeginPatch(editor.CaretSpan))
-            return false;
-        list.Draw(commands);
-        return list.EndPatch();
-    }
+    bool PatchCaret(Node node, EditorPayload editor, DrawList list) =>
+        !editor.CaretDirty
+        || (
+            editor.CaretRecorded.In(list, out var span)
+            && PatchSpan(list, span, RecordCaret(editor, FrameSize(node)))
+        );
 
     RenderCommandBuffer RecordCaret(EditorPayload editor, Size size)
     {
-        var buffer = editor.CaretCommands ??= new RenderCommandBuffer();
+        var buffer = editor.CaretRecorded.Buffer();
         var dc = buffer.Open();
         var recorded = false;
         try
         {
-            editor.RecordCaret(dc, this, size);
+            editor.RecordCaret(dc, size);
             recorded = true;
         }
         finally

@@ -112,11 +112,7 @@ public static class ImagePrimitive
             return;
         var node = b.Claim(NodeKind.Image, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not ImagePayload payload)
-        {
-            payload = Pool.Rent<ImagePayload>();
-            node.Payload = payload;
-        }
+        var payload = node.PayloadAs<ImagePayload>(view, out _);
         var changed = payload.Write(view, node, source, fit, sourceRect, slice, sprite);
         if (changed)
             view.MarkPaint(node);
@@ -141,7 +137,6 @@ public static class ImagePrimitive
                 TransformOrigin = transformOrigin,
             },
             new InheritStyle { PointerEvents = pointerEvents },
-            new InteractionProps { OnClick = onClick, Cursor = cursor },
             new Placement
             {
                 Grow = grow,
@@ -166,7 +161,7 @@ public static class ImagePrimitive
             },
             false,
             nodeRef,
-            changed
+            changed | node.WriteClick(onClick, cursor)
         );
     }
 }

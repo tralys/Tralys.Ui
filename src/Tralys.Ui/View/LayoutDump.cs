@@ -88,7 +88,7 @@ public sealed class LayoutDump
         var collapsed = node.Place.Collapsed;
         if (!node.IsTransparent)
         {
-            var text = node.Payload is EditorPayload { Props.Masking: true } ? default : node.Text;
+            var text = node.Payload is EditorPayload { Props.Secret: true } ? default : node.Text;
             nodes.Add(
                 new LayoutEntry(
                     path,

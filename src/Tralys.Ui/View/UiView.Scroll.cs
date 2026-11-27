@@ -20,17 +20,7 @@ public sealed partial class UiView
     internal bool ScrollSettled =>
         _scrollMotions.Count == 0 && _reveals.Count == 0 && EdgeScroller(out _) is null;
 
-    internal void InvalidateArrange(Node node)
-    {
-        for (var n = node; n is not null; n = n._parent)
-        {
-            if (n.IsTransparent)
-                continue;
-            if ((n.Dirty & Dirty.Layout) != 0 && n != node)
-                return;
-            n.Dirty |= Dirty.Layout;
-        }
-    }
+    internal void InvalidateArrange(Node node) => MarkLayoutUp(node, measure: false);
 
     internal static Matrix3x2 ContentToView(Node node) =>
         node.ScrollApplied == default
@@ -42,19 +32,19 @@ public sealed partial class UiView
             ? node.SnappedToView
             : Matrix3x2.CreateTranslation(-node.ScrollApplied) * node.SnappedToView;
 
-    internal void BindScroller(Node node, ScrollCell? handle)
+    internal void BindScroller(Node node, ScrollCell? cell)
     {
         if (node.Scroller is not null)
             ReleaseScroller(node);
-        if (handle is null)
+        if (cell is null)
         {
-            handle = Pool.Rent<ScrollCell>();
-            handle.Implicit = true;
+            cell = Pool.Rent<ScrollCell>();
+            cell.Implicit = true;
         }
-        else if (handle.Node is { } other && other != node)
+        else if (cell.Node is { } other && other != node)
             ReleaseScroller(other);
-        handle.Node = node;
-        node.Scroller = handle;
+        cell.Node = node;
+        node.Scroller = cell;
         InvalidateArrange(node);
     }
 
@@ -70,24 +60,24 @@ public sealed partial class UiView
 
     void ReleaseScroller(Node node)
     {
-        if (node.Scroller is not { } handle)
+        if (node.Scroller is not { } cell)
             return;
         node.Scroller = null;
-        handle.Node = null;
-        handle.StopMotion();
-        if (handle.Implicit)
+        cell.Node = null;
+        cell.StopMotion();
+        if (cell.Implicit)
         {
-            handle.Reset();
-            Pool<ScrollCell>.Return(handle);
+            cell.Reset();
+            Pool<ScrollCell>.Return(cell);
         }
     }
 
-    internal void UnbindScroller(ScrollCell handle)
+    internal void UnbindScroller(ScrollCell cell)
     {
-        if (handle.Node is not { } node || node.Scroller != handle)
+        if (cell.Node is not { } node || node.Scroller != cell)
             return;
         node.Scroller = null;
-        handle.Node = null;
+        cell.Node = null;
         if (node.ScrollApplied != default)
         {
             node.ScrollApplied = default;
@@ -118,14 +108,8 @@ public sealed partial class UiView
 
     static Size ViewportOf(Node node)
     {
-        var frame = node.QuarterTurned
-            ? new Size(node.Frame.Height, node.Frame.Width)
-            : node.Frame.Size;
-        var border = node.Layout.Border;
-        return new Size(
-            MathF.Max(0f, frame.Width - border.Left - border.Right - node.Gutter.Width),
-            MathF.Max(0f, frame.Height - border.Top - border.Bottom - node.Gutter.Height)
-        );
+        var box = PaddingBox(node, Own(node, node.Frame.Size));
+        return new Size(MathF.Max(0f, box.Width), MathF.Max(0f, box.Height));
     }
 
     static Vector2 MaxOffset(Node node, Size viewport, Size extent)
@@ -143,8 +127,8 @@ public sealed partial class UiView
         return max;
     }
 
-    static Vector2 MaxOffset(Node node, ScrollCell handle) =>
-        MaxOffset(node, handle.ViewportSize, handle.ExtentSize);
+    static Vector2 MaxOffset(Node node, ScrollCell cell) =>
+        MaxOffset(node, cell.ViewportSize, cell.ExtentSize);
 
     static Vector2 Clamp(Vector2 offset, Vector2 max) =>
         new(
@@ -154,7 +138,7 @@ public sealed partial class UiView
 
     Vector2 SnapOffset(Vector2 offset) => new(SnapEdge(offset.X), SnapEdge(offset.Y));
 
-    void ScrollerArranged(Node node, ScrollCell handle)
+    void ScrollerArranged(Node node, ScrollCell cell)
     {
         var border = node.Layout.Border;
         var content = node.ContentExtent;
@@ -163,60 +147,70 @@ public sealed partial class UiView
             MathF.Max(0f, content.Bottom - border.Top)
         );
         var viewport = ViewportOf(node);
-        handle.ViewportSize = viewport;
-        handle.ExtentSize = extent;
+        cell.ViewportSize = viewport;
+        cell.ExtentSize = extent;
         var max = MaxOffset(node, viewport, extent);
-        ResolveRequests(node, handle, max);
-        if (handle.ToEnd)
-            handle.Current = EndOf(node, handle.Current, max);
-        SettleOffset(node, handle, max);
+        ResolveRequests(node, cell, max);
+        if (cell.ToEnd)
+            cell.Current = EndOf(node, cell.Current, max);
+        SettleOffset(node, cell, max);
     }
 
     static Vector2 EndOf(Node node, Vector2 offset, Vector2 max) =>
         node.ScrollsY ? new Vector2(offset.X, max.Y) : new Vector2(max.X, offset.Y);
 
-    internal void ResolveRequests(Node node, ScrollCell handle, Vector2 max)
+    internal void ResolveRequests(Node node, ScrollCell cell, Vector2 max)
     {
-        if (!handle.HasRequest)
+        if (!cell.HasRequest)
             return;
-        var gliding = handle.Motion == ScrollMotion.Glide;
-        var from = handle.RequestAnimate && gliding ? handle.GlideTo : handle.Current;
+        var gliding = cell.Motion == ScrollMotion.Glide;
+        var from = cell.RequestAnimate && gliding ? cell.GlideTo : cell.Current;
         var target = Clamp(
             new Vector2(
-                (handle.RequestX ?? from.X) + handle.RequestBy.X,
-                (handle.RequestY ?? from.Y) + handle.RequestBy.Y
+                (cell.RequestX ?? from.X) + cell.RequestBy.X,
+                (cell.RequestY ?? from.Y) + cell.RequestBy.Y
             ),
             max
         );
-        var animate = handle.RequestAnimate && Context.SmoothScrolling;
-        var acrossX = handle.RequestX is not null || handle.RequestBy.X != 0f;
-        handle.HasRequest = false;
-        handle.RequestX = handle.RequestY = null;
-        handle.RequestBy = default;
-        handle.RequestAnimate = false;
+        var animate = cell.RequestAnimate && Context.SmoothScrolling;
+        var acrossX = cell.RequestX is not null || cell.RequestBy.X != 0f;
+        cell.HasRequest = false;
+        cell.RequestX = cell.RequestY = null;
+        cell.RequestBy = default;
+        cell.RequestAnimate = false;
+        MoveTo(cell, target, animate);
+        if (acrossX)
+            SyncLead(node, cell, target.X);
+    }
+
+    internal void MoveTo(ScrollCell cell, Vector2 to, bool animate)
+    {
         if (animate)
-            GlideTo(handle, target);
+            GlideTo(cell, to);
         else
         {
-            handle.StopMotion();
-            handle.Current = target;
-        }
-        if (acrossX && node.ScrollProps.Lead is { Node: { } leadNode } lead && lead != handle)
-        {
-            lead.StopMotion();
-            lead.Current = new Vector2(target.X, lead.Current.Y);
-            InvalidateArrange(leadNode);
+            cell.StopMotion();
+            cell.Current = to;
         }
     }
 
-    internal void SettleOffset(Node node, ScrollCell handle, Vector2 max)
+    void SyncLead(Node node, ScrollCell cell, float x)
     {
-        if (node.ScrollProps.Lead is { } lead && lead != handle)
-            handle.Current = new Vector2(lead.Current.X, handle.Current.Y);
-        handle.Current = Clamp(handle.Current, max);
-        if (handle.Motion == ScrollMotion.Glide)
-            handle.GlideTo = Clamp(handle.GlideTo, max);
-        var applied = SnapOffset(handle.Current);
+        if (node.ScrollProps.Lead is not { Node: { } leadNode } lead || lead == cell)
+            return;
+        lead.StopMotion();
+        lead.Current = new Vector2(Math.Clamp(x, 0f, MaxOffset(leadNode, lead).X), lead.Current.Y);
+        InvalidateArrange(leadNode);
+    }
+
+    internal void SettleOffset(Node node, ScrollCell cell, Vector2 max)
+    {
+        if (node.ScrollProps.Lead is { } lead && lead != cell)
+            cell.Current = new Vector2(lead.Current.X, cell.Current.Y);
+        cell.Current = Clamp(cell.Current, max);
+        if (cell.Motion == ScrollMotion.Glide)
+            cell.GlideTo = Clamp(cell.GlideTo, max);
+        var applied = SnapOffset(cell.Current);
         if (applied != node.ScrollApplied)
         {
             var movedX = applied.X != node.ScrollApplied.X;
@@ -225,9 +219,9 @@ public sealed partial class UiView
                 ShiftChildren(node);
             _compositeDirty = true;
             if (movedX)
-                LeadMoved(handle);
+                LeadMoved(cell);
         }
-        QueueScrollNotice(handle);
+        QueueScrollNotice(cell);
     }
 
     void LeadMoved(ScrollCell lead)
@@ -255,102 +249,87 @@ public sealed partial class UiView
     {
         if (!node.Arranged || node.ArrangedParent == parentToView)
             return;
-        var frame = node.Frame;
-        var bounds = node._bounds;
-        var view = Snap(frame.TransformedBy(parentToView));
+        var view = Snap(node.Frame.TransformedBy(parentToView));
         node._viewBounds = view;
         node.ArrangedParent = parentToView;
-        node.FrameToView =
-            Turn(node, frame.Size) * Matrix3x2.CreateTranslation(frame.X, frame.Y) * parentToView;
-        node.SnappedToView =
-            Turn(node, bounds.Size)
-            * Matrix3x2.CreateTranslation(bounds.X, bounds.Y)
-            * parentSnapped;
+        SetTransforms(node, parentToView, parentSnapped);
         node.Ref?.LaidOut(view);
-        var start = _layoutChildren.Count;
-        CollectChildren(node, ref _layoutChildren);
-        var toView = ContentToView(node);
-        var snapped = ContentSnappedToView(node);
-        for (var i = start; i < _layoutChildren.Count; i++)
-            Shift(_layoutChildren[i], toView, snapped);
-        _layoutChildren.Truncate(start);
+        ShiftChildren(node);
     }
 
-    void QueueScrollNotice(ScrollCell handle)
+    void QueueScrollNotice(ScrollCell cell)
     {
         if (
-            handle.NoticeQueued
+            cell.NoticeQueued
             || (
-                handle.Current == handle.ReportedOffset
-                && handle.ExtentSize == handle.ReportedExtent
-                && handle.ViewportSize == handle.ReportedViewport
+                cell.Current == cell.ReportedOffset
+                && cell.ExtentSize == cell.ReportedExtent
+                && cell.ViewportSize == cell.ReportedViewport
             )
         )
             return;
-        handle.NoticeQueued = true;
-        _scrollNotices.Add(handle);
+        cell.NoticeQueued = true;
+        _scrollNotices.Add(cell);
     }
 
     void DeliverScrollNotices()
     {
         for (var i = 0; i < _scrollNotices.Count; i++)
         {
-            var handle = _scrollNotices[i];
-            handle.NoticeQueued = false;
+            var cell = _scrollNotices[i];
+            cell.NoticeQueued = false;
             var change = new ScrollChange(
-                handle.Current,
-                handle.Current - handle.ReportedOffset,
-                handle.ExtentSize,
+                cell.Current,
+                cell.Current - cell.ReportedOffset,
+                cell.ExtentSize,
                 new Size(
-                    handle.ExtentSize.Width - handle.ReportedExtent.Width,
-                    handle.ExtentSize.Height - handle.ReportedExtent.Height
+                    cell.ExtentSize.Width - cell.ReportedExtent.Width,
+                    cell.ExtentSize.Height - cell.ReportedExtent.Height
                 ),
-                handle.ViewportSize,
+                cell.ViewportSize,
                 new Size(
-                    handle.ViewportSize.Width - handle.ReportedViewport.Width,
-                    handle.ViewportSize.Height - handle.ReportedViewport.Height
+                    cell.ViewportSize.Width - cell.ReportedViewport.Width,
+                    cell.ViewportSize.Height - cell.ReportedViewport.Height
                 )
             );
-            handle.ReportedOffset = handle.Current;
-            handle.ReportedExtent = handle.ExtentSize;
-            handle.ReportedViewport = handle.ViewportSize;
-            handle.Notify();
-            if (handle.Node is { IsMounted: true } node)
+            cell.ReportedOffset = cell.Current;
+            cell.ReportedExtent = cell.ExtentSize;
+            cell.ReportedViewport = cell.ViewportSize;
+            cell.Notify();
+            if (cell.Node is { IsMounted: true } node)
                 Invoke(node.ScrollProps.OnScrollChange, change);
         }
         _scrollNotices.Clear();
     }
 
-    internal void GlideFor(ScrollCell handle, Vector2 target) => GlideTo(handle, target);
-
-    void GlideTo(ScrollCell handle, Vector2 target)
+    void GlideTo(ScrollCell cell, Vector2 target)
     {
-        if (target == handle.Current)
+        if (target == cell.Current)
         {
-            handle.StopMotion();
+            cell.StopMotion();
             return;
         }
-        handle.Motion = ScrollMotion.Glide;
-        handle.GlideFrom = handle.Current;
-        handle.GlideTo = target;
-        handle.GlideStart = Context.Now;
-        AddMotion(handle);
+        cell.Motion = ScrollMotion.Glide;
+        cell.GlideFrom = cell.Current;
+        cell.GlideTo = target;
+        cell.GlideStart = Context.Now;
+        AddMotion(cell);
     }
 
-    internal void Coast(ScrollCell handle, Vector2 velocity)
+    internal void Coast(ScrollCell cell, Vector2 velocity)
     {
-        handle.Motion = ScrollMotion.Coast;
-        handle.CoastVelocity = velocity;
-        handle.CoastTime = Context.Now;
-        AddMotion(handle);
+        cell.Motion = ScrollMotion.Coast;
+        cell.CoastVelocity = velocity;
+        cell.CoastTime = Context.Now;
+        AddMotion(cell);
     }
 
-    void AddMotion(ScrollCell handle)
+    void AddMotion(ScrollCell cell)
     {
-        if (handle.Moving)
+        if (cell.Moving)
             return;
-        handle.Moving = true;
-        _scrollMotions.Add(handle);
+        cell.Moving = true;
+        _scrollMotions.Add(cell);
     }
 
     internal void AdvanceScroll(TimeSpan now)
@@ -366,18 +345,18 @@ public sealed partial class UiView
         }
         for (var i = _scrollMotions.Count - 1; i >= 0; i--)
         {
-            var handle = _scrollMotions[i];
-            if (handle.Motion == ScrollMotion.None || handle.Node is not { } node)
+            var cell = _scrollMotions[i];
+            if (cell.Motion == ScrollMotion.None || cell.Node is not { } node)
             {
-                handle.Moving = false;
-                handle.StopMotion();
+                cell.Moving = false;
+                cell.StopMotion();
                 _scrollMotions.RemoveAtSwap(i);
                 continue;
             }
-            if (handle.Motion == ScrollMotion.Glide)
-                StepGlide(handle, now);
+            if (cell.Motion == ScrollMotion.Glide)
+                StepGlide(cell, now);
             else
-                StepCoast(node, handle, now);
+                StepCoast(node, cell, now);
             InvalidateArrange(node);
         }
     }
@@ -390,9 +369,9 @@ public sealed partial class UiView
         var at = DragDropPosition;
         for (var node = HitAt(at); node is not null; node = node._parent)
         {
-            if (node.Scroller is { } handle && (node.ScrollsX || node.ScrollsY))
+            if (node.ActiveScroller is { } cell)
             {
-                var max = MaxOffset(node, handle);
+                var max = MaxOffset(node, cell);
                 var view = node.ViewBounds;
                 var border = node.Layout.Border;
                 velocity = new Vector2(
@@ -401,7 +380,7 @@ public sealed partial class UiView
                             at.X,
                             view.X + border.Left,
                             view.Right - border.Right,
-                            handle.Current.X,
+                            cell.Current.X,
                             max.X
                         )
                         : 0f,
@@ -410,7 +389,7 @@ public sealed partial class UiView
                             at.Y,
                             view.Y + border.Top,
                             view.Bottom - border.Bottom,
-                            handle.Current.Y,
+                            cell.Current.Y,
                             max.Y
                         )
                         : 0f
@@ -436,43 +415,43 @@ public sealed partial class UiView
         return 0f;
     }
 
-    static void StepGlide(ScrollCell handle, TimeSpan now)
+    static void StepGlide(ScrollCell cell, TimeSpan now)
     {
-        var t = (float)(now - handle.GlideStart).TotalSeconds / GlideSeconds;
+        var t = (float)(now - cell.GlideStart).TotalSeconds / GlideSeconds;
         if (!(t < 1f))
         {
-            handle.Current = handle.GlideTo;
-            handle.StopMotion();
+            cell.Current = cell.GlideTo;
+            cell.StopMotion();
             return;
         }
         var left = 1f - MathF.Max(0f, t);
         var eased = 1f - left * left * left;
-        handle.Current = handle.GlideFrom + (handle.GlideTo - handle.GlideFrom) * eased;
+        cell.Current = cell.GlideFrom + (cell.GlideTo - cell.GlideFrom) * eased;
     }
 
-    static void StepCoast(Node node, ScrollCell handle, TimeSpan now)
+    static void StepCoast(Node node, ScrollCell cell, TimeSpan now)
     {
-        var seconds = (float)(now - handle.CoastTime).TotalSeconds;
-        handle.CoastTime = now;
+        var seconds = (float)(now - cell.CoastTime).TotalSeconds;
+        cell.CoastTime = now;
         if (!(seconds > 0f))
             return;
-        var max = MaxOffset(node, handle);
-        var velocity = handle.CoastVelocity;
-        var moved = handle.Current + velocity * seconds;
+        var max = MaxOffset(node, cell);
+        var velocity = cell.CoastVelocity;
+        var moved = cell.Current + velocity * seconds;
         var clamped = Clamp(moved, max);
         if (clamped.X != moved.X)
             velocity.X = 0f;
         if (clamped.Y != moved.Y)
             velocity.Y = 0f;
-        handle.Current = clamped;
+        cell.Current = clamped;
         var speed = velocity.Length();
         var slowed = speed - CoastSlowing * seconds;
         if (!(slowed > 0f))
         {
-            handle.StopMotion();
+            cell.StopMotion();
             return;
         }
-        handle.CoastVelocity = velocity * (slowed / speed);
+        cell.CoastVelocity = velocity * (slowed / speed);
     }
 
     /// <summary>A wheel turn at <paramref name="at"/>, in view pixels: <paramref name="notches"/> positive Y away from
@@ -487,9 +466,9 @@ public sealed partial class UiView
         var target =
             (FindState(Pointer.Mouse) is { } mouse ? Live(mouse.Captor) : null) ?? HitAt(position);
         if (target is null)
-            return DismissableLayerOver(position);
+            return PressDismissesAny(position, null);
         if ((target._states & InputStates.Disabled) != 0)
-            return DismissableLayerOver(position) || !IsViewRoot(target);
+            return PressDismissesAny(position, null) || !IsViewRoot(target);
 
         var e = new WheelEvent(notches, m, position);
         for (var node = target; node is not null && !e.Stopped; node = node._parent)
@@ -504,7 +483,7 @@ public sealed partial class UiView
         }
 
         var taken =
-            e.Stopped || e.Prevented || DismissableLayerOver(position) || !IsViewRoot(target);
+            e.Stopped || e.Prevented || PressDismissesAny(position, null) || !IsViewRoot(target);
         if (!e.Prevented && WheelScroll(target, notches))
             taken = true;
         return taken;
@@ -524,10 +503,10 @@ public sealed partial class UiView
     {
         for (var node = target; node is not null; node = node._parent)
         {
-            if (node.Scroller is { } handle && (node.ScrollsX || node.ScrollsY))
+            if (node.ActiveScroller is { } cell)
             {
-                var max = MaxOffset(node, handle);
-                var from = handle.Motion == ScrollMotion.Glide ? handle.GlideTo : handle.Current;
+                var max = MaxOffset(node, cell);
+                var from = cell.Motion == ScrollMotion.Glide ? cell.GlideTo : cell.Current;
                 var alongX = CanMove(node.ScrollsX, delta.X, from.X, max.X);
                 var alongY = CanMove(node.ScrollsY, delta.Y, from.Y, max.Y);
                 if (leadX && alongX || leadY && alongY)
@@ -536,15 +515,9 @@ public sealed partial class UiView
                         from + new Vector2(alongX ? delta.X : 0f, alongY ? delta.Y : 0f),
                         max
                     );
-                    handle.ToEnd = false;
-                    if (Context.SmoothScrolling)
-                        GlideTo(handle, to);
-                    else
-                    {
-                        handle.StopMotion();
-                        handle.Current = to;
-                    }
-                    Scrolled(node, handle);
+                    cell.ToEnd = false;
+                    MoveTo(cell, to, Context.SmoothScrolling);
+                    Scrolled(node, cell);
                     return true;
                 }
             }
@@ -557,18 +530,9 @@ public sealed partial class UiView
     static bool CanMove(bool scrolls, float delta, float from, float max) =>
         scrolls && delta != 0f && (delta > 0f ? from < max : from > 0f);
 
-    void Scrolled(Node node, ScrollCell handle)
+    void Scrolled(Node node, ScrollCell cell)
     {
-        if (node.ScrollProps.Lead is { Node: { } leadNode } lead && lead != handle)
-        {
-            var target = handle.Motion == ScrollMotion.Glide ? handle.GlideTo.X : handle.Current.X;
-            lead.StopMotion();
-            lead.Current = new Vector2(
-                Math.Clamp(target, 0f, MaxOffset(leadNode, lead).X),
-                lead.Current.Y
-            );
-            InvalidateArrange(leadNode);
-        }
+        SyncLead(node, cell, cell.Motion == ScrollMotion.Glide ? cell.GlideTo.X : cell.Current.X);
         InvalidateArrange(node);
     }
 
@@ -587,7 +551,7 @@ public sealed partial class UiView
         for (var round = 0; round < 4 && LayoutPending(); round++)
         {
             Layout();
-            LayoutLayers();
+            PlaceLayers(beforePaint: false);
         }
     }
 
@@ -609,15 +573,11 @@ public sealed partial class UiView
         {
             if (container.Kind == NodeKind.Layer)
                 break;
-            if (
-                container.Scroller is not { } handle
-                || !(container.ScrollsX || container.ScrollsY)
-                || !container.Arranged
-            )
+            if (container.ActiveScroller is not { } cell || !container.Arranged)
                 continue;
             var rect = DrawnIn(target, container);
             var border = container.Layout.Border;
-            var viewport = handle.ViewportSize;
+            var viewport = cell.ViewportSize;
             var delta = new Vector2(
                 container.ScrollsX
                     ? Reach(rect.X, rect.Right, border.Left, border.Left + viewport.Width, align)
@@ -628,16 +588,10 @@ public sealed partial class UiView
             );
             if (delta == default)
                 continue;
-            var to = Clamp(SnapOffset(handle.Current) + delta, MaxOffset(container, handle));
-            handle.ToEnd = false;
-            if (animate && Context.SmoothScrolling)
-                GlideTo(handle, to);
-            else
-            {
-                handle.StopMotion();
-                handle.Current = to;
-            }
-            Scrolled(container, handle);
+            var to = Clamp(SnapOffset(cell.Current) + delta, MaxOffset(container, cell));
+            cell.ToEnd = false;
+            MoveTo(cell, to, animate && Context.SmoothScrolling);
+            Scrolled(container, cell);
         }
     }
 

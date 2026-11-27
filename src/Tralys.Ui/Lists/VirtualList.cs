@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui;
 
@@ -127,14 +126,11 @@ public static class ListPrimitives
             return;
         var node = b.Claim(NodeKind.VirtualList, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not ListPayload<TItem> payload)
-        {
-            (node.Payload as ListPayload)?.UnmountRows();
-            node.Payload?.Release(view);
-            payload = Pool.Rent<ListPayload<TItem>>();
+        if (node.Payload is ListPayload other and not ListPayload<TItem>)
+            other.UnmountRows();
+        var payload = node.PayloadAs<ListPayload<TItem>>(view, out var fresh);
+        if (fresh)
             payload.Attach(view, node, b.CurrentHost, file, line);
-            node.Payload = payload;
-        }
         var changed = payload.Write(
             new ListProps<TItem>
             {
@@ -218,128 +214,6 @@ public static class ListPrimitives
             changed
         );
     }
-
-    /// <summary>As the <see cref="IItemsSource{T}"/> overload, showing <paramref name="items"/> through
-    /// <see cref="ItemsSource.From{T}"/>, whose changes reach the list without rendering its caller.</summary>
-    public static void VirtualList<TItem>(
-        this Ui ui,
-        ObservableList<TItem> items,
-        KeyOf<TItem> itemKey,
-        Slot<TItem> row,
-        float rowHeight = 0,
-        bool fixedRowHeight = false,
-        int columns = 0,
-        float columnWidth = 0,
-        bool horizontal = false,
-        float gap = 0,
-        Thickness padding = default,
-        ScrollHandle scroll = default,
-        ScrollGutter gutter = default,
-        bool realizeAll = false,
-        float? cacheLength = null,
-        SelectionMode selectionMode = default,
-        ISelection? selection = null,
-        Callback<SelectionChange> onSelectionChange = default,
-        Callback<UiKey> onAction = default,
-        TextOf<TItem>? typeahead = null,
-        Slot empty = default,
-        bool autoFocus = false,
-        int tabIndex = 0,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int gridRow = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
-        Length width = default,
-        Length height = default,
-        Length minWidth = default,
-        Length minHeight = default,
-        Length maxWidth = default,
-        Length maxHeight = default,
-        float aspectRatio = 0,
-        float? opacity = null,
-        Transform transform = default,
-        Vector2? transformOrigin = null,
-        Cursor? cursor = null,
-        PointerEvents pointerEvents = default,
-        NodeRef nodeRef = default,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) =>
-        ui.VirtualList(
-            items: ItemsSource.From(items),
-            itemKey: itemKey,
-            row: row,
-            rowHeight: rowHeight,
-            fixedRowHeight: fixedRowHeight,
-            columns: columns,
-            columnWidth: columnWidth,
-            horizontal: horizontal,
-            gap: gap,
-            padding: padding,
-            scroll: scroll,
-            gutter: gutter,
-            realizeAll: realizeAll,
-            cacheLength: cacheLength,
-            selectionMode: selectionMode,
-            selection: selection,
-            onSelectionChange: onSelectionChange,
-            onAction: onAction,
-            typeahead: typeahead,
-            empty: empty,
-            autoFocus: autoFocus,
-            tabIndex: tabIndex,
-            grow: grow,
-            shrink: shrink,
-            basis: basis,
-            alignSelf: alignSelf,
-            justifySelf: justifySelf,
-            margin: margin,
-            position: position,
-            left: left,
-            top: top,
-            right: right,
-            bottom: bottom,
-            zIndex: zIndex,
-            column: column,
-            gridRow: gridRow,
-            columnSpan: columnSpan,
-            rowSpan: rowSpan,
-            hidden: hidden,
-            collapsed: collapsed,
-            id: id,
-            width: width,
-            height: height,
-            minWidth: minWidth,
-            minHeight: minHeight,
-            maxWidth: maxWidth,
-            maxHeight: maxHeight,
-            aspectRatio: aspectRatio,
-            opacity: opacity,
-            transform: transform,
-            transformOrigin: transformOrigin,
-            cursor: cursor,
-            pointerEvents: pointerEvents,
-            nodeRef: nodeRef,
-            key: key,
-            file: file,
-            line: line
-        );
 }
 
 [FramePath]

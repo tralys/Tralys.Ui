@@ -4,35 +4,31 @@ public sealed partial class UiView
 {
     Node? _rowBarrier;
 
+    RowsScope Rows(Node list)
+    {
+        var outer = _rowBarrier;
+        _rowBarrier = list;
+        return new RowsScope(this, outer);
+    }
+
     Size ListMeasured(Node node, Avail width, Avail height)
     {
-        var barrier = _rowBarrier;
-        _rowBarrier = node;
-        try
-        {
-            return node.PayloadOf<ListPayload>().Measure(width, height);
-        }
-        finally
-        {
-            _rowBarrier = barrier;
-        }
+        using var rows = Rows(node);
+        return node.PayloadOf<ListPayload>().Measure(width, height);
     }
 
     void ListArranged(Node node, Size size)
     {
-        var barrier = _rowBarrier;
-        _rowBarrier = node;
         bool remeasure;
-        try
-        {
+        using (Rows(node))
             remeasure = node.PayloadOf<ListPayload>().Arrange(size);
-        }
-        finally
-        {
-            _rowBarrier = barrier;
-        }
         if (remeasure)
             InvalidateMeasure(node);
+    }
+
+    readonly ref struct RowsScope(UiView view, Node? outer)
+    {
+        public void Dispose() => view._rowBarrier = outer;
     }
 
     internal Node MountRow(

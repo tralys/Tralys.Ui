@@ -1,8 +1,7 @@
 namespace Tralys.Ui;
 
-/// <summary>A value worked out from its key, kept until the key changes. Under a context whose checks include
-/// <see cref="Checks.Memos"/>, every hit works it out again and throws if the kept value differs, which catches a key
-/// that leaves out something the work reads.</summary>
+/// <summary>A value worked out from its key, kept until the key changes. Under a context's checks, every hit works it
+/// out again and throws if the kept value differs, which catches a key that leaves out something the work reads.</summary>
 [FramePath]
 internal struct Memo<TKey, TValue>
     where TKey : IEquatable<TKey>
@@ -14,11 +13,16 @@ internal struct Memo<TKey, TValue>
 
     /// <summary>The value for <paramref name="key"/>; <paramref name="work"/> is static and reads only the key and
     /// what the key stands for in <paramref name="state"/>.</summary>
-    public TValue Get<TState>(in TKey key, TState state, Func<TKey, TState, TValue> work)
+    public TValue Get<TState>(
+        in TKey key,
+        TState state,
+        Func<TKey, TState, TValue> work,
+        bool checks
+    )
     {
         if (_kept && _key.Equals(key))
         {
-            if (Memos.Verifies && !work(key, state).Equals(_value))
+            if (checks && !work(key, state).Equals(_value))
                 throw Memos.Stale(typeof(TValue));
             return _value;
         }
@@ -33,19 +37,13 @@ internal struct Memo<TKey, TValue>
 
 internal static class Memos
 {
-    [ThreadStatic]
-    static bool t_verifies;
-
-    /// <summary>Whether every memo hit on this thread works its value out again to check it; each outermost call
-    /// into a context sets it from the context's checks.</summary>
-    public static bool Verifies
-    {
-        get => t_verifies;
-        set => t_verifies = value;
-    }
-
     public static CheckFailure Stale(Type value) =>
         new(
             $"A kept {value.Name} differs from one worked out again for the same key, so the key leaves out something the work reads."
+        );
+
+    public static CheckFailure StaleMeasure(NodeKind kind) =>
+        new(
+            $"A {kind} node's kept measure differs from one worked out again for the same room, so a change it reads left the measure kept."
         );
 }

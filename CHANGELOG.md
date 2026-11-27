@@ -22,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `ScrollGutter` and `GutterMode`, with a `gutter:` parameter on `Box` and `VirtualList`: room a scroller keeps for
   its bars, inside its border. An auto gutter is kept exactly when the content laid out without it overflows. A bar
   drawn over it covers no content and can't make the content fit and hide itself.
+- `gutter:` on `Grid`, which keeps room for its bars as `Box` does.
 - `Tralys.Ui.Testing.UiChecks.Enable(context)` turns on the checks every `UiDriver` runs, for a test that drives a
   context of its own.
 - `IsNone` and equality on `State<T>`, `NodeRef`, `ScrollHandle` and `NodeHandle`; `Node.Handle`.
@@ -133,6 +134,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   last place (it now keeps its first).
 - TRL3001 and TRL3204 passed a prop or observable property of a nullable struct that isn't `IEquatable<T>`, which
   boxes when compared, and TRL3006 passed a component's field-like event.
+- An anchor scrolled under a scroller's bars counted as shown, and a layer a scroller bounds reached under its bars.
 
 ## [0.2.0] - 2026-11-24
 

@@ -17,13 +17,17 @@ public sealed partial class Node
 
     internal bool ScrollsY => Layout.Overflow is Overflow.ScrollY or Overflow.Scroll;
 
+    internal bool Scrolls(bool horizontal) => horizontal ? ScrollsX : ScrollsY;
+
+    internal ScrollCell? ActiveScroller => ScrollsX || ScrollsY ? Scroller : null;
+
     internal bool IsFocusable => RowFocusable || Interaction?.Props.IsFocusable == true;
 
-    internal bool WriteScroll(in ScrollProps props, ScrollCell? handle, bool scrolls)
+    internal bool WriteScroll(in ScrollProps props, ScrollCell? cell, bool scrolls)
     {
         var view = MountedView;
         var changed = false;
-        if (!scrolls && handle is null)
+        if (!scrolls && cell is null)
         {
             if (Scroller is not null)
             {
@@ -31,9 +35,9 @@ public sealed partial class Node
                 changed = true;
             }
         }
-        else if (handle is not null ? Scroller != handle : Scroller is not { Implicit: true })
+        else if (cell is not null ? Scroller != cell : Scroller is not { Implicit: true })
         {
-            view.BindScroller(this, handle);
+            view.BindScroller(this, cell);
             changed = true;
         }
         if (ScrollProps != props)
@@ -54,8 +58,7 @@ public sealed partial class Node
         if (RowSelected == selected)
             return;
         RowSelected = selected;
-        var shown = selected || OwnSelected;
-        SetStates(shown ? _states | InputStates.Selected : _states & ~InputStates.Selected);
+        ShowSelected();
     }
 
     void ResetScroll()

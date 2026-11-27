@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Rendering;
@@ -65,7 +64,10 @@ internal sealed class TextPayload : NodePayload
 
     TextPayload(TextStyle style) => Buffer = new TextBuffer(style);
 
-    internal static TextPayload Rent(UiView view, Node node)
+    internal static TextPayload Of(UiView view, Node node) =>
+        node.Payload as TextPayload ?? Rent(view, node);
+
+    static TextPayload Rent(UiView view, Node node)
     {
         var payload = Pool<TextPayload>.TryRent();
         if (payload is null)
@@ -158,14 +160,10 @@ internal sealed class TextPayload : NodePayload
         length = text.Length;
     }
 
-    internal bool WriteProps(UiView view, Node node, in TextProps props)
-    {
-        if (WriteNudge.Current is not { } nudge)
-            return WritePropsNow(view, node, props);
-        var nudged = props;
-        nudge.Nudge(node, ref nudged);
-        return WritePropsNow(view, node, nudged);
-    }
+    internal bool WriteProps(UiView view, Node node, in TextProps props) =>
+        WriteNudge.TryNudge(node, props, out var nudged)
+            ? WritePropsNow(view, node, nudged)
+            : WritePropsNow(view, node, props);
 
     bool WritePropsNow(UiView view, Node node, in TextProps props)
     {
@@ -192,32 +190,15 @@ internal sealed class TextPayload : NodePayload
         return true;
     }
 
-    internal void Restyle(UiView view, Node node)
+    public override void Restyle(UiView view, Node node)
     {
         ref readonly var env = ref node.Env;
-        var font = view.Context.Text.Resolve(
-            env.FontFamily,
-            env.FontWeight == 0 ? FontWeight.Normal : env.FontWeight,
-            env.FontStyle
-        );
-        var style = new TextStyle(
-            font,
-            env.FontSize > 0f ? env.FontSize : 14f,
-            env.Color,
-            Props.StrokeWidth,
-            Props.Stroke,
-            env.TabularDigits,
-            (int)MathF.Round(env.LetterSpacing * 1000f)
-        );
+        var style = env.TextStyle(view.Context.Text, env.Color, Props.StrokeWidth, Props.Stroke);
         var current = Buffer.Style;
         var lays =
             current.LaysOutLike(style) && _lineHeight == env.LineHeight && _align == env.TextAlign;
-        var paints =
-            current.Fill == style.Fill
-            && current.Stroke == style.Stroke
-            && current.StrokeWidth == style.StrokeWidth;
         _contentDirty |= _highlighting;
-        if (lays && paints && !_highlighting)
+        if (lays && current.PaintsLike(style) && !_highlighting)
             return;
         Buffer.Style = style;
         _lineHeight = env.LineHeight;
@@ -415,22 +396,21 @@ internal sealed class TextPayload : NodePayload
         layout.Update(Buffer);
     }
 
-    static float Ceil(float value, float scale) => MathF.Ceiling(value * scale - 1e-3f) / scale;
-
-    ContentWidths Widths(float scale) =>
+    ContentWidths Widths(UiView view) =>
         _widths.Get(
-            new WidthKey(Buffer.LayoutVersion, scale, _flow),
+            new WidthKey(Buffer.LayoutVersion, view.Scale, _flow),
             this,
-            static (key, text) => text.MeasureWidths(key.Scale)
+            static (key, text) => text.MeasureWidths(key.Scale),
+            view.Context.Checks
         );
 
     ContentWidths MeasureWidths(float scale)
     {
         Lay(_layout, float.PositiveInfinity, scale);
-        var max = Ceil(_layout.Size.Width, scale);
+        var max = UiView.CeilToPixel(_layout.Size.Width, scale);
         var min =
             Trimming != TextTrimming.None ? 0f
-            : Props.Wrap ? MathF.Min(max, Ceil(_layout.MinContentWidth, scale))
+            : Props.Wrap ? MathF.Min(max, UiView.CeilToPixel(_layout.MinContentWidth, scale))
             : max;
         return new ContentWidths(max, min);
     }
@@ -444,7 +424,7 @@ internal sealed class TextPayload : NodePayload
         if (EnsureContent())
             view.MarkPaint(node);
         var scale = view.Scale;
-        var widths = Widths(scale);
+        var widths = Widths(view);
         switch (width.Kind)
         {
             case AvailKind.MaxContent:
@@ -460,7 +440,7 @@ internal sealed class TextPayload : NodePayload
                 Lay(_layout, Bounded ? width.Value : float.PositiveInfinity, scale);
                 var natural = _layout.Size.Width;
                 return new Size(
-                    MathF.Min(Ceil(natural, scale), MathF.Max(natural, width.Value)),
+                    MathF.Min(UiView.CeilToPixel(natural, scale), MathF.Max(natural, width.Value)),
                     _layout.Size.Height
                 );
         }
@@ -636,133 +616,4 @@ internal sealed class TextPayload : NodePayload
         int Length,
         bool Link
     );
-}
-
-[FramePath]
-public delegate void CanvasDraw<in TState>(DrawingContext dc, TState state, CanvasInfo info);
-
-[FramePath]
-public delegate bool CanvasHit<in TState>(TState state, Vector2 point, Size size);
-
-/// <summary>What a canvas draws into: its content box from (0, 0) to <see cref="Size"/>.</summary>
-[FramePath]
-public readonly ref struct CanvasInfo
-{
-    readonly CanvasPaths _paths;
-
-    internal CanvasInfo(Size size, float scale, CanvasPaths paths)
-    {
-        Size = size;
-        Scale = scale;
-        _paths = paths;
-    }
-
-    public Size Size { get; }
-
-    /// <summary>Device pixels per layout unit.</summary>
-    public float Scale { get; }
-
-    /// <summary>A cleared scratch path, filled <see cref="FillRule.EvenOdd"/> until set; each call in one draw gives
-    /// another, so one can be combined with another. Drawing a path copies it.</summary>
-    public PathBuilder Path() => _paths.Next();
-}
-
-[FramePath]
-internal abstract class CanvasPayload : NodePayload, Mvvm.IChangeObserver
-{
-    internal Mvvm.Dependencies _dependencies;
-    internal Node? Node;
-    internal UiView? View;
-
-    public ref Mvvm.Dependencies Dependencies => ref _dependencies;
-
-    public void OnChanged(object source, int property)
-    {
-        if (Node is { IsMounted: true } node && View is { } view)
-            view.MarkPaint(node);
-    }
-
-    internal void Attach(UiView view, Node node)
-    {
-        View = view;
-        Node = node;
-        if (!ReferenceEquals(_dependencies.Dispatcher, view.Context.Dispatcher))
-            _dependencies = new Mvvm.Dependencies(view.Context.Dispatcher);
-    }
-
-    internal void Detach() => _dependencies.Clear();
-
-    /// <summary>Draws the canvas; false when its draw faulted, so what it recorded is left out.</summary>
-    internal abstract bool Draw(DrawingContext dc, Size size, float scale, CanvasPaths paths);
-
-    internal abstract bool HasHitTest { get; }
-
-    internal abstract bool HitTest(Vector2 point, Size size);
-}
-
-[FramePath]
-internal sealed class CanvasPayload<TState> : CanvasPayload
-{
-    TState? _state;
-    HeldText _held;
-    CanvasDraw<TState>? _draw;
-    CanvasHit<TState>? _hit;
-
-    [MemberNotNullWhen(true, nameof(_state), nameof(_draw))]
-    bool Written => _draw is not null;
-
-    internal bool Write(TState state, CanvasDraw<TState> draw, CanvasHit<TState>? hit)
-    {
-        if (
-            EqualityComparer<TState>.Default.Equals(_state, state)
-            && ReferenceEquals(_draw, draw)
-            && ReferenceEquals(_hit, hit)
-        )
-            return false;
-        _state = _held.Hold(state);
-        _draw = draw;
-        _hit = hit;
-        return true;
-    }
-
-    internal override bool Draw(DrawingContext dc, Size size, float scale, CanvasPaths paths)
-    {
-        if (!Written)
-            throw Unwritten();
-        paths.Reset();
-        var tracking = Mvvm.Observation.Track(this);
-        try
-        {
-            UserCode.CountRetried();
-            _draw(dc, _state, new CanvasInfo(size, scale, paths));
-            return true;
-        }
-        catch (Exception fault) when (UserCode.Claim(fault))
-        {
-            return false;
-        }
-        finally
-        {
-            tracking.Dispose();
-        }
-    }
-
-    internal override bool HasHitTest => _hit is not null;
-
-    internal override bool HitTest(Vector2 point, Size size) =>
-        Written && _hit is { } hit ? hit(_state, point, size) : throw Unwritten();
-
-    static InvalidOperationException Unwritten() =>
-        new("A canvas draws and hit-tests only after its primitive wrote it.");
-
-    public override void Release(UiView view)
-    {
-        _dependencies.Clear();
-        _state = default;
-        _draw = null;
-        _hit = null;
-        Node = null;
-        View = null;
-        Pool<CanvasPayload<TState>>.Return(this);
-    }
 }

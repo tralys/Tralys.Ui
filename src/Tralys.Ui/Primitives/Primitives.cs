@@ -327,6 +327,7 @@ public static class Primitives
         Thickness padding = default,
         Overflow overflow = default,
         ScrollHandle scroll = default,
+        ScrollGutter gutter = default,
         int firstColumn = 0,
         Paint background = default,
         Border border = default,
@@ -441,19 +442,18 @@ public static class Primitives
             scroll.Cell,
             overflow >= Overflow.ScrollX
         );
-        if (node.Payload is not GridPayload grid)
-            node.Payload = grid = Pool.Rent<GridPayload>();
-        var tracked = grid.Write(
-            b.View,
-            node,
-            new GridStyle
-            {
-                Columns = columns,
-                Rows = rows,
-                JustifyItems = justifyItems,
-                FirstColumn = firstColumn,
-            }
-        );
+        var tracked = node.PayloadAs<GridPayload>(b.View, out _)
+            .Write(
+                b.View,
+                node,
+                new GridStyle
+                {
+                    Columns = columns,
+                    Rows = rows,
+                    JustifyItems = justifyItems,
+                    FirstColumn = firstColumn,
+                }
+            );
         var interacts =
             node.Interaction is not null
             || !onClick.IsEmpty
@@ -543,6 +543,7 @@ public static class Primitives
                 Padding = padding,
                 Border = border.Width,
                 Overflow = overflow,
+                Gutter = gutter,
                 Width = width,
                 Height = height,
                 MinWidth = minWidth,
@@ -681,8 +682,7 @@ public static class Primitives
             return;
         var node = b.Claim(NodeKind.Text, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not TextPayload payload)
-            payload = TextPayload.Rent(view, node);
+        var payload = TextPayload.Of(view, node);
         var changed = payload.SetText(view, node, text.Span, highlight.Span);
         changed |= payload.WriteProps(
             view,
@@ -822,13 +822,9 @@ public static class Primitives
             return;
         var node = b.Claim(NodeKind.Canvas, null, key, file, line, out _);
         var view = b.View;
-        if (node.Payload is not CanvasPayload<TState> payload)
-        {
-            node.Payload?.Release(view);
-            payload = Pool.Rent<CanvasPayload<TState>>();
+        var payload = node.PayloadAs<CanvasPayload<TState>>(view, out var fresh);
+        if (fresh)
             payload.Attach(view, node);
-            node.Payload = payload;
-        }
         var changed = payload.Write(state, draw, hitTest);
         if (changed)
             view.MarkPaint(node);

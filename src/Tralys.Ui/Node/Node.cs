@@ -40,6 +40,8 @@ public sealed partial class Node : Pooled
 
     internal Node(NodeKind kind) => Kind = kind;
 
+    internal InputStates Forced => Inherit.ForcedInside | ForcedByView | ForcedByScope;
+
     internal override bool HandleLive => IsMounted;
 
     public NodeKind Kind { get; }
@@ -116,6 +118,21 @@ public sealed partial class Node : Pooled
 
     internal T PayloadOf<T>()
         where T : NodePayload => Payload as T ?? throw Faults.Missing(Kind, typeof(T));
+
+    internal T PayloadAs<T>(UiView view, out bool fresh)
+        where T : NodePayload, new()
+    {
+        if (Payload is T held)
+        {
+            fresh = false;
+            return held;
+        }
+        fresh = true;
+        Payload?.Release(view);
+        var payload = Pool.Rent<T>();
+        Payload = payload;
+        return payload;
+    }
 
     internal T HostOf<T>()
         where T : ComponentHost => Host as T ?? throw Faults.Missing(Kind, typeof(T));
@@ -279,6 +296,12 @@ internal sealed class Interaction
 internal abstract class NodePayload : Pooled
 {
     public abstract void Release(UiView view);
+
+    public virtual void Restyle(UiView view, Node node) { }
+
+    public virtual void StatesChanged(UiView view, Node node, InputStates changed) { }
+
+    public virtual void Detached(UiView view) { }
 }
 
 internal interface IPropsHost<TProps>
