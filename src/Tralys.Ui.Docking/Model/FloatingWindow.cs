@@ -2,8 +2,8 @@ using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui.Docking;
 
-/// <summary>A floating group's place: in the dock's own layer, or in a window of its own once torn out. Its bounds
-/// report their reads, so a component that read them renders again as they change.</summary>
+/// <summary>A floating group of tabs' place: in the dock's own layer, or in a window of its own once torn out. Its
+/// bounds report their reads, so a component that read them renders again as they change.</summary>
 public sealed class FloatingWindow : IObservable
 {
     const float MinWidth = 120f;
@@ -13,7 +13,12 @@ public sealed class FloatingWindow : IObservable
 
     ref ObserverSet IObservable.Observers => ref _observers;
 
-    public DockGroup Group { get; }
+    /// <summary>The tabs the window holds; none once it has closed.</summary>
+    public DockTabs? Tabs => Manager?.Layout.TabsOf(this);
+
+    /// <summary>The tab the window shows, which titles it; none once it has closed.</summary>
+    public DockElement? ActiveTab =>
+        Manager is { } manager && Tabs is { } tabs ? manager.ActiveTabOf(tabs) : null;
 
     private float _x;
     private float _y;
@@ -74,18 +79,12 @@ public sealed class FloatingWindow : IObservable
 
     public event EventHandler? BoundsChanged;
 
-    public FloatingWindow(DockGroup group, float x, float y, float width, float height)
+    internal FloatingWindow(float x, float y, float width, float height)
     {
-        ArgumentNullException.ThrowIfNull(group);
-
-        Group = group;
         _x = x;
         _y = y;
         _width = width;
         _height = height;
-
-        group.Position = DockPosition.Floating;
-        group.Window = this;
     }
 
     [FramePath]
@@ -107,49 +106,11 @@ public sealed class FloatingWindow : IObservable
 
         field = value;
         _observers.Notify(this, 0);
-        BoundsChanged?.Invoke(this, EventArgs.Empty);
+        Events.Raise(BoundsChanged, this);
     }
 
-    /// <summary>A user close of every tab in the window: a document closes as <see cref="DockManager.Close"/> closes
-    /// it, a tool the close handler takes goes to it, the other tools hide, and an element that cannot close docks back
-    /// where <see cref="DockElement.Show"/> would put it. The window goes once it is empty, so it stays open while the
-    /// handler keeps any of its tabs; closing it again once gone does nothing.</summary>
-    public void RequestClose()
-    {
-        if (Manager is not { } manager)
-            return;
-
-        List<DockElement>? closing = null;
-        foreach (var element in new List<DockElement>(Group.Elements))
-        {
-            if (!element.CanClose)
-                manager.Dock(element, element.ResolveShowPosition());
-            else if (
-                element.DockType == DockType.Document
-                || manager.CloseHandler?.Handles(element) == true
-            )
-                (closing ??= []).Add(element);
-            else
-                element.Hide();
-        }
-
-        if (closing is not null)
-            manager.Close(closing);
-    }
-
-    // For a caller partway through a layout change, which raises its own notification.
-    internal void Discard()
-    {
-        if (Manager is { } manager)
-        {
-            Manager = null;
-            manager.RemoveFloatingWindow(this);
-            if (ReferenceEquals(manager.ActiveElement?.Parent, Group))
-                manager.SetActiveElement(null);
-        }
-
-        Group.Clear();
-    }
+    /// <inheritdoc cref="DockManager.CloseWindow"/>
+    public void RequestClose() => Manager?.CloseWindow(this);
 
     public override string ToString() => $"FloatingWindow: ({X}, {Y}) {Width}x{Height}";
 }

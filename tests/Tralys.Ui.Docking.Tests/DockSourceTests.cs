@@ -16,8 +16,8 @@ public sealed class DockSourceTests
                 seen.Add(panel.IsVisible);
         };
 
-        element.Hide();
-        element.Show();
+        m.Hide(element);
+        m.Show(element);
 
         await Assert.That(seen).IsEquivalentTo([false, true]);
     }

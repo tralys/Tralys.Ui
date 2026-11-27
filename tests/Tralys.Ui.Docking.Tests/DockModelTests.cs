@@ -23,13 +23,13 @@ public sealed class DockModelTests
         manager.Register(moved);
         var sourced = manager.Register(new Source("src", DockPosition.Bottom));
         manager.Dock(moved, DockPosition.Top);
-        moved.Hide();
-        tool.Activate();
+        manager.Hide(moved);
+        manager.Activate(tool);
 
-        tool.Show();
-        document.Show();
-        sourced.Show();
-        moved.Show();
+        manager.Show(tool);
+        manager.Show(document);
+        manager.Show(sourced);
+        manager.Show(moved);
 
         await Assert.That(tool.Position).IsEqualTo(DockPosition.Right);
         await Assert.That(document.Position).IsEqualTo(DockPosition.Center);
@@ -46,20 +46,19 @@ public sealed class DockModelTests
             ("b", DockPosition.Left),
             ("c", DockPosition.Left)
         );
-        var group = manager.LeftGroup;
         var a = manager.Element("a");
         var changes = 0;
         manager.LayoutChanged += (_, _) => changes++;
 
-        group.MoveTo(a, 99);
-        var last = group.Elements[^1];
-        group.MoveTo(a, 2);
+        manager.MoveTab(a, 99);
+        var last = manager.ElementsAt(DockPosition.Left)[^1];
+        manager.MoveTab(a, 2);
         var unchanged = changes;
-        group.MoveTo(a, -5);
+        manager.MoveTab(a, -5);
 
         await Assert.That(last).IsSameReferenceAs(a);
         await Assert.That(unchanged).IsEqualTo(1);
-        await Assert.That(group.Elements[0]).IsSameReferenceAs(a);
+        await Assert.That(manager.ElementsAt(DockPosition.Left)[0]).IsSameReferenceAs(a);
         await Assert.That(changes).IsEqualTo(2);
     }
 
@@ -71,12 +70,12 @@ public sealed class DockModelTests
         var element = manager.Register(source);
         manager.Dock(element, DockPosition.Left);
 
-        element.Close();
+        manager.Close(element);
         manager.Float(element);
-        element.Close();
-        element.Show();
-        element.Hide();
-        element.Show();
+        manager.Close(element);
+        manager.Show(element);
+        manager.Hide(element);
+        manager.Show(element);
 
         await Assert.That(source.Reopened).IsEqualTo(2);
     }

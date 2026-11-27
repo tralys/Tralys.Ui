@@ -43,8 +43,11 @@ internal readonly record struct DockContext(
 );
 
 /// <summary>Shows a <see cref="DockManager"/>: its five regions in a grid whose edges size apart and collapse while
-/// empty, each region's groups as tab strips split beside or above each other, its floating windows over them and kept
-/// inside the dock, and while a tab or a floating panel drags, the targets it can dock on.</summary>
+/// empty, each region's groups as framed tab strips split beside or above each other, its floating windows over them and
+/// kept inside the dock, and while a tab or a floating panel drags, the targets it can dock on. The dock paints nothing
+/// of its own between its groups or under an empty centre, so what the app draws behind it shows there. Only the group
+/// holding the <see cref="DockManager.ActiveElement"/> lights its tab in the accent, and a tool alone in its group shows
+/// a header of its title instead of a selected tab.</summary>
 /// <remarks>A tab dropped on a strip joins it; on a group's compass it joins the group or, unless the group floats,
 /// splits it; on a root indicator it docks along that edge; anywhere else it floats, or with a
 /// <see cref="DockProps.WindowHost"/>, tears out into a window of its own once the drag has left the dock's window. A
@@ -127,11 +130,12 @@ public sealed class Dock : Component<DockProps>
         [CallerLineNumber] int line = 0
     )
     {
-        var left = manager is not null && HasContent(manager.LeftGroup);
-        var right = manager is not null && HasContent(manager.RightGroup);
-        var top = manager is not null && HasContent(manager.TopGroup);
-        var bottom = manager is not null && HasContent(manager.BottomGroup);
-        var center = manager is not null && HasContent(manager.CenterGroup);
+        var layout = manager?.Layout;
+        var left = layout?.Left is not null;
+        var right = layout?.Right is not null;
+        var top = layout?.Top is not null;
+        var bottom = layout?.Bottom is not null;
+        var center = layout?.Center is not null;
         var sizes = model.Shown(manager?.PanelSizes ?? default);
         var leftWidth = DockModel.SizeOf(sizes, DockModel.LeftEdge);
         var rightWidth = DockModel.SizeOf(sizes, DockModel.RightEdge);
@@ -167,11 +171,11 @@ public sealed class Dock : Component<DockProps>
             )
         )
         {
-            if (manager is null)
+            if (layout is null)
                 return;
             if (top)
             {
-                ui.DockSplit(group: manager.TopGroup, row: 1, column: 1, columnSpan: 5);
+                ui.DockSplitView(node: layout.Top, row: 1, column: 1, columnSpan: 5);
                 ui.ResizeHandle(
                     edge: ResizeEdge.Bottom,
                     value: topHeight,
@@ -189,7 +193,7 @@ public sealed class Dock : Component<DockProps>
             }
             if (left)
             {
-                ui.DockSplit(group: manager.LeftGroup, row: 3, column: 1);
+                ui.DockSplitView(node: layout.Left, row: 3, column: 1);
                 ui.ResizeHandle(
                     edge: ResizeEdge.Right,
                     value: leftWidth,
@@ -216,7 +220,7 @@ public sealed class Dock : Component<DockProps>
             )
             {
                 if (center)
-                    ui.DockSplit(group: manager.CenterGroup, grow: 1f);
+                    ui.DockSplitView(node: layout.Center, grow: 1f);
                 else
                     p.EmptyCenter.Render(ui);
             }
@@ -235,7 +239,7 @@ public sealed class Dock : Component<DockProps>
                     column: 4,
                     justifySelf: AlignSelf.Center
                 );
-                ui.DockSplit(group: manager.RightGroup, row: 3, column: 5);
+                ui.DockSplitView(node: layout.Right, row: 3, column: 5);
             }
             if (bottom)
             {
@@ -253,13 +257,10 @@ public sealed class Dock : Component<DockProps>
                     columnSpan: 5,
                     alignSelf: AlignSelf.Center
                 );
-                ui.DockSplit(group: manager.BottomGroup, row: 5, column: 1, columnSpan: 5);
+                ui.DockSplitView(node: layout.Bottom, row: 5, column: 1, columnSpan: 5);
             }
         }
     }
-
-    internal static bool HasContent(DockGroup group) =>
-        group.Elements.Count > 0 || group.Children.Count > 0;
 
     static Track Edge(bool shown, float size) => Track.Px(shown ? MathF.Max(size, MinPanel) : 0f);
 

@@ -19,7 +19,7 @@ internal interface IDockDragSink
 internal readonly record struct DockLook(
     bool Shown,
     string? Label,
-    Vector2 LabelAt,
+    Vector2 Pointer,
     Rect Edges,
     Rect CenterBox,
     bool CenterShown,
@@ -34,6 +34,7 @@ internal readonly record struct DockLook(
     public const float RootSize = 40f;
     public const float CompassSize = 48f;
     const float CompassGap = 6f;
+    const float LabelOffset = 15f;
 
     static readonly Vector2[] Steps =
     [
@@ -55,6 +56,30 @@ internal readonly record struct DockLook(
             3 => Within(Edges, 0.5f, 1f, RootSize),
             _ => CenterBox,
         };
+
+    /// <summary>Where the dragged tab's title sits: below and right of the pointer, and below the compass while the
+    /// pointer is near it, so the title covers none of its targets.</summary>
+    public Vector2 LabelSpot
+    {
+        get
+        {
+            var at = Pointer + new Vector2(LabelOffset, LabelOffset);
+            if (Compass.Width <= 0f)
+                return at;
+            var top = CompassBox(TabsOnly ? DockModel.CenterIndex : 2);
+            var bottom = CompassBox(TabsOnly ? DockModel.CenterIndex : 3);
+            var left = CompassBox(TabsOnly ? DockModel.CenterIndex : 0);
+            var right = CompassBox(TabsOnly ? DockModel.CenterIndex : 1);
+            var near =
+                Pointer.X >= left.X - CompassSize
+                && Pointer.X <= right.X + right.Width + CompassSize
+                && Pointer.Y >= top.Y - CompassSize
+                && Pointer.Y <= bottom.Y + bottom.Height + CompassSize;
+            return near
+                ? new Vector2(at.X, MathF.Max(at.Y, bottom.Y + bottom.Height + CompassGap))
+                : at;
+        }
+    }
 
     public bool CompassShown(int i) =>
         Compass.Width > 0f && (!TabsOnly || i == DockModel.CenterIndex);
@@ -91,7 +116,6 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     internal const int CenterIndex = 4;
 
     const float RootMargin = 20f;
-    const float LabelOffset = 15f;
     const float TearOutInsetX = 30f;
     const float TearOutInsetY = 12f;
 
@@ -125,7 +149,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     internal readonly State<int> Sizing;
     internal readonly State<int> Torn;
     internal Host<DockProps> Host;
-    internal State<DockLook>? Look;
+    internal State<DockLook> Look;
     internal UiView? View;
     DockManager? _attached;
     DockPanelSizes _applied;
@@ -135,7 +159,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     TabGroupEntry? _hover;
     DockPosition? _rootHit;
     DockDirection? _compassHit;
-    DockGroup? _stripGroup;
+    DockTabs? _stripGroup;
     int _stripGap;
     Vector2 _grab;
     bool _dragging;
@@ -164,7 +188,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         _onFloatRemoved = DockHandlers.Untearing(this);
     }
 
-    DockManager? Manager => Host.Props.Manager;
+    internal DockManager? Manager => Host.Props.Manager;
 
     internal void Attach(DockManager? manager)
     {
@@ -259,22 +283,22 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             windows[i].KeepWithin(area.Width, area.Height);
     }
 
-    internal TabGroupEntry? EntryOf(DockGroup group)
+    internal TabGroupEntry? EntryOf(DockTabs tabs)
     {
         foreach (var entry in Groups)
         {
-            if (ReferenceEquals(entry.Group, group))
+            if (entry.Tabs?.Id == tabs.Id)
                 return entry;
         }
         return null;
     }
 
-    internal DockGroup? GroupOf(UiKey key)
+    internal DockTabs? TabsOf(UiKey key)
     {
         foreach (var entry in Groups)
         {
-            if (entry.Group is { } group && UiKey.Of(group) == key)
-                return group;
+            if (entry.Tabs is { } tabs && key == tabs.Id.Value)
+                return tabs;
         }
         return null;
     }
@@ -327,7 +351,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         if (_stripGroup is { } strip)
         {
             ClearTargets();
-            Strips.Hint(UiKey.Of(strip), _stripGap);
+            Strips.Hint(strip.Id.Value, _stripGap);
             Publish();
             return;
         }
@@ -360,12 +384,12 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void IDockDragSink.DragEnded() => EndDrag();
 
-    DockGroup? StripAt(Vector2 point, out int gap)
+    DockTabs? StripAt(Vector2 point, out int gap)
     {
         gap = 0;
         if (View is not { } view || Strips.HitTest(view, point, out gap) is not { } key)
             return null;
-        return GroupOf(key);
+        return TabsOf(key);
     }
 
     void ShowOverlay(string? label)
@@ -375,7 +399,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         _look = new DockLook(
             Shown: true,
             Label: label,
-            LabelAt: default,
+            Pointer: default,
             Edges: new Rect(
                 RootMargin,
                 RootMargin,
@@ -399,15 +423,13 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     bool CenterTakesDrops() =>
         Manager is { } manager
         && (Host.Props.CenterDockable ?? true)
-        && !Dock.HasContent(manager.CenterGroup);
+        && manager.Layout.Center is null;
 
-    void MoveLabel(Vector2 local) =>
-        _look = _look with { LabelAt = new Vector2(local.X + LabelOffset, local.Y + LabelOffset) };
+    void MoveLabel(Vector2 local) => _look = _look with { Pointer = local };
 
     void Publish()
     {
-        if (Look is { } look)
-            look.Value = _look;
+        Look.Value = _look;
     }
 
     void ClearTargets()
@@ -470,7 +492,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         }
 
         var bounds = LocalBounds(hover.Ref);
-        var tabsOnly = hover.Group is { Position: DockPosition.Floating };
+        var tabsOnly = hover.Floating;
         var looked = _look with
         {
             RootLit = -1,
@@ -497,17 +519,17 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     {
         if (Manager is not { } manager)
             return null;
-        var floats = manager.FloatingWindows;
-        for (var i = floats.Count - 1; i >= 0; i--)
+        var floats = manager.Layout.Floats;
+        for (var i = floats.Length - 1; i >= 0; i--)
         {
-            if (IsTornOut(floats[i]))
+            if (IsTornOut(floats[i].Window))
                 continue;
-            if (EntryOf(floats[i].Group) is { } entry && Covers(entry, local))
+            if (EntryOf(floats[i].Tabs) is { } entry && Covers(entry, local))
                 return entry;
         }
         foreach (var entry in Groups)
         {
-            if (entry.Group is { Position: not DockPosition.Floating } && Covers(entry, local))
+            if (entry.Tabs is not null && !entry.Floating && Covers(entry, local))
                 return entry;
         }
         return null;
@@ -558,59 +580,73 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         if (Manager is not { } manager)
             return;
 
-        DockElement[] tabs =
-            byTitle && element.Parent is { } group ? [.. group.Elements] : [element];
+        ReadOnlySpan<DockElement> tabs =
+            byTitle && manager.TabsOf(element) is { } group ? group.Elements.AsSpan() : [element];
         var first = tabs[0];
-        int? gap = null;
 
         if (_rootHit is { } root)
         {
-            manager.Dock(first, root);
+            manager.Drop(
+                tabs,
+                element,
+                null,
+                root,
+                static (edit, first, root) => edit.DockIn(first, root)
+            );
         }
-        else if (_stripGroup is { } stripGroup)
+        else if (_stripGroup is { } strip)
         {
-            if (ReferenceEquals(first.Parent, stripGroup))
+            if (strip.Elements.Contains(first))
             {
-                element.Activate();
+                manager.Activate(element);
                 return;
             }
 
-            gap = _stripGap;
-            manager.DockToGroup(first, stripGroup, gap);
+            manager.Drop(
+                tabs,
+                element,
+                _stripGap,
+                (strip.Id, Gap: _stripGap),
+                static (edit, first, at) => edit.Insert(first, at.Id, at.Gap)
+            );
         }
-        else if (_compassHit is { } direction && _hover?.Group is { } target)
+        else if (_compassHit is { } direction && _hover?.Tabs is { } target)
         {
             // Splitting a group against its only element would leave an empty side.
             if (
-                ReferenceEquals(first.Parent, target)
-                && (direction == DockDirection.Center || target.Elements.Count <= 1)
+                target.Elements.Contains(first)
+                && (direction == DockDirection.Center || target.Elements.Length <= 1)
             )
                 return;
 
-            if (direction == DockDirection.Center)
-                manager.DockToGroup(first, target);
-            else
-                manager.DockBySplit(first, target, direction);
+            manager.Drop(
+                tabs,
+                element,
+                null,
+                (target.Id, direction),
+                static (edit, first, at) =>
+                {
+                    if (at.direction == DockDirection.Center)
+                        edit.Insert(first, at.Id, int.MaxValue);
+                    else
+                        edit.Split(first, at.Id, at.direction);
+                }
+            );
         }
         else
         {
-            if (
-                byTitle
-                || element.Parent is { Position: DockPosition.Floating, Elements.Count: <= 1 }
-            )
+            if (byTitle || manager.WindowOf(element)?.Tabs is { Elements.Length: <= 1 })
                 return;
 
-            manager.Float(element, local.X, local.Y);
-            element.Activate();
-            return;
+            manager.Drop(
+                [element],
+                element,
+                null,
+                local,
+                static (edit, first, at) =>
+                    edit.Float(first, at.X, at.Y, DockManager.FloatWidth, DockManager.FloatHeight)
+            );
         }
-
-        if (first.Parent is { } landed)
-        {
-            for (var i = 1; i < tabs.Length; i++)
-                manager.DockToGroup(tabs[i], landed, gap + i);
-        }
-        element.Activate();
     }
 
     void EndDrag()
@@ -633,15 +669,15 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         if (Manager is not { } manager || Host.Props.WindowHost is not { } host)
             return;
 
-        var whole = byTitle || element.Parent?.Elements.Count == 1;
-        var floating = (whole ? element.Parent?.Window : null) ?? manager.Float(element, 0f, 0f);
+        var whole = byTitle || manager.TabsOf(element)?.Elements.Length == 1;
+        var floating = (whole ? manager.WindowOf(element) : null) ?? manager.Float(element, 0f, 0f);
         var grab = _grab == default ? new Vector2(TearOutInsetX, TearOutInsetY) : _grab;
         var toDesktop = (View?.Scale ?? 1f) / host.MainWindowDensity;
         var torn = new TornOut(this, floating, grab);
         _tornOut[floating] = torn;
         Torn.Value++;
         torn.Open(host, cursor - grab * toDesktop);
-        element.Activate();
+        manager.Activate(element);
     }
 
     internal void Untear(FloatingWindow window)
@@ -722,7 +758,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
         if (
             byTitle
-            || element.Parent is not { Elements.Count: > 1 }
+            || Manager?.TabsOf(element) is not { Elements.Length: > 1 }
             || Host.Props.WindowHost is not { } host
         )
             return;

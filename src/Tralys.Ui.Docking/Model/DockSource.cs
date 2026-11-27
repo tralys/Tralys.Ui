@@ -45,23 +45,19 @@ public abstract partial class DockSource : ObservableObject, IDockSource
     [ObservableProperty]
     public partial bool IsDirty { get; protected set; }
 
-    /// <summary>The element registering this source made; null until then.</summary>
+    /// <summary>The element registering this source made; null until then, and once it unregisters.</summary>
     public DockElement? DockElement => _element;
 
-    DockElement? IDockSource.DockElement
+    internal void Bind(DockElement? element)
     {
-        get => _element;
-        set
-        {
-            if (ReferenceEquals(_element, value))
-                return;
+        if (ReferenceEquals(_element, element))
+            return;
 
-            _element?.PropertyChanged -= _onElementChanged;
-            _element = value;
-            value?.PropertyChanged += _onElementChanged;
-            OnPropertyChanged(DockElementArgs);
-            OnPropertyChanged(IsVisibleArgs);
-        }
+        _element?.PropertyChanged -= _onElementChanged;
+        _element = element;
+        element?.PropertyChanged += _onElementChanged;
+        OnPropertyChanged(DockElementArgs);
+        OnPropertyChanged(IsVisibleArgs);
     }
 
     /// <summary>Whether the element is docked or floating, for a menu to check. Setting it shows and activates the
@@ -71,10 +67,12 @@ public abstract partial class DockSource : ObservableObject, IDockSource
         get => _element is { State: not DockState.Hidden };
         set
         {
+            if (_element is not { Manager: { } manager } element)
+                return;
             if (value)
-                _element?.Show();
+                manager.Show(element);
             else
-                _element?.Hide();
+                manager.Hide(element);
         }
     }
 
@@ -84,8 +82,10 @@ public abstract partial class DockSource : ObservableObject, IDockSource
     /// <see cref="DockSource{TContent}"/> was made with.</summary>
     public object Content { get; }
 
-    public virtual void OnClosed() { }
+    [UserCode]
+    public virtual void OnClosed(DockClosed closed) { }
 
+    [UserCode]
     public virtual void OnReopened() { }
 
     partial void OnTitleChanged(string oldValue, string newValue) => _element?.Title = newValue;

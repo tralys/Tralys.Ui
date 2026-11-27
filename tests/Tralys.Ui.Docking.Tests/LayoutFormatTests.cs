@@ -20,15 +20,17 @@ public sealed class LayoutFormatTests
         m.DockRelativeTo(b, a, DockDirection.Right);
         m.DockRelativeTo(m.Element("c"), b, DockDirection.Bottom);
         m.DockRelativeTo(m.Element("d"), a, DockDirection.Top);
-        m.CenterGroup.Children[0].SizeProportion = 0.3f;
-        m.CenterGroup.Children[1].SizeProportion = 0.7f;
-        m.CenterGroup.Children[1].Children[0].SizeProportion = 0.123456f;
-        m.PanelSizes = new DockPanelSizes
-        {
-            LeftWidth = 412,
-            RightWidth = 280,
-            BottomHeight = 175,
-        };
+        var centre = (DockSplit?)m.Layout.Center ?? throw new InvalidOperationException();
+        m.Resize(centre, 0.3f);
+        m.Resize((DockSplit)centre.Second, 0.123456f);
+        m.ResizePanels(
+            new DockPanelSizes
+            {
+                LeftWidth = 412,
+                RightWidth = 280,
+                BottomHeight = 175,
+            }
+        );
         return m;
     }
 
@@ -38,8 +40,8 @@ public sealed class LayoutFormatTests
         var a = m.Element("a");
         m.Dock(a, DockPosition.Left);
         var window = m.Float(a, 50, 60, 320, 240);
-        m.DockToGroup(m.Element("b"), window.Group);
-        m.DockToGroup(m.Element("c"), window.Group, 0);
+        m.DockInto(m.Element("b"), window);
+        m.DockInto(m.Element("c"), window, 0);
         m.Float(m.Element("d"), 1.5f, 2.25f, 333.3f, 99.9f);
         m.FloatingWindows[1].X = 77;
         return m;
@@ -50,9 +52,9 @@ public sealed class LayoutFormatTests
         var m = DockView.NewManager("a", "b", "c", "d");
         m.Dock(m.Element("a"), DockPosition.Left);
         m.Dock(m.Element("b"), DockPosition.Right);
-        m.Element("b").Hide();
+        m.Hide(m.Element("b"));
         m.Dock(m.Element("c"), DockPosition.Bottom);
-        m.Element("c").Close();
+        m.Close(m.Element("c"));
         return m;
     }
 

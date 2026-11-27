@@ -85,9 +85,9 @@ public sealed class DockTearOutTests
         await Assert
             .That(DockView.Any(dock.Ui.Root, node => node.Component == typeof(DockFloat)))
             .IsFalse();
-        var floating = await Assert.That(dock["a"].Parent?.Window).IsNotNull();
+        var floating = await Assert.That(dock.Manager.WindowOf(dock["a"])).IsNotNull();
         await Assert.That(new Vector2(floating.Width, floating.Height)).IsEqualTo(window.Size);
-        await Assert.That(dock["a"].Parent?.Position).IsEqualTo(DockPosition.Floating);
+        await Assert.That(dock["a"].Position).IsEqualTo(DockPosition.Floating);
     }
 
     [Test]
@@ -106,7 +106,7 @@ public sealed class DockTearOutTests
         dock.Ui.Settle();
 
         await Assert.That(lit).IsEqualTo(1);
-        await Assert.That(dock.Manager.RightGroup.Elements).Contains(dock["a"]);
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Right)).Contains(dock["a"]);
         await Assert.That(window.IsClosed).IsTrue();
         await Assert.That(dock.OverlayShown).IsFalse();
     }
@@ -140,7 +140,7 @@ public sealed class DockTearOutTests
             desktop
         );
         var window = dock.Manager.Float(dock["a"], 200f, 200f, 300f, 200f);
-        dock.Manager.DockToGroup(dock["b"], window.Group);
+        dock.Manager.DockInto(dock["b"], window);
         dock.Ui.Settle();
 
         var mouse = dock.Ui.Hold(dock.Tab("a"));
@@ -149,17 +149,16 @@ public sealed class DockTearOutTests
         mouse.Release();
 
         await Assert.That(desktop.Opened.Count).IsEqualTo(1);
-        await Assert.That(window.Group.Elements).IsEquivalentTo(new[] { dock["b"] });
+        await Assert.That(window.Shape()).IsEqualTo("[b*]");
         await Assert.That(dock["a"].State).IsEqualTo(DockState.Floating);
-        await Assert.That(dock.Tab("b")).IsNotNull();
+        await Assert.That(dock.Title("b")).IsNotNull();
     }
 
     [Test]
     public async Task A_tab_dragged_out_of_a_two_tab_torn_out_window_leaves_the_window_where_it_is_and_tears_out_alone()
     {
         var (dock, desktop) = TornOut();
-        var torn = await Assert.That(dock["a"].Parent).IsNotNull();
-        dock.Manager.DockToGroup(dock["c"], torn);
+        dock.Manager.DockInto(dock["c"], dock.Manager.Tabs(dock["a"]));
         var window = desktop.Opened[0];
         var at = window.Position;
         window.Ui.Settle();
@@ -174,8 +173,12 @@ public sealed class DockTearOutTests
         await Assert.That(whileDragging).IsEqualTo(at);
         await Assert.That(window.Position).IsEqualTo(at);
         await Assert.That(desktop.Opened.Count).IsEqualTo(2);
-        await Assert.That(dock["a"].Parent?.Elements).IsEquivalentTo(new[] { dock["a"] });
-        await Assert.That(dock["c"].Parent?.Elements).IsEquivalentTo(new[] { dock["c"] });
+        await Assert
+            .That(dock.Manager.Tabs(dock["a"]).Elements)
+            .IsEquivalentTo(new[] { dock["a"] });
+        await Assert
+            .That(dock.Manager.Tabs(dock["c"]).Elements)
+            .IsEquivalentTo(new[] { dock["c"] });
     }
 
     [Test]
@@ -213,7 +216,7 @@ public sealed class DockTearOutTests
     public async Task A_layout_saved_while_a_panel_is_torn_out_loads_it_as_a_float_at_its_bounds()
     {
         var (dock, _) = DockTearOutTests.TornOut();
-        var torn = await Assert.That(dock["a"].Parent?.Window).IsNotNull();
+        var torn = await Assert.That(dock.Manager.WindowOf(dock["a"])).IsNotNull();
         torn.X = 40f;
         var layout = dock.Manager.SaveLayout();
 
@@ -221,6 +224,6 @@ public sealed class DockTearOutTests
         dock.Ui.Settle();
 
         await Assert.That(dock.Title("a").ViewBounds.X).IsEqualTo(41f);
-        await Assert.That(dock["a"].Parent?.Window?.Width).IsEqualTo(300f);
+        await Assert.That(dock.Manager.WindowOf(dock["a"])?.Width).IsEqualTo(300f);
     }
 }

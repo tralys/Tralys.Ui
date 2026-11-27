@@ -3,8 +3,6 @@ namespace Tralys.Ui.Docking;
 /// <summary>What registers a panel with a <see cref="DockManager"/>: the view model behind it.</summary>
 public interface IDockSource
 {
-    DockElement? DockElement { get; set; }
-
     string ContentId { get; }
 
     /// <summary>Copied onto the element at registration; a <see cref="DockSource"/> keeps it in step after.</summary>
@@ -20,9 +18,13 @@ public interface IDockSource
     /// <see cref="DockSource"/> keeps it in step after.</summary>
     bool IsDirty { get; }
 
-    void OnClosed();
+    /// <summary>Called once when the element closes: a user close the dock carried out, or an unregister of an element
+    /// still open. Only the manager holds a <see cref="DockClosed"/> to call it with.</summary>
+    [UserCode]
+    void OnClosed(DockClosed closed);
 
     /// <summary>Called when a closed element is shown again, by whichever path docks or floats it, so a source that
     /// tears down in <see cref="OnClosed"/> rebuilds here.</summary>
+    [UserCode]
     void OnReopened() { }
 }

@@ -7,7 +7,7 @@ namespace Tralys.Ui.Docking;
 internal readonly record struct DockOverlayProps;
 
 /// <summary>While a tab or a floating panel drags: the root indicators, the compass over the group under the pointer,
-/// the preview of where a drop lands, and the dragged tab's title by the pointer.</summary>
+/// the preview of where a drop lands, and the dragged tab's title by the pointer, below the compass while near it.</summary>
 internal sealed class DockOverlay : Component<DockOverlayProps>
 {
     static readonly IconRole[] Glyphs =
@@ -52,8 +52,8 @@ internal sealed class DockOverlay : Component<DockOverlayProps>
                         border: new Border(1f, t.Color(ColorToken.BorderAccentHover)),
                         radius: t.Radius(RadiusToken.Md),
                         position: Position.Absolute,
-                        left: look.LabelAt.X,
-                        top: look.LabelAt.Y,
+                        left: look.LabelSpot.X,
+                        top: look.LabelSpot.Y,
                         key: 30
                     )
                 )
@@ -77,8 +77,9 @@ internal sealed class DockOverlay : Component<DockOverlayProps>
         var t = ui.Theme;
         using (
             ui.Box(
-                background: t.Color(ColorToken.BgTranslucent),
-                border: new Border(2f, t.Color(ColorToken.BorderAccent)),
+                background: t.Color(ColorToken.BgAccentMuted).WithOpacity(0.5f),
+                border: new Border(1f, t.Color(ColorToken.BorderAccent)),
+                radius: t.Radius(RadiusToken.Md),
                 position: Position.Absolute,
                 left: at.X,
                 top: at.Y,

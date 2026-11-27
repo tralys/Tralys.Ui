@@ -25,6 +25,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `TabsVariant.Enclosed` and `variant:` on `Tabs`: a strip on a subtle surface over a rule, its tabs between dividers,
   the selected one open onto its panel with its accent along its top. `trailing:` on `TabsList` shows what follows the
   tabs, outside their scroll.
+- Docking: `DockManager.Layout`, an immutable `DockLayout` of `DockNode`s (`DockTabs`, `DockSplit`, `DockFloatPart`)
+  read through `Region`, `ElementsAt`, `TabsOf`, `WindowOf`, `ActiveTabOf` and `ShareOf`, and changed through `Show`,
+  `Hide`, `Activate`, `Close`, `CloseWindow`, `MoveTab`, `DockInto` and `Resize`. `IDockSource.OnClosed` takes a
+  `DockClosed`.
 - Correctness rules, which can't be suppressed:
   - TRL0002: a suppression names a correctness rule.
   - TRL3014 and TRL3015: a ui handle made with `new`, or a nullable ui handle.
@@ -44,6 +48,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (TRL3015), so props that took `NodeRef?` or `ScrollHandle?` take the struct and test `IsNone` instead of `null`.
 - **Breaking:** a `Callback`, `Handler<T>` or `Slot` over a handle or a pooled object carries its generation, and one
   made for an earlier mount or a recycled row does nothing when invoked.
+- **Breaking:** docking. `DockGroup` is gone. The layout is an immutable value the manager changes, one whole
+  operation at a time. `DockManager.DockToGroup` is `DockInto(element, DockTabs | FloatingWindow, index)`,
+  `DockBySplit` folds into `DockRelativeTo`, and `DockElement.Show`, `Hide`, `Activate` and `Close` are on the
+  manager. `IDockSource.DockElement` is gone. Dock events fire once, after each operation, and a tab docked into the
+  group showing the active element becomes the active element. The saved layout keeps format "2", and a split saves
+  its share pair.
 - **Breaking:** `FramePathAttribute` moved to Tralys.Ui.Mvvm, and Tralys.Ui.Engine forwards it.
 - **Breaking:** `ScrollArea` draws its bars over room its scroller keeps. `Padding` sits inside the viewport and
   scrolls with the children. The area clips, so like any scroll container it shrinks to nothing in a flex line or a
@@ -69,6 +79,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it measures that width, a percentage of the row's cell counts as auto, as in CSS.
 - A layer opened with `autoFocus`, and a modal as it opens, take the focus once their content has something to focus,
   not only at the moment they show.
+- The dock draws its groups as framed panes, with enclosed tabs whose accent shows only in the group holding the
+  active element; between them, and under an empty centre, it paints nothing, so the app's own ground shows. A tool
+  alone in a docked group shows its title as a header with its close button, and a floating window holding one panel
+  shows no tab, since its title bar names and moves it. A floating window is raised on a shadow, with a 28-pixel title
+  bar. A tab shows its close button while selected or hovered, and a dirty one shows its unsaved dot until hovered.
+  While a tab drags, the preview fills with the accent, and the dragged title moves below the compass rather than
+  cover its targets.
 - `Tabs`, its body and each `TabsPanel` shrink below their content, so a panel larger than the room scrolls or clips
   inside it instead of widening the tabs.
 - A multi-column `VirtualList` takes the whole of a bounded cross size. Under an unbounded one it is
@@ -90,6 +107,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A box scrolling across a flex line lost its content size, and a percentage basis didn't turn with a quarter-turned
   node.
 - An overlay layer was posted as a tick's state and served whoever rented it next.
+- Docking: the active element drifted off its group's shown tab, and an element a saved layout named twice took its
+  last place (it now keeps its first).
 
 ## [0.2.0] - 2026-11-24
 

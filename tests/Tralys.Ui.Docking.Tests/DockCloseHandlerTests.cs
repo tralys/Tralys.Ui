@@ -10,12 +10,12 @@ public sealed class DockCloseHandlerTests
         var (m, owner) = WithOwner();
         var scene = Docked(m, "scene", DockType.Document);
 
-        var closed = scene.Element.Close();
+        var closed = m.Close(scene.Element);
 
         await Assert.That(closed).IsFalse();
         await Assert.That(owner.Requests).IsEquivalentTo(["scene"]);
         await Assert.That(scene.Element.State).IsEqualTo(DockState.Docked);
-        await Assert.That(ReferenceEquals(scene.Element.Parent, m.CenterGroup)).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("[scene*]");
         await Assert.That(scene.ClosedCalls).IsEqualTo(0);
     }
 
@@ -25,12 +25,12 @@ public sealed class DockCloseHandlerTests
         var (m, owner) = WithOwner();
         var tool = Docked(m, "tool", DockType.Tool, DockPosition.Left);
 
-        var closed = tool.Element.Close();
+        var closed = m.Close(tool.Element);
 
         await Assert.That(closed).IsTrue();
         await Assert.That(owner.Requests.Count).IsEqualTo(0);
         await Assert.That(tool.Element.State).IsEqualTo(DockState.Hidden);
-        await Assert.That(tool.Element.Parent).IsNull();
+        await Assert.That(m.TabsOf(tool.Element)).IsNull();
         await Assert.That(tool.ClosedCalls).IsEqualTo(1);
     }
 
@@ -41,7 +41,7 @@ public sealed class DockCloseHandlerTests
         var scene = Docked(m, "scene", DockType.Document);
         scene.Element.CanClose = false;
 
-        var closed = scene.Element.Close();
+        var closed = m.Close(scene.Element);
 
         await Assert.That(closed).IsFalse();
         await Assert.That(owner.Requests.Count).IsEqualTo(0);
@@ -56,7 +56,7 @@ public sealed class DockCloseHandlerTests
         var tool = Docked(m, "tool", DockType.Tool);
         var second = Docked(m, "scene-2", DockType.Document);
 
-        var closedHere = m.Close([.. m.CenterGroup.Elements]);
+        var closedHere = m.Close(m.ElementsAt(DockPosition.Center));
 
         await Assert.That(closedHere).IsTrue();
         await Assert
@@ -66,7 +66,7 @@ public sealed class DockCloseHandlerTests
         await Assert.That(tool.Element.State).IsEqualTo(DockState.Hidden);
         await Assert.That(tool.ClosedCalls).IsEqualTo(1);
         await Assert
-            .That(Ids(m.CenterGroup.Elements))
+            .That(Ids(m.ElementsAt(DockPosition.Center)))
             .IsEquivalentTo(["scene-1", "scene-2"], CollectionOrdering.Matching);
         await Assert.That(first.ClosedCalls + second.ClosedCalls).IsEqualTo(0);
     }
@@ -78,11 +78,11 @@ public sealed class DockCloseHandlerTests
         Docked(m, "scene-1", DockType.Document);
         Docked(m, "scene-2", DockType.Document);
 
-        var closedHere = m.Close([.. m.CenterGroup.Elements]);
+        var closedHere = m.Close(m.ElementsAt(DockPosition.Center));
 
         await Assert.That(closedHere).IsFalse();
         await Assert.That(owner.Requests).IsEquivalentTo(["scene-1,scene-2"]);
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(2);
+        await Assert.That(m.ElementsAt(DockPosition.Center).Length).IsEqualTo(2);
     }
 
     [Test]
@@ -92,10 +92,10 @@ public sealed class DockCloseHandlerTests
         var scene = Docked(m, "scene", DockType.Document);
         var tool = Docked(m, "tool", DockType.Tool);
 
-        var closedHere = m.Close([.. m.CenterGroup.Elements]);
+        var closedHere = m.Close(m.ElementsAt(DockPosition.Center));
 
         await Assert.That(closedHere).IsTrue();
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(0);
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("-");
         await Assert.That(scene.ClosedCalls).IsEqualTo(1);
         await Assert.That(tool.ClosedCalls).IsEqualTo(1);
     }
@@ -107,16 +107,16 @@ public sealed class DockCloseHandlerTests
         var scene = Docked(m, "scene", DockType.Document);
         var tool = Docked(m, "tool", DockType.Tool, DockPosition.Left);
         var window = m.Float(scene.Element);
-        m.DockToGroup(tool.Element, window.Group);
+        m.DockInto(tool.Element, window);
 
         window.RequestClose();
 
         await Assert.That(owner.Requests).IsEquivalentTo(["scene"]);
         await Assert.That(tool.Element.State).IsEqualTo(DockState.Hidden);
-        await Assert.That(tool.Element.Parent).IsNull();
+        await Assert.That(m.TabsOf(tool.Element)).IsNull();
         await Assert.That(tool.ClosedCalls).IsEqualTo(0).Because("a window close hides panels.");
         await Assert.That(m.FloatingWindows.Contains(window)).IsTrue();
-        await Assert.That(Ids(window.Group.Elements)).IsEquivalentTo(["scene"]);
+        await Assert.That(window.Shape()).IsEqualTo("[scene*]");
         await Assert.That(scene.ClosedCalls).IsEqualTo(0);
     }
 
@@ -150,7 +150,7 @@ public sealed class DockCloseHandlerTests
         await Assert.That(owner.Requests.Count).IsEqualTo(0);
         await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
         await Assert.That(tool.Element.State).IsEqualTo(DockState.Hidden);
-        await Assert.That(tool.Element.Parent).IsNull();
+        await Assert.That(m.TabsOf(tool.Element)).IsNull();
         await Assert.That(tool.ClosedCalls).IsEqualTo(0);
     }
 
@@ -163,15 +163,15 @@ public sealed class DockCloseHandlerTests
         var tool = Docked(m, "tool", DockType.Tool, DockPosition.Left);
         pinned.Element.CanClose = false;
         var window = m.Float(scene.Element);
-        m.DockToGroup(pinned.Element, window.Group);
-        m.DockToGroup(tool.Element, window.Group);
+        m.DockInto(pinned.Element, window);
+        m.DockInto(tool.Element, window);
 
         window.RequestClose();
 
         await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
         await Assert.That(scene.Element.State).IsEqualTo(DockState.Hidden);
         await Assert.That(scene.ClosedCalls).IsEqualTo(1);
-        await Assert.That(pinned.Element.Parent).IsSameReferenceAs(m.CenterGroup);
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("[pinned*]");
         await Assert.That(tool.Element.State).IsEqualTo(DockState.Hidden);
         await Assert.That(tool.ClosedCalls).IsEqualTo(0);
     }
@@ -195,12 +195,12 @@ public sealed class DockCloseHandlerTests
         var m = new DockManager();
         var first = Docked(m, "first", DockType.Tool).Element;
         var second = Docked(m, "second", DockType.Tool).Element;
-        first.Activate();
+        m.Activate(first);
 
-        first.Close();
+        m.Close(first);
         await Assert.That(m.ActiveElement).IsSameReferenceAs(second);
 
-        second.Close();
+        m.Close(second);
         await Assert.That(m.ActiveElement).IsNull();
     }
 
@@ -210,7 +210,7 @@ public sealed class DockCloseHandlerTests
         var m = new DockManager();
         var docked = Docked(m, "docked", DockType.Document);
         var hidden = Docked(m, "hidden", DockType.Tool, DockPosition.Left);
-        hidden.Element.Hide();
+        m.Hide(hidden.Element);
         var changes = 0;
         m.LayoutChanged += (_, _) => changes++;
 
@@ -267,6 +267,6 @@ public sealed class DockCloseHandlerTests
 
         public int ClosedCalls { get; private set; }
 
-        public override void OnClosed() => ClosedCalls++;
+        public override void OnClosed(DockClosed closed) => ClosedCalls++;
     }
 }

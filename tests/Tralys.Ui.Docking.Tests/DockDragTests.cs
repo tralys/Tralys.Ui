@@ -37,7 +37,7 @@ public sealed class DockDragTests
             ("b", DockPosition.Left),
             ("c", DockPosition.Center)
         );
-        var group = dock["a"].Parent;
+        var before = dock.Manager.Shape(DockPosition.Left);
 
         var mouse = dock.Ui.Hold(dock.Tab("a"));
         mouse.MoveBy(new Vector2(3f, 0f));
@@ -48,7 +48,9 @@ public sealed class DockDragTests
 
         await Assert.That(shortOfIt).IsFalse();
         await Assert.That(pastIt).IsTrue();
-        await Assert.That(dock["a"].Parent).IsSameReferenceAs(group);
+        await Assert
+            .That(dock.Manager.Shape(DockPosition.Left).Replace("*", "", StringComparison.Ordinal))
+            .IsEqualTo(before.Replace("*", "", StringComparison.Ordinal));
     }
 
     [Test]
@@ -91,7 +93,7 @@ public sealed class DockDragTests
         MoveTo(mouse, DockView.CentreOf(dock.Compass[0]));
         mouse.Release();
 
-        await Assert.That(dock["a"].Parent).IsSameReferenceAs(top.Group);
+        await Assert.That(dock.Manager.WindowOf(dock["a"])).IsSameReferenceAs(top);
     }
 
     [Test]
@@ -113,7 +115,7 @@ public sealed class DockDragTests
         await Assert.That(dock.Compass.Count).IsEqualTo(0);
         await Assert.That(a.X).IsLessThan(c.X);
         await Assert.That(a.Y).IsEqualTo(c.Y);
-        await Assert.That(dock["a"].Parent?.Parent).IsSameReferenceAs(dock.Manager.CenterGroup);
+        await Assert.That(dock.Manager.Shape(DockPosition.Center)).IsEqualTo("H([a*] [c*])");
     }
 
     [Test]
@@ -144,7 +146,7 @@ public sealed class DockDragTests
         await Assert.That(fills.Count(fill => fill == fills[1])).IsEqualTo(1);
         await Assert.That(fills.Distinct().Count()).IsEqualTo(2);
         await Assert.That(new Vector2(labelAt.X, labelAt.Y)).IsEqualTo(new Vector2(975f, 365f));
-        await Assert.That(dock.Manager.RightGroup.Elements).Contains(dock["a"]);
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Right)).Contains(dock["a"]);
         await Assert.That(dock.OverlayShown).IsFalse();
     }
 
@@ -163,7 +165,7 @@ public sealed class DockDragTests
         mouse.Release();
 
         await Assert.That(dock["a"].State).IsEqualTo(DockState.Floating);
-        await Assert.That(dock["a"].Parent?.Window?.X).IsEqualTo(500f);
+        await Assert.That(dock.Manager.WindowOf(dock["a"])?.X).IsEqualTo(500f);
         await Assert.That(dock.Manager.ActiveElement).IsSameReferenceAs(dock["a"]);
     }
 
@@ -171,7 +173,7 @@ public sealed class DockDragTests
     public async Task A_click_on_the_selected_tab_of_another_group_activates_it()
     {
         var dock = new DockView(("a", DockPosition.Left), ("c", DockPosition.Center));
-        dock["c"].Activate();
+        dock.Manager.Activate(dock["c"]);
 
         dock.Ui.Click(dock.Tab("a"));
 
@@ -194,7 +196,7 @@ public sealed class DockDragTests
                 }
             )
         );
-        manager.Element("c").Activate();
+        manager.Activate(manager.Element("c"));
 
         dock.Ui.Click(dock.Tab("i"));
 
@@ -211,8 +213,8 @@ public sealed class DockDragTests
             ("c", DockPosition.Center)
         );
         var window = dock.Manager.Float(dock["a"], 200f, 200f, 300f, 200f);
-        dock.Manager.DockToGroup(dock["b"], window.Group);
-        dock["a"].Activate();
+        dock.Manager.DockInto(dock["b"], window);
+        dock.Manager.Activate(dock["a"]);
         dock.Ui.Settle();
 
         var mouse = dock.Ui.Hold(dock.Title());
@@ -220,10 +222,8 @@ public sealed class DockDragTests
         MoveTo(mouse, new Vector2(960f, 350f));
         mouse.Release();
 
-        await Assert.That(dock.Manager.RightGroup.Elements[0]).IsSameReferenceAs(dock["a"]);
-        await Assert.That(dock.Manager.RightGroup.Elements[1]).IsSameReferenceAs(dock["b"]);
+        await Assert.That(dock.Manager.Shape(DockPosition.Right)).IsEqualTo("[a* b]");
         await Assert.That(dock.Manager.ActiveElement).IsSameReferenceAs(dock["a"]);
-        await Assert.That(dock.Manager.RightGroup.ActiveElement).IsSameReferenceAs(dock["a"]);
         await Assert.That(dock.Manager.FloatingWindows.Count).IsEqualTo(0);
         await Assert.That(dock.OverlayShown).IsFalse();
     }
@@ -245,7 +245,9 @@ public sealed class DockDragTests
         MoveTo(mouse, new Vector2(c.X + 2f, c.Y + c.Height / 2f));
         mouse.Release();
 
-        await Assert.That(dock.Manager.CenterGroup.Elements[0]).IsSameReferenceAs(dock["a"]);
+        await Assert
+            .That(dock.Manager.ElementsAt(DockPosition.Center)[0])
+            .IsSameReferenceAs(dock["a"]);
         await Assert.That(dock.Manager.FloatingWindows.Count).IsEqualTo(0);
     }
 
@@ -297,7 +299,7 @@ public sealed class DockDragTests
         MoveTo(mouse, new Vector2(960f, 350f));
         dock.Ui.WindowFocus(false);
 
-        await Assert.That(dock.Manager.RightGroup.Elements).DoesNotContain(dock["a"]);
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Right)).DoesNotContain(dock["a"]);
         await Assert.That(dock["a"].State).IsEqualTo(DockState.Floating);
         await Assert.That(dock.OverlayShown).IsFalse();
     }
@@ -310,8 +312,7 @@ public sealed class DockDragTests
             ("c", DockPosition.Center),
             ("d", DockPosition.Center)
         );
-        var centre = await Assert.That(dock["d"].Parent).IsNotNull();
-        dock.Manager.DockBySplit(dock["d"], centre, DockDirection.Right);
+        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
         dock.Ui.Settle();
 
         var mouse = dock.Ui.Hold(dock.Tab("d"));
@@ -319,7 +320,7 @@ public sealed class DockDragTests
         MoveTo(mouse, DockView.CentreOf(dock.Tab("a")));
         mouse.Release();
 
-        await Assert.That(dock.Manager.LeftGroup.Elements).Contains(dock["d"]);
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Left)).Contains(dock["d"]);
         await Assert.That(dock.OverlayShown).IsFalse();
     }
 
@@ -357,8 +358,8 @@ public sealed class DockDragTests
         dock.Ui.Click(dock.Tab("d"), MouseButton.Right);
         dock.Ui.Click(dock.Ui.GetText("Close Others"));
 
-        await Assert.That(dock["d"].Parent?.Elements).IsEquivalentTo(new[] { dock["d"] });
-        await Assert.That(dock.Manager.LeftGroup.Elements).Contains(dock["a"]);
+        await Assert.That(dock.Manager.Shape(DockPosition.Center)).IsEqualTo("[d*]");
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Left)).Contains(dock["a"]);
     }
 
     [Test]
@@ -369,15 +370,13 @@ public sealed class DockDragTests
             ("d", DockPosition.Center),
             ("e", DockPosition.Center)
         );
-        var group = await Assert.That(dock["d"].Parent).IsNotNull();
-
         dock.Ui.Click(dock.Tab("d"), MouseButton.Right);
         dock.Ui.Press(Key.Escape);
         dock.Ui.Click(dock.Tab("e"), MouseButton.Right);
         dock.Ui.Click(dock.Ui.GetText("Close"));
 
-        await Assert.That(group.Elements).Contains(dock["d"]);
-        await Assert.That(group.Elements).DoesNotContain(dock["e"]);
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Center)).Contains(dock["d"]);
+        await Assert.That(dock.Manager.ElementsAt(DockPosition.Center)).DoesNotContain(dock["e"]);
     }
 
     [Test]
@@ -395,7 +394,9 @@ public sealed class DockDragTests
         MoveTo(mouse, new Vector2(d.X + d.Width * 0.75f, d.Y + d.Height / 2f));
         mouse.Release();
 
-        await Assert.That(dock.Manager.CenterGroup.Elements[1]).IsSameReferenceAs(dock["c"]);
+        await Assert
+            .That(dock.Manager.ElementsAt(DockPosition.Center)[1])
+            .IsSameReferenceAs(dock["c"]);
     }
 
     [Test]

@@ -29,7 +29,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
     {
         var toPoints = (_scale ?? main.DisplayScale) / main.PixelDensity;
         var sdl = SdlWindow.OpenChild(
-            window.Group.ActiveElement?.Title ?? "Floating",
+            window.ActiveTab?.Title ?? "Floating",
             (int)position.X,
             (int)position.Y,
             (int)(window.ClampWidth(window.Width) * toPoints),

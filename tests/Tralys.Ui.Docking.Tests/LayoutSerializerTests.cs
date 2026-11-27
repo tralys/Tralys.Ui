@@ -10,14 +10,13 @@ public sealed class LayoutSerializerTests
         var b = m.Element("b");
         m.Dock(a, DockPosition.Left);
         m.DockRelativeTo(b, a, DockDirection.Center); // tab b alongside a
-        a.Activate();
+        m.Activate(a);
 
         var json = m.SaveLayout();
         var m2 = DockView.NewManager("a", "b");
         m2.LoadLayout(json);
 
-        await Assert.That(m2.LeftGroup.Elements.Count).IsEqualTo(2);
-        await Assert.That(m2.LeftGroup.IsTabbedGroup).IsTrue();
+        await Assert.That(m2.Shape(DockPosition.Left)).IsEqualTo("[a* b]");
         await Assert.That(m2.ActiveElement?.Id).IsEqualTo("a");
     }
 
@@ -29,14 +28,14 @@ public sealed class LayoutSerializerTests
         var b = m.Element("b");
         m.Dock(a, DockPosition.Left);
         var fw = m.Float(a, 10, 10, 300, 200);
-        m.DockToGroup(b, fw.Group);
+        m.DockInto(b, fw);
 
         var json = m.SaveLayout();
         var m2 = DockView.NewManager("b"); // "a" removed since the layout was saved
         m2.LoadLayout(json);
 
         await Assert.That(m2.FloatingWindows.Count).IsEqualTo(1);
-        await Assert.That(m2.FloatingWindows[0].Group.Elements.Count).IsEqualTo(1);
+        await Assert.That(m2.FloatingWindows[0].Shape()).IsEqualTo("[b*]");
         await Assert.That(m2.Element("b").State).IsEqualTo(DockState.Floating);
     }
 
@@ -54,14 +53,7 @@ public sealed class LayoutSerializerTests
         var m2 = DockView.NewManager("a", "c");
         m2.LoadLayout(json);
 
-        var root = m2.CenterGroup;
-        await Assert.That(root.Children.Count).IsEqualTo(2);
-        await Assert.That(root.Children[0].Elements.Single().Id).IsEqualTo("a");
-        await Assert
-            .That(root.Children[1].IsSplitGroup)
-            .IsFalse()
-            .Because("the side that held only b goes, and the wrapper it leaves collapses");
-        await Assert.That(root.Children[1].Elements.Single().Id).IsEqualTo("c");
+        await Assert.That(m2.Shape(DockPosition.Center)).IsEqualTo("H([a*] [c*])");
     }
 
     [Test]
@@ -76,8 +68,7 @@ public sealed class LayoutSerializerTests
         var m2 = DockView.NewManager();
         m2.LoadLayout(json);
 
-        await Assert.That(m2.LeftGroup.IsSplitGroup).IsFalse();
-        await Assert.That(m2.LeftGroup.Elements.Count).IsEqualTo(0);
+        await Assert.That(m2.Shape(DockPosition.Left)).IsEqualTo("-");
     }
 
     [Test]
@@ -96,8 +87,7 @@ public sealed class LayoutSerializerTests
 
         m.LoadLayout(layout);
 
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(0);
-        await Assert.That(m.CenterGroup.Children.Count).IsEqualTo(2);
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a*] [b*])");
         await Assert.That(m.Element("c").State).IsEqualTo(DockState.Hidden);
     }
 
@@ -112,7 +102,7 @@ public sealed class LayoutSerializerTests
 
         m.LoadLayout(layout);
 
-        await Assert.That(scene.Parent).IsSameReferenceAs(m.CenterGroup);
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("[scene*]");
     }
 
     [Test]
@@ -120,10 +110,10 @@ public sealed class LayoutSerializerTests
     {
         var saved = DockView.NewManager("a", "b", "f", "h");
         saved.Dock(saved.Element("a"), DockPosition.Left);
-        saved.DockToGroup(saved.Element("b"), saved.LeftGroup);
+        saved.Dock(saved.Element("b"), DockPosition.Left);
         saved.Float(saved.Element("f"), 10f, 20f, 300f, 200f);
         saved.Dock(saved.Element("h"), DockPosition.Right);
-        saved.Element("h").Hide();
+        saved.Hide(saved.Element("h"));
         var early = DockView.NewManager("a");
         early.LoadLayout(saved.SaveLayout());
         var m = DockView.NewManager("a");
@@ -133,7 +123,7 @@ public sealed class LayoutSerializerTests
         m.Register(new DockElement("f", "f"));
         m.Register(new DockElement("b", "b"));
 
-        await Assert.That(m.LeftGroup.Elements.Select(e => e.Id)).IsEquivalentTo(["a", "b"]);
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a* b]");
         await Assert.That(m.Element("f").State).IsEqualTo(DockState.Floating);
         await Assert.That(m.FloatingWindows.Single().Width).IsEqualTo(300f);
         await Assert.That(m.Element("h").State).IsEqualTo(DockState.Hidden);
@@ -172,7 +162,7 @@ public sealed class LayoutSerializerTests
         await Assert.That(() => m.LoadLayout(layout)).Throws<InvalidDataException>();
 
         await Assert.That(m.Element("a").Position).IsEqualTo(DockPosition.Right);
-        await Assert.That(m.RightGroup.Elements.Count).IsEqualTo(1);
+        await Assert.That(m.Shape(DockPosition.Right)).IsEqualTo("[a*]");
         await Assert.That(changes).IsEqualTo(0);
     }
 }

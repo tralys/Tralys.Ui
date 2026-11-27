@@ -1,30 +1,59 @@
+using System.Collections.Immutable;
+using System.ComponentModel;
 using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui.Docking;
 
-/// <summary>The model of a dock: its registered elements, the five root groups they dock into, its floating windows,
-/// and the layout that saves and loads all of them. Its <see cref="ActiveElement"/>, <see cref="PanelSizes"/> and
-/// <see cref="FloatingWindows"/> report their reads, so a component that read one renders again as it changes.</summary>
+/// <summary>The model of a dock: its registered elements, the <see cref="Layout"/> they dock into, and the shares of its
+/// splits and the sizes of its edges, all of which save and load together. Each change is one operation: it builds the
+/// whole new layout, checks it, swaps it in, and only then raises what changed, so a handler always reads a whole
+/// dock. Its <see cref="Layout"/>, <see cref="ActiveElement"/>, <see cref="PanelSizes"/>,
+/// <see cref="FloatingWindows"/>, <see cref="ShareOf"/> and <see cref="ActiveTabOf"/> report their reads, so a component
+/// that read one renders again as it changes.</summary>
 public sealed class DockManager : IObservable
 {
     const int ActiveBit = 0;
     const int SizesBit = 1;
     const int FloatsBit = 2;
+    const int LayoutBit = 3;
+    const int SharesBit = 4;
+    const int TabsBit = 5;
 
     private readonly ObservableList<DockElement> _elements = [];
     private readonly Dictionary<string, DockElement> _elementsById = [];
     private readonly List<FloatingWindow> _floatingWindows = [];
-    private readonly DockGroup[] _roots;
     private readonly IReadOnlyList<FloatingWindow> _floatingView;
+    private readonly Dictionary<DockNodeId, float> _shares = [];
+    private readonly Dictionary<DockNodeId, DockElement> _activeTabs = [];
+    private readonly Queue<Pending> _pending = new();
+    private DockLayout _layout = DockLayout.Empty;
     private DockElement? _activeElement;
     private DockPanelSizes _panelSizes;
     private ObserverSet _observers;
+    private int _nextId;
+    private bool _draining;
 
     ref ObserverSet IObservable.Observers => ref _observers;
+
+    public DockManager() => _floatingView = _floatingWindows.AsReadOnly();
 
     /// <summary>Every registered element, in registration order. It reports each registration and removal, so a list
     /// over it follows it without allocating.</summary>
     public IReadOnlyObservableList<DockElement> Elements => _elements;
+
+    /// <summary>What the dock shows now. It never changes; each operation swaps in a new one.</summary>
+    public DockLayout Layout
+    {
+        get
+        {
+            Observation.Read(this, LayoutBit);
+            return _layout;
+        }
+    }
+
+    internal DockLayout Current => _layout;
+
+    internal DockElement? CurrentActive => _activeElement;
 
     /// <summary>The open floating windows, the last opened on top.</summary>
     public IReadOnlyList<FloatingWindow> FloatingWindows
@@ -45,12 +74,6 @@ public sealed class DockManager : IObservable
         }
     }
 
-    public DockGroup LeftGroup { get; }
-    public DockGroup RightGroup { get; }
-    public DockGroup TopGroup { get; }
-    public DockGroup BottomGroup { get; }
-    public DockGroup CenterGroup { get; }
-
     /// <summary>Saved and loaded with the layout, so splitter drags survive a restart.</summary>
     public DockPanelSizes PanelSizes
     {
@@ -59,29 +82,13 @@ public sealed class DockManager : IObservable
             Observation.Read(this, SizesBit);
             return _panelSizes;
         }
-        internal set
-        {
-            if (_panelSizes == value)
-                return;
-            _panelSizes = value;
-            _observers.Notify(this, SizesBit);
-        }
-    }
-
-    internal void ResizePanels(DockPanelSizes sizes)
-    {
-        if (sizes == _panelSizes)
-            return;
-
-        PanelSizes = sizes;
-        RaiseLayoutChanged();
     }
 
     public event EventHandler<ActiveElementChangedEventArgs>? ActiveElementChanged;
 
-    /// <summary>Raised after a dock, a float, a hide, a tab's reorder, a resize of a split or an edge region, a
-    /// floating window's close, an unregister, a layout load or a reset: anything a saved layout records but a floating
-    /// window's bounds, which <see cref="FloatingWindow.BoundsChanged"/> reports.</summary>
+    /// <summary>Raised once after each operation that changed anything a saved layout records but a floating window's
+    /// bounds, which <see cref="FloatingWindow.BoundsChanged"/> reports: a dock, a float, a hide, a tab's reorder or
+    /// selection, a resize of a split or an edge region, a close, an unregister, a layout load or a reset.</summary>
     public event EventHandler? LayoutChanged;
 
     /// <summary>Null closes every element here.</summary>
@@ -92,39 +99,115 @@ public sealed class DockManager : IObservable
     /// <summary>Raised when a floating window is closed or emptied.</summary>
     public event EventHandler<FloatingWindowEventArgs>? FloatingWindowRemoved;
 
-    public DockManager()
-    {
-        _floatingView = _floatingWindows.AsReadOnly();
-        LeftGroup = CreateRootGroup(DockPosition.Left);
-        RightGroup = CreateRootGroup(DockPosition.Right);
-        TopGroup = CreateRootGroup(DockPosition.Top);
-        BottomGroup = CreateRootGroup(DockPosition.Bottom);
-        CenterGroup = CreateRootGroup(DockPosition.Center);
-        _roots = [LeftGroup, RightGroup, TopGroup, BottomGroup, CenterGroup];
-    }
+    /// <summary>What a root region holds; none while it is empty or for a position that is no root region.</summary>
+    public DockNode? Region(DockPosition position) => Layout.Region(position);
 
-    private DockGroup CreateRootGroup(DockPosition position)
+    /// <summary>The elements docked in a root region, in the order its groups and tabs show them; for
+    /// <see cref="DockPosition.Floating"/>, those in floating windows; for <see cref="DockPosition.None"/>, the hidden
+    /// ones.</summary>
+    public ImmutableArray<DockElement> ElementsAt(DockPosition position)
     {
-        var group = new DockGroup(position);
-        group.SetManager(this);
-        return group;
-    }
-
-    /// <summary>Null for the positions that have no root region.</summary>
-    public DockGroup? RootGroup(DockPosition position) =>
-        position switch
+        var layout = Layout;
+        var found = new List<DockElement>();
+        if (position.IsRootRegion())
+            DockTree.Collect(layout.Region(position), found);
+        else if (position == DockPosition.Floating)
         {
-            DockPosition.Left => LeftGroup,
-            DockPosition.Right => RightGroup,
-            DockPosition.Top => TopGroup,
-            DockPosition.Bottom => BottomGroup,
-            DockPosition.Center => CenterGroup,
-            _ => null,
-        };
+            foreach (var part in layout.Floats)
+                DockTree.Collect(part.Tabs, found);
+        }
+        else
+        {
+            for (var i = 0; i < _elements.Count; i++)
+            {
+                if (_elements[i].State == DockState.Hidden)
+                    found.Add(_elements[i]);
+            }
+        }
+        return [.. found];
+    }
+
+    /// <summary>The group of tabs <paramref name="element"/> sits in; none while it is hidden.</summary>
+    public DockTabs? TabsOf(DockElement element)
+    {
+        var layout = Layout;
+        for (var i = 0; i < 5; i++)
+        {
+            if (DockTree.TabsOf(layout.Region(DockEdit.RegionAt(i)), element) is { } tabs)
+                return tabs;
+        }
+        foreach (var part in layout.Floats)
+        {
+            if (part.Tabs.Elements.Contains(element))
+                return part.Tabs;
+        }
+        return null;
+    }
+
+    /// <summary>The floating window <paramref name="element"/> sits in; none while it is docked or hidden.</summary>
+    public FloatingWindow? WindowOf(DockElement element)
+    {
+        foreach (var part in Layout.Floats)
+        {
+            if (part.Tabs.Elements.Contains(element))
+                return part.Window;
+        }
+        return null;
+    }
+
+    /// <summary>The tab <paramref name="tabs"/> shows.</summary>
+    public DockElement ActiveTabOf(DockTabs tabs)
+    {
+        ArgumentNullException.ThrowIfNull(tabs);
+        Observation.Read(this, TabsBit);
+        return CurrentActiveTab(tabs);
+    }
+
+    internal DockElement CurrentActiveTab(DockTabs tabs) =>
+        _activeTabs.TryGetValue(tabs.Id, out var active) && tabs.Elements.Contains(active)
+            ? active
+            : tabs.Elements[0];
+
+    /// <summary>The share of <paramref name="split"/>'s room its <see cref="DockSplit.First"/> side takes, 0 to 1.</summary>
+    public float ShareOf(DockSplit split)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        Observation.Read(this, SharesBit);
+        return _shares.TryGetValue(split.Id, out var share) ? share : 0.5f;
+    }
+
+    internal float ShareOfCurrent(DockSplit split) =>
+        _shares.TryGetValue(split.Id, out var share) ? share : 0.5f;
+
+    /// <summary>Gives <paramref name="split"/>'s first side <paramref name="share"/> of its room, clamped to 0 to 1; a
+    /// split no longer in the layout is left alone.</summary>
+    public void Resize(DockSplit split, float share)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        if (!_shares.TryGetValue(split.Id, out var was))
+            return;
+        var clamped = float.IsFinite(share) ? Math.Clamp(share, 0f, 1f) : 0.5f;
+        if (clamped == was)
+            return;
+        _shares[split.Id] = clamped;
+        _observers.Notify(this, SharesBit);
+        Queue(new Pending(PendingKind.Layout));
+        Drain();
+    }
+
+    internal void ResizePanels(DockPanelSizes sizes)
+    {
+        if (sizes == _panelSizes)
+            return;
+        _panelSizes = sizes;
+        _observers.Notify(this, SizesBit);
+        Queue(new Pending(PendingKind.Layout));
+        Drain();
+    }
 
     /// <inheritdoc cref="Register(DockElement)"/>
-    /// <returns>The element made for <paramref name="source"/>, which its <see cref="IDockSource.DockElement"/> then
-    /// holds.</returns>
+    /// <returns>The element made for <paramref name="source"/>, which a <see cref="DockSource"/>'s
+    /// <see cref="DockSource.DockElement"/> then holds.</returns>
     public DockElement Register(IDockSource source, DockType type = DockType.Tool)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -135,9 +218,8 @@ public sealed class DockManager : IObservable
             Content = source.Content,
             IsDirty = source.IsDirty,
         };
-
         Register(element);
-        source.DockElement = element;
+        (source as DockSource)?.Bind(element);
         return element;
     }
 
@@ -147,16 +229,16 @@ public sealed class DockManager : IObservable
     public void Register(DockElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-
-        if (_elementsById.ContainsKey(element.Id))
+        if (element.Manager is not null || _elementsById.ContainsKey(element.Id))
             throw new InvalidOperationException(
                 $"An element with ID '{element.Id}' is already registered."
             );
 
         _elementsById[element.Id] = element;
         element.Manager = this;
+        element.Lifecycle = DockLifecycle.Open;
         _elements.Add(element);
-        Unplaced.Place(this, element);
+        Apply((this, element), static (edit, a) => a.Item1.Unplaced.Place(edit, a.element));
     }
 
     // Kept until each element registers, or the next load or reset forgets them.
@@ -171,218 +253,260 @@ public sealed class DockManager : IObservable
     static InvalidOperationException NotRegistered(DockElement element) =>
         new($"The element '{element.Id}' is not registered with this dock manager.");
 
+    /// <summary>Takes the element out of the dock and forgets it. One not yet closed closes on the way, so its source's
+    /// <see cref="IDockSource.OnClosed"/> runs.</summary>
+    /// <returns>False when the element is not registered here.</returns>
     public bool Unregister(DockElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-
-        if (!_elements.Remove(element))
+        if (!ReferenceEquals(GetElement(element.Id), element))
             return false;
 
+        Apply(
+            element,
+            static (edit, element) =>
+            {
+                edit.Remove(element);
+                if (element.Lifecycle != DockLifecycle.Closed)
+                    (edit.Closing ??= []).Add(element);
+                return true;
+            },
+            drain: false
+        );
         _elementsById.Remove(element.Id);
-        element.Parent?.Remove(element);
+        _elements.Remove(element);
         element.Manager = null;
-        if (element.Source is { } source)
-            source.DockElement = null;
+        element.Lifecycle = DockLifecycle.Unregistered;
+        (element.Source as DockSource)?.Bind(null);
+        Drain();
         return true;
     }
 
-    /// <summary>One user close of several elements: those the close handler handles go to it in a single
-    /// request, and the rest close here. True when any closed here.</summary>
+    /// <summary>One user close of several elements: those the close handler handles go to it in a single request, once
+    /// the rest have closed here. True when any closed here.</summary>
     public bool Close(IReadOnlyList<DockElement> elements)
     {
         ArgumentNullException.ThrowIfNull(elements);
+        return Apply((this, elements), static (edit, a) => a.Item1.CloseIn(edit, a.elements));
+    }
 
+    /// <inheritdoc cref="Close(IReadOnlyList{DockElement})"/>
+    public bool Close(DockElement element) => Close([element]);
+
+    bool CloseIn(DockEdit edit, IReadOnlyList<DockElement> elements)
+    {
         var handler = CloseHandler;
-        List<DockElement>? handed = null;
         var closedHere = false;
         for (var i = 0; i < elements.Count; i++)
         {
             var element = elements[i];
-            if (!element.CanClose || element.Manager != this)
+            if (!element.CanClose || !ReferenceEquals(element.Manager, this))
                 continue;
-
-            if (handler?.Handles(element) == true)
+            if (
+                handler is not null
+                && UserCode.Run((handler, element), static h => h.handler.Handles(h.element), false)
+            )
             {
-                (handed ??= []).Add(element);
+                (edit.Handed ??= []).Add(element);
                 continue;
             }
-
-            element.Hide();
-            element.IsClosed = true;
-            element.Source?.OnClosed();
+            edit.Remove(element);
+            (edit.Closing ??= []).Add(element);
             closedHere = true;
         }
-
-        if (handler is not null && handed is not null)
-            handler.RequestClose(handed);
         return closedHere;
     }
 
-    public DockElement? GetElement(string id)
+    /// <summary>A user close of every tab in <paramref name="window"/>: a document closes as <see cref="Close(IReadOnlyList{DockElement})"/>
+    /// closes it, a tool the close handler takes goes to it, the other tools hide, and an element that cannot close
+    /// docks back where <see cref="Show"/> would put it. The window goes once it is empty, so it stays open while the
+    /// handler keeps any of its tabs; closing it again once gone does nothing.</summary>
+    public void CloseWindow(FloatingWindow window)
     {
-        return _elementsById.TryGetValue(id, out var element) ? element : null;
+        ArgumentNullException.ThrowIfNull(window);
+        if (_layout.TabsOf(window) is not { } tabs)
+            return;
+        Apply(
+            (this, tabs),
+            static (edit, a) =>
+            {
+                var manager = a.Item1;
+                List<DockElement>? closing = null;
+                foreach (var element in a.tabs.Elements)
+                {
+                    if (!element.CanClose)
+                        edit.DockIn(element, edit.ShowPosition(element));
+                    else if (
+                        element.DockType == DockType.Document
+                        || (
+                            manager.CloseHandler is { } handler
+                            && UserCode.Run(
+                                (handler, element),
+                                static h => h.handler.Handles(h.element),
+                                false
+                            )
+                        )
+                    )
+                        (closing ??= []).Add(element);
+                    else
+                        edit.Remove(element);
+                }
+                if (closing is not null)
+                    manager.CloseIn(edit, closing);
+            }
+        );
     }
 
-    /// <summary>Throws for a position with no root region, or an element this manager never registered, leaving the
-    /// element where it was.</summary>
+    public DockElement? GetElement(string id) =>
+        _elementsById.TryGetValue(id, out var element) ? element : null;
+
+    /// <summary>Docks the element into a root region, beside the active element when it sits there. Throws for a
+    /// position with no root region, or an element this manager never registered, leaving the dock as it was.</summary>
     public void Dock(DockElement element, DockPosition position)
     {
         ArgumentNullException.ThrowIfNull(element);
         RequireRegistered(element);
-        var root = RootRegion(position);
-
-        // A split group's own elements never show, so the element goes to a leaf.
-        ResolveLeafFor(root).Insert(element);
-
-        LayoutChanged?.Invoke(this, EventArgs.Empty);
+        _ = DockEdit.RegionIndex(position);
+        Apply((element, position), static (edit, a) => edit.DockIn(a.element, a.position));
     }
 
-    /// <summary>Center tabs into the target; the rest split it, which a floating target refuses.</summary>
+    /// <summary>Center tabs into the target's group; the rest split it, which a floating target refuses.</summary>
     public void DockRelativeTo(DockElement element, DockElement target, DockDirection direction)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(target);
         RequireRegistered(element);
-
-        if (target.Parent == null)
+        if (TabsOf(target) is not { } tabs)
             throw new InvalidOperationException("Target element is not docked.");
-
-        var targetGroup = target.Parent;
-
-        switch (direction)
-        {
-            case DockDirection.Center:
-                DockToGroup(element, targetGroup);
-                break;
-
-            case DockDirection.Left:
-            case DockDirection.Right:
-            case DockDirection.Top:
-            case DockDirection.Bottom:
-                DockBySplit(element, targetGroup, direction);
-                break;
-
-            default:
-                throw new ArgumentOutOfRangeException(nameof(direction));
-        }
+        if (direction is < DockDirection.Left or > DockDirection.Center)
+            throw new ArgumentOutOfRangeException(nameof(direction));
+        DockAt(element, tabs.Id, direction, null);
     }
 
-    /// <summary>The single canonical split, so the resulting tree is identical regardless of entry point. A split group
-    /// splits at the leaf a dock into it would land in, an empty group takes the element as its tab, and a floating
-    /// group holds only tabs and throws. What the group showed stays shown on its side.</summary>
-    public void DockBySplit(DockElement element, DockGroup targetGroup, DockDirection side)
+    /// <summary>Tabs the element into <paramref name="tabs"/>, at <paramref name="index"/> or after the last tab.</summary>
+    /// <exception cref="InvalidOperationException">The group is no longer in the dock.</exception>
+    public void DockInto(DockElement element, DockTabs tabs, int? index = null)
     {
         ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(targetGroup);
+        ArgumentNullException.ThrowIfNull(tabs);
         RequireRegistered(element);
-        if (
-            side
-            is not (
-                DockDirection.Left
-                or DockDirection.Right
-                or DockDirection.Top
-                or DockDirection.Bottom
-            )
-        )
-            throw new ArgumentException(
-                "Split side must be Left, Right, Top, or Bottom.",
-                nameof(side)
-            );
-        if (targetGroup.Position == DockPosition.Floating)
-            throw new ArgumentException(
-                "A floating window holds only tabs, so it cannot split.",
-                nameof(targetGroup)
-            );
-
-        targetGroup = ResolveLeafFor(targetGroup);
-
-        // A lone tab split against its own group would leave an empty side.
-        if (ReferenceEquals(element.Parent, targetGroup) && targetGroup.Elements.Count <= 1)
-            return;
-
-        if (targetGroup.Elements.Count == 0)
-        {
-            DockToGroup(element, targetGroup);
-            return;
-        }
-
-        var orientation = side is DockDirection.Left or DockDirection.Right
-            ? SplitOrientation.Horizontal
-            : SplitOrientation.Vertical;
-
-        // Split first, so detaching the element collapsing another branch leaves this one whole.
-        var (first, second) = SplitGroup(targetGroup, orientation);
-
-        var newSide = side is DockDirection.Left or DockDirection.Top ? first : second;
-        var existingSide = side is DockDirection.Left or DockDirection.Top ? second : first;
-
-        if (ReferenceEquals(element.Parent, targetGroup))
-            targetGroup.Detach(element, clearParent: false);
-
-        var active = targetGroup.ActiveElement;
-        foreach (var existingElement in new List<DockElement>(targetGroup.Elements))
-            existingSide.Insert(existingElement);
-        existingSide.ActiveElement = active;
-
-        newSide.Insert(element);
-
-        LayoutChanged?.Invoke(this, EventArgs.Empty);
+        DockAt(element, tabs.Id, DockDirection.Center, index);
     }
 
-    /// <summary>A supplied index inserts at that tab position; otherwise the element is appended. A split group passes
-    /// the element to one of its leaves.</summary>
-    public void DockToGroup(DockElement element, DockGroup group, int? index = null)
+    /// <inheritdoc cref="DockInto(DockElement, DockTabs, int?)"/>
+    public void DockInto(DockElement element, FloatingWindow window, int? index = null)
     {
-        ArgumentNullException.ThrowIfNull(element);
-        ArgumentNullException.ThrowIfNull(group);
-        RequireRegistered(element);
-
-        ResolveLeafFor(group).Insert(element, index ?? int.MaxValue);
-
-        LayoutChanged?.Invoke(this, EventArgs.Empty);
+        ArgumentNullException.ThrowIfNull(window);
+        if (_layout.TabsOf(window) is not { } tabs)
+            throw new InvalidOperationException("The floating window has closed.");
+        DockInto(element, tabs, index);
     }
+
+    internal void DockAt(DockElement element, DockNodeId tabs, DockDirection side, int? index) =>
+        Apply(
+            (element, tabs, side, index),
+            static (edit, a) =>
+            {
+                if (a.side == DockDirection.Center)
+                    edit.Insert(a.element, a.tabs, a.index ?? int.MaxValue);
+                else
+                    edit.Split(a.element, a.tabs, a.side);
+            }
+        );
+
+    internal const float FloatWidth = 400f;
+    internal const float FloatHeight = 300f;
 
     public FloatingWindow Float(
         DockElement element,
         float x = 100,
         float y = 100,
-        float width = 400,
-        float height = 300
+        float width = FloatWidth,
+        float height = FloatHeight
     )
     {
         ArgumentNullException.ThrowIfNull(element);
         RequireRegistered(element);
-
-        var floatGroup = new DockGroup(DockPosition.Floating);
-        floatGroup.SetManager(this);
-        floatGroup.Insert(element);
-
-        var floatingWindow = new FloatingWindow(floatGroup, x, y, width, height) { Manager = this };
-
-        _floatingWindows.Add(floatingWindow);
-        _observers.Notify(this, FloatsBit);
-
-        FloatingWindowAdded?.Invoke(this, new FloatingWindowEventArgs(floatingWindow));
-        LayoutChanged?.Invoke(this, EventArgs.Empty);
-        return floatingWindow;
+        return Apply(
+            (element, x, y, width, height),
+            static (edit, a) => edit.Float(a.element, a.x, a.y, a.width, a.height)
+        );
     }
 
-    private (DockGroup first, DockGroup second) SplitGroup(
-        DockGroup group,
-        SplitOrientation orientation
+    /// <summary>Docks a hidden element back where it last sat, or where its source asks, and makes it active.</summary>
+    public void Show(DockElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        RequireRegistered(element);
+        Apply(
+            element,
+            static (edit, element) =>
+            {
+                if (!edit.IsPlaced(element))
+                    edit.DockIn(element, edit.ShowPosition(element));
+                edit.Activate(element);
+            }
+        );
+    }
+
+    /// <summary>Takes the element out of the dock without closing it; <see cref="Show"/> brings it back.</summary>
+    public void Hide(DockElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        RequireRegistered(element);
+        Apply(element, static (edit, element) => edit.Remove(element));
+    }
+
+    /// <summary>Makes the element the active tab of its group and the dock's active element; a hidden element has no tab
+    /// to make active, so nothing changes. It changes no part of the layout, so it raises no
+    /// <see cref="LayoutChanged"/>.</summary>
+    public void Activate(DockElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (TabsIn(_layout, element) is not { } tabs)
+            return;
+        if (!ReferenceEquals(CurrentActiveTab(tabs), element))
+        {
+            _activeTabs[tabs.Id] = element;
+            _observers.Notify(this, TabsBit);
+        }
+        if (!ReferenceEquals(_activeElement, element))
+        {
+            _activeElement = element;
+            _observers.Notify(this, ActiveBit);
+            Queue(new Pending(PendingKind.Active, element));
+        }
+        Drain();
+    }
+
+    /// <summary>Moves the element to another place among its group's tabs, clamping the index.</summary>
+    public void MoveTab(DockElement element, int index)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        if (TabsOf(element) is not { } tabs)
+            throw new InvalidOperationException("Element is not docked.");
+        Apply((element, tabs, index), static (edit, a) => edit.Reorder(a.element, a.tabs, a.index));
+    }
+
+    // One operation, so a drop raises one layout change however many tabs it carries.
+    internal void Drop<TArg>(
+        ReadOnlySpan<DockElement> tabs,
+        DockElement activate,
+        int? gap,
+        TArg arg,
+        Action<DockEdit, DockElement, TArg> land
     )
     {
-        var first = new DockGroup(group.Position) { SizeProportion = 0.5f };
-        var second = new DockGroup(group.Position) { SizeProportion = 0.5f };
-
-        first.SetManager(this);
-        second.SetManager(this);
-
-        group.Orientation = orientation;
-        group.AttachChild(first);
-        group.AttachChild(second);
-
-        return (first, second);
+        var edit = new DockEdit(this);
+        var first = tabs[0];
+        land(edit, first, arg);
+        if (edit.Locate(first, out _, out _) is { } landed)
+        {
+            for (var i = 1; i < tabs.Length; i++)
+                edit.Insert(tabs[i], landed.Id, gap is { } at ? at + i : int.MaxValue);
+        }
+        edit.Activate(activate);
+        Finish(edit, drain: true);
     }
 
     public string SaveLayout() => LayoutSerializer.Serialize(this);
@@ -394,137 +518,425 @@ public sealed class DockManager : IObservable
     public void LoadLayout(string layout)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(layout);
-        LayoutSerializer.Deserialize(this, layout);
-        LayoutChanged?.Invoke(this, EventArgs.Empty);
+        var saved = LayoutSerializer.Read(layout);
+        Apply(
+            (this, saved),
+            static (edit, a) =>
+            {
+                LayoutSerializer.Restore(a.Item1, edit, a.saved);
+                edit.Announce = true;
+            }
+        );
     }
 
     /// <summary>Hides every element and forgets where each sat, and where a loaded layout put those not registered
-    /// yet, except the open documents, which dock back where <see cref="DockElement.Show"/> would put them: the
-    /// centre, unless their source names another region.</summary>
+    /// yet, except the open documents, which dock back where <see cref="Show"/> would put them: the centre, unless
+    /// their source names another region.</summary>
     public void ResetLayout()
     {
-        var active = _activeElement;
         Unplaced = new();
-        var documents = ClearLayout();
-        DockBack(documents);
-        if (active?.Parent is not null)
-            active.Activate();
-        LayoutChanged?.Invoke(this, EventArgs.Empty);
+        Apply(
+            this,
+            static (edit, manager) =>
+            {
+                var active = edit.Active;
+                var documents = manager.Clear(edit);
+                manager.DockBack(edit, documents);
+                if (active is not null && edit.IsPlaced(active))
+                    edit.Activate(active);
+                edit.Announce = true;
+            }
+        );
     }
 
-    // Root instances are kept and only emptied, or the control's container bindings go stale.
-    internal List<DockElement> ClearLayout()
+    internal List<DockElement> Clear(DockEdit edit)
     {
         var documents = new List<DockElement>();
         for (var i = 0; i < _elements.Count; i++)
         {
-            if (_elements[i] is { DockType: DockType.Document, Parent: not null } document)
-                documents.Add(document);
+            var element = _elements[i];
+            if (element.DockType == DockType.Document && edit.IsPlaced(element))
+                documents.Add(element);
+            edit.SetPosition(element, DockPosition.None);
         }
-
-        // So FloatingWindowRemoved fires and their hosts go.
-        foreach (var window in _floatingWindows.ToList())
-            window.Discard();
-
-        foreach (var root in _roots)
-            root.Clear();
-
-        for (var i = 0; i < _elements.Count; i++)
-            _elements[i].Position = DockPosition.None;
-
-        SetActiveElement(null);
+        edit.Clear();
         return documents;
     }
 
     // Unlike a panel, nothing lists a hidden document to show it again.
-    internal void DockBack(List<DockElement> documents)
+    internal void DockBack(DockEdit edit, List<DockElement> documents)
     {
         foreach (var document in documents)
         {
-            if (document.Parent is null && document.Manager == this)
-                ResolveLeafFor(RootRegion(document.ResolveShowPosition())).Insert(document);
+            if (!edit.IsPlaced(document) && ReferenceEquals(document.Manager, this))
+                edit.DockIn(document, edit.ShowPosition(document));
         }
     }
 
-    DockGroup RootRegion(DockPosition position) =>
-        RootGroup(position) ?? throw new ArgumentOutOfRangeException(nameof(position));
+    internal DockNodeId NextId() => new(++_nextId);
 
-    internal bool IsRootGroup(DockGroup group) => ReferenceEquals(RootGroup(group.Position), group);
-
-    internal void SetActiveElement(DockElement? element)
+    internal void Apply<TArg>(TArg arg, Action<DockEdit, TArg> change)
     {
-        if (_activeElement != element)
+        var edit = new DockEdit(this);
+        change(edit, arg);
+        Finish(edit, drain: true);
+    }
+
+    internal TResult Apply<TArg, TResult>(
+        TArg arg,
+        Func<DockEdit, TArg, TResult> change,
+        bool drain = true
+    )
+    {
+        var edit = new DockEdit(this);
+        var result = change(edit, arg);
+        Finish(edit, drain);
+        return result;
+    }
+
+    void Finish(DockEdit edit, bool drain)
+    {
+        var next = edit.Build();
+        Validate(next);
+        Commit(edit, next);
+        if (drain)
+            Drain();
+    }
+
+    void Validate(DockLayout layout)
+    {
+        var seen = new HashSet<DockElement>();
+        var windows = new HashSet<FloatingWindow>();
+        var placed = new List<DockElement>();
+        for (var i = 0; i < 5; i++)
+            DockTree.Collect(layout.Region(DockEdit.RegionAt(i)), placed);
+        foreach (var part in layout.Floats)
         {
-            _activeElement = element;
+            if (!windows.Add(part.Window))
+                throw WindowTwice();
+            DockTree.Collect(part.Tabs, placed);
+        }
+        foreach (var element in placed)
+        {
+            RequireRegistered(element);
+            if (!seen.Add(element))
+                throw ElementTwice(element);
+        }
+    }
+
+    static InvalidOperationException WindowTwice() =>
+        new("A floating window would show in the dock twice.");
+
+    static InvalidOperationException ElementTwice(DockElement element) =>
+        new($"The element '{element.Id}' would sit in the dock twice.");
+
+    void Commit(DockEdit edit, DockLayout next)
+    {
+        var old = _layout;
+        var changed = !next.Equals(old);
+        _layout = next;
+        if (changed)
+            _observers.Notify(this, LayoutBit);
+
+        if (edit.Shares is { } added)
+        {
+            foreach (var (id, share) in added)
+                _shares[id] = share;
+        }
+        var splits = new HashSet<DockNodeId>();
+        for (var i = 0; i < 5; i++)
+            DockTree.CollectSplits(next.Region(DockEdit.RegionAt(i)), splits);
+        List<DockNodeId>? gone = null;
+        foreach (var id in _shares.Keys)
+        {
+            if (!splits.Contains(id))
+                (gone ??= []).Add(id);
+        }
+        if (gone is not null)
+        {
+            foreach (var id in gone)
+                _shares.Remove(id);
+        }
+        if (edit.Shares is not null || gone is not null)
+            _observers.Notify(this, SharesBit);
+
+        CommitFloats(old, next);
+        CommitTabs(edit, next);
+        Place(edit, next);
+        if (edit.PanelSizes is { } sizes && sizes != _panelSizes)
+        {
+            _panelSizes = sizes;
+            _observers.Notify(this, SizesBit);
+        }
+
+        // The active element is the tab its group shows, so a tab docked over it takes its place.
+        var active =
+            edit.Active is { } wanted && TabsIn(next, wanted) is { } held
+                ? CurrentActiveTab(held)
+                : null;
+        if (!ReferenceEquals(active, _activeElement))
+        {
+            _activeElement = active;
             _observers.Notify(this, ActiveBit);
-            ActiveElementChanged?.Invoke(
-                this,
-                element?.Activated ?? ActiveElementChangedEventArgs.None
-            );
+            Queue(new Pending(PendingKind.Active, active));
+        }
+
+        if (edit.Closing is { } closing)
+        {
+            foreach (var element in closing)
+            {
+                element.Lifecycle = DockLifecycle.Closed;
+                if (element.Source is not null)
+                    Queue(new Pending(PendingKind.Closed, element));
+            }
+        }
+        if (edit.Handed is { } handed && CloseHandler is { } handler)
+            Queue(new Pending(PendingKind.Handed, handler: handler, handed: [.. handed]));
+
+        if ((changed && edit.Touched) || edit.Announce)
+            Queue(new Pending(PendingKind.Layout));
+    }
+
+    void CommitFloats(DockLayout old, DockLayout next)
+    {
+        var floatsChanged = false;
+        foreach (var part in old.Floats)
+        {
+            if (next.TabsOf(part.Window) is not null)
+                continue;
+            floatsChanged = true;
+            part.Window.Manager = null;
+            _floatingWindows.Remove(part.Window);
+            Queue(new Pending(PendingKind.FloatRemoved, window: part.Window));
+        }
+        foreach (var part in next.Floats)
+        {
+            if (old.TabsOf(part.Window) is not null)
+                continue;
+            floatsChanged = true;
+            part.Window.Manager = this;
+            _floatingWindows.Add(part.Window);
+            Queue(new Pending(PendingKind.FloatAdded, window: part.Window));
+        }
+        if (floatsChanged)
+            _observers.Notify(this, FloatsBit);
+    }
+
+    void CommitTabs(DockEdit edit, DockLayout next)
+    {
+        var changed = false;
+        if (edit.ActiveTabs is { } chosen)
+        {
+            foreach (var (id, element) in chosen)
+            {
+                if (!_activeTabs.TryGetValue(id, out var was) || !ReferenceEquals(was, element))
+                {
+                    _activeTabs[id] = element;
+                    changed = true;
+                }
+            }
+        }
+        var groups = new List<DockTabs>();
+        for (var i = 0; i < 5; i++)
+            DockTree.CollectTabs(next.Region(DockEdit.RegionAt(i)), groups);
+        foreach (var part in next.Floats)
+            groups.Add(part.Tabs);
+        var live = new HashSet<DockNodeId>();
+        foreach (var tabs in groups)
+        {
+            live.Add(tabs.Id);
+            if (
+                !_activeTabs.TryGetValue(tabs.Id, out var active) || !tabs.Elements.Contains(active)
+            )
+            {
+                _activeTabs[tabs.Id] = tabs.Elements[0];
+                changed = true;
+            }
+        }
+        List<DockNodeId>? gone = null;
+        foreach (var id in _activeTabs.Keys)
+        {
+            if (!live.Contains(id))
+                (gone ??= []).Add(id);
+        }
+        if (gone is not null)
+        {
+            foreach (var id in gone)
+                _activeTabs.Remove(id);
+        }
+        if (changed)
+            _observers.Notify(this, TabsBit);
+    }
+
+    void Place(DockEdit edit, DockLayout next)
+    {
+        var placed = new Dictionary<DockElement, DockPosition>();
+        for (var i = 0; i < 5; i++)
+        {
+            var position = DockEdit.RegionAt(i);
+            var found = new List<DockElement>();
+            DockTree.Collect(next.Region(position), found);
+            foreach (var element in found)
+                placed[element] = position;
+        }
+        foreach (var part in next.Floats)
+        {
+            foreach (var element in part.Tabs.Elements)
+                placed[element] = DockPosition.Floating;
+        }
+
+        for (var i = 0; i < _elements.Count; i++)
+        {
+            var element = _elements[i];
+            DockState state;
+            DockPosition position;
+            if (placed.TryGetValue(element, out var at))
+            {
+                state = at == DockPosition.Floating ? DockState.Floating : DockState.Docked;
+                position = at;
+            }
+            else
+            {
+                state = DockState.Hidden;
+                position =
+                    edit.Positions is { } positions && positions.TryGetValue(element, out var kept)
+                        ? kept
+                        : element.Position;
+            }
+            if (element.Place(state, position, out var stateChanged, out var positionChanged))
+            {
+                if (positionChanged)
+                    Queue(
+                        new Pending(PendingKind.Property, element, args: DockElement.PositionArgs)
+                    );
+                if (stateChanged)
+                    Queue(new Pending(PendingKind.Property, element, args: DockElement.StateArgs));
+            }
+            if (state != DockState.Hidden && element.Lifecycle == DockLifecycle.Closed)
+            {
+                element.Lifecycle = DockLifecycle.Open;
+                if (element.Source is not null)
+                    Queue(new Pending(PendingKind.Reopened, element));
+            }
         }
     }
 
-    internal void RaiseLayoutChanged() => LayoutChanged?.Invoke(this, EventArgs.Empty);
-
-    internal void NotifyGroupEmpty(DockGroup group)
+    static DockTabs? TabsIn(DockLayout layout, DockElement element)
     {
-        if (IsRootGroup(group))
+        for (var i = 0; i < 5; i++)
         {
+            if (DockTree.TabsOf(layout.Region(DockEdit.RegionAt(i)), element) is { } tabs)
+                return tabs;
+        }
+        foreach (var part in layout.Floats)
+        {
+            if (part.Tabs.Elements.Contains(element))
+                return part.Tabs;
+        }
+        return null;
+    }
+
+    void Queue(in Pending pending) => _pending.Enqueue(pending);
+
+    // A handler that changes the dock runs its operation at once; what that raises waits behind what is queued.
+    void Drain()
+    {
+        if (_draining)
             return;
-        }
-
-        if (group.Window is { } window)
+        _draining = true;
+        try
         {
-            window.Discard();
-            return;
+            while (_pending.TryDequeue(out var next))
+                Raise(next);
         }
-
-        var parentGroup = group.Parent;
-        parentGroup?.DetachChild(group);
-
-        if (parentGroup != null)
-            NormalizeFrom(parentGroup);
-    }
-
-    // A wrapper left behind would collapse its edge region to nothing.
-    internal static void NormalizeFrom(DockGroup start)
-    {
-        for (var current = start; current != null; current = current.Parent)
-            current.CollapseRedundantWrapper();
-    }
-
-    internal void RemoveFloatingWindow(FloatingWindow window)
-    {
-        _floatingWindows.Remove(window);
-        _observers.Notify(this, FloatsBit);
-        window.Group.Window = null;
-
-        FloatingWindowRemoved?.Invoke(this, new FloatingWindowEventArgs(window));
-    }
-
-    // The active element's leaf, so a new tab lands beside what the user sees.
-    internal DockGroup ResolveLeafFor(DockGroup group)
-    {
-        if (
-            _activeElement?.Parent is { } preferred
-            && (ReferenceEquals(preferred, group) || IsDescendant(group, preferred))
-            && !preferred.IsSplitGroup
-        )
-            return preferred;
-
-        var current = group;
-        while (current.IsSplitGroup)
-            current = current.Children[0];
-        return current;
-    }
-
-    private static bool IsDescendant(DockGroup ancestor, DockGroup candidate)
-    {
-        for (var p = candidate.Parent; p != null; p = p.Parent)
+        finally
         {
-            if (ReferenceEquals(p, ancestor))
-                return true;
+            _draining = false;
         }
-        return false;
     }
+
+    void Raise(in Pending pending)
+    {
+        switch (pending.Kind)
+        {
+            case PendingKind.Property
+                when pending.Element is { } element && pending.Args is { } args:
+                element.RaisePropertyChanged(args);
+                break;
+            case PendingKind.Active:
+                Events.Raise(
+                    ActiveElementChanged,
+                    this,
+                    pending.Element?.Activated ?? ActiveElementChangedEventArgs.None
+                );
+                break;
+            case PendingKind.FloatAdded when pending.Window is { } window:
+                Events.Raise(FloatingWindowAdded, this, new FloatingWindowEventArgs(window));
+                break;
+            case PendingKind.FloatRemoved when pending.Window is { } window:
+                Events.Raise(FloatingWindowRemoved, this, new FloatingWindowEventArgs(window));
+                break;
+            case PendingKind.Closed when pending.Element is { Source: { } source } element:
+                UserCode.Run(
+                    (source, element.ClosedToken),
+                    static s => s.source.OnClosed(s.ClosedToken)
+                );
+                break;
+            case PendingKind.Reopened when pending.Element is { Source: { } source }:
+                UserCode.Run(source, static s => s.OnReopened());
+                break;
+            case PendingKind.Handed
+                when pending.Handler is { } handler && pending.Handed is { } handed:
+                UserCode.Run(handler, handed, static (h, elements) => h.RequestClose(elements));
+                break;
+            case PendingKind.Layout:
+                Events.Raise(LayoutChanged, this);
+                break;
+        }
+    }
+
+    enum PendingKind : byte
+    {
+        Property,
+        Active,
+        FloatAdded,
+        FloatRemoved,
+        Closed,
+        Reopened,
+        Handed,
+        Layout,
+    }
+
+    readonly struct Pending(
+        PendingKind kind,
+        DockElement? element = null,
+        FloatingWindow? window = null,
+        PropertyChangedEventArgs? args = null,
+        IDockCloseHandler? handler = null,
+        DockElement[]? handed = null
+    )
+    {
+        public PendingKind Kind { get; } = kind;
+        public DockElement? Element { get; } = element;
+        public FloatingWindow? Window { get; } = window;
+        public PropertyChangedEventArgs? Args { get; } = args;
+        public IDockCloseHandler? Handler { get; } = handler;
+        public DockElement[]? Handed { get; } = handed;
+    }
+}
+
+internal enum DockLifecycle : byte
+{
+    Unregistered,
+    Open,
+    Closed,
+}
+
+/// <summary>Proof that a <see cref="DockManager"/> closed <see cref="Element"/>; only the manager makes one, so only it
+/// calls <see cref="IDockSource.OnClosed"/>.</summary>
+public sealed class DockClosed
+{
+    internal DockClosed(DockElement element) => Element = element;
+
+    public DockElement Element { get; }
 }

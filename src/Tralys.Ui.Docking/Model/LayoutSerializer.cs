@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,18 +10,19 @@ internal static class LayoutSerializer
 
     public static string Serialize(DockManager manager)
     {
-        var tabs = new Dictionary<DockGroup, List<string>>();
+        var tabs = new Dictionary<DockNodeId, List<string>>();
+        var current = manager.Current;
         var layout = new SavedLayout
         {
             Version = FormatVersion,
-            ActiveElementId = manager.ActiveElement?.Id,
+            ActiveElementId = manager.CurrentActive?.Id,
             PanelSizes = manager.PanelSizes,
-            Left = SerializeGroup(manager.LeftGroup, tabs),
-            Right = SerializeGroup(manager.RightGroup, tabs),
-            Top = SerializeGroup(manager.TopGroup, tabs),
-            Bottom = SerializeGroup(manager.BottomGroup, tabs),
-            Center = SerializeGroup(manager.CenterGroup, tabs),
-            FloatingWindows = SerializeFloatingWindows(manager.FloatingWindows, tabs),
+            Left = SerializeRegion(manager, current.Left, tabs),
+            Right = SerializeRegion(manager, current.Right, tabs),
+            Top = SerializeRegion(manager, current.Top, tabs),
+            Bottom = SerializeRegion(manager, current.Bottom, tabs),
+            Center = SerializeRegion(manager, current.Center, tabs),
+            FloatingWindows = SerializeFloatingWindows(manager, current.Floats, tabs),
             HiddenElements = SerializeHiddenElements(manager.Elements),
         };
         manager.Unplaced.WriteBack(manager, layout, tabs);
@@ -28,10 +30,9 @@ internal static class LayoutSerializer
         return JsonSerializer.Serialize(layout, DockLayoutJsonContext.Default.SavedLayout);
     }
 
-    public static void Deserialize(DockManager manager, string layoutJson)
+    // An element named twice keeps its first place; one not registered drops out, and a group left empty with it.
+    public static void Restore(DockManager manager, DockEdit edit, SavedLayout layout)
     {
-        var layout = Read(layoutJson);
-
         var unplaced = new SavedPlaces();
         RememberGroup(manager, unplaced, DockPosition.Left, layout.Left);
         RememberGroup(manager, unplaced, DockPosition.Right, layout.Right);
@@ -50,43 +51,97 @@ internal static class LayoutSerializer
             unplaced.Remember(manager, hidden.Position, [hidden.Id], null, hidden: true);
         manager.Unplaced = unplaced;
 
-        var documents = manager.ClearLayout();
-        manager.PanelSizes = layout.PanelSizes;
+        var documents = manager.Clear(edit);
+        edit.PanelSizes = layout.PanelSizes;
 
-        RestoreGroup(manager, manager.LeftGroup, layout.Left);
-        RestoreGroup(manager, manager.RightGroup, layout.Right);
-        RestoreGroup(manager, manager.TopGroup, layout.Top);
-        RestoreGroup(manager, manager.BottomGroup, layout.Bottom);
-        RestoreGroup(manager, manager.CenterGroup, layout.Center);
+        var placed = new HashSet<DockElement>();
+        edit.SetRegion(DockPosition.Left, Build(manager, edit, layout.Left, placed));
+        edit.SetRegion(DockPosition.Right, Build(manager, edit, layout.Right, placed));
+        edit.SetRegion(DockPosition.Top, Build(manager, edit, layout.Top, placed));
+        edit.SetRegion(DockPosition.Bottom, Build(manager, edit, layout.Bottom, placed));
+        edit.SetRegion(DockPosition.Center, Build(manager, edit, layout.Center, placed));
 
-        foreach (var windowData in layout.FloatingWindows)
+        // A panel since removed drops out rather than the window; a torn-out window comes back as an in-app float.
+        foreach (var window in layout.FloatingWindows)
         {
-            RestoreFloatingWindow(manager, windowData);
+            if (Tabs(manager, edit, window.Elements, window.ActiveElementId, placed) is { } held)
+                edit.AddFloat(
+                    new FloatingWindow(window.X, window.Y, window.Width, window.Height),
+                    held
+                );
         }
 
         // The reset cleared hidden elements' regions, which a later Show docks them back into.
         foreach (var hidden in layout.HiddenElements)
         {
             if (
-                manager.GetElement(hidden.Id) is { } dockElement
-                && dockElement.State == DockState.Hidden
+                manager.GetElement(hidden.Id) is { } element
+                && !placed.Contains(element)
                 && hidden.Position.IsRootRegion()
             )
-            {
-                dockElement.Position = hidden.Position;
-            }
+                edit.SetPosition(element, hidden.Position);
         }
 
-        manager.DockBack(documents);
+        manager.DockBack(edit, documents);
 
-        if (!string.IsNullOrEmpty(layout.ActiveElementId))
-        {
-            var activeElement = manager.GetElement(layout.ActiveElementId);
-            activeElement?.Activate();
-        }
+        if (
+            !string.IsNullOrEmpty(layout.ActiveElementId)
+            && manager.GetElement(layout.ActiveElementId) is { } active
+        )
+            edit.Activate(active);
     }
 
-    private static SavedLayout Read(string layoutJson)
+    // A load shows none of a splitting group's own elements, only its children's.
+    static DockNode? Build(
+        DockManager manager,
+        DockEdit edit,
+        SavedGroup saved,
+        HashSet<DockElement> placed
+    )
+    {
+        if (saved.Children.Count == 0)
+            return Tabs(manager, edit, saved.Elements, saved.ActiveElementId, placed);
+
+        DockNode? built = null;
+        var share = 1f;
+        foreach (var child in saved.Children)
+        {
+            if (Build(manager, edit, child, placed) is not { } node)
+                continue;
+            if (built is null)
+            {
+                built = node;
+                share = child.SizeProportion;
+                continue;
+            }
+            var (first, _) = DockSplitSizing.NormalizeProportions(share, child.SizeProportion);
+            built = edit.NewSplit(built, node, saved.Orientation, first);
+            share += child.SizeProportion;
+        }
+        return built;
+    }
+
+    static DockTabs? Tabs(
+        DockManager manager,
+        DockEdit edit,
+        List<string> ids,
+        string? activeId,
+        HashSet<DockElement> placed
+    )
+    {
+        var elements = ImmutableArray.CreateBuilder<DockElement>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (manager.GetElement(id) is { } element && placed.Add(element))
+                elements.Add(element);
+        }
+        if (elements.Count == 0)
+            return null;
+        var active = string.IsNullOrEmpty(activeId) ? null : manager.GetElement(activeId);
+        return edit.NewTabs(elements.ToImmutable(), active);
+    }
+
+    public static SavedLayout Read(string layoutJson)
     {
         SavedLayout? layout;
         try
@@ -141,44 +196,74 @@ internal static class LayoutSerializer
             RememberGroup(manager, unplaced, position, child);
     }
 
-    private static SavedGroup SerializeGroup(
-        DockGroup group,
-        Dictionary<DockGroup, List<string>> tabs
+    private static SavedGroup SerializeRegion(
+        DockManager manager,
+        DockNode? node,
+        Dictionary<DockNodeId, List<string>> tabs
+    ) => node is null ? new SavedGroup() : SerializeNode(manager, node, 1f, tabs);
+
+    private static SavedGroup SerializeNode(
+        DockManager manager,
+        DockNode node,
+        float proportion,
+        Dictionary<DockNodeId, List<string>> tabs
     )
     {
-        var saved = new SavedGroup
+        if (node is DockSplit split)
         {
-            Orientation = group.Orientation,
-            SizeProportion = group.SizeProportion,
-            Elements = group.Elements.Select(e => e.Id).ToList(),
-            Children = group.Children.Select(child => SerializeGroup(child, tabs)).ToList(),
-            ActiveElementId = group.ActiveElement?.Id,
+            var share = manager.ShareOfCurrent(split);
+            return new SavedGroup
+            {
+                Orientation = split.Orientation,
+                SizeProportion = proportion,
+                Children =
+                [
+                    SerializeNode(manager, split.First, share, tabs),
+                    SerializeNode(manager, split.Second, 1f - share, tabs),
+                ],
+            };
+        }
+        var group = (DockTabs)node;
+        var ids = new List<string>(group.Elements.Length);
+        foreach (var element in group.Elements)
+            ids.Add(element.Id);
+        tabs[group.Id] = ids;
+        return new SavedGroup
+        {
+            SizeProportion = proportion,
+            Elements = ids,
+            ActiveElementId = manager.CurrentActiveTab(group).Id,
         };
-        if (!group.IsSplitGroup)
-            tabs[group] = saved.Elements;
-        return saved;
     }
 
     private static List<SavedElementPosition> SerializeHiddenElements(
         IReadOnlyList<DockElement> elements
     )
     {
-        return elements
-            .Where(e => e.State == DockState.Hidden && e.Position.IsRootRegion())
-            .Select(e => new SavedElementPosition { Id = e.Id, Position = e.Position })
-            .ToList();
+        var hidden = new List<SavedElementPosition>();
+        foreach (var element in elements)
+        {
+            if (element.State == DockState.Hidden && element.Position.IsRootRegion())
+                hidden.Add(
+                    new SavedElementPosition { Id = element.Id, Position = element.Position }
+                );
+        }
+        return hidden;
     }
 
     private static List<SavedFloatingWindow> SerializeFloatingWindows(
-        IReadOnlyList<FloatingWindow> windows,
-        Dictionary<DockGroup, List<string>> tabs
+        DockManager manager,
+        ImmutableArray<DockFloatPart> floats,
+        Dictionary<DockNodeId, List<string>> tabs
     )
     {
-        var saved = new List<SavedFloatingWindow>(windows.Count);
-        foreach (var window in windows)
+        var saved = new List<SavedFloatingWindow>(floats.Length);
+        foreach (var (window, held) in floats)
         {
-            var elements = window.Group.Elements.Select(e => e.Id).ToList();
-            tabs[window.Group] = elements;
+            var ids = new List<string>(held.Elements.Length);
+            foreach (var element in held.Elements)
+                ids.Add(element.Id);
+            tabs[held.Id] = ids;
             saved.Add(
                 new SavedFloatingWindow
                 {
@@ -186,80 +271,12 @@ internal static class LayoutSerializer
                     Y = window.Y,
                     Width = window.Width,
                     Height = window.Height,
-                    Elements = elements,
-                    ActiveElementId = window.Group.ActiveElement?.Id,
+                    Elements = ids,
+                    ActiveElementId = manager.CurrentActiveTab(held).Id,
                 }
             );
         }
         return saved;
-    }
-
-    private static void RestoreGroup(DockManager manager, DockGroup group, SavedGroup groupData)
-    {
-        group.Orientation = groupData.Orientation;
-        group.RestoreSizeProportion(groupData.SizeProportion);
-
-        if (groupData.Children.Count > 0)
-        {
-            foreach (var childData in groupData.Children)
-            {
-                var child = new DockGroup(group.Position);
-                child.SetManager(manager);
-                RestoreGroup(manager, child, childData);
-                if (child.Elements.Count > 0 || child.IsSplitGroup)
-                    group.AttachChild(child);
-            }
-
-            group.CollapseRedundantWrapper();
-            return;
-        }
-
-        foreach (var id in groupData.Elements)
-        {
-            if (manager.GetElement(id) is { } element)
-                group.Insert(element);
-        }
-
-        if (
-            !string.IsNullOrEmpty(groupData.ActiveElementId)
-            && manager.GetElement(groupData.ActiveElementId) is { } activeElement
-        )
-        {
-            group.ActiveElement = activeElement;
-        }
-    }
-
-    private static void RestoreFloatingWindow(DockManager manager, SavedFloatingWindow windowData)
-    {
-        // A panel since removed drops out rather than the window; a torn-out window comes back as an in-app float.
-        var elements = windowData
-            .Elements.Select(manager.GetElement)
-            .OfType<DockElement>()
-            .ToList();
-
-        if (elements.Count == 0)
-            return;
-
-        var floatingWindow = manager.Float(
-            elements[0],
-            windowData.X,
-            windowData.Y,
-            windowData.Width,
-            windowData.Height
-        );
-
-        foreach (var additional in elements.Skip(1))
-        {
-            floatingWindow.Group.Insert(additional);
-        }
-
-        if (
-            !string.IsNullOrEmpty(windowData.ActiveElementId)
-            && manager.GetElement(windowData.ActiveElementId) is { } activeElement
-        )
-        {
-            floatingWindow.Group.ActiveElement = activeElement;
-        }
     }
 }
 

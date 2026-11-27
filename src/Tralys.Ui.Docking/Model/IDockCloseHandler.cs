@@ -7,5 +7,6 @@ public interface IDockCloseHandler
     bool Handles(DockElement element);
 
     /// <summary>One user close, in tab order. The dock does not wait for it.</summary>
+    [UserCode]
     void RequestClose(IReadOnlyList<DockElement> elements);
 }

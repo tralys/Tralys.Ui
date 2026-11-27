@@ -5,6 +5,7 @@ namespace Tralys.Ui.Docking;
 /// <summary>What a <see cref="Dock"/> asks of the app to tear panels out into windows of their own: where its own
 /// window and the pointer are on the desktop, and new windows. Desktop points are in the units the host's windows are
 /// placed in.</summary>
+[Trusted]
 public interface IDockWindowHost
 {
     /// <summary>The dock's own window on the desktop.</summary>
@@ -26,6 +27,7 @@ public interface IDockWindowHost
 
 /// <summary>A window a panel was torn out into. The host draws the view it mounted the content in, routes the window's
 /// input to it and keeps its size in step with the window.</summary>
+[Trusted]
 public interface IDockWindow
 {
     /// <summary>The window's top-left on the desktop.</summary>

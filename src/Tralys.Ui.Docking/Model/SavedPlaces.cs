@@ -27,7 +27,7 @@ internal sealed class SavedPlaces
             _places.Add(place);
     }
 
-    public void Place(DockManager manager, DockElement element)
+    public void Place(DockEdit edit, DockElement element)
     {
         if (!_waiting.Remove(element.Id, out var place))
             return;
@@ -35,28 +35,31 @@ internal sealed class SavedPlaces
         if (place.Hidden)
         {
             if (place.Position.IsRootRegion())
-                element.Position = place.Position;
+                edit.SetPosition(element, place.Position);
             return;
         }
 
-        if (HostOf(manager, place) is { } host)
+        if (HostOf(edit, place) is { } host)
         {
-            var active = host.ActiveElement;
-            host.Insert(element, SlotFor(place, element.Id, host.Elements, static e => e.Id));
+            var active = edit.ActiveOf(host);
+            edit.Insert(
+                element,
+                host.Id,
+                SlotFor(place, element.Id, host.Elements, static e => e.Id)
+            );
             if (place.ActiveId != element.Id)
-                host.ActiveElement = active;
-            manager.RaiseLayoutChanged();
+                edit.Select(active);
         }
         else if (place.Window is { } window)
-            manager.Float(element, window.X, window.Y, window.Width, window.Height);
+            edit.Float(element, window.X, window.Y, window.Width, window.Height);
         else if (place.Position.IsRootRegion())
-            manager.Dock(element, place.Position);
+            edit.DockIn(element, place.Position);
     }
 
     public void WriteBack(
         DockManager manager,
         SavedLayout layout,
-        Dictionary<DockGroup, List<string>> tabs
+        Dictionary<DockNodeId, List<string>> tabs
     )
     {
         foreach (var place in _places)
@@ -82,9 +85,9 @@ internal sealed class SavedPlaces
             }
 
             var into =
-                HostOf(manager, place) is { } host ? tabs.GetValueOrDefault(host)
-                : place.Window is null && manager.RootGroup(place.Position) is { } root
-                    ? tabs.GetValueOrDefault(FirstLeaf(root))
+                HostOf(manager, place) is { } host ? tabs.GetValueOrDefault(host.Id)
+                : place.Window is null && manager.Current.Region(place.Position) is { } root
+                    ? tabs.GetValueOrDefault(DockTree.FirstTabs(root).Id)
                 : null;
             if (into is null)
             {
@@ -110,21 +113,32 @@ internal sealed class SavedPlaces
         }
     }
 
-    static DockGroup? HostOf(DockManager manager, SavedPlace place)
+    static DockTabs? HostOf(DockEdit edit, SavedPlace place)
     {
         foreach (var id in place.Ids)
         {
-            if (manager.GetElement(id)?.Parent is { } parent && parent.Position == place.Position)
-                return parent;
+            if (
+                edit.Manager.GetElement(id) is { } element
+                && edit.Locate(element, out var position, out _) is { } tabs
+                && position == place.Position
+            )
+                return tabs;
         }
         return null;
     }
 
-    static DockGroup FirstLeaf(DockGroup group)
+    static DockTabs? HostOf(DockManager manager, SavedPlace place)
     {
-        while (group.IsSplitGroup)
-            group = group.Children[0];
-        return group;
+        foreach (var id in place.Ids)
+        {
+            if (
+                manager.GetElement(id) is { } element
+                && element.Position == place.Position
+                && manager.TabsOf(element) is { } tabs
+            )
+                return tabs;
+        }
+        return null;
     }
 
     static int SlotFor<T>(SavedPlace place, string id, IReadOnlyList<T> tabs, Func<T, string> idOf)

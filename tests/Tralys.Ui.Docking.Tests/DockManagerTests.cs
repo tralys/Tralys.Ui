@@ -20,21 +20,20 @@ public sealed class DockManagerTests
     {
         var m = new DockManager();
 
-        await Assert.That(m.LeftGroup.Elements.Count).IsEqualTo(0);
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(0);
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("-");
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("-");
         await Assert.That(m.Elements.Count).IsEqualTo(0);
         await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
     }
 
     [Test]
-    public async Task Dock_PlacesElement_SetsStatePositionParent()
+    public async Task Dock_PlacesElement_SetsStateAndPosition()
     {
         var (m, e) = DockedManager("a", DockPosition.Left);
 
         await Assert.That(e.State).IsEqualTo(DockState.Docked);
         await Assert.That(e.Position).IsEqualTo(DockPosition.Left);
-        await Assert.That(ReferenceEquals(e.Parent, m.LeftGroup)).IsTrue();
-        await Assert.That(m.LeftGroup.Elements.Count).IsEqualTo(1);
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a*]");
     }
 
     [Test]
@@ -53,7 +52,7 @@ public sealed class DockManagerTests
         var changes = 0;
         m.LayoutChanged += (_, _) => changes++;
 
-        m.LeftGroup.MoveTo(m.Element("b"), 0);
+        m.MoveTab(m.Element("b"), 0);
 
         await Assert.That(changes).IsEqualTo(1);
     }
@@ -67,8 +66,8 @@ public sealed class DockManagerTests
 
         await Assert.That(removed).IsTrue();
         await Assert.That(m.Elements.Count).IsEqualTo(0);
-        await Assert.That(m.RightGroup.Elements.Count).IsEqualTo(0);
-        await Assert.That(e.Parent).IsNull();
+        await Assert.That(m.Shape(DockPosition.Right)).IsEqualTo("-");
+        await Assert.That(e.State).IsEqualTo(DockState.Hidden);
     }
 
     [Test]
@@ -80,10 +79,7 @@ public sealed class DockManagerTests
 
         m.DockRelativeTo(b, a, DockDirection.Center);
 
-        await Assert.That(ReferenceEquals(a.Parent, b.Parent)).IsTrue();
-        var group = await Assert.That(a.Parent).IsNotNull();
-        await Assert.That(group.Elements.Count).IsEqualTo(2);
-        await Assert.That(group.IsTabbedGroup).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a b*]");
     }
 
     [Test]
@@ -95,12 +91,7 @@ public sealed class DockManagerTests
 
         m.DockRelativeTo(b, a, DockDirection.Right);
 
-        var root = m.LeftGroup;
-        await Assert.That(root.IsSplitGroup).IsTrue();
-        await Assert.That(root.Children.Count).IsEqualTo(2);
-        await Assert.That(root.Orientation).IsEqualTo(SplitOrientation.Horizontal);
-        await Assert.That(ReferenceEquals(root.Children[0].Elements[0], a)).IsTrue();
-        await Assert.That(ReferenceEquals(root.Children[1].Elements[0], b)).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("H([a*] [b*])");
     }
 
     [Test]
@@ -112,11 +103,7 @@ public sealed class DockManagerTests
 
         m.DockRelativeTo(b, a, DockDirection.Bottom);
 
-        var root = m.CenterGroup;
-        await Assert.That(root.IsSplitGroup).IsTrue();
-        await Assert.That(root.Orientation).IsEqualTo(SplitOrientation.Vertical);
-        await Assert.That(ReferenceEquals(root.Children[0].Elements[0], a)).IsTrue();
-        await Assert.That(ReferenceEquals(root.Children[1].Elements[0], b)).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("V([a*] [b*])");
     }
 
     [Test]
@@ -129,16 +116,16 @@ public sealed class DockManagerTests
         await Assert.That(m.FloatingWindows.Count).IsEqualTo(1);
         await Assert.That(a.State).IsEqualTo(DockState.Floating);
         await Assert.That(a.Position).IsEqualTo(DockPosition.Floating);
-        await Assert.That(ReferenceEquals(fw.Group, a.Parent)).IsTrue();
-        await Assert.That(fw.Group.Position).IsEqualTo(DockPosition.Floating);
-        await Assert.That(m.LeftGroup.Elements.Count).IsEqualTo(0);
+        await Assert.That(m.WindowOf(a)).IsSameReferenceAs(fw);
+        await Assert.That(fw.Shape()).IsEqualTo("[a*]");
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("-");
     }
 
     [Test]
     public async Task FloatingWindow_BoundsChanged_FiresOnlyOnRealChanges()
     {
-        var group = new DockGroup(DockPosition.Floating);
-        var window = new FloatingWindow(group, x: 10, y: 20, width: 300, height: 200);
+        var (m, a) = DockedManager("a");
+        var window = m.Float(a, x: 10, y: 20, width: 300, height: 200);
         var changes = 0;
         window.BoundsChanged += (_, _) => changes++;
 
@@ -165,12 +152,9 @@ public sealed class DockManagerTests
         m.Register(b);
         m.DockRelativeTo(b, a, DockDirection.Right); // LeftGroup → [a | b]
 
-        b.Hide(); // empties b's side → model must collapse the wrapper immediately
+        m.Hide(b);
 
-        await Assert.That(m.LeftGroup.IsSplitGroup).IsFalse();
-        await Assert.That(m.LeftGroup.Elements.Count).IsEqualTo(1);
-        await Assert.That(ReferenceEquals(m.LeftGroup.Elements[0], a)).IsTrue();
-        await Assert.That(ReferenceEquals(a.Parent, m.LeftGroup)).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a*]");
     }
 
     [Test]
@@ -184,14 +168,9 @@ public sealed class DockManagerTests
         m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
         m.DockRelativeTo(c, b, DockDirection.Bottom); // [a | (b / c)]
 
-        c.Close();
+        m.Close(c);
 
-        var root = m.CenterGroup;
-        await Assert.That(root.IsSplitGroup).IsTrue();
-        await Assert.That(root.Children.Count).IsEqualTo(2);
-        await Assert.That(root.Children[0].Elements[0].Id).IsEqualTo("a");
-        await Assert.That(root.Children[1].IsSplitGroup).IsFalse();
-        await Assert.That(root.Children[1].Elements[0].Id).IsEqualTo("b");
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a*] [b*])");
     }
 
     [Test]
@@ -208,92 +187,22 @@ public sealed class DockManagerTests
         m.DockRelativeTo(c, b, DockDirection.Bottom); // [a | (b / c)]
         m.DockRelativeTo(d, c, DockDirection.Right); // [a | (b / (c | d))]
 
-        d.Close(); // chain: (c|d) → c; then (b/c) stays a split; check intermediate shape.
+        m.Close(d);
+        var afterD = m.Shape(DockPosition.Center);
+        m.Close(c);
 
-        var root = m.CenterGroup;
-        await Assert.That(root.IsSplitGroup).IsTrue();
-        await Assert.That(root.Children.Count).IsEqualTo(2);
-        await Assert.That(root.Children[0].Elements[0].Id).IsEqualTo("a");
-        await Assert.That(root.Children[1].IsSplitGroup).IsTrue();
-        await Assert.That(root.Children[1].Children[0].IsSplitGroup).IsFalse();
-        await Assert.That(root.Children[1].Children[0].Elements[0].Id).IsEqualTo("b");
-        await Assert.That(root.Children[1].Children[1].IsSplitGroup).IsFalse();
-        await Assert.That(root.Children[1].Children[1].Elements[0].Id).IsEqualTo("c");
-
-        c.Close();
-
-        await Assert.That(root.IsSplitGroup).IsTrue();
-        await Assert.That(root.Children.Count).IsEqualTo(2);
-        await Assert
-            .That(root.Children[1].IsSplitGroup)
-            .IsFalse()
-            .Because(
-                "Wrapper around the surviving (b) leaf must collapse — no single-child split."
-            );
-        await Assert.That(root.Children[1].Elements[0].Id).IsEqualTo("b");
+        await Assert.That(afterD).IsEqualTo("H([a*] V([b*] [c*]))");
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a*] [b*])");
     }
 
     [Test]
-    public async Task ElementsChanged_FiresAddThenRemove()
-    {
-        var m = new DockManager();
-        var a = Element("a");
-        m.Register(a);
-
-        int adds = 0,
-            removes = 0;
-        int? lastAddIndex = null;
-        m.LeftGroup.ElementsChanged += (_, e) =>
-        {
-            if (e.Change == DockElementsChange.Added)
-            {
-                adds++;
-                lastAddIndex = e.Index;
-            }
-            else if (e.Change == DockElementsChange.Removed)
-            {
-                removes++;
-            }
-        };
-
-        m.Dock(a, DockPosition.Left);
-        await Assert.That(adds).IsEqualTo(1);
-        await Assert.That(lastAddIndex).IsEqualTo(0);
-
-        a.Hide();
-        await Assert.That(removes).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task ElementsChanged_FiresMoveOnReorder()
-    {
-        var (m, a) = DockedManager("a", DockPosition.Center);
-        var b = Element("b");
-        m.Register(b);
-        m.DockToGroup(b, m.CenterGroup); // [a, b]
-
-        int moves = 0;
-        m.CenterGroup.ElementsChanged += (_, e) =>
-        {
-            if (e.Change == DockElementsChange.Moved)
-                moves++;
-        };
-
-        m.CenterGroup.MoveTo(b, 0);
-        await Assert.That(moves).IsEqualTo(1);
-        await Assert.That(m.CenterGroup.Elements[0].Id).IsEqualTo("b");
-    }
-
-    [Test]
-    public async Task ResetLayout_EmptiesRegions_KeepsRootInstances()
+    public async Task ResetLayout_EmptiesRegions_KeepsElementsRegistered()
     {
         var (m, a) = DockedManager("a", DockPosition.Left);
-        var leftBefore = m.LeftGroup;
 
         m.ResetLayout();
 
-        await Assert.That(ReferenceEquals(m.LeftGroup, leftBefore)).IsTrue();
-        await Assert.That(m.LeftGroup.Elements.Count).IsEqualTo(0);
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("-");
         await Assert.That(a.State).IsEqualTo(DockState.Hidden);
         await Assert.That(m.Elements.Count).IsEqualTo(1);
     }
@@ -311,13 +220,12 @@ public sealed class DockManagerTests
         m.Dock(docked, DockPosition.Right);
         m.Float(floating);
         m.Dock(closed, DockPosition.Center);
-        closed.Close();
-        docked.Activate();
+        m.Close(closed);
+        m.Activate(docked);
 
         m.ResetLayout();
 
-        await Assert.That(docked.Parent).IsSameReferenceAs(m.CenterGroup);
-        await Assert.That(floating.Parent).IsSameReferenceAs(m.CenterGroup);
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("[docked* floating]");
         await Assert.That(m.ActiveElement).IsSameReferenceAs(docked);
         await Assert.That(closed.State).IsEqualTo(DockState.Hidden);
     }
@@ -353,14 +261,11 @@ public sealed class DockManagerTests
         m.Dock(a, DockPosition.Center);
         m.DockRelativeTo(b, a, DockDirection.Right); // splits Center: [a | b]
 
-        b.Activate(); // user clicked b → manager-level active = b
-        var bLeaf = await Assert.That(b.Parent).IsNotNull();
+        m.Activate(b);
 
         m.Dock(c, DockPosition.Center);
 
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(0); // no orphan on root
-        await Assert.That(ReferenceEquals(c.Parent, bLeaf)).IsTrue(); // shared leaf with b
-        await Assert.That(bLeaf.Elements.Contains(c)).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a*] [b c*])");
     }
 
     [Test]
@@ -375,14 +280,12 @@ public sealed class DockManagerTests
         m.Register(c);
 
         m.Dock(a, DockPosition.Center);
-        m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
-
-        m.SetActiveElement(null);
+        m.DockRelativeTo(b, a, DockDirection.Right);
 
         m.Dock(c, DockPosition.Center);
 
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(0);
-        await Assert.That(ReferenceEquals(c.Parent, m.CenterGroup.Children[0])).IsTrue();
+        await Assert.That(m.ActiveElement).IsNull();
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a c*] [b*])");
     }
 
     [Test]
@@ -397,13 +300,10 @@ public sealed class DockManagerTests
         m.Register(d);
         m.DockRelativeTo(b, a, DockDirection.Right);
 
-        m.DockToGroup(c, m.CenterGroup);
-        m.DockBySplit(d, m.CenterGroup, DockDirection.Bottom);
+        m.Dock(c, DockPosition.Center);
+        m.DockRelativeTo(d, c, DockDirection.Bottom);
 
-        await Assert.That(m.CenterGroup.Elements.Count).IsEqualTo(0);
-        await Assert.That(m.CenterGroup.Children.Count).IsEqualTo(2);
-        await Assert.That(c.Parent?.IsTabbedGroup).IsTrue();
-        await Assert.That(d.Parent?.IsTabbedGroup).IsTrue();
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H(V([a c*] [d*]) [b*])");
     }
 
     [Test]
@@ -417,24 +317,11 @@ public sealed class DockManagerTests
         );
         var b = m.Element("b");
         var c = m.Element("c");
-        b.Activate();
+        m.Activate(b);
 
-        m.DockBySplit(b, m.CenterGroup, DockDirection.Right);
+        m.DockRelativeTo(b, c, DockDirection.Right);
 
-        await Assert.That(c.Parent?.ActiveElement).IsSameReferenceAs(c);
-        await Assert.That(b.Parent?.ActiveElement).IsSameReferenceAs(b);
-    }
-
-    [Test]
-    public async Task SplittingAnEmptyRegion_TabsTheElementIntoIt()
-    {
-        var m = DockView.NewManager("a");
-        var a = m.Element("a");
-
-        m.DockBySplit(a, m.CenterGroup, DockDirection.Right);
-
-        await Assert.That(m.CenterGroup.IsSplitGroup).IsFalse();
-        await Assert.That(a.Parent).IsSameReferenceAs(m.CenterGroup);
+        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a c* d] [b*])");
     }
 
     [Test]
@@ -447,7 +334,7 @@ public sealed class DockManagerTests
 
         window.RequestClose();
 
-        await Assert.That(a.Parent).IsSameReferenceAs(m.RightGroup);
+        await Assert.That(m.Shape(DockPosition.Right)).IsEqualTo("[a*]");
     }
 
     [Test]
@@ -473,38 +360,11 @@ public sealed class DockManagerTests
     {
         var m = DockView.Docked(("a", DockPosition.Center), ("b", DockPosition.Center));
         var a = m.Element("a");
-        a.Activate();
+        m.Activate(a);
 
         m.Unregister(a);
 
         await Assert.That(m.ActiveElement).IsSameReferenceAs(m.GetElement("b"));
-    }
-
-    [Test]
-    public async Task AHostSplittingAGroupByItsChildren_KeepsItsTabs_AndCollapsesWhenOneGoes()
-    {
-        var m = DockView.Docked(("a", DockPosition.Left), ("b", DockPosition.Left));
-        var x = new DockElement("x", "x");
-        m.Register(x);
-        var changes = 0;
-        m.LayoutChanged += (_, _) => changes++;
-        var extra = new DockGroup();
-        extra.Add(x);
-
-        m.LeftGroup.AddChild(extra);
-        var tabsMoved =
-            m.LeftGroup.Elements.Count == 0 && m.LeftGroup.Children[0].Elements.Count == 2;
-        var position = x.Position;
-        var changesAdding = changes;
-        m.LeftGroup.RemoveChild(extra);
-
-        await Assert.That(tabsMoved).IsTrue();
-        await Assert.That(position).IsEqualTo(DockPosition.Left);
-        await Assert.That(changesAdding).IsGreaterThan(0);
-        await Assert.That(m.LeftGroup.IsTabbedGroup).IsTrue();
-        await Assert.That(m.LeftGroup.Elements.Count).IsEqualTo(2);
-        await Assert.That(x.Parent).IsNull();
-        await Assert.That(changes).IsGreaterThan(changesAdding);
     }
 
     [Test]
@@ -518,7 +378,7 @@ public sealed class DockManagerTests
         b.PropertyChanged += (_, e) =>
             changes += e.PropertyName == nameof(DockElement.State) ? 1 : 0;
 
-        m.DockToGroup(b, window.Group);
+        m.DockInto(b, window);
 
         await Assert.That(b.State).IsEqualTo(DockState.Floating);
         await Assert.That(changes).IsEqualTo(1);

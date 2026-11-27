@@ -1,5 +1,6 @@
 using System.Numerics;
 using Tralys.Ui.Components;
+using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Docking;
@@ -12,8 +13,9 @@ internal readonly record struct DockFloatProps
     public bool HostedAlone { get; init; }
 }
 
-/// <summary>A floating window's panel: a title bar, titled after its active tab, that moves it and closes it, over its
-/// tab group, kept inside the dock and resized by its left, right and bottom edges.</summary>
+/// <summary>A floating window's panel, raised over the dock on a shadow: a title bar, titled after its active tab, that
+/// moves it and closes it, over its tab group, kept inside the dock and resized by its left, right and bottom
+/// edges.</summary>
 internal sealed class DockFloat : Component<DockFloatProps>
 {
     protected override void Render(Ui ui, in DockFloatProps p)
@@ -32,7 +34,8 @@ internal sealed class DockFloat : Component<DockFloatProps>
         if (p.Window is not { } window)
             return;
 
-        var title = window.Group.ActiveElement?.Title ?? "Floating";
+        var tabs = window.Tabs;
+        var title = window.ActiveTab?.Title ?? "Floating";
         var band = t.Grip(GripToken.Band);
         if (p.HostedAlone)
         {
@@ -44,7 +47,7 @@ internal sealed class DockFloat : Component<DockFloatProps>
                     onDrag: f.TitleDrag,
                     titleRef: f.Title
                 );
-                ui.DockTabGroup(group: window.Group, grow: 1f);
+                ui.DockTabGroup(tabs: tabs, floating: true, grow: 1f);
             }
             return;
         }
@@ -66,7 +69,8 @@ internal sealed class DockFloat : Component<DockFloatProps>
             using (ui.FloatingHandle(onDrag: f.HandleDrag))
                 ui.DockFloatTitle(title: title, onClose: f.Close, titleRef: f.Title);
             ui.DockTabGroup(
-                group: window.Group,
+                tabs: tabs,
+                floating: true,
                 grow: 1f,
                 margin: new Thickness(band, 0f, band, band)
             );
@@ -87,9 +91,12 @@ internal sealed class DockFloat : Component<DockFloatProps>
         return ui.Box(
             direction: Direction.Column,
             grow: alone ? 0f : 1f,
-            background: t.Color(ColorToken.Bg),
+            background: t.Color(ColorToken.BgRaised),
             border: new Border(1f, t.Color(ColorToken.Border)),
-            radius: t.Radius(RadiusToken.Md),
+            radius: t.Radius(alone ? RadiusToken.Md : RadiusToken.Lg),
+            shadow: alone
+                ? default
+                : new BoxShadow(0f, 2f, 10f, 0f, t.Color(ColorToken.BgShadow).WithOpacity(0.6f)),
             overflow: Overflow.Clip,
             nodeRef: f.Panel,
             key: key,
@@ -107,7 +114,7 @@ internal readonly record struct DockFloatTitleProps
 
     public Handler<DragEvent> OnDrag { get; init; }
 
-    public NodeRef? TitleRef { get; init; }
+    public NodeRef TitleRef { get; init; }
 }
 
 internal sealed class DockFloatTitle : Component<DockFloatTitleProps>
@@ -118,8 +125,8 @@ internal sealed class DockFloatTitle : Component<DockFloatTitleProps>
         using (
             ui.Box(
                 align: Align.Center,
-                height: 24f,
-                background: t.Color(ColorToken.Bg),
+                height: 28f,
+                background: t.Color(ColorToken.BgRaised),
                 onDrag: p.OnDrag,
                 nodeRef: p.TitleRef
             )
@@ -127,9 +134,11 @@ internal sealed class DockFloatTitle : Component<DockFloatTitleProps>
         {
             ui.Text(
                 p.Title,
+                color: t.Color(ColorToken.FgStrong),
                 fontWeight: t.Weight(WeightToken.Interface),
+                variant: TextVariant.Caption,
                 grow: 1f,
-                margin: new Thickness(8f, 0f, 0f, 0f)
+                margin: new Thickness(10f, 0f, 0f, 0f)
             );
             ui.IconButton(
                 icon: IconGlyph.Of(IconRole.X),
@@ -180,7 +189,7 @@ internal sealed class FloatEntry : IDisposable
 
     void Dragged(ref DragEvent e)
     {
-        if (Host.Props.Window?.Group.ActiveElement is not { } active)
+        if (Host.Props.Window?.ActiveTab is not { } active)
             return;
         var title = Title.Node?.ViewBounds ?? default;
         var point = new Vector2(title.X + e.Position.X, title.Y + e.Position.Y);

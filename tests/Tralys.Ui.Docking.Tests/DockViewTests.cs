@@ -13,7 +13,7 @@ public sealed class DockViewTests
     static string LayoutWithLeftWidth(float width)
     {
         var manager = DockView.Docked(("a", DockPosition.Left), ("b", DockPosition.Center));
-        manager.PanelSizes = new DockPanelSizes { LeftWidth = width };
+        manager.ResizePanels(new DockPanelSizes { LeftWidth = width });
         return manager.SaveLayout();
     }
 
@@ -127,17 +127,17 @@ public sealed class DockViewTests
     }
 
     [Test]
-    public async Task A_host_adding_to_and_removing_from_a_group_keeps_the_dock_in_step()
+    public async Task A_host_docking_and_hiding_an_element_keeps_the_dock_in_step()
     {
         var dock = new DockView(("c", DockPosition.Center));
         var x = new DockElement("x", "x");
         dock.Manager.Register(x);
 
-        dock.Manager.LeftGroup.Add(x);
+        dock.Manager.Dock(x, DockPosition.Left);
         dock.Ui.Settle();
         var shown = dock.WidthOf(x);
-        x.Activate();
-        dock.Manager.LeftGroup.Remove(x);
+        dock.Manager.Activate(x);
+        dock.Manager.Hide(x);
         dock.Ui.Settle();
 
         await Assert.That(shown).IsEqualTo(300f);
@@ -153,9 +153,9 @@ public sealed class DockViewTests
         dock.Ui.Click(dock.Handles(nested: false)[0]);
         dock.Ui.Press(Key.Right);
 
-        dock["a"].Hide();
+        dock.Manager.Hide(dock["a"]);
         dock.Ui.Settle();
-        dock["a"].Show();
+        dock.Manager.Show(dock["a"]);
         dock.Ui.Settle();
 
         await Assert.That(dock.WidthOf(dock["a"])).IsEqualTo(310f);
@@ -222,15 +222,7 @@ public sealed class DockViewTests
 
         dock.Mounted = false;
         dock.Ui.Rerender();
-        IObservable[] sources =
-        [
-            manager,
-            window,
-            window.Group,
-            manager.CenterGroup,
-            manager.Element("a"),
-            manager.Element("c"),
-        ];
+        IObservable[] sources = [manager, window, manager.Element("a"), manager.Element("c")];
 
         await Assert.That(sources.Sum(source => source.Observers.Count)).IsEqualTo(0);
         var removed = await Assert
@@ -285,33 +277,34 @@ public sealed class DockViewTests
 
         var dock = new DockView(manager);
 
-        await Assert.That(dock.Title("a").ViewBounds).IsEqualTo(new Rect(101f, 101f, 298f, 24f));
+        await Assert.That(dock.Title("a").ViewBounds).IsEqualTo(new Rect(101f, 101f, 298f, 28f));
     }
 
     [Test]
-    public async Task Setting_a_splits_proportions_resizes_its_halves_in_the_dock()
+    public async Task Setting_a_splits_share_resizes_its_halves_in_the_dock()
     {
         var dock = new DockView(("c", DockPosition.Center), ("d", DockPosition.Center));
-        var centre = await Assert.That(dock["c"].Parent).IsNotNull();
-        dock.Manager.DockBySplit(dock["d"], centre, DockDirection.Right);
+        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
         dock.Ui.Settle();
-        var left = await Assert.That(dock["c"].Parent).IsNotNull();
-        var right = await Assert.That(dock["d"].Parent).IsNotNull();
+        var split = await Assert
+            .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
+            .IsNotNull();
 
-        left.SizeProportion = 0.8f;
-        right.SizeProportion = 0.2f;
+        dock.Manager.Resize(split, 0.8f);
         dock.Ui.Settle();
 
         await Assert.That(dock.WidthOf(dock["c"])).IsGreaterThan(3f * dock.WidthOf(dock["d"]));
     }
 
     [Test]
-    public async Task A_group_split_to_the_bottom_stacks_its_halves_and_its_handle_trades_their_heights()
+    public async Task A_group_split_to_the_bottom_stacks_its_halves_and_its_handle_trades_their_shares()
     {
         var dock = new DockView(("c", DockPosition.Center), ("d", DockPosition.Center));
-        var centre = await Assert.That(dock["c"].Parent).IsNotNull();
-        dock.Manager.DockBySplit(dock["d"], centre, DockDirection.Bottom);
+        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Bottom);
         dock.Ui.Settle();
+        var split = await Assert
+            .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
+            .IsNotNull();
         var c = dock.Tab("c").ViewBounds;
         var d = dock.Tab("d").ViewBounds;
         var changes = 0;
@@ -319,15 +312,13 @@ public sealed class DockViewTests
 
         var mouse = dock.Ui.Hold(dock.Handles(nested: true)[0]);
         mouse.MoveBy(new Vector2(0f, 60f));
-        var mid = dock["c"].Parent?.SizeProportion;
+        var mid = dock.Manager.ShareOf(split);
         mouse.Release();
 
         await Assert.That(d.X).IsEqualTo(c.X);
         await Assert.That(d.Y).IsGreaterThan(c.Y);
         await Assert.That(mid).IsEqualTo(0.5f);
-        var upper = await Assert.That(dock["c"].Parent).IsNotNull();
-        var lower = await Assert.That(dock["d"].Parent).IsNotNull();
-        await Assert.That(upper.SizeProportion).IsGreaterThan(lower.SizeProportion);
+        await Assert.That(dock.Manager.ShareOf(split)).IsGreaterThan(0.5f);
         await Assert.That(changes).IsEqualTo(1);
         await Assert.That(dock.Resizes).IsEqualTo(1);
     }
@@ -340,8 +331,7 @@ public sealed class DockViewTests
             ("c", DockPosition.Center),
             ("d", DockPosition.Center)
         );
-        var centre = await Assert.That(dock["c"].Parent).IsNotNull();
-        dock.Manager.DockBySplit(dock["d"], centre, DockDirection.Right);
+        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
         dock.Ui.Settle();
         static string Fill(DockView dock, bool nested) =>
             dock
@@ -364,19 +354,19 @@ public sealed class DockViewTests
     }
 
     [Test]
-    public async Task An_arrow_key_on_a_splits_handle_trades_its_groups_proportions()
+    public async Task An_arrow_key_on_a_splits_handle_trades_its_groups_shares()
     {
         var dock = new DockView(("c", DockPosition.Center), ("d", DockPosition.Center));
-        var centre = await Assert.That(dock["c"].Parent).IsNotNull();
-        dock.Manager.DockBySplit(dock["d"], centre, DockDirection.Right);
+        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
         dock.Ui.Settle();
+        var split = await Assert
+            .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
+            .IsNotNull();
 
         dock.Ui.Click(dock.Handles(nested: true)[0]);
         dock.Ui.Press(Key.Right);
 
-        var left = await Assert.That(dock["c"].Parent).IsNotNull();
-        var right = await Assert.That(dock["d"].Parent).IsNotNull();
-        await Assert.That(left.SizeProportion).IsGreaterThan(right.SizeProportion);
+        await Assert.That(dock.Manager.ShareOf(split)).IsGreaterThan(0.5f);
     }
 
     [Test]
@@ -387,11 +377,11 @@ public sealed class DockViewTests
             ("s", DockPosition.Right),
             ("c", DockPosition.Center)
         );
-        dock["c"].Activate();
+        dock.Manager.Activate(dock["c"]);
         dock.Ui.Settle();
 
-        dock["s"].Hide();
-        dock["r"].Hide();
+        dock.Manager.Hide(dock["s"]);
+        dock.Manager.Hide(dock["r"]);
         dock.Manager.Dock(dock["r"], DockPosition.Right);
         dock.Ui.Settle();
 
@@ -421,13 +411,12 @@ public sealed class DockViewTests
         manager.Dock(document, DockPosition.Center);
 
         var dock = new DockView(manager);
+        var frame = dock.Ui.GetText("Document").ViewBounds.X - dock.Strip(document).ViewBounds.X;
 
         await Assert
-            .That(dock.Ui.GetText("Tool").ViewBounds.X - dock.Strip(tool).ViewBounds.X)
+            .That(dock.Ui.GetText("Tool").ViewBounds.X - dock.Strip(tool).ViewBounds.X - frame)
             .IsEqualTo(8f);
-        await Assert
-            .That(dock.Ui.GetText("Document").ViewBounds.X - dock.Strip(document).ViewBounds.X)
-            .IsEqualTo(0f);
+        await Assert.That(frame).IsEqualTo(1f);
     }
 
     [Test]
@@ -487,14 +476,14 @@ public sealed class DockViewTests
             ("c", DockPosition.Center)
         );
         var window = dock.Manager.Float(dock["a"], 200f, 200f, 300f, 200f);
-        dock.Manager.DockToGroup(dock["b"], window.Group);
+        dock.Manager.DockInto(dock["b"], window);
         dock.Ui.Settle();
         var titled = DockView.Any(
             dock.Title(),
             node => node.Kind == NodeKind.Text && node.Text.SequenceEqual("b")
         );
 
-        dock["a"].Activate();
+        dock.Manager.Activate(dock["a"]);
         dock["a"].Title = "Renamed";
         dock.Ui.Settle();
         var renamed = DockView.Any(

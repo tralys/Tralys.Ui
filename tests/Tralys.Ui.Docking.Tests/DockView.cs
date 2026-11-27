@@ -98,14 +98,26 @@ sealed class DockView
             )
         );
 
-    /// <summary>The tab group that shows <paramref name="element"/>'s tab.</summary>
+    /// <summary>The tab group that shows <paramref name="element"/>: the one holding its tab, or for a panel alone in a
+    /// floating window, which shows no tab, the group under the window's title.</summary>
     public Node Strip(DockElement element) =>
         RootOf(
-            Above(Tab(element.Title), typeof(DockTabGroup))
+            (
+                Any(Ui.Root, node => IsTabOf(node, element.Title))
+                    ? Above(Tab(element.Title), typeof(DockTabGroup))
+                : Above(Title(element.Title), typeof(DockFloat)) is { } window
+                    ? Single(window, node => node.Component == typeof(DockTabGroup))
+                : null
+            )
                 ?? throw new InvalidOperationException(
                     $"The tab of '{element.Title}' is in no group."
                 )
         );
+
+    static bool IsTabOf(Node node, string title) =>
+        node.Kind == NodeKind.Component
+        && node.Component == typeof(Tabs.Tab)
+        && Any(node, text => text.Kind == NodeKind.Text && text.Text.SequenceEqual(title));
 
     /// <summary>The title bar of the one floating panel, or of the one with <paramref name="title"/>.</summary>
     public Node Title(string? title = null) => Title(Ui.Root, title);
@@ -166,7 +178,7 @@ sealed class DockView
                 node =>
                     node.Kind == NodeKind.Component
                     && node.Component == typeof(ResizeHandle)
-                    && (Above(node, typeof(DockSplit)) is not null) == nested
+                    && (Above(node, typeof(DockSplitView)) is not null) == nested
             )
             .ConvertAll(RootOf);
 
@@ -260,4 +272,25 @@ static class DockManagerLookup
     public static DockElement Element(this DockManager manager, string id) =>
         manager.GetElement(id)
         ?? throw new InvalidOperationException($"No element '{id}' is registered.");
+
+    // [a b*] is a group showing b, H(… …) and V(… …) splits beside and above each other, - an empty region.
+    public static string Shape(this DockManager manager, DockPosition position) =>
+        manager.Shape(manager.Region(position));
+
+    public static string Shape(this DockManager manager, DockNode? node) =>
+        node switch
+        {
+            DockTabs tabs =>
+                $"[{string.Join(" ", tabs.Elements.Select(e => ReferenceEquals(e, manager.ActiveTabOf(tabs)) ? e.Id + "*" : e.Id))}]",
+            DockSplit split =>
+                $"{(split.Orientation == SplitOrientation.Horizontal ? "H" : "V")}({manager.Shape(split.First)} {manager.Shape(split.Second)})",
+            _ => "-",
+        };
+
+    public static string Shape(this FloatingWindow window) =>
+        window.Manager is { } manager ? manager.Shape(window.Tabs) : "-";
+
+    public static DockTabs Tabs(this DockManager manager, DockElement element) =>
+        manager.TabsOf(element)
+        ?? throw new InvalidOperationException($"'{element.Id}' is in no group.");
 }
