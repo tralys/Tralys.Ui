@@ -395,6 +395,25 @@ public sealed class ListBoxTests
     }
 
     [Test]
+    public async Task A_letter_typed_again_steps_through_the_rows_starting_with_it_passing_a_disabled_one()
+    {
+        var pick = new ListPick();
+        using var driver = Single(
+            pick,
+            Words.Of("Analyst", "Baker", "Barber", "Biologist"),
+            disabled: static text => text == "Barber"
+        );
+        driver.Focus(Of(driver, "Analyst"));
+
+        foreach (var key in (Key[])[Key.B, Key.B, Key.B])
+            driver.Press(key);
+
+        await Assert
+            .That(pick.Reports)
+            .IsEquivalentTo(["Baker", "Biologist", "Baker"], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task With_no_items_the_empty_text_shows_until_an_item_arrives()
     {
         var words = Words.List();

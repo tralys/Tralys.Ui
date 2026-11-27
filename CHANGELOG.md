@@ -112,6 +112,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   at their due time instead of updating every frame.
 - The arrows of a menu and a tab strip pass over rows that are faulted or left out of the layout, as well as hidden and
   collapsed ones.
+- Typing in a list, as `ListBox`, `Tree`, `MultiSelect` and a `VirtualList` with `typeahead:` take it, passes over the
+  rows its arrows pass over, and a letter typed again steps through the rows starting with it, as in `Select`.
 - A table's header draws its drop line as a list's reorder line, 1.5 wide.
 - **Breaking:** a primitive's placement parameters, `grow` through `id`, come last in its signature, before `key`, as
   a component's do, so code compiled against an earlier Tralys.Ui has to be rebuilt. `VirtualList` takes its row slot

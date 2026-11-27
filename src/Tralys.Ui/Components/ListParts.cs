@@ -140,20 +140,10 @@ internal struct RovingList<T>
         return null;
     }
 
-    public static bool Eligible(T item, Node? within)
-    {
-        if (
-            item.Ref.Node is not { Parent: not null } node
-            || (node.States & InputStates.Disabled) != 0
-        )
-            return false;
-        for (var at = node; at is not null && !ReferenceEquals(at, within); at = at.Parent)
-        {
-            if (at.Place.Hidden || at.Place.Collapsed || at.FaultHidden || at.LayoutHidden)
-                return false;
-        }
-        return true;
-    }
+    public static bool Eligible(T item, Node? within) =>
+        item.Ref.Node is { Parent: not null } node
+        && (node.States & InputStates.Disabled) == 0
+        && UiView.Shown(node, within);
 
     public readonly int Step(int from, int step, bool wraps, Node? within)
     {

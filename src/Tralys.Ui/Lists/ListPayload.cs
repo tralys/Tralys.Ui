@@ -16,13 +16,15 @@ internal abstract class ListPayload : NodePayload
 }
 
 [FramePath]
-internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IChangeObserver
+internal sealed class ListPayload<TItem>
+    : ListPayload,
+        IItemsSourceListener,
+        IChangeObserver,
+        INavigableRows<TItem>
 {
     const float FirstEstimate = 25f;
-    static readonly TimeSpan TypeaheadPause = TimeSpan.FromSeconds(1);
 
     readonly Dictionary<UiKey, Node> _byKey = [];
-    readonly char[] _typed = new char[32];
     UiView? _view;
     Node? _node;
     ComponentHost? _owner;
@@ -45,8 +47,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     Node? _empty;
     FocusState _focus;
     TapState _tap;
-    int _typedLength;
-    TimeSpan _typedAt;
+    Typeahead _typeahead;
 
     Handler<PointerEvent> OnDown =>
         Handler<PointerEvent>.Of(this, static (list, ref e) => list.PointerDown(ref e));
@@ -1518,7 +1519,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 Take(ref e);
                 return;
             default:
-                if (control || other || (target = Typeahead(e.Key, current, count)) < 0)
+                if (control || other || (target = Typeahead(e.Key, current)) < 0)
                     return;
                 break;
         }
@@ -1557,13 +1558,17 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     {
         for (; index >= 0 && index < count; index += step)
         {
-            if (RealizedRoot(index) is not { } root)
-                return index;
-            if ((root._states & InputStates.Disabled) == 0 && !root.Place.Collapsed)
+            if (Navigable(index))
                 return index;
         }
         return -1;
     }
+
+    bool Navigable(int index) =>
+        RealizedRoot(index) is not { } root
+        || ((root._states & InputStates.Disabled) == 0 && !root.Place.Collapsed);
+
+    bool INavigableRows<TItem>.Navigable(TItem item, int index) => Navigable(index);
 
     Node? RealizedRoot(int index)
     {
@@ -1611,37 +1616,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         return Math.Min(count - 1, targetLine * columns + column);
     }
 
-    int Typeahead(Key key, int current, int count)
-    {
-        if (_props.Typeahead is not { } text)
-            return -1;
-        char typed;
-        if (key is >= Key.A and <= Key.Z)
-            typed = (char)('a' + (key - Key.A));
-        else if (key is >= Key.D0 and <= Key.D9)
-            typed = (char)('0' + (key - Key.D0));
-        else
-            return -1;
-        var now = View.Context.Now;
-        if (now - _typedAt > TypeaheadPause)
-            _typedLength = 0;
-        _typedAt = now;
-        if (_typedLength < _typed.Length)
-            _typed[_typedLength++] = typed;
-        var prefix = _typed.AsSpan(0, _typedLength);
-        var start =
-            current < 0 ? 0
-            : _typedLength == 1 ? current + 1
-            : current;
-        var items = _props.Items;
-        for (var k = 0; k < count; k++)
-        {
-            var i = (start + k) % count;
-            if (text(items.ItemAt(i)).Span.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                return i;
-        }
-        return -1;
-    }
+    int Typeahead(Key key, int current) =>
+        _props.Typeahead is { } text && _typeahead.Type(key, View.Context.Now)
+            ? _typeahead.Find(_props.Items, text, current, this)
+            : -1;
 
     void MoveTo(int target, bool rowFocused)
     {
@@ -1693,7 +1671,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         _window = new();
         _focus = default;
         _tap = default;
-        _typedLength = 0;
+        _typeahead = default;
         _owner = null;
         _view = null;
         _node = null;

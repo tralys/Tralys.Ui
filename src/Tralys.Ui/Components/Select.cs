@@ -324,12 +324,9 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
 }
 
 [FramePath]
-internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
+internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>, INavigableRows<TItem>
 {
     const int NotTyped = -2;
-    const int MaxTyped = 32;
-
-    static readonly TimeSpan TypingPause = TimeSpan.FromSeconds(1);
 
     internal static readonly TextOf<TItem> NoText = static _ => "";
 
@@ -386,9 +383,7 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
     internal Slot Face => Slot.Of(this, static (ui, m) => m.RenderFace(ui));
 
     internal readonly ObservableText Query = new();
-    readonly char[] _typed = new char[MaxTyped];
-    int _typedLength;
-    TimeSpan _typedAt;
+    Typeahead _typeahead;
 
     ref readonly SelectProps<TItem> Props => ref Data.Host.Props;
 
@@ -404,7 +399,7 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
         if (open == d.WasOpen)
             return;
         d.WasOpen = open;
-        _typedLength = 0;
+        _typeahead = default;
         d.Lit = default;
         d.Target = default;
         if (!open)
@@ -606,45 +601,13 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
     bool Enabled(TItem item) =>
         item is not null && (Props.ItemDisabled is not { } off || !off(item));
 
+    bool INavigableRows<TItem>.Navigable(TItem item, int index) => Enabled(item);
+
     int Typeahead(Key key, IItemsSource<TItem> source, int from)
     {
-        char typed;
-        if (key is >= Key.A and <= Key.Z)
-            typed = (char)('a' + (key - Key.A));
-        else if (key is >= Key.D0 and <= Key.D9)
-            typed = (char)('0' + (key - Key.D0));
-        else
+        if (!_typeahead.Type(key, View?.Context.Now ?? default))
             return NotTyped;
-        var now = View?.Context.Now ?? default;
-        if (now - _typedAt > TypingPause)
-            _typedLength = 0;
-        _typedAt = now;
-        if (_typedLength < MaxTyped)
-            _typed[_typedLength++] = typed;
-        var prefix = _typed.AsSpan(0, _typedLength);
-        var repeated = true;
-        for (var i = 1; i < prefix.Length; i++)
-            repeated &= prefix[i] == prefix[0];
-        return repeated ? Starting(source, prefix[..1], from + 1) : Starting(source, prefix, from);
-    }
-
-    int Starting(IItemsSource<TItem> source, ReadOnlySpan<char> prefix, int from)
-    {
-        var count = source.Count;
-        if (Props.ItemText is not { } text || count == 0)
-            return -1;
-        from = Math.Clamp(from, 0, count);
-        for (var n = 0; n < count; n++)
-        {
-            var i = (from + n) % count;
-            var item = source.ItemAt(i);
-            if (
-                Enabled(item)
-                && text(item).Span.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            )
-                return i;
-        }
-        return -1;
+        return Props.ItemText is { } text ? _typeahead.Find(source, text, from, this) : -1;
     }
 
     int LitIndex() =>
@@ -692,8 +655,7 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
     protected override void Reset()
     {
         Shown.Release();
-        _typedLength = 0;
-        _typedAt = default;
+        _typeahead = default;
     }
 
     internal struct Values

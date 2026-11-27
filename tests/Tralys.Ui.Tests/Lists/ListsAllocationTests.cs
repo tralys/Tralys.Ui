@@ -126,6 +126,37 @@ public sealed partial class ListsAllocationTests
     }
 
     [Test]
+    public async Task Typing_a_letter_every_frame_that_steps_the_selection_through_its_rows_allocates_nothing()
+    {
+        var items = Ids(200);
+        var pick = new IdPick();
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.ListBox(
+                    items: items,
+                    itemKey: ById,
+                    itemText: Named,
+                    value: pick.Value,
+                    onValueChange: pick.Change,
+                    width: 200,
+                    height: 100
+                ),
+            new Size(400, 300)
+        );
+        driver.Focus(Nodes.Find(driver.Root, NodeKind.VirtualList));
+        driver.Press(Key.G);
+
+        var bytes = driver.WorstFrameBytes(static d =>
+        {
+            d.Press(Key.G, settle: false);
+            d.Frame();
+        });
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(pick.Reports).IsGreaterThan(50);
+    }
+
+    [Test]
     public async Task Wheeling_a_thousand_card_grid_a_notch_every_frame_allocates_nothing()
     {
         var items = Ids(1000);
