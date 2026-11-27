@@ -188,19 +188,25 @@ public readonly ref partial struct Ui
         var hook = Builder.UseHook<ModelHook<TDep, T>>(key, file, line, out _);
         if (hook.Model is { } kept && hook.Dep.Is(dep))
         {
-            if (hook.Faulted)
-            {
-                hook.Faulted = false;
-                Builder.AfterRender(hook);
-            }
+            if (hook.Mount != ModelMount.Mounted)
+                QueueMount(hook);
             return kept;
         }
         hook.Drop();
         hook.Dep.Hold(dep);
         var model = Pool.Rent<T>();
         hook.Model = model;
-        Builder.AfterRender(hook);
+        QueueMount(hook);
         return model;
+    }
+
+    // A render that faulted leaves its queued hooks for the next one to complete.
+    void QueueMount(ModelHook hook)
+    {
+        if (hook.Pending)
+            return;
+        hook.Pending = true;
+        Builder.AfterRender(hook);
     }
 
     /// <summary>A handle to pass a primitive as its <c>nodeRef</c>.</summary>

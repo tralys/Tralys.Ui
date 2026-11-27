@@ -39,6 +39,31 @@ public sealed class UiModelTests
 
         await Assert.That(sink.Bumped).IsEquivalentTo([225]);
     }
+
+    [Test]
+    public async Task A_model_made_after_a_faulted_render_mounts_once_and_the_one_it_replaced_never_unmounts()
+    {
+        var log = new List<string>();
+        var dep = 1;
+        var throws = true;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var model = ui.Model<int, LoggedModel>(dep);
+                model.Data.Log = log;
+                model.Data.Name = dep;
+                if (throws)
+                    throw new InvalidOperationException();
+            },
+            onFault: static _ => { }
+        );
+
+        throws = false;
+        dep = 2;
+        driver.Rerender();
+
+        await Assert.That(log).IsEquivalentTo(["mounted 2"]);
+    }
 }
 
 public sealed class ModelSink
@@ -74,5 +99,18 @@ internal sealed class RowModel : UiModel<RowModel.Values>
     {
         public int Item;
         public ModelSink? Sink;
+    }
+}
+
+internal sealed class LoggedModel : UiModel<LoggedModel.Values>
+{
+    protected override void Mounted() => Data.Log?.Add($"mounted {Data.Name}");
+
+    protected override void Unmounted() => Data.Log?.Add($"unmounted {Data.Name}");
+
+    internal struct Values
+    {
+        public List<string>? Log;
+        public int Name;
     }
 }

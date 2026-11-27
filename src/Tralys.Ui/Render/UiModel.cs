@@ -17,7 +17,8 @@ public abstract class UiModel : Pooled
     [UserCode]
     protected virtual void Reset() { }
 
-    /// <summary>Before it goes back to the pool. Undo what <see cref="Mounted"/> did.</summary>
+    /// <summary>Before it goes back to the pool, once <see cref="Mounted"/> has run, even if it threw. Undo what it
+    /// did.</summary>
     [UserCode]
     protected virtual void Unmounted() { }
 
@@ -32,9 +33,10 @@ public abstract class UiModel : Pooled
         ClearModelData();
     }
 
-    internal void ReleaseModel()
+    internal void ReleaseModel(bool mounted)
     {
-        UserCode.Run(this, static m => m.Unmounted());
+        if (mounted)
+            UserCode.Run(this, static m => m.Unmounted());
         UserCode.Run(this, static m => m.Reset());
         ClearModelData();
     }
@@ -59,7 +61,18 @@ public abstract class UiModel<TData> : UiModel
 [FramePath]
 internal abstract class ModelHook : Hook
 {
+    public bool Pending;
+
     public abstract void Recycle();
+}
+
+internal enum ModelMount : byte
+{
+    Fresh,
+
+    Faulted,
+
+    Mounted,
 }
 
 [FramePath]
@@ -68,27 +81,40 @@ internal sealed class ModelHook<TDep, T> : ModelHook
 {
     public HeldValue<TDep> Dep;
     public T? Model;
+    public ModelMount Mount;
 
-    public override void Recycle() => Model?.RecycleModel();
+    public override void Recycle()
+    {
+        Pending = false;
+        Model?.RecycleModel();
+    }
 
-    public override void Completed(UiView view) =>
-        Faulted = Model is { } model && !model.MountModel();
+    public override void Completed(UiView view)
+    {
+        Pending = false;
+        if (Model is not { } model)
+            return;
+        Mount = ModelMount.Faulted;
+        if (model.MountModel())
+            Mount = ModelMount.Mounted;
+    }
 
     public void Drop()
     {
         if (Model is { } model)
         {
-            model.ReleaseModel();
+            model.ReleaseModel(mounted: Mount != ModelMount.Fresh);
             Pool<T>.Return(model);
         }
         Model = null;
         Dep.Clear();
-        Faulted = false;
+        Mount = ModelMount.Fresh;
     }
 
     public override void Discard()
     {
         Drop();
+        Pending = false;
         Pool<ModelHook<TDep, T>>.Return(this);
     }
 }
