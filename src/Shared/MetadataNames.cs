@@ -15,6 +15,7 @@ static class MetadataNames
     public const string HeldAttribute = "Tralys.Ui.HeldAttribute";
     public const string ComparedAttribute = "Tralys.Ui.ComparedAttribute";
     public const string ReadsAttribute = "Tralys.Ui.ReadsAttribute";
+    public const string PrimitiveAttribute = "Tralys.Ui.PrimitiveAttribute";
 
     public const string Pooled = "Tralys.Ui.Pooled";
     public const string UiModel = "Tralys.Ui.UiModel";

@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Media;
 using Tralys.Ui.Rendering;
 
@@ -50,7 +49,7 @@ public readonly record struct Sprite(
 
 /// <summary>The image primitive.</summary>
 [FramePath]
-public static class ImagePrimitive
+public static partial class ImagePrimitive
 {
     /// <summary>An image: a key the context's <see cref="ITextureProvider"/> resolves once, or a texture in hand. Its
     /// intrinsic size is <paramref name="sourceRect"/> (the whole texture by default) at a unit per texel, and
@@ -62,33 +61,16 @@ public static class ImagePrimitive
     /// frame while hidden, collapsed or faulted.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The sprite's frame size isn't positive, its columns or frame count
     /// are below 1, its row is negative, or its rate is negative or not finite.</exception>
-    public static void Image(
-        this Ui ui,
+    [Primitive]
+    static void Image(
+        Ui ui,
+        scoped in Placement place,
         ImageSource source,
         ObjectFit fit = default,
         Rect sourceRect = default,
         NineSlice? slice = null,
         Sprite? sprite = null,
         Callback onClick = default,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -103,8 +85,8 @@ public static class ImagePrimitive
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         var b = ui.Builder;
@@ -137,28 +119,7 @@ public static class ImagePrimitive
                 TransformOrigin = transformOrigin,
             },
             new InheritStyle { PointerEvents = pointerEvents },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed | node.WriteClick(onClick, cursor)

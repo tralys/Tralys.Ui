@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
@@ -8,7 +7,7 @@ namespace Tralys.Ui;
 
 /// <summary>The editable text primitive the text fields are built on.</summary>
 [FramePath]
-public static class EditableTextPrimitive
+public static partial class EditableTextPrimitive
 {
     /// <summary>Text the user edits in <c>text</c>, which its owner keeps: each edit writes into it, making no string,
     /// and after the update's render a change the owner made replaces what the field shows as an undo step.
@@ -17,8 +16,10 @@ public static class EditableTextPrimitive
     /// focus to <c>next</c> when it can take it, else runs <c>onSubmit</c>; <c>onEscape</c> takes Escape before a layer
     /// can. <c>maxLength</c> (UTF-16 units) and <c>maxBytes</c> (UTF-8) bind only what typing and pasting
     /// insert.</summary>
-    public static void EditableText(
-        this Ui ui,
+    [Primitive]
+    static void EditableText(
+        Ui ui,
+        scoped in Placement place,
         ObservableText text,
         Callback onEdit = default,
         Callback onCommit = default,
@@ -47,25 +48,6 @@ public static class EditableTextPrimitive
         bool disabled = false,
         bool autoFocus = false,
         int tabIndex = 0,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -80,8 +62,8 @@ public static class EditableTextPrimitive
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -157,28 +139,7 @@ public static class EditableTextPrimitive
                 TabIndex = tabIndex,
                 Cursor = cursor ?? Cursors.IBeam,
             },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed

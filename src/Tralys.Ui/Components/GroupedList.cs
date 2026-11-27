@@ -107,7 +107,7 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
             ui.VirtualList(
                 items: rows,
                 itemKey: GroupedRows<TGroup, TItem>.ById,
-                row: model.Row,
+                item: model.Row,
                 gutter: ListBarParts.Gutter,
                 scroll: scroll,
                 realizeAll: p.RealizeAll,

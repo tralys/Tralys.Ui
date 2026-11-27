@@ -9,12 +9,14 @@ namespace Tralys.Ui;
 
 /// <summary>The primitives every component is built from.</summary>
 [FramePath]
-public static class Primitives
+public static partial class Primitives
 {
     /// <summary>A flex container: a row or column of its children, with decoration, an inherited environment and
     /// input. Its block holds its children.</summary>
-    public static Scope Box(
-        this Ui ui,
+    [Primitive]
+    static Scope Box(
+        Ui ui,
+        scoped in Placement place,
         Direction direction = default,
         FlexWrap wrap = default,
         Align align = default,
@@ -87,25 +89,6 @@ public static class Primitives
         bool dragToPan = false,
         ScrollHandle followScroll = default,
         Callback<ScrollChange> onScrollChange = default,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -120,8 +103,8 @@ public static class Primitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         var b = ui.Builder;
@@ -274,28 +257,7 @@ public static class Primitives
                 ForceStates = forceStates,
                 ForceStatesOn = forceStatesOn,
             },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             selected,
             nodeRef,
             scrolled | interacted
@@ -315,8 +277,10 @@ public static class Primitives
 
     /// <summary>A grid of tracks; children place by <c>column</c>/<c>row</c> (from 1, 0 placing automatically) and
     /// span by <c>columnSpan</c>/<c>rowSpan</c>. With no tracks it is one cell its children overlay.</summary>
-    public static Scope Grid(
-        this Ui ui,
+    [Primitive]
+    static Scope Grid(
+        Ui ui,
+        scoped in Placement place,
         GridTracks columns = default,
         GridTracks rows = default,
         float gap = 0,
@@ -388,25 +352,6 @@ public static class Primitives
         bool dragToPan = false,
         ScrollHandle followScroll = default,
         Callback<ScrollChange> onScrollChange = default,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -421,8 +366,8 @@ public static class Primitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         var b = ui.Builder;
@@ -582,28 +527,7 @@ public static class Primitives
                 ForceStates = forceStates,
                 ForceStatesOn = forceStatesOn,
             },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             selected,
             nodeRef,
             scrolled | tracked | interacted
@@ -616,8 +540,10 @@ public static class Primitives
 
     /// <summary>A run of text in one style; unset style props inherit. <paramref name="highlight"/> marks each
     /// case-insensitive match, left to right.</summary>
-    public static void Text(
-        this Ui ui,
+    [Primitive]
+    internal static void Text(
+        Ui ui,
+        scoped in Placement place,
         TextValue text,
         Paint color = default,
         string? fontFamily = null,
@@ -640,25 +566,6 @@ public static class Primitives
         Paint highlightColor = default,
         Paint highlightBackground = default,
         Callback onClick = default,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -673,8 +580,8 @@ public static class Primitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         var b = ui.Builder;
@@ -733,28 +640,7 @@ public static class Primitives
                 TextVariant = variant,
                 PointerEvents = pointerEvents,
             },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed | node.WriteClick(onClick, cursor)
@@ -764,8 +650,10 @@ public static class Primitives
     /// <summary>Custom drawing: <paramref name="draw"/>, a static callback, records what the canvas shows from
     /// <paramref name="state"/>, again only when the state differs, the size changes or something it read while
     /// drawing changes.</summary>
-    public static void Canvas<[Held(Holding.Kept | Holding.Compared)] TState>(
-        this Ui ui,
+    [Primitive]
+    static void Canvas<[Held(Holding.Kept | Holding.Compared)] TState>(
+        Ui ui,
+        scoped in Placement place,
         TState state,
         CanvasDraw<TState> draw,
         CanvasHit<TState>? hitTest = null,
@@ -779,25 +667,6 @@ public static class Primitives
         Callback<bool> onHoverChange = default,
         Callback<FocusChange> onFocusChange = default,
         bool? focusable = null,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -812,8 +681,8 @@ public static class Primitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         ArgumentNullException.ThrowIfNull(draw);
@@ -862,28 +731,7 @@ public static class Primitives
                 Focusable = focusable,
                 Cursor = cursor,
             },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed

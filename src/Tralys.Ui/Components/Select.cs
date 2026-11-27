@@ -310,7 +310,7 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
                     ui.VirtualList(
                         items: p.Items,
                         itemKey: p.ItemKey,
-                        row: SelectModel<TItem>.Row,
+                        item: SelectModel<TItem>.Row,
                         columns: p.Columns,
                         gutter: ListBarParts.Gutter,
                         scroll: scroll,

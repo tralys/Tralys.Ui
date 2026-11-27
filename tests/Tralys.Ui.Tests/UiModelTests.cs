@@ -18,7 +18,7 @@ public sealed class UiModelTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         sink,
                         static (ui, s, line, _) => ui.ModelRow(item: line, sink: s)
                     ),

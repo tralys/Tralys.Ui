@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace Tralys.Ui;
 
@@ -50,19 +49,20 @@ public interface ISelection
 
 /// <summary>The list primitive.</summary>
 [FramePath]
-public static class ListPrimitives
+public static partial class ListPrimitives
 {
     /// <summary>A scrolling list that renders only the rows in view and within <c>cacheLength</c> of it, each from
-    /// <c>row</c> during layout, keyed by <c>itemKey</c>. Its offset is
-    /// <c>scroll</c>'s, or its own. Its grid row placement is <c>gridRow</c>, as <c>row</c> names the row slot.
+    /// <c>item</c> during layout, keyed by <c>itemKey</c>. Its offset is <c>scroll</c>'s, or its own.
     /// With more than one of <c>columns</c>, or a <c>columnWidth</c>, it is a grid: each column is
     /// <c>columnWidth</c> across, what is left staying at the end, or an even share of the width, and it takes the
     /// whole of any bounded width it is offered. Across a horizontal list a column is a band of the height.</summary>
-    public static void VirtualList<TItem>(
-        this Ui ui,
+    [Primitive]
+    static void VirtualList<TItem>(
+        Ui ui,
+        scoped in Placement place,
         IItemsSource<TItem> items,
         KeyOf<TItem> itemKey,
-        Slot<TItem> row,
+        Slot<TItem> item,
         float rowHeight = 0,
         bool fixedRowHeight = false,
         int columns = 0,
@@ -82,25 +82,6 @@ public static class ListPrimitives
         Slot empty = default,
         bool autoFocus = false,
         int tabIndex = 0,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int gridRow = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -115,8 +96,8 @@ public static class ListPrimitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -136,7 +117,7 @@ public static class ListPrimitives
             {
                 Items = items,
                 ItemKey = itemKey,
-                Row = row,
+                Row = item,
                 RowHeight = rowHeight,
                 FixedRowHeight = fixedRowHeight,
                 Columns = Math.Max(1, columns),
@@ -187,28 +168,7 @@ public static class ListPrimitives
             },
             new InheritStyle { PointerEvents = pointerEvents },
             payload.Interaction(cursor, autoFocus, tabIndex),
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = gridRow,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed

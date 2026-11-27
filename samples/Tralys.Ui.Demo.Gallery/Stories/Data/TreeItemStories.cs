@@ -92,7 +92,7 @@ static class TreeItemStories
                 ui.VirtualList(
                     items: forest.Rows,
                     itemKey: Branch.Key,
-                    row: FlatRow,
+                    item: FlatRow,
                     scroll: scroll,
                     gutter: new ScrollGutter(ScrollAreaBar.Space),
                     grow: 1

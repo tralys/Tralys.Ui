@@ -631,14 +631,22 @@ public sealed partial class AnalyzerTests
         const string source =
             Preamble
             + """
+                public static class RowParts
+                {
+                    public static void Rows(
+                        this Ui ui,
+                        Slot<int> row = default,
+                        UiKey key = default,
+                        [CallerFilePath] string file = "",
+                        [CallerLineNumber] int line = 0
+                    ) { }
+                }
+
                 public sealed class Rows : Component<CardProps>
                 {
-                    static readonly IItemsSource<int> Items = ItemsSource.From(new[] { 1, 2 });
-                    static readonly KeyOf<int> Key = static i => i;
                     static readonly Slot<int> Row = Slot<int>.Of(static (ui, i, _) => ui.Text("row"));
 
-                    protected override void Render(Ui ui, in CardProps p) =>
-                        ui.VirtualList(items: Items, itemKey: Key, row: Row);
+                    protected override void Render(Ui ui, in CardProps p) => ui.Rows(row: Row);
                 }
                 """;
 

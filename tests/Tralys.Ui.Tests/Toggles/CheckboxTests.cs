@@ -235,7 +235,7 @@ public sealed class CheckboxTests
             ui.VirtualList(
                 items: Rows,
                 itemKey: static item => item,
-                row: Row,
+                item: Row,
                 rowHeight: 24,
                 scroll: handle,
                 height: 120

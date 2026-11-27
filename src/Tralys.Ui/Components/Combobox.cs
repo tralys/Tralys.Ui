@@ -248,7 +248,7 @@ internal sealed partial class ComboboxPopup<TItem> : Component<ComboboxPopupProp
                     ui.VirtualList(
                         items: model.Shown,
                         itemKey: p.ItemKey,
-                        row: p.Item,
+                        item: p.Item,
                         rowHeight: p.RowHeight,
                         fixedRowHeight: true,
                         gutter: ListBarParts.Gutter,

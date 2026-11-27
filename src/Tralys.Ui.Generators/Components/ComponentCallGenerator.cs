@@ -59,14 +59,14 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         var reach = Min(UiShapes.ReachOf(type), UiShapes.ReachOf(props));
         var reserved = UiShapes.ReservedNames(placement);
         var names = new HashSet<string>(StringComparer.Ordinal);
-        var members = new List<Arg>();
+        var members = new List<CallArg>();
         foreach (var member in UiShapes.Members(props))
         {
             var name = UiShapes.Camel(member.Name);
             if (reserved.Contains(name) || !names.Add(name))
                 return null;
             reach = Min(reach, UiShapes.ReachOf(member.Type));
-            members.Add(ArgOf(member));
+            members.Add(CallArg.Of(member));
         }
         if (reach == UiShapes.Reach.None)
             return null;
@@ -107,7 +107,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             new([.. typeParameters.Select(Constraint).OfType<string>()]),
             type.HasAttribute(MetadataNames.ChildrenAttribute),
             new([.. members]),
-            new([.. UiShapes.Members(placement).Select(ArgOf)]),
+            new([.. UiShapes.Members(placement).Select(CallArg.Of)]),
             new([.. retain]),
             UiShapes
                 .Members(props)
@@ -118,11 +118,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         );
     }
 
-    // The call is written with nullable enabled, where an oblivious type would read as non-nullable.
-    static bool Oblivious(ITypeSymbol type) =>
-        type is { NullableAnnotation: NullableAnnotation.None, IsValueType: false };
-
-    static bool ObliviousArgs(INamedTypeSymbol props) => props.TypeArguments.Any(Oblivious);
+    static bool ObliviousArgs(INamedTypeSymbol props) => props.TypeArguments.Any(CallArg.Oblivious);
 
     static INamedTypeSymbol Annotated(INamedTypeSymbol type) =>
         type.TypeArguments.IsEmpty
@@ -131,31 +127,10 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
                 type.TypeArguments,
                 [
                     .. type.TypeArguments.Select(a =>
-                        Oblivious(a) ? NullableAnnotation.Annotated : a.NullableAnnotation
+                        CallArg.Oblivious(a) ? NullableAnnotation.Annotated : a.NullableAnnotation
                     ),
                 ]
             );
-
-    static Arg ArgOf(IPropertySymbol member)
-    {
-        var type = Oblivious(member.Type)
-            ? member.Type.WithNullableAnnotation(NullableAnnotation.Annotated)
-            : member.Type;
-        return new(
-            Literals.Identifier(member.Name),
-            Literals.Identifier(UiShapes.Camel(member.Name)),
-            type.FqNullable(),
-            DefaultOf(type),
-            member.IsRequired
-        );
-    }
-
-    static string DefaultOf(ITypeSymbol type) =>
-        type is ITypeParameterSymbol ? "default"
-        : type.IsReferenceType || type.NullableOf() is not null ? "null"
-        : type.SpecialType == SpecialType.System_Boolean ? "false"
-        : type.SpecialType is >= SpecialType.System_SByte and <= SpecialType.System_Double ? "0"
-        : "default";
 
     // A borrowed text is kept wherever a struct the props hold, at any depth, can be rebuilt with `with`.
     static string? Kept(
@@ -349,7 +324,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         return s.ToString();
     }
 
-    static void Initializer(CodeWriter w, string type, IReadOnlyList<Arg> args)
+    static void Initializer(CodeWriter w, string type, IReadOnlyList<CallArg> args)
     {
         if (args.Count == 0)
         {
@@ -366,14 +341,6 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         w.Line("},");
     }
 
-    readonly record struct Arg(
-        string Member,
-        string Parameter,
-        string Type,
-        string Default,
-        bool Required
-    );
-
     readonly record struct CallModel(
         string HintName,
         string? Namespace,
@@ -386,8 +353,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         EquatableArray<string> TypeParameters,
         EquatableArray<string> Constraints,
         bool Children,
-        EquatableArray<Arg> Members,
-        EquatableArray<Arg> Placement,
+        EquatableArray<CallArg> Members,
+        EquatableArray<CallArg> Placement,
         EquatableArray<string> Retain,
         bool Disabled,
         bool GenericProps,

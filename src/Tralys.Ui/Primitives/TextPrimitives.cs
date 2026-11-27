@@ -9,11 +9,13 @@ namespace Tralys.Ui;
 /// <summary>Text formatted without allocating, and rich text: a <c>Text</c> scope whose children are spans and
 /// links, laid out as one paragraph.</summary>
 [FramePath]
-public static class TextPrimitives
+public static partial class TextPrimitives
 {
     /// <summary>A run of text formatted into the frame's arena, in the invariant culture, allocating nothing.</summary>
-    public static void Text(
-        this Ui ui,
+    [Primitive]
+    static void Text(
+        Ui ui,
+        scoped in Placement place,
         [InterpolatedStringHandlerArgument("ui")] ref UiFormat text,
         Paint color = default,
         string? fontFamily = null,
@@ -36,25 +38,6 @@ public static class TextPrimitives
         Paint highlightColor = default,
         Paint highlightBackground = default,
         Callback onClick = default,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -69,10 +52,12 @@ public static class TextPrimitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     ) =>
-        ui.Text(
+        Primitives.Text(
+            ui,
+            place,
             text.ToText(),
             color: color,
             fontFamily: fontFamily,
@@ -95,25 +80,6 @@ public static class TextPrimitives
             highlightColor: highlightColor,
             highlightBackground: highlightBackground,
             onClick: onClick,
-            grow: grow,
-            shrink: shrink,
-            basis: basis,
-            alignSelf: alignSelf,
-            justifySelf: justifySelf,
-            margin: margin,
-            position: position,
-            left: left,
-            top: top,
-            right: right,
-            bottom: bottom,
-            zIndex: zIndex,
-            column: column,
-            row: row,
-            columnSpan: columnSpan,
-            rowSpan: rowSpan,
-            hidden: hidden,
-            collapsed: collapsed,
-            id: id,
             width: width,
             height: height,
             minWidth: minWidth,
@@ -134,8 +100,10 @@ public static class TextPrimitives
 
     /// <summary>Rich text: its block holds spans and links, laid out as one paragraph that wraps across them. A span
     /// passes its own style to what it holds.</summary>
-    public static Scope Text(
-        this Ui ui,
+    [Primitive]
+    static Scope Text(
+        Ui ui,
+        scoped in Placement place,
         Paint color = default,
         string? fontFamily = null,
         float fontSize = 0,
@@ -153,25 +121,6 @@ public static class TextPrimitives
         bool wrap = false,
         TextTrimming trimming = default,
         int maxLines = 0,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -186,8 +135,8 @@ public static class TextPrimitives
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         var b = ui.Builder;
@@ -246,28 +195,7 @@ public static class TextPrimitives
                 TextVariant = variant,
                 PointerEvents = pointerEvents,
             },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed | node.WriteClick(default, cursor)

@@ -231,7 +231,7 @@ public sealed partial class Tree<TRow> : Component<TreeProps<TRow>>
                 ui.VirtualList(
                     items: items,
                     itemKey: itemKey,
-                    row: model.Row,
+                    item: model.Row,
                     rowHeight: t.Metrics(size).Height,
                     gutter: ListBarParts.GutterFor(p.VerticalScrollbar),
                     scroll: scroll,

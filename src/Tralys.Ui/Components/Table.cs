@@ -476,7 +476,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                 ui.VirtualList(
                     items: items,
                     itemKey: itemKey,
-                    row: model.Row,
+                    item: model.Row,
                     rowHeight: m.Height,
                     realizeAll: p.RealizeAll,
                     scroll: rows,

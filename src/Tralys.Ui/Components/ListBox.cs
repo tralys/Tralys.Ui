@@ -363,7 +363,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
             ui.VirtualList(
                 items: items,
                 itemKey: itemKey,
-                row: model.Row,
+                item: model.Row,
                 rowHeight: sideways ? p.ItemWidth : fixedHeight,
                 fixedRowHeight: sideways ? p.ItemWidth > 0f : fixedHeight > 0f,
                 columns: grid ? fit.Columns : 1,

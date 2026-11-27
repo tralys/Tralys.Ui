@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui;
@@ -59,7 +58,7 @@ public readonly struct AvailableSpace
     }
 }
 
-/// <summary>A custom layout: it measures a <see cref="LayoutPrimitive.Layout{TState}"/> node and places its children
+/// <summary>A custom layout: it measures a <c>ui.Layout</c> node and places its children
 /// from the node's state, measuring the children it needs inside its own calls. One static readonly instance serves
 /// every node; it keeps nothing between calls.</summary>
 public abstract class LayoutAlgorithm<TState>
@@ -248,13 +247,15 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
 
 /// <summary>The custom layout primitive.</summary>
 [FramePath]
-public static class LayoutPrimitive
+public static partial class LayoutPrimitive
 {
     /// <summary>A node <paramref name="algorithm"/> measures and whose children it places, from
     /// <paramref name="state"/>, compared with <see cref="EqualityComparer{T}.Default"/>: an unequal state lays it
     /// out again. It draws a box's decoration, and its block holds its children.</summary>
-    public static Scope Layout<[Held(Holding.Kept | Holding.Compared)] TState>(
-        this Ui ui,
+    [Primitive]
+    static Scope Layout<[Held(Holding.Kept | Holding.Compared)] TState>(
+        Ui ui,
+        scoped in Placement place,
         LayoutAlgorithm<TState> algorithm,
         TState state,
         Thickness padding = default,
@@ -263,25 +264,6 @@ public static class LayoutPrimitive
         CornerRadius radius = default,
         BoxShadow shadow = default,
         Paint mask = default,
-        float grow = 0,
-        float? shrink = null,
-        Length basis = default,
-        AlignSelf alignSelf = default,
-        AlignSelf justifySelf = default,
-        Thickness margin = default,
-        Position position = default,
-        Length left = default,
-        Length top = default,
-        Length right = default,
-        Length bottom = default,
-        int zIndex = 0,
-        int column = 0,
-        int row = 0,
-        int columnSpan = 0,
-        int rowSpan = 0,
-        bool hidden = false,
-        bool collapsed = false,
-        string? id = null,
         Length width = default,
         Length height = default,
         Length minWidth = default,
@@ -296,8 +278,8 @@ public static class LayoutPrimitive
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
         UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
+        string file = "",
+        int line = 0
     )
     {
         ArgumentNullException.ThrowIfNull(algorithm);
@@ -339,28 +321,7 @@ public static class LayoutPrimitive
                 TransformOrigin = transformOrigin,
             },
             new InheritStyle { PointerEvents = pointerEvents },
-            new Placement
-            {
-                Grow = grow,
-                Shrink = shrink,
-                Basis = basis,
-                AlignSelf = alignSelf,
-                JustifySelf = justifySelf,
-                Margin = margin,
-                Position = position,
-                Left = left,
-                Top = top,
-                Right = right,
-                Bottom = bottom,
-                ZIndex = zIndex,
-                Column = column,
-                Row = row,
-                ColumnSpan = columnSpan,
-                RowSpan = rowSpan,
-                Hidden = hidden,
-                Collapsed = collapsed,
-                Id = id,
-            },
+            place,
             false,
             nodeRef,
             changed | node.WriteClick(default, cursor)

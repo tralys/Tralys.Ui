@@ -97,6 +97,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The arrows of a menu and a tab strip pass over rows that are faulted or left out of the layout, as well as hidden and
   collapsed ones.
 - A table's header draws its drop line as a list's reorder line, 1.5 wide.
+- **Breaking:** a primitive's placement parameters, `grow` through `id`, come last in its signature, before `key`, as
+  a component's do, so code compiled against an earlier Tralys.Ui has to be rebuilt. `VirtualList` takes its row slot
+  as `item:`, and its grid row as `row:` where it took `gridRow:`.
 - Correctness rules are not configurable and can't be suppressed by `#pragma`, `[SuppressMessage]` or a globalconfig.
   Performance hints such as TRL2101 stay configurable.
 - A throw in a render, handler, effect, posted tick or model hook goes to `UiContext.OnFault`, and the framework

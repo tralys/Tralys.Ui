@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <TralysSharedFile Include="CallArg" />
     <TralysSharedFile Include="CodeWriter" />
     <TralysSharedFile Include="Descriptors" />
     <TralysSharedFile Include="EquatableArray" />
@@ -10,6 +11,7 @@
     <TralysSharedFile Include="Output" />
     <TralysSharedFile Include="Owner" />
     <TralysSharedFile Include="SymbolText" />
+    <TralysSharedFile Include="UiShapes" />
   </ItemGroup>
 
   <Import Project="../Shared/Analyzer.props" />

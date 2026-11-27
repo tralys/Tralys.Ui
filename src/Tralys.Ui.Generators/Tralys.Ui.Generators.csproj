@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <TralysSharedFile Include="CallArg" />
     <TralysSharedFile Include="CodeWriter" />
     <TralysSharedFile Include="Descriptors" />
     <TralysSharedFile Include="EquatableArray" />

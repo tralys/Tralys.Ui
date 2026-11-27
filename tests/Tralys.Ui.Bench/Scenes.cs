@@ -237,7 +237,7 @@ sealed class ListView : Component<ListProps>
     {
         var scroll = ui.ScrollHandle();
         p.Scroll.Handle = scroll;
-        ui.VirtualList(items: p.Items, itemKey: Item.ById, row: Row, scroll: scroll);
+        ui.VirtualList(items: p.Items, itemKey: Item.ById, item: Row, scroll: scroll);
     }
 }
 

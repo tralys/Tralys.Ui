@@ -174,7 +174,7 @@ static class VirtualListStories
                 ui.VirtualList(
                     items: Names,
                     itemKey: ByText,
-                    row: Plain,
+                    item: Plain,
                     realizeAll: true,
                     grow: 1
                 );
@@ -194,7 +194,7 @@ static class VirtualListStories
         {
             ui.Caption("A row slot builds each row from its item");
             using (ui.Box(direction: Direction.Column, width: 320))
-                ui.VirtualList(items: Shelf, itemKey: ByName, row: Row, realizeAll: true, grow: 1);
+                ui.VirtualList(items: Shelf, itemKey: ByName, item: Row, realizeAll: true, grow: 1);
         }
     }
 
@@ -216,7 +216,7 @@ static class VirtualListStories
                 ui.VirtualList(
                     items: Mixed,
                     itemKey: ByItemName,
-                    row: ByType,
+                    item: ByType,
                     realizeAll: true,
                     grow: 1
                 );
@@ -243,7 +243,7 @@ static class VirtualListStories
                     ui.VirtualList(
                         items: Names,
                         itemKey: ByText,
-                        row: Centred,
+                        item: Centred,
                         columns: 3,
                         realizeAll: true,
                         grow: 1
@@ -300,7 +300,7 @@ static class VirtualListStories
                 ui.VirtualList(
                     items: Many,
                     itemKey: ByName,
-                    row: Tile,
+                    item: Tile,
                     horizontal: true,
                     scroll: scroll,
                     gutter: new ScrollGutter(ScrollAreaBar.Space),

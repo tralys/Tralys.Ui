@@ -233,7 +233,7 @@ public sealed class SliderTests
             ui.VirtualList(
                 items: rows.Items,
                 itemKey: static item => item,
-                row: Slot<int>.Of(
+                item: Slot<int>.Of(
                     log,
                     static (ui, log, item, _) =>
                         ui.Slider(

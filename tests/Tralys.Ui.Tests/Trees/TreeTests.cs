@@ -371,7 +371,7 @@ public sealed class TreeTests
                 ui.VirtualList(
                     items: flat.Rows,
                     itemKey: Leaf.Key,
-                    row: row,
+                    item: row,
                     width: 240,
                     height: 200
                 )

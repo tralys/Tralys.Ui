@@ -173,7 +173,7 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
             ui.VirtualList(
                 items: items,
                 itemKey: p.ItemKey,
-                row: model.Row,
+                item: model.Row,
                 gutter: ListBarParts.Gutter,
                 scroll: scroll,
                 selectionMode: SelectionMode.Multiple,

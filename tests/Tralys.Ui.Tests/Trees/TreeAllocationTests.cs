@@ -115,7 +115,7 @@ public sealed class TreeAllocationTests
         var row = Slot<Leaf>.Of(static (ui, leaf, _) => ui.Text(leaf.Name));
         using var driver = UiDriver
             .Render(ui =>
-                ui.VirtualList(items: grove.Rows, itemKey: Leaf.Key, row: row, height: 400)
+                ui.VirtualList(items: grove.Rows, itemKey: Leaf.Key, item: row, height: 400)
             )
             .WithIcons();
         var churn = (grove, scores, filter, walk: new Walk());

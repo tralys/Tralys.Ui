@@ -24,7 +24,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     rowHeight: rowHeight,
                     scroll: scroll,
                     selectionMode: mode,
@@ -78,7 +78,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         seen,
                         static (ui, s, line, _) =>
                         {
@@ -113,7 +113,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         seen,
                         static (ui, s, line, _) =>
                         {
@@ -408,7 +408,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: LineSlots.Rows,
+                        item: LineSlots.Rows,
                         selectionMode: SelectionMode.Single,
                         selection: state.Selection,
                         height: 150
@@ -456,7 +456,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: SpaceOnlyRows,
+                    item: SpaceOnlyRows,
                     onAction: Callback<UiKey>.Of(log, static (l, key) => l.Add(key.ToString())),
                     height: 200
                 ),
@@ -481,7 +481,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         log,
                         static (ui, log, line, _) =>
                         {
@@ -525,7 +525,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: SpaceOnlyRows,
+                    item: SpaceOnlyRows,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
                     onSelectionChange: Callback<SelectionChange>.Of(
@@ -557,7 +557,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: Squares,
+                        item: Squares,
                         columns: 3,
                         gap: 4,
                         height: 100,
@@ -608,7 +608,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.Matching<Pick>(source),
                     itemKey: Pick.ById,
-                    row: Slot<Pick>.Of(
+                    item: Slot<Pick>.Of(
                         seen,
                         static (ui, s, pick, _) =>
                         {
@@ -644,7 +644,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     empty: Slot.Of(static ui =>
                     {
                         using (ui.Box(id: "empty"))
@@ -681,7 +681,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: Slot<Line>.Of(
+                        item: Slot<Line>.Of(
                             static (ui, line, _) =>
                             {
                                 using (ui.Box(width: line.Height, height: 20)) { }
@@ -714,7 +714,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         static (ui, line, _) =>
                         {
                             using (ui.Box(width: 88, height: line.Height, id: line.Name)) { }
@@ -748,7 +748,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: Slot<Line>.Of(
+                        item: Slot<Line>.Of(
                             seen,
                             static (ui, s, line, _) =>
                             {
@@ -778,7 +778,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(later),
                     itemKey: Words.ByText,
-                    row: Slot<string>.Of(
+                    item: Slot<string>.Of(
                         static (ui, item, _) =>
                         {
                             using (ui.Box(width: 50, height: 20, id: item)) { }
@@ -792,7 +792,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: Words.Of("a"),
                         itemKey: Words.ByText,
-                        row: Slot<string>.Of(
+                        item: Slot<string>.Of(
                             swap,
                             static (ui, s, _, _) =>
                             {
@@ -864,7 +864,7 @@ public sealed class ListTests
         ui.VirtualList(
             items: items,
             itemKey: key,
-            row: Slot<T>.Of(
+            item: Slot<T>.Of(
                 static (ui, _, _) =>
                 {
                     using (ui.Box(width: 50, height: 20)) { }
@@ -893,7 +893,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: Slot<Line>.Of(
+                        item: Slot<Line>.Of(
                             seen,
                             static (ui, s, line, _) =>
                             {
@@ -935,7 +935,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: Squares
+                        item: Squares
                     );
             },
             View
@@ -981,7 +981,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         static (ui, line, _) =>
                         {
                             using (ui.Box(width: 40, height: 20, id: line.Name)) { }
@@ -1059,7 +1059,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     realizeAll: true,
                     id: "list"
                 ),
@@ -1135,7 +1135,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: items,
                         itemKey: Line.ById,
-                        row: LineSlots.Rows,
+                        item: LineSlots.Rows,
                         height: 200,
                         id: "list"
                     );
@@ -1166,7 +1166,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     realizeAll: true,
                     id: "list"
                 ),
@@ -1215,7 +1215,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         static (ui, line, _) =>
                         {
                             using (ui.Box(width: 100, height: 20, id: line.Name)) { }
@@ -1278,7 +1278,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: items,
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     scroll: scroll,
                     height: 200,
                     id: "list"
@@ -1377,7 +1377,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(all),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     realizeAll: true,
                     scroll: scroll,
                     height: 100
@@ -1395,7 +1395,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     scroll: scroll,
                     height: 100
                 );
@@ -1502,7 +1502,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(all),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     realizeAll: true
                 ),
             View

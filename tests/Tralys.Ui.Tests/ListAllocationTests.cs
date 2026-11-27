@@ -17,7 +17,7 @@ public sealed class ListAllocationTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     height: 400,
                     id: "list"
                 ),
@@ -48,7 +48,7 @@ public sealed class ListAllocationTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: Slot<Line>.Of(
+                    item: Slot<Line>.Of(
                         command,
                         static (ui, command, line, _) =>
                             ui.Button(text: line.Name, onClick: command)
@@ -85,7 +85,7 @@ public sealed class ListAllocationTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
                     onSelectionChange: Callback<SelectionChange>.Of(
@@ -119,7 +119,7 @@ public sealed class ListAllocationTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
                     onSelectionChange: Callback<SelectionChange>.Of(
@@ -167,7 +167,7 @@ public sealed class ListAllocationTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: LineSlots.Rows,
+                        item: LineSlots.Rows,
                         height: 200
                     );
                 else
@@ -242,7 +242,7 @@ public sealed class ListAllocationTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: LineSlots.Rows,
+                        item: LineSlots.Rows,
                         width: 200,
                         height: 300,
                         id: "virtual"
@@ -250,7 +250,7 @@ public sealed class ListAllocationTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        row: LineSlots.Rows,
+                        item: LineSlots.Rows,
                         realizeAll: true,
                         width: 200,
                         height: 300,
@@ -434,7 +434,7 @@ public sealed class ListAllocationTests
                 ui.VirtualList(
                     items: ItemsSource.From(items),
                     itemKey: ByReference,
-                    row: LinesAndDividers,
+                    item: LinesAndDividers,
                     scroll: scroll = ui.ScrollHandle(),
                     height: 300,
                     id: "list"
@@ -475,7 +475,7 @@ public sealed class ListAllocationTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    row: LineSlots.Rows,
+                    item: LineSlots.Rows,
                     scroll: scroll,
                     height: size.Height,
                     id: "list"
