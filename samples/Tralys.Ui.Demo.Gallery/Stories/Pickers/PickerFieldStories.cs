@@ -26,11 +26,13 @@ static class PickerFieldStories
     [FramePath]
     public static void States(Ui ui)
     {
-        using (ui.Box(direction: Direction.Column, gap: 8, width: 280))
+        using (
+            ui.Captioned(
+                text: "The field a picker opens from: a press opens it, turning the chevron and lighting the border",
+                width: 280
+            )
+        )
         {
-            ui.Caption(
-                "The field a picker opens from: a press opens it, turning the chevron and lighting the border"
-            );
             ui.PickerField(text: "Europe West", sublabel: "Server");
             ui.PickerField(text: "Europe West", sublabel: "Server", open: true);
             ui.PickerField(placeholder: "Choose an account");

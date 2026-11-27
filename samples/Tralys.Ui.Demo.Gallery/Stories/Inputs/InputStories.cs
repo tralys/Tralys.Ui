@@ -153,11 +153,14 @@ static class InputStories
     public static void Bound(Ui ui)
     {
         var name = ui.Remember(static () => new ObservableText("Aria"));
-        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
+        using (
+            ui.Captioned(
+                text: "Bound both ways: what is typed reaches the model on every edit, and the line below follows it",
+                align: Align.Start,
+                padding: 16
+            )
+        )
         {
-            ui.Caption(
-                "Bound both ways: what is typed reaches the model on every edit, and the line below follows it"
-            );
             ui.Input(text: name, width: 280);
             ui.Text(
                 ui.Format($"Welcome back, {name.Span}."),
@@ -171,11 +174,14 @@ static class InputStories
     public static void Password(Ui ui)
     {
         var password = ui.Remember(static () => new ObservableText("hunter2"));
-        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
+        using (
+            ui.Captioned(
+                text: "PasswordChar shows a dot per character; nothing copies out and there is no undo history",
+                align: Align.Start,
+                padding: 16
+            )
+        )
         {
-            ui.Caption(
-                "PasswordChar shows a dot per character; nothing copies out and there is no undo history"
-            );
             ui.Input(text: password, kind: TextInputKind.Password, width: 280);
             ui.Caption(ui.Format($"The model holds: {password.Span}"));
         }
@@ -187,11 +193,14 @@ static class InputStories
         var notes = ui.Remember(static () =>
             new ObservableText("Meet at the front desk.\nBring the badge.")
         );
-        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
+        using (
+            ui.Captioned(
+                text: "AcceptsReturn and Wrap: Enter types a line break, long lines wrap, and the box scrolls to the caret",
+                align: Align.Start,
+                padding: 16
+            )
+        )
         {
-            ui.Caption(
-                "AcceptsReturn and Wrap: Enter types a line break, long lines wrap, and the box scrolls to the caret"
-            );
             ui.Input(text: notes, multiline: true, width: 280, height: 96);
         }
     }
@@ -203,9 +212,14 @@ static class InputStories
         var limited = ui.Remember(static () => new ObservableText("12345678"));
         var centred = ui.Remember(static () => new ObservableText("Centred"));
         var disabled = ui.Remember(static () => new ObservableText("Disabled"));
-        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 16))
+        using (
+            ui.Captioned(
+                text: "Read-only, MaxLength 8, centred, and disabled",
+                align: Align.Start,
+                padding: 16
+            )
+        )
         {
-            ui.Caption("Read-only, MaxLength 8, centred, and disabled");
             ui.Input(text: readOnly, readOnly: true, width: 280);
             ui.Input(text: limited, maxLength: 8, width: 280);
             ui.Input(text: centred, textAlign: TextAlign.Center, width: 280);

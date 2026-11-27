@@ -10,14 +10,12 @@ static class ScaleToFitStories
     public static void Modes(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "One badge scaled into a 140×90 frame: None, Fill, Contain, Cover",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("One badge scaled into a 140×90 frame: None, Fill, Contain, Cover");
             using (ui.Box(gap: 12))
             {
                 Framed(ui, ObjectFit.None, default, "No. 120", false);
@@ -32,16 +30,12 @@ static class ScaleToFitStories
     public static void Directions(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Direction: DownOnly keeps a small child at its size; UpOnly keeps a large one",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Direction: DownOnly keeps a small child at its size; UpOnly keeps a large one"
-            );
             using (ui.Box(gap: 12))
             {
                 Framed(ui, ObjectFit.Contain, FitDirection.DownOnly, "small", false);

@@ -32,11 +32,12 @@ static class GroupedListStories
     public static void ManyGroups(Ui ui)
     {
         var value = ui.State<UiKey>(default);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Twenty groups realized at once, as a short catalog is: a header toggles its group, and only items select"
+            )
+        )
         {
-            ui.Caption(
-                "Twenty groups realized at once, as a short catalog is: a header toggles its group, and only items select"
-            );
             ui.GroupedList(
                 groups: Team.Many,
                 groupKey: Team.ByName,

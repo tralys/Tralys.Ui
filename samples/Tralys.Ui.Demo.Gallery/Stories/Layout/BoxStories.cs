@@ -82,9 +82,8 @@ static class BoxStories
         [CallerLineNumber] int line = 0
     )
     {
-        using (ui.Box(direction: Direction.Column, gap: gap, key: key, file: file, line: line))
+        using (ui.Captioned(text: caption, gap: gap, key: key, file: file, line: line))
         {
-            ui.Caption(caption);
             using (ui.Cell())
                 ui.Text("A");
             using (ui.Cell())
@@ -116,9 +115,8 @@ static class BoxStories
         [CallerLineNumber] int line = 0
     )
     {
-        using (ui.Box(direction: Direction.Column, gap: gap, key: key, file: file, line: line))
+        using (ui.Captioned(text: caption, gap: gap, key: key, file: file, line: line))
         {
-            ui.Caption(caption);
             using (ui.Cell())
                 ui.Text("One");
             using (ui.Cell(collapsed: collapseTwo))
@@ -132,14 +130,13 @@ static class BoxStories
     public static void Stretch(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "In a row, children stretch to the tallest; in a column, across the widest",
                 gap: 12,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("In a row, children stretch to the tallest; in a column, across the widest");
             using (ui.Box(gap: 4))
             {
                 using (ui.Cell())
@@ -169,14 +166,12 @@ static class BoxStories
     public static void Wrap(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Children flow left to right and wrap at 320",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Children flow left to right and wrap at 320");
             using (
                 ui.Box(
                     wrap: FlexWrap.Wrap,
@@ -195,14 +190,12 @@ static class BoxStories
     public static void WrapColumn(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "A column, wrapping into columns at 120 tall",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("A column, wrapping into columns at 120 tall");
             using (
                 ui.Box(
                     direction: Direction.Column,
@@ -223,14 +216,12 @@ static class BoxStories
     public static void WrapItemSize(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Every child 96 wide and 40 tall gives each the same slot",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Every child 96 wide and 40 tall gives each the same slot");
             using (
                 ui.Box(
                     wrap: FlexWrap.Wrap,
@@ -279,16 +270,12 @@ static class BoxStories
     public static void DockEdges(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Children start from the left, and a growing space pushes the last to the right",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Children start from the left, and a growing space pushes the last to the right"
-            );
             using (ui.Box(width: 480, height: 80, background: ui.Theme.Color(ColorToken.BgSunken)))
             {
                 using (ui.Cell())
@@ -309,12 +296,12 @@ static class BoxStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Children placed by left and top, or by right and bottom from the far edges; later ones draw on top",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Children placed by left and top, or by right and bottom from the far edges; later ones draw on top"
-            );
             using (ui.Box(width: 420, height: 220, background: t.Color(ColorToken.BgSunken)))
             {
                 Placed(ui, "Left 12, Top 12", 12, default, default, 12);
@@ -381,14 +368,13 @@ static class BoxStories
     [FramePath]
     public static void AbsoluteOverflow(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "An absolute child takes no room, so it overflows its parent unless the parent clips it",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "An absolute child takes no room, so it overflows its parent unless the parent clips it"
-            );
             using (ui.Box(gap: 48))
             {
                 Overflowing(ui, Overflow.Visible);
@@ -437,10 +423,12 @@ static class BoxStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A child stretched across its parent's whole space, less its margin",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("A child stretched across its parent's whole space, less its margin");
             using (
                 ui.Box(
                     direction: Direction.Column,
@@ -468,12 +456,13 @@ static class BoxStories
     [FramePath]
     public static void Alignment(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "One child in a 200×96 slot, per alignSelf and justifySelf",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("One child in a 200×96 slot, per alignSelf and justifySelf");
             using (
                 ui.Grid(
                     columns: GridTracks.Repeat(4, Track.Fr(1)),
@@ -587,12 +576,12 @@ static class BoxStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Quarter turns turn a box before layout, so its neighbours make room; a transform does not",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Quarter turns turn a box before layout, so its neighbours make room; a transform does not"
-            );
             using (ui.Box(gap: 16, align: Align.Start))
             {
                 using (Turnable(ui, 3, default))

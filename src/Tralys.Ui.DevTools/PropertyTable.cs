@@ -89,7 +89,7 @@ internal sealed class PropertyTable : IPropsVisitor
     public bool Describe(Node? component)
     {
         var host = component?.Host;
-        if (host is null ? _host.IsEmpty : _host.Is(host) && host.RenderCount == _renders)
+        if (_host.Holds(host) && (host is null || host.RenderCount == _renders))
             return false;
         _changed = host is null || !_host.Is(host);
         if (_changed)

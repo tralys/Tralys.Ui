@@ -20,16 +20,13 @@ static class AnimateStories
         );
         var delayed = ui.Animate(flipped ? 0.2f : 1, new Transition(0.4f, Linear, Delay: 0.4f));
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Animate moves a value to each new target it is given: here a loop flips the targets every 1.5 s, and hovering a tile lifts it",
                 gap: 12,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Animate moves a value to each new target it is given: here a loop flips the targets every 1.5 s, and hovering a tile lifts it"
-            );
             using (ui.Box(gap: 16))
             {
                 using (

@@ -42,17 +42,13 @@ static class ScrollToLastStories
         var scroll = ui.ScrollHandle();
         ui.Effect(scroll, 0, static (s, _, _) => s.ScrollToEnd());
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
+            ui.Captioned(
+                text: "Each entry logged takes the oldest row to the end, and the list scrolls to it after",
                 width: 280,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Each entry logged takes the oldest row to the end, and the list scrolls to it after"
-            );
             ui.Button(
                 text: "Log an entry",
                 onClick: Callback.Of(log, scroll, static (l, s) => l.Next(s)),

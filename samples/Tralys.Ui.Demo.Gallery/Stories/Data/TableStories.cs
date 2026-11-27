@@ -169,9 +169,8 @@ static class TableStories
         var sort = ui.State(TeamRows.ByLevel);
         var roster = ui.Remember(static () => new TeamRoster(TeamRows.Five));
         roster.Order(sort.Value);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (ui.Captioned(text: "Click a header to sort; drag a divider to resize"))
         {
-            ui.Caption("Click a header to sort; drag a divider to resize");
             ui.Table(
                 realizeAll: true,
                 items: roster.Rows,
@@ -191,9 +190,8 @@ static class TableStories
         var sort = ui.State(TeamRows.ByLevel);
         var roster = ui.Remember(static () => new TeamRoster(TeamRows.Five));
         roster.Order(sort.Value);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (ui.Captioned(text: "Only Name sorts; Role has no hover"))
         {
-            ui.Caption("Only Name sorts; Role has no hover");
             ui.Table(
                 realizeAll: true,
                 items: roster.Rows,
@@ -213,11 +211,12 @@ static class TableStories
         var roster = ui.Remember(static () => new TeamRoster(TeamRows.TenThousand));
         roster.Order(sort.Value);
         var value = ui.State<UiKey>(roster.Rows[0].Name);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Ten thousand rows: only those in view have rows, reused as it scrolls; headers sort and resize"
+            )
+        )
         {
-            ui.Caption(
-                "Ten thousand rows: only those in view have rows, reused as it scrolls; headers sort and resize"
-            );
             ui.Table(
                 items: roster.Rows,
                 itemKey: TeamRows.ByName,
@@ -299,11 +298,12 @@ static class TableStories
     [FramePath]
     public static void DisplayMember(Ui ui)
     {
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Cells shown by DisplayMemberBinding, compiled and typed by the rows; Level sizes to its widest cell"
+            )
+        )
         {
-            ui.Caption(
-                "Cells shown by DisplayMemberBinding, compiled and typed by the rows; Level sizes to its widest cell"
-            );
             ui.Table(
                 realizeAll: true,
                 items: Five,
@@ -318,11 +318,12 @@ static class TableStories
     [FramePath]
     public static void Fill(Ui ui)
     {
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Name and Role fill what Level leaves of the table's width, each at least its own"
+            )
+        )
         {
-            ui.Caption(
-                "Name and Role fill what Level leaves of the table's width, each at least its own"
-            );
             ui.Table(
                 realizeAll: true,
                 items: Five,
@@ -404,11 +405,12 @@ static class TableGroupStories
     [FramePath]
     public static void GroupHeaders(Ui ui)
     {
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "A heading row spans the columns, shown through the template the list's selector picks for it"
+            )
+        )
         {
-            ui.Caption(
-                "A heading row spans the columns, shown through the template the list's selector picks for it"
-            );
             ui.Table(
                 realizeAll: true,
                 items: Items,
@@ -464,11 +466,12 @@ static class TableHeaderRowStories
         var sort = ui.State(TeamRows.ByLevel);
         var roster = ui.Remember(static () => new TeamRoster(TeamRows.Five));
         roster.Order(sort.Value);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Level sorts descending, Role carries an info tip, and every column resizes by its gripper"
+            )
+        )
         {
-            ui.Caption(
-                "Level sorts descending, Role carries an info tip, and every column resizes by its gripper"
-            );
             ui.Table(
                 realizeAll: true,
                 items: roster.Rows,
@@ -486,11 +489,13 @@ static class TableHeaderRowStories
     [FramePath]
     public static void Standalone(Ui ui)
     {
-        using (ui.Box(direction: Direction.Column, gap: 8, width: 360))
+        using (
+            ui.Captioned(
+                text: "A header row on its own, over a table's columns; Level sizes to its header",
+                width: 360
+            )
+        )
         {
-            ui.Caption(
-                "A header row on its own, over a table's columns; Level sizes to its header"
-            );
             ui.TableHeaderRow(columns: Alone);
         }
     }
@@ -558,9 +563,12 @@ static class TableRowStories
     public static void States(Ui ui)
     {
         var value = ui.State<UiKey>(TeamRows.Ranked[0].Name);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Rows selectable, Alice selected, and the members under level 100 disabled"
+            )
+        )
         {
-            ui.Caption("Rows selectable, Alice selected, and the members under level 100 disabled");
             ui.Table(
                 realizeAll: true,
                 items: Five,

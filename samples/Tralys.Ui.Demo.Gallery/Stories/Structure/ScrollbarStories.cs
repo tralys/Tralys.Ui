@@ -8,14 +8,12 @@ static class ScrollbarStories
     [FramePath]
     public static void Default(Ui ui)
     {
-        var t = ui.Theme;
         var vertical = ui.State(40f);
         var horizontal = ui.State(60f);
         using (ui.Box(gap: 24))
         {
-            using (ui.Box(direction: Direction.Column, gap: 16))
+            using (ui.Captioned(text: "Vertical", gap: 16))
             {
-                ui.Caption("Vertical");
                 ui.Scrollbar(
                     value: vertical.Value,
                     onValueChange: Follow(vertical),
@@ -25,9 +23,8 @@ static class ScrollbarStories
                     alignSelf: AlignSelf.Center
                 );
             }
-            using (ui.Box(direction: Direction.Column, gap: 16))
+            using (ui.Captioned(text: "Horizontal", gap: 16))
             {
-                ui.Caption("Horizontal");
                 ui.Scrollbar(
                     value: horizontal.Value,
                     onValueChange: Follow(horizontal),
@@ -90,9 +87,8 @@ static class ScrollbarStories
             for (var i = 0; i < Captions.Length; i++)
             {
                 var value = ui.State(Starts[i], key: i);
-                using (ui.Box(direction: Direction.Column, gap: 16, key: i))
+                using (ui.Captioned(text: Captions[i], gap: 16, key: i))
                 {
-                    ui.Caption(Captions[i]);
                     ui.Scrollbar(
                         value: value.Value,
                         onValueChange: Follow(value),

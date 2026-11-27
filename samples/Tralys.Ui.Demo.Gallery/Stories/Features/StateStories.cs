@@ -12,16 +12,12 @@ static class StateStories
     {
         var name = ui.Remember(static () => new SharedName("Aria Vell"));
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Two fields controlled by one state: each edit reaches the state and the other field. The third takes it up only as it commits, on Enter or as it loses the focus.",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Two fields controlled by one state: each edit reaches the state and the other field. The third takes it up only as it commits, on Enter or as it loses the focus."
-            );
             ui.Input(text: name.Shared, width: 240);
             ui.Input(text: name.Shared, width: 240);
             ui.Input(text: name.Draft, onCommit: name.Commit, width: 240);

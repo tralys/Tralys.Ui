@@ -18,16 +18,13 @@ static class EventsStories
     {
         var count = ui.State(0);
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "A click adds one on release; keys on the focused tile change the count; the count resets at 10",
                 gap: 10,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "A click adds one on release; keys on the focused tile change the count; the count resets at 10"
-            );
             using (ui.Box(gap: 8))
             {
                 ui.ActionTile(
@@ -66,20 +63,16 @@ static class EventsStories
     [FramePath]
     public static void Hover(Ui ui)
     {
-        var t = ui.Theme;
         var field = ui.Ref();
         var typed = ui.Remember(static () => new ObservableText("Hover to focus, then type"));
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Hover lifts each card under the pointer; hovering the field gives it the focus",
                 gap: 10,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Hover lifts each card under the pointer; hovering the field gives it the focus"
-            );
             using (ui.Box(gap: 12, margin: new Thickness(0, 8, 0, 0)))
             {
                 ui.HoverLift(lift: 6);
@@ -110,16 +103,13 @@ static class EventsStories
         var swaps = ui.State(0);
         var board = ui.Remember(swaps, static s => new CardBoard(s));
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Drag a card onto another to swap them: the card under the drag lifts, and its preview stays on the pointer",
                 gap: 10,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Drag a card onto another to swap them: the card under the drag lifts, and its preview stays on the pointer"
-            );
             using (
                 ui.Box(
                     wrap: FlexWrap.Wrap,
@@ -140,16 +130,13 @@ static class EventsStories
     {
         var count = ui.State(0);
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "A double click on the row adds one; one on the button inside it is the button's",
                 gap: 10,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "A double click on the row adds one; one on the button inside it is the button's"
-            );
             using (
                 ui.Box(
                     gap: 8,

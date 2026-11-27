@@ -10,17 +10,13 @@ static class HealthBarStories
     public static void Default(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
+            ui.Captioned(
+                text: "A health meter drawn on a canvas: full, part full, low and pulsing, and upright",
                 width: 240,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "A health meter drawn on a canvas: full, part full, low and pulsing, and upright"
-            );
             ui.HealthBar(value: 100, height: 8);
             ui.HealthBar(value: 62, height: 8);
             ui.HealthBar(value: 18, height: 8);

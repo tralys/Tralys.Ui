@@ -109,12 +109,13 @@ static class TextStories
     [FramePath]
     public static void Runs(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Spans set their own colour, weight and size; a line break starts a line",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("Spans set their own colour, weight and size; a line break starts a line");
             using (Sample(ui, 480))
             {
                 using (ui.Text(fontSize: 15, wrap: true))
@@ -159,14 +160,13 @@ static class TextStories
     [FramePath]
     public static void Wrapping(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Wrapped at 260, aligned left, centre and right; the last with line height 26",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Wrapped at 260, aligned left, centre and right; the last with line height 26"
-            );
             using (ui.Box(gap: 8))
             {
                 using (Sample(ui, 260))
@@ -182,12 +182,13 @@ static class TextStories
     [FramePath]
     public static void Trimming(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "One line in 220: cut off, CharacterEllipsis, WordEllipsis",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("One line in 220: cut off, CharacterEllipsis, WordEllipsis");
             using (Sample(ui, 220, Overflow.Clip))
                 ui.Text(Guide, fontSize: 15);
             using (Sample(ui, 220))
@@ -200,12 +201,13 @@ static class TextStories
     [FramePath]
     public static void Stroke(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Outlined text over a busy background: no stroke, then 1, 2 and 3 units",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("Outlined text over a busy background: no stroke, then 1, 2 and 3 units");
             using (ui.Box(gap: 24, width: 560, padding: 12, background: Busy))
             {
                 ui.Text("9,999", fontSize: 32, fontWeight: FontWeight.Bold, color: Coin);

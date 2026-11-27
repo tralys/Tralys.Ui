@@ -159,10 +159,12 @@ static class VirtualListStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Strings shown as text by a row slot, one under another",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("Strings shown as text by a row slot, one under another");
             using (
                 ui.Box(
                     direction: Direction.Column,
@@ -185,14 +187,12 @@ static class VirtualListStories
     public static void RowSlot(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "A row slot builds each row from its item",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("A row slot builds each row from its item");
             using (ui.Box(direction: Direction.Column, width: 320))
                 ui.VirtualList(items: Shelf, itemKey: ByName, item: Row, realizeAll: true, grow: 1);
         }
@@ -202,16 +202,12 @@ static class VirtualListStories
     public static void Types(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "One row slot switches on each item's type; a string it doesn't know shows as text",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "One row slot switches on each item's type; a string it doesn't know shows as text"
-            );
             using (ui.Box(direction: Direction.Column, width: 320))
                 ui.VirtualList(
                     items: Mixed,
@@ -226,12 +222,13 @@ static class VirtualListStories
     [FramePath]
     public static void Layouts(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "The same names in a wrapping box and a three-column list",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("The same names in a wrapping box and a three-column list");
             using (ui.Box(gap: 24, align: Align.Start))
             {
                 using (ui.Box(wrap: FlexWrap.Wrap, width: 220))
@@ -281,12 +278,12 @@ static class VirtualListStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A horizontal list: ten thousand tiles across, realized only around the viewport",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "A horizontal list: ten thousand tiles across, realized only around the viewport"
-            );
             var scroll = ui.ScrollHandle();
             using (
                 ui.Box(

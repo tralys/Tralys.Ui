@@ -234,22 +234,8 @@ sealed class GalleryBar : Component<GalleryPartProps>
         {
             using (ui.Box(gap: 2, align: Align.Center, margin: new Thickness(0f, 0f, 12f, 0f)))
             {
-                using (ui.Tooltip(text: "Previous story (↑)"))
-                    ui.IconButton(
-                        icon: Icons.ChevronUp,
-                        scheme: ColorScheme.Secondary,
-                        variant: ComponentVariant.Ghost,
-                        size: ComponentSize.Sm,
-                        onClick: model.Previous
-                    );
-                using (ui.Tooltip(text: "Next story (↓)"))
-                    ui.IconButton(
-                        icon: Icons.ChevronDown,
-                        scheme: ColorScheme.Secondary,
-                        variant: ComponentVariant.Ghost,
-                        size: ComponentSize.Sm,
-                        onClick: model.Next
-                    );
+                BarButton(ui, "Previous story (↑)", Icons.ChevronUp, model.Previous);
+                BarButton(ui, "Next story (↓)", Icons.ChevronDown, model.Next);
             }
             using (ui.Box(gap: 8, align: Align.Center, grow: 1))
             {
@@ -259,23 +245,9 @@ sealed class GalleryBar : Component<GalleryPartProps>
                 ui.Text(ui.Format($"{GalleryModel.ComponentOf(story)}"), color: muted);
                 ui.Icon(glyph: Icons.ChevronRight, color: muted);
                 ui.Text(ui.Format($"{GalleryModel.NameOf(story)}"), variant: TextVariant.Heading);
-                using (ui.Tooltip(text: "Copy the story's key"))
-                    ui.IconButton(
-                        icon: Icons.Copy,
-                        scheme: ColorScheme.Secondary,
-                        variant: ComponentVariant.Ghost,
-                        size: ComponentSize.Sm,
-                        onClick: model.CopyKey
-                    );
+                BarButton(ui, "Copy the story's key", Icons.Copy, model.CopyKey);
                 if (model.Linked && story.SourcePath is not null)
-                    using (ui.Tooltip(text: "View source on GitHub"))
-                        ui.IconButton(
-                            icon: Icons.Code,
-                            scheme: ColorScheme.Secondary,
-                            variant: ComponentVariant.Ghost,
-                            size: ComponentSize.Sm,
-                            onClick: model.OpenSource
-                        );
+                    BarButton(ui, "View source on GitHub", Icons.Code, model.OpenSource);
             }
             using (ui.Box(gap: 4, align: Align.Center))
             {
@@ -317,6 +289,26 @@ sealed class GalleryBar : Component<GalleryPartProps>
                     );
             }
         }
+    }
+
+    [FramePath]
+    static void BarButton(
+        Ui ui,
+        TextValue tip,
+        IconGlyph icon,
+        Callback onClick,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Tooltip(text: tip, file: file, line: line))
+            ui.IconButton(
+                icon: icon,
+                scheme: ColorScheme.Secondary,
+                variant: ComponentVariant.Ghost,
+                size: ComponentSize.Sm,
+                onClick: onClick
+            );
     }
 
     [FramePath]

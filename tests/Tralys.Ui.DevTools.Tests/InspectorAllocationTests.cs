@@ -1,3 +1,4 @@
+using System.Numerics;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.DevTools.Tests;
@@ -65,6 +66,53 @@ public sealed class InspectorAllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(host.Inspector.Model.GapRevision - revision).IsGreaterThan(100);
         await Assert.That(host.Inspector.Model.SelectedEnvironment).IsNotNull();
+    }
+
+    [Test]
+    public async Task Hovering_pressing_and_wheeling_across_the_panel_every_frame_allocates_nothing()
+    {
+        var gauge = new Gauge();
+        using var app = UiDriver.Render(ui => ui.Dial(gauge: gauge));
+        using var host = Host.Over(app, gauge);
+        host.Inspector.Selected = app.Get<Meter>();
+        var sweep = new Sweep(host);
+
+        var bytes = app.WorstFrameBytes(sweep, static (d, s) => s.Step(d));
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(sweep.Taken).IsGreaterThan(0);
+    }
+
+    sealed class Sweep
+    {
+        readonly Host _host;
+        readonly Vector2[] _points;
+        int _tick;
+
+        public Sweep(Host host)
+        {
+            _host = host;
+            var points = new List<Vector2>();
+            for (var y = 10f; y < 600f; y += 30f)
+            for (var x = 810f; x < 800f + Inspector.PanelWidth; x += 60f)
+                points.Add(new Vector2(x, y));
+            _points = [.. points];
+        }
+
+        public int Taken { get; private set; }
+
+        public void Step(UiDriver app)
+        {
+            var inspector = _host.Inspector;
+            var at = _points[_tick % _points.Length];
+            var time = TimeSpan.FromSeconds(_tick++);
+            inspector.PointerMove(Pointer.Mouse, at, MouseButtons.None, false, default, time);
+            if (inspector.PointerDown(Pointer.Mouse, at, MouseButton.Left, default, time))
+                Taken++;
+            inspector.PointerUp(Pointer.Mouse, at, MouseButton.Left, default, time);
+            inspector.Wheel(at, new Vector2(0f, _tick % 2 == 0 ? -1f : 1f), default);
+            _host.Frame(app);
+        }
     }
 
     sealed class Host : IDisposable

@@ -22,10 +22,12 @@ static class PopupStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "The trigger opens it below; a click outside closes it",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("The trigger opens it below; a click outside closes it");
             using (ui.Popover(content: Panel, alignSelf: AlignSelf.Start))
             using (ui.PopoverTrigger())
             using (

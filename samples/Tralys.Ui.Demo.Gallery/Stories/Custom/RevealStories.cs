@@ -29,18 +29,8 @@ static class RevealStories
         [CallerLineNumber] int line = 0
     )
     {
-        using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 4,
-                width: 100,
-                key: key,
-                file: file,
-                line: line
-            )
-        )
+        using (ui.Captioned(text: caption, gap: 4, width: 100, key: key, file: file, line: line))
         {
-            ui.Caption(caption);
             using (ui.Reveal(progress: progress, direction: direction))
             using (
                 ui.Box(

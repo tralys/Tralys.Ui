@@ -13,14 +13,12 @@ static class GridStories
     public static void Repeat(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Repeat(4, Fr(1)) columns: equal cells, as many rows as the children need",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Repeat(4, Fr(1)) columns: equal cells, as many rows as the children need");
             using (
                 ui.Grid(
                     columns: GridTracks.Repeat(4, Track.Fr(1)),
@@ -44,14 +42,12 @@ static class GridStories
     public static void FirstColumn(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Seven columns with firstColumn 4, as a month that starts on a Thursday",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Seven columns with firstColumn 4, as a month that starts on a Thursday");
             using (
                 ui.Grid(
                     columns: GridTracks.Repeat(7, Track.Fr(1)),
@@ -74,16 +70,12 @@ static class GridStories
     public static void Sizing(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Columns 80, Auto, Fr(1) and Fr(2) across 560; rows Auto, 48 and Fr(1) down 200",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Columns 80, Auto, Fr(1) and Fr(2) across 560; rows Auto, 48 and Fr(1) down 200"
-            );
             using (
                 ui.Grid(
                     columns: new(80, Track.Auto, Track.Fr(1), Track.Fr(2)),
@@ -119,16 +111,12 @@ static class GridStories
     public static void Spans(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Cells spanning columns and rows; a span grows only the Auto tracks it covers",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Cells spanning columns and rows; a span grows only the Auto tracks it covers"
-            );
             using (
                 ui.Grid(
                     columns: new(Track.Auto, Track.Fr(1), Track.Fr(1)),
@@ -155,14 +143,12 @@ static class GridStories
     public static void LabelColumn(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Rows of one grid share their Auto label column",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Rows of one grid share their Auto label column");
             using (ui.Grid(columns: new(Track.Auto, Track.Fr(1)), rowGap: 4, width: 420))
             {
                 using (ui.Cell(column: 1, row: 1))
@@ -185,14 +171,12 @@ static class GridStories
     public static void MinMax(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Fr columns held by MinMax(160, Fr(1)) and MinMax(0, 120) across 400",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Fr columns held by MinMax(160, Fr(1)) and MinMax(0, 120) across 400");
             using (
                 ui.Grid(
                     columns: new(Track.MinMax(160, Track.Fr(1)), Track.MinMax(0, 120), Track.Fr(1)),
@@ -215,12 +199,12 @@ static class GridStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Top, Left, Right and Bottom around the edges in that order; the middle cell takes what is left",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Top, Left, Right and Bottom around the edges in that order; the middle cell takes what is left"
-            );
             using (
                 ui.Grid(
                     columns: new(Track.Auto, Track.Fr(1), Track.Auto),
@@ -258,12 +242,12 @@ static class GridStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "An empty box draws nothing: a fixed spacer, and an Fr column that pushes the last item right",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "An empty box draws nothing: a fixed spacer, and an Fr column that pushes the last item right"
-            );
             using (
                 ui.Grid(
                     columns: new(Track.Auto, Track.Auto, Track.Auto, Track.Fr(1), Track.Auto),

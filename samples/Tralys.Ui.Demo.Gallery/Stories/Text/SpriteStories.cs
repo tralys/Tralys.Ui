@@ -34,16 +34,13 @@ static class SpriteStories
     public static void Playing(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "One 8×5 sheet of 64×64 frames: a row at 10 fps, a row at 4 fps, all 40 frames from row 0, and one held",
                 gap: 12,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "One 8×5 sheet of 64×64 frames: a row at 10 fps, a row at 4 fps, all 40 frames from row 0, and one held"
-            );
             using (ui.Box(gap: 16, align: Align.Start))
             {
                 Played(ui, new(Frame, 8, 8, Row: 1));

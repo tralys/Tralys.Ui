@@ -68,12 +68,13 @@ static class ThemeStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 6, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Colour tokens drawn from the theme; the theme menu above switches it and every swatch repaints",
+                gap: 6,
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Colour tokens drawn from the theme; the theme menu above switches it and every swatch repaints"
-            );
             using (ui.Grid(columns: GridTracks.Repeat(6, Track.Fr(1)), width: 880))
             {
                 for (var i = 0; i < Fills.Length; i++)
@@ -132,12 +133,13 @@ static class ThemeStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 6, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "The size ramp under the context's density: the density menu above switches Pointer and Touch, and every height, padding and gap here follows",
+                gap: 6,
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "The size ramp under the context's density: the density menu above switches Pointer and Touch, and every height, padding and gap here follows"
-            );
             using (ui.Box(gap: 8, align: Align.Start))
             {
                 for (var i = 0; i < Sizes.Length; i++)
@@ -183,12 +185,13 @@ static class ThemeStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 4, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "The text ramp, the body and code fonts, and the radius ramp, all read from the theme",
+                gap: 4,
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "The text ramp, the body and code fonts, and the radius ramp, all read from the theme"
-            );
             for (var i = 0; i < Ramp.Length; i++)
                 ui.Text(Ramp[i].Name, variant: Ramp[i].Variant, key: i);
             ui.Text("Body: the quick brown fox jumps over the lazy dog");

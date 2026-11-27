@@ -34,10 +34,12 @@ static class InsertLineStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "The line over a row draws inside the box around the rows",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("The line over a row draws inside the box around the rows");
             using (
                 ui.Box(
                     direction: Direction.Column,
@@ -63,10 +65,12 @@ static class InsertLineStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "In a scroll area the line scrolls with its row and clips to the viewport",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("In a scroll area the line scrolls with its row and clips to the viewport");
             using (
                 ui.ScrollArea(
                     background: t.Color(ColorToken.BgSunken),

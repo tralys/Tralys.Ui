@@ -12,14 +12,13 @@ static class ImageStories
     [FramePath]
     public static void Fit(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A 348×115 logo in a 180×110 frame: None, Fill, Contain, Cover; then Contain and ScaleDown",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "A 348×115 logo in a 180×110 frame: None, Fill, Contain, Cover; then Contain and ScaleDown"
-            );
             using (ui.Box(gap: 8))
             {
                 Framed(ui, "logo.png", ObjectFit.None);
@@ -64,14 +63,13 @@ static class ImageStories
     [FramePath]
     public static void SourceRect(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A 512×320 sheet of 64×64 frames, and single frames cut from it by sourceRect, inset half a texel",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "A 512×320 sheet of 64×64 frames, and single frames cut from it by sourceRect, inset half a texel"
-            );
             using (ui.Box(gap: 16, align: Align.Start))
             {
                 ui.Image("atlas.png", width: 256, height: 160);
@@ -119,16 +117,12 @@ static class ImageStories
     public static void NineSlice(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "A 144×144 panel cut 48 from each side: stretched small and wide, corners at half scale, and edges tiled",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "A 144×144 panel cut 48 from each side: stretched small and wide, corners at half scale, and edges tiled"
-            );
             using (ui.Box(gap: 12, align: Align.Center))
             {
                 ui.Image("panel.png", slice: new(new Thickness(48)), width: 120, height: 120);
@@ -153,15 +147,14 @@ static class ImageStories
     public static void SliceStretch(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "48px insets, square source, stretched",
                 gap: 16,
                 align: Align.Start,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("48px insets, square source, stretched");
             ui.Image("panel.png", slice: new(new Thickness(48)), width: 360, height: 220);
         }
     }
@@ -170,15 +163,14 @@ static class ImageStories
     public static void ThreeSlice(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Zero top and bottom insets collapse the rows into a horizontal 3-slice",
                 gap: 16,
                 align: Align.Start,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption("Zero top and bottom insets collapse the rows into a horizontal 3-slice");
             ui.Image(
                 "heading.png",
                 slice: new(new Thickness(70, 0, 70, 0)),

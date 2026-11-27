@@ -354,12 +354,12 @@ static class BoxPaintStories
         var t = ui.Theme;
         var accent = t.Color(ColorToken.BgAccent);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A child clipped to its parent's bounds, and a canvas clipped to an ellipse and to a rectangle less a hole",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "A child clipped to its parent's bounds, and a canvas clipped to an ellipse and to a rectangle less a hole"
-            );
             using (ui.Box(gap: 8))
             {
                 using (Slot(ui, overflow: Overflow.Clip))
@@ -442,14 +442,13 @@ static class BoxPaintStories
     [FramePath]
     public static void Transforms(Ui ui)
     {
-        var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Transforms about the centre: rotate, scale, skew, translate, one then another, and a matrix",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Transforms about the centre: rotate, scale, skew, translate, one then another, and a matrix"
-            );
             using (ui.Box(gap: 8))
             {
                 using (Slot(ui))
@@ -482,10 +481,12 @@ static class BoxPaintStories
         var t = ui.Theme;
         var accent = t.Color(ColorToken.BgAccent);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Opacity multiplies down the tree: 1, 0.6, 0.3, and 0.5 inside 0.5",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption("Opacity multiplies down the tree: 1, 0.6, 0.3, and 0.5 inside 0.5");
             using (ui.Box(gap: 8))
             {
                 using (Slot(ui))
@@ -518,12 +519,12 @@ static class BoxPaintStories
         var t = ui.Theme;
         var accent = t.Color(ColorToken.BgAccent);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "The middle child shown, hidden (keeps its place) and collapsed (takes none)",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "The middle child shown, hidden (keeps its place) and collapsed (takes none)"
-            );
             using (ui.Box(direction: Direction.Column, gap: 8))
             {
                 using (ui.Box(gap: 4))
@@ -554,12 +555,12 @@ static class BoxPaintStories
         var t = ui.Theme;
         var wipe = ui.Loop(1, alternate: true);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A mask fades a box and its children by its alpha: art clear past a radial falloff, a scene fading in from its edges under one mask across it and another down its image, and a card whose mask's middle stop fades and returns",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "A mask fades a box and its children by its alpha: art clear past a radial falloff, a scene fading in from its edges under one mask across it and another down its image, and a card whose mask's middle stop fades and returns"
-            );
             using (ui.Box(gap: 8))
             {
                 using (Scene(ui))
@@ -625,12 +626,12 @@ static class BoxPaintStories
         var t = ui.Theme;
         var frame = new Border(1, t.Color(ColorToken.Border));
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "An image paint fills wherever a paint does: a background stretched to fill, a scene kept whole at the bottom, one frame of a sprite sheet, an ellipse, a border's band, and text",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "An image paint fills wherever a paint does: a background stretched to fill, a scene kept whole at the bottom, one frame of a sprite sheet, an ellipse, a border's band, and text"
-            );
             using (ui.Box(gap: 8))
             {
                 using (ui.Box(width: 160, height: 96, background: Backdrop, border: frame)) { }
@@ -656,17 +657,13 @@ static class BoxPaintStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
+            ui.Captioned(
+                text: "A colour held as a value: square, rounded, outlined, a knob's circle and a translucent swatch",
                 width: 280,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "A colour held as a value: square, rounded, outlined, a knob's circle and a translucent swatch"
-            );
             using (ui.Box(gap: 8, align: Align.Start))
             {
                 for (var i = 0; i < SwatchLooks.Length; i++)

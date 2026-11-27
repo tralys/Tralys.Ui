@@ -63,8 +63,7 @@ internal sealed partial class InspectorModel : ObservableObject
         "Paused",
     ];
 
-    readonly UiView? _target;
-    readonly NodeRef _rootRef;
+    readonly UiView _target;
     float _speedBefore = 1f;
     readonly char[] _bits = new char[256];
     readonly long[] _recent = new long[RecentFrames];
@@ -84,19 +83,8 @@ internal sealed partial class InspectorModel : ObservableObject
     Held<Node> _rowHovered;
 
     public InspectorModel(UiView target)
-        : this()
     {
         _target = target;
-    }
-
-    public InspectorModel(NodeRef root)
-        : this()
-    {
-        _rootRef = root;
-    }
-
-    InspectorModel()
-    {
         Tree = new ElementTree(this);
         Props = new PropertyTable(this);
         TreeHeight = 240f;
@@ -104,11 +92,9 @@ internal sealed partial class InspectorModel : ObservableObject
         ShowsFrameBytes = true;
     }
 
-    public UiView Target => _target ?? Root.View ?? throw NotMounted();
+    public UiView Target => _target;
 
-    public Node Root => _target?.Root ?? _rootRef.Node ?? throw NotMounted();
-
-    static InvalidOperationException NotMounted() => new("The inspected root is not mounted.");
+    public Node Root => _target.Root;
 
     public ElementTree Tree { get; }
 
@@ -260,16 +246,6 @@ internal sealed partial class InspectorModel : ObservableObject
         Target.Context.AnimationSpeed = SpeedStep == 0 ? _speedBefore : Speeds[SpeedStep];
     }
 
-    public Node? Find(string id) => Find(Root, id);
-
-    public void Inspect(string reveal, string? select = null)
-    {
-        Refresh();
-        Select(Find(reveal));
-        if (select is not null)
-            Select(Find(select));
-    }
-
     public void Refresh()
     {
         if (
@@ -372,20 +348,6 @@ internal sealed partial class InspectorModel : ObservableObject
     }
 
     public bool Inspects(Node node) => node != Root && Root.IsAncestorOrSelfOf(node);
-
-    static Node? Find(Node node, string id)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.IsSpareRow)
-                continue;
-            if (child.Id == id)
-                return child;
-            if (Find(child, id) is { } found)
-                return found;
-        }
-        return null;
-    }
 
     public static Node? ComponentOf(Node? node)
     {
@@ -491,7 +453,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     void Trace(Node? node)
     {
-        if (node is null ? _tracing.IsEmpty : _tracing.Is(node))
+        if (_tracing.Holds(node))
             return;
         _tracedOn?.TraceGaps(null, _traced);
         _tracing = new Held<Node>(node);

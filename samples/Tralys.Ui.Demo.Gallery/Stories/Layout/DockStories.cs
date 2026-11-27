@@ -311,8 +311,8 @@ static class DockStories
                 Place(m, Tool("Problems", Problems), DockPosition.Bottom);
                 m.Activate(output);
             }
-            var first = Place(m, Document("DockSplitView.cs", SplitView), DockPosition.Center);
-            var second = Document("DockTabGroup.cs", TabGroup);
+            var first = Place(m, Document("SplitView.cs", SplitView), DockPosition.Center);
+            var second = Document("TabGroup.cs", TabGroup);
             second.IsDirty = true;
             Place(m, second, DockPosition.Center);
             if (layout == Layout.Split)
@@ -327,11 +327,11 @@ static class DockStories
                 );
             _unopened =
             [
-                Registered(m, Document("DockModel.cs", Model)),
-                Registered(m, Document("DockFloat.cs", Float)),
+                Registered(m, Document("DropTarget.cs", DropTarget)),
+                Registered(m, Document("FloatingPanel.cs", FloatingPanel)),
                 Registered(
                     m,
-                    Document("NotifyPropertyChangedForAttribute.cs", NotifyPropertyChangedFor)
+                    Document("InvalidatesPanelLayoutAttribute.cs", InvalidatesPanelLayout)
                 ),
             ];
             m.Activate(first);
@@ -374,8 +374,8 @@ static class DockStories
 
     static readonly Property[] Selected =
     [
-        new("Name", "DockSplitView.cs"),
-        new("Folder", "src/Tralys.Ui.Docking/Components"),
+        new("Name", "SplitView.cs"),
+        new("Folder", "src/Sample.Panels/Layout"),
         new("Build action", "Compile"),
         new("Size", "456 bytes"),
         new("Lines", "17"),
@@ -384,10 +384,10 @@ static class DockStories
 
     static readonly Log Build = new(
         [
-            "Tralys.Ui.Mvvm -> src/Tralys.Ui.Mvvm/bin/Release/net11.0/Tralys.Ui.Mvvm.dll",
-            "Tralys.Ui.Engine -> src/Tralys.Ui.Engine/bin/Release/net11.0/Tralys.Ui.Engine.dll",
-            "Tralys.Ui -> src/Tralys.Ui/bin/Release/net11.0/Tralys.Ui.dll",
-            "Tralys.Ui.Docking -> src/Tralys.Ui.Docking/bin/Release/net11.0/Tralys.Ui.Docking.dll",
+            "Sample.Panels.Themes -> src/Sample.Panels.Themes/bin/Release/net11.0/Sample.Panels.Themes.dll",
+            "Sample.Panels -> src/Sample.Panels/bin/Release/net11.0/Sample.Panels.dll",
+            "Sample.Panels.Host -> src/Sample.Panels.Host/bin/Release/net11.0/Sample.Panels.Host.dll",
+            "Sample.Panels.Tests -> tests/Sample.Panels.Tests/bin/Release/net11.0/Sample.Panels.Tests.dll",
         ],
         "Build succeeded.  0 Warning(s)  0 Error(s)  Time Elapsed 00:00:01.36",
         true
@@ -397,12 +397,12 @@ static class DockStories
 
     static readonly Hit[] Hits =
     [
-        new("DockSplitView.cs:8", "public float Share { get; private set; } = 0.5f;"),
+        new("SplitView.cs:8", "public float Share { get; private set; } = 0.5f;"),
         new(
-            "DockSplitView.cs:14",
+            "SplitView.cs:14",
             "var first = Math.Clamp(Share * width + by, MinPane, width - MinPane);"
         ),
-        new("DockSplitView.cs:15", "Share = first / width;"),
+        new("SplitView.cs:15", "Share = first / width;"),
     ];
 
     static readonly Source SplitView = new(
@@ -448,7 +448,7 @@ static class DockStories
         """
     );
 
-    static readonly Source Model = new(
+    static readonly Source DropTarget = new(
         """
         namespace Sample.Panels;
 
@@ -465,7 +465,7 @@ static class DockStories
         """
     );
 
-    static readonly Source Float = new(
+    static readonly Source FloatingPanel = new(
         """
         namespace Sample.Panels;
 
@@ -482,15 +482,15 @@ static class DockStories
         """
     );
 
-    static readonly Source NotifyPropertyChangedFor = new(
+    static readonly Source InvalidatesPanelLayout = new(
         """
         namespace Sample.Panels;
 
-        /// <summary>Names another property that a change to this one changes too.</summary>
+        /// <summary>Names another panel whose layout a change to this property invalidates too.</summary>
         [AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
-        sealed class NotifyPropertyChangedForAttribute(string name) : Attribute
+        sealed class InvalidatesPanelLayoutAttribute(string panel) : Attribute
         {
-            public string Name { get; } = name;
+            public string Panel { get; } = panel;
         }
         """
     );

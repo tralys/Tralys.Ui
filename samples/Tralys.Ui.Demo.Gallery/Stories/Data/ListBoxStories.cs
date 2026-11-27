@@ -220,11 +220,12 @@ static class HoldingListBoxStories
     public static void Virtualized(Ui ui)
     {
         var value = ui.State<UiKey>(Holding.Many.ItemAt(2).Name);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Ten thousand rows: only those in view, and half a viewport either side, have containers, reused as it scrolls"
+            )
+        )
         {
-            ui.Caption(
-                "Ten thousand rows: only those in view, and half a viewport either side, have containers, reused as it scrolls"
-            );
             using (Sunken(ui, width: 360))
                 ui.ListBox(
                     items: Holding.Many,
@@ -242,11 +243,12 @@ static class HoldingListBoxStories
     public static void MultipleSelection(Ui ui)
     {
         var chosen = ui.Remember(static () => new SelectionSet());
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "SelectionMode Multiple: a press, or Space on the item the arrows reached, adds or removes an item"
+            )
+        )
         {
-            ui.Caption(
-                "SelectionMode Multiple: a press, or Space on the item the arrows reached, adds or removes an item"
-            );
             using (Sunken(ui, width: 280))
                 ui.ListBox(
                     realizeAll: true,
@@ -268,11 +270,12 @@ static class HoldingListBoxStories
     {
         var t = ui.Theme;
         var value = ui.State<UiKey>(Holding.Shelf.ItemAt(1).Name);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "A container template reading IsSelected, :pointerover, :pressed, :focus and :disabled; the every-state toggle above holds each state"
+            )
+        )
         {
-            ui.Caption(
-                "A container template reading IsSelected, :pointerover, :pressed, :focus and :disabled; the every-state toggle above holds each state"
-            );
             using (
                 ui.Box(
                     direction: Direction.Column,
@@ -542,11 +545,12 @@ static class GridListBoxStories
     public static void ManyCards(Ui ui)
     {
         var value = ui.State<UiKey>(GridEntry.Many.ItemAt(0).Name);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "A thousand cards filling the width: a container per slot in view, handed new items as it scrolls"
+            )
+        )
         {
-            ui.Caption(
-                "A thousand cards filling the width: a container per slot in view, handed new items as it scrolls"
-            );
             ui.ListBox(
                 items: GridEntry.Many,
                 itemKey: GridEntry.ByName,
@@ -601,11 +605,12 @@ static class GridListBoxStories
     public static void Columns(Ui ui)
     {
         var value = ui.State<UiKey>(default);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "Exactly four columns across the width, each card keeping its aspect as it widens"
+            )
+        )
         {
-            ui.Caption(
-                "Exactly four columns across the width, each card keeping its aspect as it widens"
-            );
             ui.ListBox(
                 items: GridEntry.Few,
                 itemKey: GridEntry.ByName,
@@ -628,11 +633,12 @@ static class GridListBoxStories
     public static void VisibleRange(Ui ui)
     {
         var shown = ui.State(new ItemRange(0, -1));
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (
+            ui.Captioned(
+                text: "The view model holds a preview for only the cards on screen, told which as the grid scrolls"
+            )
+        )
         {
-            ui.Caption(
-                "The view model holds a preview for only the cards on screen, told which as the grid scrolls"
-            );
             using (ui.Box(gap: 4))
             {
                 ui.Text(

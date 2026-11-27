@@ -92,3 +92,44 @@ static class StoryParts
         );
     }
 }
+
+readonly record struct CaptionedProps
+{
+    public required TextValue Text { get; init; }
+
+    public float? Gap { get; init; }
+
+    public Align Align { get; init; }
+
+    public Length Width { get; init; }
+
+    public Length Height { get; init; }
+
+    public Thickness Padding { get; init; }
+
+    public WeightToken? Weight { get; init; }
+}
+
+[Children]
+sealed class Captioned : Component<CaptionedProps>
+{
+    protected override void Render(Ui ui, in CaptionedProps p)
+    {
+        using (
+            ui.Box(
+                direction: Direction.Column,
+                align: p.Align,
+                gap: p.Gap ?? 8f,
+                width: p.Width,
+                height: p.Height,
+                padding: p.Padding,
+                fontWeight: p.Weight is { } weight ? ui.Theme.Weight(weight) : default
+            )
+        )
+        {
+            ui.Caption(p.Text);
+            using (ui.Fragment())
+                ui.Children();
+        }
+    }
+}

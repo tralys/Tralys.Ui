@@ -27,16 +27,12 @@ static class FocusStories
     public static void Tab(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Click a tile, then Tab and Shift+Tab. tabIndex orders the first row; the dimmed tile is no Tab stop",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Click a tile, then Tab and Shift+Tab. tabIndex orders the first row; the dimmed tile is no Tab stop"
-            );
             using (ui.Box())
             {
                 ui.FocusTile(label: "Third", tabIndex: 3, margin: 3);
@@ -68,12 +64,12 @@ static class FocusStories
     {
         var t = ui.Theme;
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Click a tile, then the arrow keys: each moves to the nearest tile that way",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Click a tile, then the arrow keys: each moves to the nearest tile that way"
-            );
             using (ui.Box(gap: 24, align: Align.Start))
             {
                 using (ui.Box(direction: Direction.Column, gap: 4))

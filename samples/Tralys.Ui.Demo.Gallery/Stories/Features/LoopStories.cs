@@ -77,16 +77,13 @@ static class LoopStories
         var slide = ui.Loop(1.5f, alternate: true, easing: Easings.CubicInOut);
         var stretch = ui.Loop(2, alternate: true);
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Loops started as the story shows: a turn, a fade, a scale, a corner radius, a slide and a width, each repeating",
                 gap: 12,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Loops started as the story shows: a turn, a fade, a scale, a corner radius, a slide and a width, each repeating"
-            );
             using (ui.Box(gap: 24))
             {
                 using (
@@ -228,21 +225,17 @@ static class LoopStories
     [FramePath]
     public static void KeyFrames(Ui ui)
     {
-        var t = ui.Theme;
         var hop = Hop(2.6f * ui.Loop(2.6f));
         var blink = ui.Loop(1);
         var frame = (int)(ui.Loop(0.8f) * 8);
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Key frames as code: linear, then a discrete jump, then a spline; a blink on a loop's second half; a sprite through its source rectangle",
                 gap: 12,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Key frames as code: linear, then a discrete jump, then a spline; a blink on a loop's second half; a sprite through its source rectangle"
-            );
             using (Lane(ui))
                 Dot(ui, hop);
             using (ui.Box(gap: 24, align: Align.Start))
@@ -277,16 +270,13 @@ static class LoopStories
         var sheen = ui.Loop(0.8f, alternate: true);
         var sweep = ui.Loop(3);
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Colours on a loop: an outline pulsing to amber, a gradient's middle stop glowing, and a bar sweeping through key colours",
                 gap: 12,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Colours on a loop: an outline pulsing to amber, a gradient's middle stop glowing, and a bar sweeping through key colours"
-            );
             using (ui.Box(gap: 24))
             {
                 using (

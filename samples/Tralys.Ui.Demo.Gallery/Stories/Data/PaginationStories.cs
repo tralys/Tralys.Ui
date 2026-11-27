@@ -20,9 +20,8 @@ static class PaginationStories
     public static void NoCommand(Ui ui)
     {
         var page = ui.State(1);
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (ui.Captioned(text: "Turns its own page: nothing handles the change"))
         {
-            ui.Caption("Turns its own page: nothing handles the change");
             ui.Pagination(
                 value: page.Value,
                 onValueChange: page.Setter,
@@ -36,9 +35,8 @@ static class PaginationStories
     [FramePath]
     public static void Empty(Ui ui)
     {
-        using (ui.Box(direction: Direction.Column, gap: 8))
+        using (ui.Captioned(text: "One page or none: the paginator hides"))
         {
-            ui.Caption("One page or none: the paginator hides");
             ui.Pagination(total: 0, pageSize: 10, width: 320);
         }
     }

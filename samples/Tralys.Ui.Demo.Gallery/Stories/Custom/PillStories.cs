@@ -9,16 +9,12 @@ static class PillStories
     public static void States(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "A component is its render: its look from its props, its parts restyled by its states; the every-state toggle above holds each state",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "A component is its render: its look from its props, its parts restyled by its states; the every-state toggle above holds each state"
-            );
             using (ui.Box(gap: 8))
             {
                 ui.Pill();

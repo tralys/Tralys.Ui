@@ -14,16 +14,13 @@ static class FormatStories
         var bar = 400 * ui.Loop(3);
         var remaining = 5 * (1 - ui.Loop(5));
         using (
-            ui.Box(
-                direction: Direction.Column,
+            ui.Captioned(
+                text: "Values that change every frame, formatted straight into each text: a format string, two values, a function, and spans",
                 gap: 10,
-                fontWeight: t.Weight(WeightToken.Interface)
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Values that change every frame, formatted straight into each text: a format string, two values, a function, and spans"
-            );
             using (
                 ui.Box(width: 400, height: 12, radius: 6, background: t.Color(ColorToken.BgSunken))
             )

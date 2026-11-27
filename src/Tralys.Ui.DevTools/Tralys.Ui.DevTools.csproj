@@ -30,6 +30,5 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Tralys.Ui.DevTools.Tests" />
-    <InternalsVisibleTo Include="Tralys.Ui.Demo.Gallery" />
   </ItemGroup>
 </Project>

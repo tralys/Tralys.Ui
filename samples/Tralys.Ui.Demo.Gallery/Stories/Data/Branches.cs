@@ -120,42 +120,41 @@ sealed class Forest : ITreeChildren<Branch>
         );
     }
 
-    /// <summary>This repository's docking sources as a solution explorer shows them, the split view's file
-    /// selected.</summary>
+    /// <summary>A made-up panels library as a solution explorer shows it, its split view's file selected.</summary>
     public static Forest Solution()
     {
         var b = new Builder();
-        var selected = b.Leaf("DockSplitView.cs");
+        var selected = b.Leaf("SplitView.cs");
         return new(
             [
                 b.Open(
-                    "Tralys.Ui.slnx",
+                    "Panels.slnx",
                     b.Open(
                         "src",
                         b.Open(
-                            "Tralys.Ui.Docking",
+                            "Sample.Panels",
                             b.Open(
-                                "Components",
-                                b.Leaf("Dock.cs"),
-                                b.Leaf("DockFloat.cs"),
-                                b.Leaf("DockModel.cs"),
-                                b.Leaf("DockOverlay.cs"),
+                                "Layout",
+                                b.Leaf("Divider.cs"),
+                                b.Leaf("DropTarget.cs"),
+                                b.Leaf("FloatingPanel.cs"),
+                                b.Leaf("PanelHost.cs"),
                                 selected,
-                                b.Leaf("DockTabGroup.cs"),
-                                b.Leaf("DockWindows.cs")
+                                b.Leaf("TabGroup.cs"),
+                                b.Leaf("TabStrip.cs")
                             ),
                             b.Shut(
-                                "Model",
-                                b.Leaf("DockManager.cs"),
-                                b.Leaf("DockNode.cs"),
-                                b.Leaf("LayoutSerializer.cs")
+                                "Attributes",
+                                b.Leaf("InvalidatesPanelLayoutAttribute.cs"),
+                                b.Leaf("PanelAttribute.cs"),
+                                b.Leaf("ToolPanelAttribute.cs")
                             ),
-                            b.Leaf("PublicAPI.Shipped.txt")
+                            b.Leaf("Sample.Panels.csproj")
                         ),
-                        b.Shut("Tralys.Ui", b.Leaf("Tralys.Ui.csproj")),
-                        b.Shut("Tralys.Ui.Engine", b.Leaf("Tralys.Ui.Engine.csproj"))
+                        b.Shut("Sample.Panels.Host", b.Leaf("Sample.Panels.Host.csproj")),
+                        b.Shut("Sample.Panels.Themes", b.Leaf("Sample.Panels.Themes.csproj"))
                     ),
-                    b.Shut("tests", b.Leaf("Tralys.Ui.Docking.Tests"))
+                    b.Shut("tests", b.Leaf("Sample.Panels.Tests"))
                 ),
             ],
             selected

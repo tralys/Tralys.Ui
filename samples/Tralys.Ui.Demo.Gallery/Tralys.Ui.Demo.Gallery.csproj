@@ -20,7 +20,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Tralys.Ui/Tralys.Ui.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Bgfx/Tralys.Ui.Bgfx.csproj" />
-    <ProjectReference Include="../../src/Tralys.Ui.DevTools/Tralys.Ui.DevTools.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Docking/Tralys.Ui.Docking.csproj" />
     <ProjectReference
       Include="../../src/Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj"

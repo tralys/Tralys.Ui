@@ -59,9 +59,15 @@ static class TreeItemStories
     {
         var forest = ui.Remember(static () => Forest.Levels());
         var value = ui.State(forest.Selected);
-        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 4, padding: 16))
+        using (
+            ui.Captioned(
+                text: "A row's indent: four spacing units for every level above it",
+                gap: 4,
+                align: Align.Start,
+                padding: 16
+            )
+        )
         {
-            ui.Caption("A row's indent: four spacing units for every level above it");
             ui.Tree(
                 items: forest.Rows,
                 itemKey: Branch.Key,
@@ -79,9 +85,15 @@ static class TreeItemStories
     public static void FlatRows(Ui ui)
     {
         var forest = ui.Remember(static () => Forest.Thousand(opened: true));
-        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 4, padding: 16))
+        using (
+            ui.Captioned(
+                text: "A thousand places as one virtualized list, each row indented by its depth",
+                gap: 4,
+                align: Align.Start,
+                padding: 16
+            )
+        )
         {
-            ui.Caption("A thousand places as one virtualized list, each row indented by its depth");
             var scroll = ui.ScrollHandle();
             using (ui.Box(width: 240, height: 240))
             {

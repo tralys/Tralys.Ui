@@ -366,12 +366,12 @@ static class CanvasStories
         var t = ui.Theme;
         var outlined = new Ink(t.Color(ColorToken.BgAccentMuted), t.Color(ColorToken.BorderAccent));
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "An ellipse with no size fills its cell: stretched, centred and uniform in a 200×100 cell",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "An ellipse with no size fills its cell: stretched, centred and uniform in a 200×100 cell"
-            );
             using (ui.Box(gap: 16))
             {
                 using (Cell(ui, 200, 100))
@@ -455,16 +455,12 @@ static class CanvasStories
     public static void Gradients(Ui ui)
     {
         using (
-            ui.Box(
-                direction: Direction.Column,
-                gap: 8,
-                fontWeight: ui.Theme.Weight(WeightToken.Interface)
+            ui.Captioned(
+                text: "Solid, linear across, linear diagonal with three stops, radial, radial off-centre",
+                weight: WeightToken.Interface
             )
         )
         {
-            ui.Caption(
-                "Solid, linear across, linear diagonal with three stops, radial, radial off-centre"
-            );
             using (ui.Box(gap: 16))
             {
                 for (var i = 0; i < Fills.Length; i++)
@@ -658,12 +654,12 @@ static class CanvasStories
         );
         var line = new Ink(default, t.Color(ColorToken.Fg), 3);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Lines, horizontal and vertical runs, cubic and smooth curves, quadratics, arcs, and several figures",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Lines, horizontal and vertical runs, cubic and smooth curves, quadratics, arcs, and several figures"
-            );
             using (ui.Box(gap: 12))
             {
                 Framed(ui, new(Shapes.Triangle, outlined));
@@ -692,12 +688,12 @@ static class CanvasStories
         var t = ui.Theme;
         var ink = new Ink(t.Color(ColorToken.BgAccent), t.Color(ColorToken.Fg));
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "A star drawn in one stroke: EvenOdd leaves its centre open, Nonzero fills it",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "A star drawn in one stroke: EvenOdd leaves its centre open, Nonzero fills it"
-            );
             using (ui.Box(gap: 12))
             {
                 Framed(ui, new(Shapes.StarEvenOdd, ink));
@@ -712,12 +708,12 @@ static class CanvasStories
         var t = ui.Theme;
         var accent = t.Color(ColorToken.BgAccent);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Miter, Bevel and Round joins; a miter past its limit bevels; dashes follow the path",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Miter, Bevel and Round joins; a miter past its limit bevels; dashes follow the path"
-            );
             using (ui.Box(gap: 12))
             {
                 Framed(ui, new(Shapes.Chevron, default, new(accent, 14, Join: PenLineJoin.Miter)));
@@ -743,12 +739,12 @@ static class CanvasStories
         var outlined = new Ink(t.Color(ColorToken.BgAccentMuted), t.Color(ColorToken.BorderAccent));
         var solid = new Ink(t.Color(ColorToken.BgAccent), default, 0);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "Paths: a rectangle, an ellipse, and two shapes' union, intersection, xor and exclusion",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "Paths: a rectangle, an ellipse, and two shapes' union, intersection, xor and exclusion"
-            );
             using (ui.Box(gap: 12))
             {
                 Framed(ui, new(Shapes.RoundedRectangle, outlined));
@@ -767,12 +763,12 @@ static class CanvasStories
         var t = ui.Theme;
         var warning = (Paint)t.Color(ColorToken.FgWarning);
         using (
-            ui.Box(direction: Direction.Column, gap: 8, fontWeight: t.Weight(WeightToken.Interface))
+            ui.Captioned(
+                text: "One 24-unit glyph path in a 100×60 cell: None, Fill, Uniform, UniformToFill",
+                weight: WeightToken.Interface
+            )
         )
         {
-            ui.Caption(
-                "One 24-unit glyph path in a 100×60 cell: None, Fill, Uniform, UniformToFill"
-            );
             using (ui.Box(gap: 12))
             {
                 using (Cell(ui, 100, 60, clip: true))
