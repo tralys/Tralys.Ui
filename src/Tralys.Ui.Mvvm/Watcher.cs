@@ -5,7 +5,7 @@ namespace Tralys.Ui.Mvvm;
 sealed class Watcher<T> : IChangeObserver, IDisposable
 {
     static readonly Action<(Watcher<T> Watcher, T Value)> React = static reacting =>
-        reacting.Watcher._react(reacting.Value);
+        reacting.Watcher.Reacted(reacting.Value);
 
     readonly Func<T> _select;
     readonly Action<T> _react;
@@ -60,14 +60,16 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         var scope = Observation.Track(this);
         try
         {
+            UserCode.Count();
             value = _select();
         }
         catch (Exception e)
         {
             scope.Complete(keepDropped: true);
-            if (_onFault is null)
+            if (_onFault is { } onFault)
+                UserCode.Run((onFault, e), static f => f.onFault(f.e));
+            else if (!UserCode.Claim(e))
                 throw;
-            _onFault(e);
             value = default;
             return false;
         }
@@ -75,15 +77,21 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         return true;
     }
 
-    void RunReact(T value)
+    void RunReact(T value) => Observation.Untracked((this, value), React);
+
+    void Reacted(T value)
     {
         try
         {
-            Observation.Untracked((this, value), React);
+            UserCode.Count();
+            _react(value);
         }
-        catch (Exception e) when (_onFault is not null)
+        catch (Exception e)
         {
-            _onFault(e);
+            if (_onFault is { } onFault)
+                UserCode.Run((onFault, e), static f => f.onFault(f.e));
+            else if (!UserCode.Claim(e))
+                throw;
         }
     }
 }

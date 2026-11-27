@@ -3,7 +3,7 @@
 {"path":"RootComponent[0]/Box[0]/Box[0]","x":0,"y":0,"width":560,"height":137},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Text[0]","x":0,"y":0,"width":560,"height":17,"text":"A horizontal list: ten thousand tiles across, realized only around the viewport"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]","x":0,"y":25,"width":560,"height":112},
-{"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]","x":0,"y":25,"width":560,"height":96},
+{"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]","x":0,"y":25,"width":560,"height":112},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]/VirtualListRow[0]/Box[0]","x":0,"y":25,"width":96,"height":96},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]/VirtualListRow[0]/Box[0]/Box[0]","x":4,"y":33,"width":88,"height":80},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]/VirtualListRow[0]/Box[0]/Box[0]/Text[0]","x":28,"y":55,"width":40,"height":17,"text":"Item 1"},

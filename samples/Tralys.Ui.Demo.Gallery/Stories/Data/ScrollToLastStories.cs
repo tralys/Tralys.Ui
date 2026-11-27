@@ -16,7 +16,7 @@ static class ScrollToLastStories
     {
         public readonly ObservableList<int> Entries = new();
         public readonly IItemsSource<int> Items;
-        public readonly ScrollHandle Scroll = new();
+        public ScrollHandle Scroll;
         public int Logged;
 
         public Log()
@@ -40,6 +40,7 @@ static class ScrollToLastStories
     public static void ScrollToLast(Ui ui)
     {
         var log = ui.Remember(static () => new Log());
+        log.Scroll = ui.ScrollHandle();
         ui.Effect(log, 0, static (l, _, _) => l.Scroll.ScrollToEnd());
         using (
             ui.Box(

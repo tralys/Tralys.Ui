@@ -18,7 +18,7 @@ public sealed class ContextKey<T>(string name, T fallback)
 }
 
 [FramePath]
-internal abstract class ProvidedEntry : IObservable
+internal abstract class ProvidedEntry : Pooled, IObservable
 {
     internal ObserverSet _observers;
     public object? Key;

@@ -382,9 +382,11 @@ static class GridStories
                 ui.Box(
                     align: Align.Center,
                     justify: Justify.Center,
-                    column: 1,
-                    row: 1,
-                    margin: inset,
+                    position: Position.Absolute,
+                    left: inset.Left,
+                    top: inset.Top,
+                    right: inset.Right,
+                    bottom: inset.Bottom,
                     background: t.Color(ColorToken.BgSunken)
                 )
             )

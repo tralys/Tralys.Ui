@@ -4,7 +4,7 @@ namespace Tralys.Ui;
 
 public sealed partial class UiView
 {
-    const float Epsilon = 1e-3f;
+    internal const float Epsilon = 1e-3f;
 
     ValueList<Node> _layoutChildren;
     ValueList<FlexItem> _items;
@@ -48,8 +48,6 @@ public sealed partial class UiView
         node.ClearCache();
         node.Dirty |= Dirty.Layout | Dirty.Paint | Dirty.Env;
         node.EnvBelow = true;
-        if (node.Payload is TextPayload text)
-            text.Invalidate();
         MarkPaint(node);
         for (var child = node._first; child is not null; child = child._next)
             InvalidateAll(child);
@@ -134,9 +132,7 @@ public sealed partial class UiView
         if (width.IsExact && height.IsExact)
             return new Size(width.Value, height.Value);
         ref readonly var style = ref node.Layout;
-        var basis = node.QuarterTurned
-            ? new Vector2(node.PctBasis.Y, node.PctBasis.X)
-            : node.PctBasis;
+        var basis = PctBasisFor(node);
         var minW = Definite(style.MinWidth.Resolve(basis.X), 0f);
         var maxW = Definite(style.MaxWidth.Resolve(basis.X), float.PositiveInfinity);
         var minH = Definite(style.MinHeight.Resolve(basis.Y), 0f);
@@ -381,16 +377,62 @@ public sealed partial class UiView
         overflow == Overflow.Scroll
         || overflow == (horizontal ? Overflow.ScrollX : Overflow.ScrollY);
 
-    static bool IsScrollContainer(Node node) => node.Layout.Overflow >= Overflow.ScrollX;
+    // The parent sets the basis along its own axes, which a quarter turn swaps for the node's.
+    static Vector2 PctBasisFor(Node node) =>
+        node.QuarterTurned ? new Vector2(node.PctBasis.Y, node.PctBasis.X) : node.PctBasis;
 
     Size Flex(Node box, Avail width, Avail height, bool perform)
+    {
+        var gutter = Gutters(box, width, height);
+        if (perform)
+            box.Gutter = gutter;
+        return Flex(box, width, height, perform, gutter);
+    }
+
+    // Laid out in the room, content whose height follows its width can fit and give the room back, so the content
+    // laid out without it decides, in the order a browser's bars take: down, across, then down again in what is left.
+    Size Gutters(Node box, Avail width, Avail height)
+    {
+        ref readonly var style = ref box.Layout;
+        var gutter = style.Gutter;
+        var down = Scrolls(style.Overflow, horizontal: false) && gutter.Keeps(gutter.Vertical);
+        var across = Scrolls(style.Overflow, horizontal: true) && gutter.Keeps(gutter.Horizontal);
+        if (!down && !across)
+            return default;
+        var right = down && gutter.Vertical == GutterMode.Always ? gutter.Size : 0f;
+        var bottom = across && gutter.Horizontal == GutterMode.Always ? gutter.Size : 0f;
+        if (down && right == 0f && OverflowsDown(box, width, height, new Size(right, bottom)))
+            right = gutter.Size;
+        if (across && bottom == 0f && OverflowsAcross(box, width, height, new Size(right, bottom)))
+            bottom = gutter.Size;
+        if (
+            down
+            && right == 0f
+            && bottom > 0f
+            && OverflowsDown(box, width, height, new Size(right, bottom))
+        )
+            right = gutter.Size;
+        return new Size(right, bottom);
+    }
+
+    bool OverflowsDown(Node box, Avail width, Avail height, Size gutter) =>
+        height.IsBounded
+        && Flex(box, width, Avail.MaxContent, perform: false, gutter).Height
+            > height.Value + Epsilon;
+
+    bool OverflowsAcross(Node box, Avail width, Avail height, Size gutter) =>
+        width.IsBounded
+        && Flex(box, Avail.MaxContent, height, perform: false, gutter).Width
+            > width.Value + Epsilon;
+
+    Size Flex(Node box, Avail width, Avail height, bool perform, Size gutter)
     {
         ref readonly var style = ref box.Layout;
         var row = style.Direction == Direction.Row;
         var pad = style.Padding;
         var border = style.Border;
-        var pbW = pad.Left + pad.Right + border.Left + border.Right;
-        var pbH = pad.Top + pad.Bottom + border.Top + border.Bottom;
+        var pbW = pad.Left + pad.Right + border.Left + border.Right + gutter.Width;
+        var pbH = pad.Top + pad.Bottom + border.Top + border.Bottom + gutter.Height;
         var mainSpace = row ? width : height;
         var crossSpace = row ? height : width;
         var pbMain = row ? pbW : pbH;
@@ -443,7 +485,11 @@ public sealed partial class UiView
             float itemBase;
             if (!float.IsNaN(basis))
                 itemBase = basis;
-            else if (IsScrollContainer(child) && mainDefinite && MainIsAuto(child, row))
+            else if (
+                Scrolls(child.Layout.Overflow, row != child.QuarterTurned)
+                && mainDefinite
+                && MainIsAuto(child, row)
+            )
                 itemBase = 0f;
             else
             {
@@ -783,8 +829,8 @@ public sealed partial class UiView
         var paddingBox = Rect.FromEdges(
             border.Left,
             border.Top,
-            frame.Width - border.Right,
-            frame.Height - border.Bottom
+            frame.Width - border.Right - box.Gutter.Width,
+            frame.Height - border.Bottom - box.Gutter.Height
         );
         for (var c = childStart; c < childEnd; c++)
         {
@@ -1019,7 +1065,8 @@ public sealed partial class UiView
 
     static (float Min, float Max) Limits(Node child, bool horizontal)
     {
-        var basis = horizontal ? child.PctBasis.X : child.PctBasis.Y;
+        var own = PctBasisFor(child);
+        var basis = horizontal ? own.X : own.Y;
         ref readonly var style = ref child.Layout;
         return horizontal
             ? (

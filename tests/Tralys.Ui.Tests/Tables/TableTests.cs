@@ -19,7 +19,7 @@ public sealed class TableTests
         bool sorts = true,
         bool resizable = false,
         bool? reorderable = null,
-        ScrollHandle? scroll = null,
+        ScrollHandle scroll = default,
         float width = 380,
         float height = 0
     ) =>
@@ -475,7 +475,8 @@ public sealed class TableTests
             );
         });
         driver.View.Context.SmoothScrolling = false;
-        var handle = await Assert.That(rows.Handle).IsNotNull();
+        var handle = rows.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
 
         driver.Wheel(Header(driver, "Name"), new Vector2(0f, -1f));
         var down = handle.Offset.Y;
@@ -535,7 +536,8 @@ public sealed class TableTests
 
         driver.Wheel(driver.All<Combobox.Item>()[2], new Vector2(0f, -1f));
 
-        var handle = await Assert.That(rows.Handle).IsNotNull();
+        var handle = rows.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsEqualTo(0f);
     }
 
@@ -564,8 +566,10 @@ public sealed class TableTests
         finger.MoveBy(new Vector2(0f, -60f), steps: 6);
         finger.Release();
 
-        var rowsHandle = await Assert.That(rows.Handle).IsNotNull();
-        var boardHandle = await Assert.That(board.Handle).IsNotNull();
+        var rowsHandle = rows.Handle;
+        await Assert.That(rowsHandle.IsNone).IsFalse();
+        var boardHandle = board.Handle;
+        await Assert.That(boardHandle.IsNone).IsFalse();
         await Assert.That(rowsHandle.Offset.Y).IsGreaterThan(0f);
         await Assert.That(boardHandle.Offset).IsEqualTo(Vector2.Zero);
     }
@@ -594,7 +598,8 @@ public sealed class TableTests
         finger.MoveBy(new Vector2(0f, -200f));
         finger.Release();
         var dropped = Headers(driver);
-        var handle = await Assert.That(rows.Handle).IsNotNull();
+        var handle = rows.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var still = handle.Offset.Y;
         role.Count = 1;
         driver.Settle();
@@ -869,7 +874,8 @@ public sealed class TableTests
         var fitted = Root(Header(driver, "Name")).ViewBounds.Width;
         var role = Cell(Row(driver, members[1].Name), members[1].Role).ViewBounds;
 
-        var handle = await Assert.That(rows.Handle).IsNotNull();
+        var handle = rows.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollTo(null, 2000f);
         driver.Settle();
 

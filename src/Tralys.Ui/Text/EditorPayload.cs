@@ -11,38 +11,64 @@ namespace Tralys.Ui;
 public readonly record struct TextSelection(int Anchor, int Caret);
 
 [FramePath]
-internal record struct EditorProps
+[Compared("LaysOutLike", "DrawsLike")]
+internal partial record struct EditorProps
 {
+    [Reads]
     public Callback OnEdit;
+
+    [Reads]
     public Callback OnCommit;
+
+    [Reads]
     public Callback OnSubmit;
+
+    [Reads]
     public Callback OnEscape;
+
+    [Reads]
     public Callback<TextSelection> OnSelectionChange;
+
+    [Reads("LaysOutLike", "DrawsLike")]
     public TextInputKind Kind;
+
+    [Reads("LaysOutLike", "DrawsLike")]
     public bool Multiline;
+
+    [Reads("LaysOutLike", "DrawsLike")]
     public bool Wrap;
+
+    [Reads("DrawsLike")]
     public bool ReadOnly;
+
+    [Reads("LaysOutLike", "DrawsLike")]
     public bool Masked;
+
+    [Reads]
     public bool KeepSelectionOnFocus;
+
+    [Reads]
     public int MaxLength;
+
+    [Reads]
     public int MaxBytes;
+
+    [Reads]
     public int TabIndex;
-    public NodeRef? Next;
+
+    [Reads]
+    public NodeRef Next;
+
+    [Reads("DrawsLike")]
     public Paint SelectionColor;
+
+    [Reads("DrawsLike")]
     public Paint CaretColor;
+
+    [Reads("DrawsLike")]
     public Paint PlaceholderColor;
 
     public readonly bool Masking => Masked || Kind == TextInputKind.Password;
-
-    public readonly bool LaysOutLike(in EditorProps other) =>
-        Wrap == other.Wrap && Masked == other.Masked;
-
-    public readonly bool DrawsLike(in EditorProps other) =>
-        LaysOutLike(other)
-        && ReadOnly == other.ReadOnly
-        && SelectionColor == other.SelectionColor
-        && CaretColor == other.CaretColor
-        && PlaceholderColor == other.PlaceholderColor;
 }
 
 [FramePath]
@@ -53,12 +79,6 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     static readonly long BlinkTicks = TimeSpan.FromMilliseconds(530).Ticks;
 
     internal readonly TextEditor Editor = new() { AcceptsLineBreaks = false };
-    internal readonly Handler<PointerEvent> OnPointerDown;
-    internal readonly Handler<PointerEvent> OnPointerMove;
-    internal readonly Handler<PointerEvent> OnPointerUp;
-    internal readonly Handler<PointerEvent> OnPointerCancel;
-    internal readonly Handler<KeyEvent> OnKeyDown;
-    internal readonly Callback<FocusChange> OnFocusChange;
     readonly TextBuffer _display;
     readonly TextBuffer _placeholder;
     readonly TextLayout _layout = new();
@@ -125,28 +145,34 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     {
         _display = new TextBuffer(style);
         _placeholder = new TextBuffer(style);
-        OnPointerDown = Handler<PointerEvent>.Of(
+    }
+
+    internal Handler<PointerEvent> OnPointerDown =>
+        Handler<PointerEvent>.Of(
             this,
             static (EditorPayload p, ref PointerEvent e) => p.PointerDown(ref e)
         );
-        OnPointerMove = Handler<PointerEvent>.Of(
+
+    internal Handler<PointerEvent> OnPointerMove =>
+        Handler<PointerEvent>.Of(
             this,
             static (EditorPayload p, ref PointerEvent e) => p.PointerMove(ref e)
         );
-        OnPointerUp = Handler<PointerEvent>.Of(
+
+    internal Handler<PointerEvent> OnPointerUp =>
+        Handler<PointerEvent>.Of(
             this,
             static (EditorPayload p, ref PointerEvent e) => p.PointerUp(ref e)
         );
-        OnPointerCancel = Handler<PointerEvent>.Of(
+
+    internal Handler<PointerEvent> OnPointerCancel =>
+        Handler<PointerEvent>.Of(
             this,
             static (EditorPayload p, ref PointerEvent e) => p.PointerCancel(ref e)
         );
-        OnKeyDown = Handler<KeyEvent>.Of(
-            this,
-            static (EditorPayload p, ref KeyEvent e) => p.KeyDown(ref e)
-        );
-        OnFocusChange = Callback<FocusChange>.Of(this, static (p, c) => p.FocusChanged(c));
-    }
+
+    internal Handler<KeyEvent> OnKeyDown =>
+        Handler<KeyEvent>.Of(this, static (EditorPayload p, ref KeyEvent e) => p.KeyDown(ref e));
 
     internal static EditorPayload Rent(UiView view, Node node)
     {
@@ -236,6 +262,21 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     bool CanRedo => !Props.ReadOnly && Editor.CanRedo;
 
     internal bool Write(
+        UiView view,
+        Node node,
+        ObservableText text,
+        in EditorProps props,
+        ReadOnlySpan<char> placeholder
+    )
+    {
+        if (WriteNudge.Current is not { } nudge)
+            return WriteNow(view, node, text, props, placeholder);
+        var nudged = props;
+        nudge.Nudge(node, ref nudged);
+        return WriteNow(view, node, text, nudged, placeholder);
+    }
+
+    bool WriteNow(
         UiView view,
         Node node,
         ObservableText text,
@@ -417,9 +458,17 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
         view.MarkCaret(node);
     }
 
-    void FocusChanged(FocusChange change)
+    internal void StatesChanged(UiView view, Node node, InputStates changed)
     {
-        if (View is not { } view || Node is not { } node)
+        if ((changed & InputStates.Focused) == 0)
+            return;
+        view.MarkPaint(node);
+        view.MarkCaret(node);
+    }
+
+    internal void FocusChanged(FocusChange change)
+    {
+        if (View is not { } view || Node is null)
             return;
         if (change.Focused)
         {
@@ -433,15 +482,12 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
                 _upstream = false;
             }
             ByContact = change.Cause == FocusCause.Pointer && _pressByContact;
-            view.MarkPaint(node);
             Moved(view);
             return;
         }
 
         EndSelecting(view);
         view.StopTyping(this);
-        view.MarkPaint(node);
-        view.MarkCaret(node);
         Commit(view);
     }
 
@@ -571,7 +617,7 @@ internal sealed class EditorPayload : NodePayload, ITabIndexed, IEditCommandTarg
     {
         if (Props.ReadOnly)
             return false;
-        if (Props.Next?.Focus() == true)
+        if (Props.Next.Focus())
             return true;
         Commit(view);
         if (!Props.OnSubmit.IsEmpty)

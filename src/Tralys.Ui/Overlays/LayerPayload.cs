@@ -12,8 +12,8 @@ internal record struct LayerProps
     public bool RestoreFocus;
     public bool AutoFocus;
     public LayerTier Tier;
-    public NodeRef? DismissExempt;
-    public NodeRef? Content;
+    public NodeRef DismissExempt;
+    public NodeRef Content;
     public bool Positioned;
     public Anchor Anchor;
     public PlacementMode? Placement;
@@ -63,59 +63,53 @@ internal sealed class LayerPayload : NodePayload
 }
 
 [FramePath]
-internal sealed class FocusScope
+internal sealed class FocusScope : Pooled
 {
-    public Node? Node;
-    public int Generation;
+    Held<Node> _node;
     public UiView? View;
     public LayerPayload? Layer;
-    public Node? Opener;
-    public int OpenerGeneration;
-    public ValueList<Node> OpenerAncestors;
-    public ValueList<int> OpenerAncestorGenerations;
-    public Node? Deferred;
-    public int DeferredGeneration;
+    public Held<Node> Opener;
+    public ValueList<Held<Node>> OpenerAncestors;
+    public Held<Node> Deferred;
     public bool Shown;
     public bool Active;
     public bool EnterPending;
+    public bool AutoFocusPending;
+
+    public Node? Node => _node.Item;
 
     [MemberNotNullWhen(true, nameof(Node))]
-    public bool IsLive => Node is not null && Node.Generation == Generation && Node.IsMounted;
+    public bool IsLive => Node is { IsMounted: true };
+
+    public bool Holds(Node node) => _node.Is(node);
 
     public void Init(UiView view, Node node, LayerPayload? layer)
     {
         View = view;
-        Node = node;
-        Generation = node.Generation;
+        _node = new Held<Node>(node);
         Layer = layer;
     }
 
     // An opener that leaves the tree loses its parent link, so its ancestors are kept as they stand now.
     public void Opened(Node opener)
     {
-        Opener = opener;
-        OpenerGeneration = opener.Generation;
+        Opener = new Held<Node>(opener);
         OpenerAncestors.Clear();
-        OpenerAncestorGenerations.Clear();
         for (var a = opener._parent; a is not null; a = a._parent)
         {
-            if (!a.IsFocusable)
-                continue;
-            OpenerAncestors.Add(a);
-            OpenerAncestorGenerations.Add(a.Generation);
+            if (a.IsFocusable)
+                OpenerAncestors.Add(new Held<Node>(a));
         }
     }
 
     public void Clear()
     {
-        Node = null;
+        _node = default;
         View = null;
         Layer = null;
-        Generation = 0;
         OpenerAncestors.Clear();
-        OpenerAncestorGenerations.Clear();
-        Opener = Deferred = null;
-        OpenerGeneration = DeferredGeneration = 0;
+        Opener = Deferred = default;
+        AutoFocusPending = false;
         Shown = Active = EnterPending = false;
     }
 }

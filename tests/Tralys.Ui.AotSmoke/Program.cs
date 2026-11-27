@@ -2,6 +2,7 @@ using System.Numerics;
 using Bgfx.Net;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.DevTools;
+using Tralys.Ui.Docking;
 using Tralys.Ui.Testing;
 using Bx = Bgfx.Net.Bgfx;
 
@@ -124,7 +125,8 @@ static class Program
         var layout = model.Dock.SaveLayout();
         model.Dock.LoadLayout(layout);
         Require(
-            model.Dock.SaveLayout() == layout && model.Dock.LeftGroup.Elements.Count == 1,
+            model.Dock.SaveLayout() == layout
+                && model.Dock.ElementsAt(DockPosition.Left).Length == 1,
             "The dock's layout did not save and load back."
         );
 

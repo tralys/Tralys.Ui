@@ -94,8 +94,7 @@ internal sealed class PropertyTable : IPropsVisitor
     readonly List<PropRow> _rows = [];
     readonly FrameArena _scratch = new();
     readonly InspectorModel _model;
-    ComponentHost? _host;
-    int _generation;
+    Held<ComponentHost> _host;
     int _renders = -1;
     int _count;
     int _at;
@@ -111,19 +110,15 @@ internal sealed class PropertyTable : IPropsVisitor
     public bool Describe(Node? component)
     {
         var host = component?.Host;
-        if (
-            host == _host
-            && (host is null || (host.Generation == _generation && host.RenderCount == _renders))
-        )
+        if (host is null ? _host.IsEmpty : _host.Is(host) && host.RenderCount == _renders)
             return false;
-        _changed = host != _host || host is null || host.Generation != _generation;
+        _changed = host is null || !_host.Is(host);
         if (_changed)
         {
             for (var i = 0; i < _rows.Count; i++)
                 _rows[i].Shown = false;
         }
-        _host = host;
-        _generation = host?.Generation ?? 0;
+        _host = new Held<ComponentHost>(host);
         _renders = host?.RenderCount ?? -1;
         _at = 0;
         component?.DescribeProps(this);
@@ -135,7 +130,7 @@ internal sealed class PropertyTable : IPropsVisitor
 
     public void Forget()
     {
-        _host = null;
+        _host = default;
         _renders = -1;
     }
 

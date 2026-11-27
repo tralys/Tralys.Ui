@@ -55,7 +55,10 @@ public static class ListPrimitives
 {
     /// <summary>A scrolling list that renders only the rows in view and within <c>cacheLength</c> of it, each from
     /// <c>row</c> during layout, keyed by <c>itemKey</c>. Its offset is
-    /// <c>scroll</c>'s, or its own. Its grid row placement is <c>gridRow</c>, as <c>row</c> names the row slot.</summary>
+    /// <c>scroll</c>'s, or its own. Its grid row placement is <c>gridRow</c>, as <c>row</c> names the row slot.
+    /// With more than one of <c>columns</c>, or a <c>columnWidth</c>, it is a grid: each column is
+    /// <c>columnWidth</c> across, what is left staying at the end, or an even share of the width, and it takes the
+    /// whole of any bounded width it is offered. Across a horizontal list a column is a band of the height.</summary>
     public static void VirtualList<TItem>(
         this Ui ui,
         IItemsSource<TItem> items,
@@ -64,10 +67,12 @@ public static class ListPrimitives
         float rowHeight = 0,
         bool fixedRowHeight = false,
         int columns = 0,
+        float columnWidth = 0,
         bool horizontal = false,
         float gap = 0,
         Thickness padding = default,
-        ScrollHandle? scroll = null,
+        ScrollHandle scroll = default,
+        ScrollGutter gutter = default,
         bool realizeAll = false,
         float? cacheLength = null,
         SelectionMode selectionMode = default,
@@ -109,7 +114,7 @@ public static class ListPrimitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -139,6 +144,7 @@ public static class ListPrimitives
                 RowHeight = rowHeight,
                 FixedRowHeight = fixedRowHeight,
                 Columns = Math.Max(1, columns),
+                ColumnWidth = columnWidth,
                 Horizontal = horizontal,
                 RealizeAll = realizeAll,
                 CacheLength = cacheLength,
@@ -155,7 +161,7 @@ public static class ListPrimitives
             {
                 Panning = horizontal ? Panning.HorizontalFirst : Panning.VerticalFirst,
             },
-            scroll,
+            scroll.Cell,
             scrolls: true
         );
         Primitives.Write(
@@ -168,6 +174,7 @@ public static class ListPrimitives
                 ColumnGap = gap,
                 Padding = padding,
                 Overflow = horizontal ? Overflow.ScrollX : Overflow.ScrollY,
+                Gutter = gutter,
                 Width = width,
                 Height = height,
                 MinWidth = minWidth,
@@ -222,10 +229,12 @@ public static class ListPrimitives
         float rowHeight = 0,
         bool fixedRowHeight = false,
         int columns = 0,
+        float columnWidth = 0,
         bool horizontal = false,
         float gap = 0,
         Thickness padding = default,
-        ScrollHandle? scroll = null,
+        ScrollHandle scroll = default,
+        ScrollGutter gutter = default,
         bool realizeAll = false,
         float? cacheLength = null,
         SelectionMode selectionMode = default,
@@ -267,7 +276,7 @@ public static class ListPrimitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -279,10 +288,12 @@ public static class ListPrimitives
             rowHeight: rowHeight,
             fixedRowHeight: fixedRowHeight,
             columns: columns,
+            columnWidth: columnWidth,
             horizontal: horizontal,
             gap: gap,
             padding: padding,
             scroll: scroll,
+            gutter: gutter,
             realizeAll: realizeAll,
             cacheLength: cacheLength,
             selectionMode: selectionMode,
@@ -340,6 +351,7 @@ internal record struct ListProps<TItem>
     public float RowHeight;
     public bool FixedRowHeight;
     public int Columns;
+    public float ColumnWidth;
     public bool Horizontal;
     public bool RealizeAll;
     public float? CacheLength;

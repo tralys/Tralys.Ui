@@ -79,6 +79,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
     T[] _removed = [];
     T[] _incoming = [];
     ListChangedHandler<T>? _changed;
+    ListChangedHandler<T>? _mirrors;
     bool _raising;
     ObserverSet _observers;
     int[] _targets = [];
@@ -135,7 +136,16 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
     {
         ArgumentNullException.ThrowIfNull(handler);
         _changed += handler;
-        return new Subscription(this, handler);
+        return new Subscription(this, handler, mirror: false);
+    }
+
+    /// <summary>Tells <paramref name="handler"/>, a framework view of this list, of every change once the list's
+    /// observers have heard and before anything an app subscribed does, so no app handler that throws keeps it from
+    /// the change.</summary>
+    internal IDisposable Mirror(ListChangedHandler<T> handler)
+    {
+        _mirrors += handler;
+        return new Subscription(this, handler, mirror: true);
     }
 
     public void Add(T item) => Insert(_count, item);
@@ -672,8 +682,25 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         _raising = true;
         try
         {
+            var change = new ListChange<T>(kind, oldIndex, newIndex, oldItems, newItems);
             _observers.Notify(this, Shape);
-            _changed?.Invoke(this, new ListChange<T>(kind, oldIndex, newIndex, oldItems, newItems));
+            if (_mirrors is { } mirrors)
+            {
+                try
+                {
+                    UserCode.Count();
+                    mirrors(this, change);
+                }
+                catch (Exception fault) when (UserCode.Claim(fault)) { }
+            }
+            if (_changed is not { } changed)
+                return;
+            try
+            {
+                UserCode.Count();
+                changed(this, change);
+            }
+            catch (Exception fault) when (UserCode.Claim(fault)) { }
         }
         finally
         {
@@ -724,7 +751,8 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
             array = new TElement[Math.Max(needed, array.Length * 2)];
     }
 
-    sealed class Subscription(ObservableList<T> list, ListChangedHandler<T> handler) : IDisposable
+    sealed class Subscription(ObservableList<T> list, ListChangedHandler<T> handler, bool mirror)
+        : IDisposable
     {
         ObservableList<T>? _list = list;
 
@@ -732,7 +760,10 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         {
             if (_list is null)
                 return;
-            _list._changed -= handler;
+            if (mirror)
+                _list._mirrors -= handler;
+            else
+                _list._changed -= handler;
             _list = null;
         }
     }

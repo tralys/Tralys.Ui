@@ -118,7 +118,7 @@ internal sealed class ToastTimer
         if (_ticking)
             return;
         _ticking = true;
-        view.Context.Dispatcher.Post(this, static t => t.OnTick());
+        view.Context.Dispatcher.Post(Callback.Of(this, static t => t.OnTick()));
     }
 
     void OnTick()

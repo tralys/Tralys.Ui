@@ -42,7 +42,7 @@ public sealed partial class DataTableTests
             .First(n => n.Kind == NodeKind.VirtualList);
         if (list.Scroller is not { } rows)
             throw new InvalidOperationException("The data table's rows have no scroller.");
-        return rows;
+        return rows.Handle;
     }
 
     static string? EmptyText(UiDriver driver)

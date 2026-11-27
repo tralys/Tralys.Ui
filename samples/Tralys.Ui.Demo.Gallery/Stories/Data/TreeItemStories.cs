@@ -94,12 +94,17 @@ static class TreeItemStories
                     itemKey: Branch.Key,
                     row: FlatRow,
                     scroll: scroll,
+                    gutter: new ScrollGutter(ScrollAreaBar.Space),
                     grow: 1
                 );
                 ui.ScrollAreaBar(
                     handle: scroll,
                     vertical: true,
-                    shown: ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing
+                    shown: ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
+                    position: Position.Absolute,
+                    top: 0f,
+                    right: 0f,
+                    bottom: 0f
                 );
             }
         }

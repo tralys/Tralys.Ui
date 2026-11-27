@@ -173,7 +173,7 @@ static class EventsStories
     /// <see cref="Swaps"/>, which the slots read.</summary>
     internal sealed class CardBoard(State<int> swaps)
     {
-        public State<int> Swaps { get; } = swaps;
+        public State<int> Swaps = swaps;
 
         public int[] Order { get; } = [0, 1, 2, 3, 4, 5];
 

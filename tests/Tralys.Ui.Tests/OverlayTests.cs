@@ -15,6 +15,30 @@ public sealed class OverlayTests
     });
 
     [Test]
+    public async Task A_layer_that_opens_with_nothing_to_focus_takes_the_focus_once_its_content_has_a_stop()
+    {
+        var content = new Readiness();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Layer(autoFocus: true))
+                if (content.Ready)
+                    using (ui.Box(focusable: true, width: 40, height: 20, id: "stop")) { }
+        });
+        var before = driver.Focused;
+
+        content.Ready = true;
+        driver.Rerender();
+
+        await Assert.That(before).IsNull();
+        await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("stop"));
+    }
+
+    sealed class Readiness
+    {
+        public bool Ready;
+    }
+
+    [Test]
     public async Task A_layer_root_tells_its_tier_hit_dismissal_and_whether_it_is_modal_and_other_nodes_none()
     {
         using var driver = UiDriver.Render(static ui =>

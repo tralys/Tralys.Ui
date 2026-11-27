@@ -13,13 +13,13 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UiCallAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Unnamed = Descriptors.Error(
+    static readonly DiagnosticDescriptor Unnamed = Descriptors.Correctness(
         "TRL3007",
         "A ui call argument is not named",
         "Name this argument '{0}:'; only a call's one required argument, when it comes first, may go unnamed"
     );
 
-    static readonly DiagnosticDescriptor PlacedRoot = Descriptors.Error(
+    static readonly DiagnosticDescriptor PlacedRoot = Descriptors.Correctness(
         "TRL3008",
         "A component places its own root",
         "'{0}:' places '{1}''s root, but placement belongs to the component's caller"

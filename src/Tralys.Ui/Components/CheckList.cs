@@ -118,12 +118,7 @@ public sealed partial class CheckList<TItem> : Component<CheckListProps<TItem>>
                 ui.Box(
                     direction: Direction.Column,
                     gap: 8f,
-                    padding: new Thickness(
-                        0f,
-                        0f,
-                        ListBarParts.Space(scroll, ScrollbarVisibility.Auto),
-                        0f
-                    ),
+                    gutter: ListBarParts.Gutter,
                     overflow: Overflow.ScrollY,
                     scroll: scroll,
                     panning: Panning.VerticalOnly,
@@ -245,7 +240,8 @@ public sealed class CheckListFilter
     public void Commit()
     {
         _applied.CopyFrom(_checked);
-        Applied?.Invoke(this, EventArgs.Empty);
+        if (Applied is { } applied)
+            UserCode.Run((this, applied), static a => a.applied(a.Item1, EventArgs.Empty));
     }
 
     /// <summary>Checks the applied keys, and only those.</summary>

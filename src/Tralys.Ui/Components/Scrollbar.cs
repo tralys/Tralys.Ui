@@ -81,33 +81,23 @@ public sealed class Scrollbar : Component<ScrollbarProps>
         var value = float.IsFinite(p.Value) ? Math.Clamp(p.Value, min, max) : min;
         var viewport = float.IsFinite(p.ViewportSize) ? MathF.Max(0f, p.ViewportSize) : 0f;
         var range = max - min;
-        var bar = ui.Remember(
-            (
-                Track: ui.Ref(),
-                Grip: ui.Ref(),
-                BackArrow: ui.Ref(),
-                ForwardArrow: ui.Ref(),
-                BackPage: ui.Ref(),
-                ForwardPage: ui.Ref()
-            ),
-            static parts =>
-                ScrollbarModel.Rent(
-                    parts.Track,
-                    parts.Grip,
-                    parts.BackArrow,
-                    parts.ForwardArrow,
-                    parts.BackPage,
-                    parts.ForwardPage
-                )
-        );
-        bar.Host = ui.Self(p);
-        bar.Shown = value;
-        bar.Min = min;
-        bar.Max = max;
-        bar.Vertical = vertical;
-        ui.Effect(bar, 0, static (b, _, cx) => b.View = cx.View);
+        var bar = ui.Model<ScrollbarModel>();
+        ref var d = ref bar.Data;
+        d.Track = ui.Ref();
+        d.Grip = ui.Ref();
+        d.BackArrow = ui.Ref();
+        d.ForwardArrow = ui.Ref();
+        d.BackPage = ui.Ref();
+        d.ForwardPage = ui.Ref();
+        d.Host = ui.Self(p);
+        d.Shown = value;
+        d.Min = min;
+        d.Max = max;
+        d.Vertical = vertical;
+        bar.Drag.Moved = bar.Moved;
+        ui.Effect(bar, 0, static (b, _, cx) => b.Data.View = cx.View);
         var shortest = t.Metrics(ComponentSize.Xs).Height;
-        var length = vertical ? bar.Track.Size.Height : bar.Track.Size.Width;
+        var length = vertical ? d.Track.Size.Height : d.Track.Size.Width;
         var direction = vertical ? Direction.Column : Direction.Row;
         using (
             ui.Box(
@@ -124,7 +114,7 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                 onStep: bar.LineBack,
                 onPress: bar.LineBackDown,
                 onRelease: bar.Release,
-                nodeRef: bar.BackArrow
+                nodeRef: d.BackArrow
             );
             using (
                 ui.Box(
@@ -132,45 +122,63 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                     grow: 1f,
                     width: vertical ? Breadth : Length.Auto,
                     height: vertical ? Length.Auto : Breadth,
-                    nodeRef: bar.Track
+                    minWidth: vertical ? Length.Auto : 0f,
+                    minHeight: vertical ? 0f : Length.Auto,
+                    nodeRef: d.Track
                 )
             )
             {
                 if (range > 0f)
                 {
                     var share = (value - min) / range;
-                    var grip = viewport / (range + viewport);
-                    var rest = 1f - grip;
+                    var grip = MathF.Min(
+                        length,
+                        MathF.Max(
+                            length * viewport / (range + viewport),
+                            length > shortest ? shortest : 0f
+                        )
+                    );
+                    var start = (length - grip) * share;
+                    var end = start + grip;
                     using (
                         ui.Box(
-                            grow: rest * share,
+                            position: Position.Absolute,
+                            left: 0f,
+                            top: 0f,
+                            width: vertical ? Length.Full : start,
+                            height: vertical ? start : Length.Full,
                             onClick: bar.PageBack,
                             pressMode: PressMode.Press,
                             focusable: false,
                             onPointerDown: bar.PageBackDown,
                             onPointerUp: bar.Release,
                             onPointerCancel: bar.Release,
-                            nodeRef: bar.BackPage
+                            nodeRef: d.BackPage
                         )
                     ) { }
                     ui.ScrollbarThumb(
                         drag: bar.Drag,
                         vertical: vertical,
-                        minLength: length == 0f || length > shortest ? shortest : 0f,
-                        nodeRef: bar.Grip,
-                        grow: grip,
-                        basis: 0f
+                        nodeRef: d.Grip,
+                        length: grip,
+                        position: Position.Absolute,
+                        left: vertical ? 0f : start,
+                        top: vertical ? start : 0f
                     );
                     using (
                         ui.Box(
-                            grow: rest * (1f - share),
+                            position: Position.Absolute,
+                            left: vertical ? 0f : end,
+                            top: vertical ? end : 0f,
+                            width: vertical ? Length.Full : length - end,
+                            height: vertical ? length - end : Length.Full,
                             onClick: bar.PageForward,
                             pressMode: PressMode.Press,
                             focusable: false,
                             onPointerDown: bar.PageForwardDown,
                             onPointerUp: bar.Release,
                             onPointerCancel: bar.Release,
-                            nodeRef: bar.ForwardPage
+                            nodeRef: d.ForwardPage
                         )
                     ) { }
                 }
@@ -180,7 +188,7 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                 onStep: bar.LineForward,
                 onPress: bar.LineForwardDown,
                 onRelease: bar.Release,
-                nodeRef: bar.ForwardArrow
+                nodeRef: d.ForwardArrow
             );
         }
     }
@@ -204,7 +212,7 @@ internal readonly record struct ScrollbarArrowProps
 
     public Handler<PointerEvent> OnRelease { get; init; }
 
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 }
 
 internal sealed class ScrollbarArrow : Component<ScrollbarArrowProps>
@@ -283,9 +291,10 @@ internal readonly record struct ScrollbarThumbProps
 
     public bool Vertical { get; init; }
 
-    public float MinLength { get; init; }
+    /// <summary>Its length along the bar; across, it fills the track.</summary>
+    public float Length { get; init; }
 
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 }
 
 internal sealed class ScrollbarThumb : Component<ScrollbarThumbProps>
@@ -300,8 +309,8 @@ internal sealed class ScrollbarThumb : Component<ScrollbarThumbProps>
         var drag = p.Drag;
         using (
             ui.Box(
-                minWidth: p.Vertical ? Length.Auto : p.MinLength,
-                minHeight: p.Vertical ? p.MinLength : Length.Auto,
+                width: p.Vertical ? Length.Full : p.Length,
+                height: p.Vertical ? p.Length : Length.Full,
                 radius: t.Radius(RadiusToken.Md),
                 background: ui.Animate(color),
                 onPointerDown: drag?.Down ?? default,
@@ -315,141 +324,92 @@ internal sealed class ScrollbarThumb : Component<ScrollbarThumbProps>
 }
 
 [FramePath]
-internal sealed class ScrollbarModel : IDisposable
+internal sealed class ScrollbarModel : UiModel<ScrollbarModel.Values>
 {
     const float LineStep = 16f;
     const float Delay = 0.25f;
     const float LineInterval = 0.05f;
     const float PageInterval = 0.1f;
 
-    internal readonly Callback LineBack;
-    internal readonly Callback LineForward;
-    internal readonly Callback PageBack;
-    internal readonly Callback PageForward;
-    internal readonly Handler<PointerEvent> LineBackDown;
-    internal readonly Handler<PointerEvent> LineForwardDown;
-    internal readonly Handler<PointerEvent> PageBackDown;
-    internal readonly Handler<PointerEvent> PageForwardDown;
-    internal readonly Handler<PointerEvent> Release;
     internal readonly ThumbDrag Drag = new();
-    internal Host<ScrollbarProps> Host;
-    internal NodeRef Track;
-    internal NodeRef Grip;
-    internal NodeRef BackArrow;
-    internal NodeRef ForwardArrow;
-    internal NodeRef BackPage;
-    internal NodeRef ForwardPage;
-    internal UiView? View;
-    internal float Shown;
-    internal float Min;
-    internal float Max;
-    internal bool Vertical;
-    ScrollbarStep _held;
-    bool _holding;
-    bool _ticking;
-    TimeSpan _next;
 
-    ScrollbarModel(
-        NodeRef track,
-        NodeRef grip,
-        NodeRef backArrow,
-        NodeRef forwardArrow,
-        NodeRef backPage,
-        NodeRef forwardPage
-    )
-    {
-        Track = track;
-        Grip = grip;
-        BackArrow = backArrow;
-        ForwardArrow = forwardArrow;
-        BackPage = backPage;
-        ForwardPage = forwardPage;
-        LineBack = Callback.Of(this, static b => b.Step(ScrollbarStep.LineDecrease));
-        LineForward = Callback.Of(this, static b => b.Step(ScrollbarStep.LineIncrease));
-        PageBack = Callback.Of(this, static b => b.Step(ScrollbarStep.PageDecrease));
-        PageForward = Callback.Of(this, static b => b.Step(ScrollbarStep.PageIncrease));
-        LineBackDown = Handler<PointerEvent>.Of(
+    internal Callback LineBack => Callback.Of(this, static b => b.Step(ScrollbarStep.LineDecrease));
+
+    internal Callback LineForward =>
+        Callback.Of(this, static b => b.Step(ScrollbarStep.LineIncrease));
+
+    internal Callback PageBack => Callback.Of(this, static b => b.Step(ScrollbarStep.PageDecrease));
+
+    internal Callback PageForward =>
+        Callback.Of(this, static b => b.Step(ScrollbarStep.PageIncrease));
+
+    internal Handler<PointerEvent> LineBackDown =>
+        Handler<PointerEvent>.Of(
             this,
             static (b, ref e) => b.Hold(ScrollbarStep.LineDecrease, ref e)
         );
-        LineForwardDown = Handler<PointerEvent>.Of(
+
+    internal Handler<PointerEvent> LineForwardDown =>
+        Handler<PointerEvent>.Of(
             this,
             static (b, ref e) => b.Hold(ScrollbarStep.LineIncrease, ref e)
         );
-        PageBackDown = Handler<PointerEvent>.Of(
+
+    internal Handler<PointerEvent> PageBackDown =>
+        Handler<PointerEvent>.Of(
             this,
             static (b, ref e) => b.Hold(ScrollbarStep.PageDecrease, ref e)
         );
-        PageForwardDown = Handler<PointerEvent>.Of(
+
+    internal Handler<PointerEvent> PageForwardDown =>
+        Handler<PointerEvent>.Of(
             this,
             static (b, ref e) => b.Hold(ScrollbarStep.PageIncrease, ref e)
         );
-        Release = Handler<PointerEvent>.Of(this, static (b, ref e) => b._holding = false);
-        Drag.Moved = Callback<Vector2>.Of(this, static (b, moved) => b.Dragged(moved));
-    }
 
-    internal static ScrollbarModel Rent(
-        NodeRef track,
-        NodeRef grip,
-        NodeRef backArrow,
-        NodeRef forwardArrow,
-        NodeRef backPage,
-        NodeRef forwardPage
-    )
-    {
-        if (Pool<ScrollbarModel>.TryRent() is not { } model)
-            return new ScrollbarModel(track, grip, backArrow, forwardArrow, backPage, forwardPage);
-        model.Track = track;
-        model.Grip = grip;
-        model.BackArrow = backArrow;
-        model.ForwardArrow = forwardArrow;
-        model.BackPage = backPage;
-        model.ForwardPage = forwardPage;
-        return model;
-    }
+    internal Handler<PointerEvent> Release =>
+        Handler<PointerEvent>.Of(this, static (b, ref e) => b.Data.Holding = false);
 
-    // A tick still posted keeps its flag, so it serves whichever bar rents the model next.
-    public void Dispose()
-    {
-        Host = default;
-        View = null;
-        _holding = false;
-        Drag.Reset();
-        Pool<ScrollbarModel>.Return(this);
-    }
+    internal Callback<Vector2> Moved =>
+        Callback<Vector2>.Of(this, static (b, moved) => b.Dragged(moved));
+
+    protected override void Reset() => Drag.Reset();
 
     void Step(ScrollbarStep step)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var d = ref Data;
+        ref readonly var p = ref d.Host.Props;
         var line = p.LineStep ?? LineStep;
         var page = p.PageStep ?? MathF.Max(0f, p.ViewportSize);
         var to = step switch
         {
-            ScrollbarStep.LineDecrease => Shown - line,
-            ScrollbarStep.LineIncrease => Shown + line,
-            ScrollbarStep.PageDecrease => Shown - page,
-            _ => Shown + page,
+            ScrollbarStep.LineDecrease => d.Shown - line,
+            ScrollbarStep.LineIncrease => d.Shown + line,
+            ScrollbarStep.PageDecrease => d.Shown - page,
+            _ => d.Shown + page,
         };
         Report(to, step);
     }
 
     void Dragged(Vector2 moved)
     {
-        var track = Track.Size;
-        var grip = Grip.Size;
-        var room = Vertical ? track.Height - grip.Height : track.Width - grip.Width;
+        ref readonly var d = ref Data;
+        var track = d.Track.Size;
+        var grip = d.Grip.Size;
+        var room = d.Vertical ? track.Height - grip.Height : track.Width - grip.Width;
         if (!(room > 0f))
             return;
-        var along = Vertical ? moved.Y : moved.X;
-        Report(Shown + along * (Max - Min) / room, ScrollbarStep.Thumb);
+        var along = d.Vertical ? moved.Y : moved.X;
+        Report(d.Shown + along * (d.Max - d.Min) / room, ScrollbarStep.Thumb);
     }
 
     void Report(float to, ScrollbarStep step)
     {
-        var value = float.IsFinite(to) ? Math.Clamp(to, Min, Max) : Min;
-        if (step == ScrollbarStep.Thumb && value == Shown)
+        ref readonly var d = ref Data;
+        var value = float.IsFinite(to) ? Math.Clamp(to, d.Min, d.Max) : d.Min;
+        if (step == ScrollbarStep.Thumb && value == d.Shown)
             return;
-        Host.Props.OnValueChange.Invoke(new ScrollbarChange(value, step));
+        d.Host.Props.OnValueChange.Invoke(new ScrollbarChange(value, step));
     }
 
     void Hold(ScrollbarStep step, ref PointerEvent e)
@@ -457,51 +417,74 @@ internal sealed class ScrollbarModel : IDisposable
         if (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             return;
         e.Capture();
-        _held = step;
-        _holding = true;
-        if (View is not { } view)
+        ref var d = ref Data;
+        d.Held = step;
+        d.Holding = true;
+        if (d.View is not { } view)
             return;
-        _next = view.Context.Now + TimeSpan.FromSeconds(Delay);
+        d.Next = view.Context.Now + TimeSpan.FromSeconds(Delay);
         Tick(view);
     }
 
     void OnTick()
     {
-        _ticking = false;
-        if (!_holding || !Host.IsMounted || View is not { } view)
+        ref var d = ref Data;
+        d.Ticking = false;
+        if (!d.Holding || !d.Host.IsMounted || d.View is not { } view)
         {
-            _holding = false;
+            d.Holding = false;
             return;
         }
-        var part = _held switch
+        var part = d.Held switch
         {
-            ScrollbarStep.LineDecrease => BackArrow.Node,
-            ScrollbarStep.LineIncrease => ForwardArrow.Node,
-            ScrollbarStep.PageDecrease => BackPage.Node,
-            _ => ForwardPage.Node,
+            ScrollbarStep.LineDecrease => d.BackArrow.Node,
+            ScrollbarStep.LineIncrease => d.ForwardArrow.Node,
+            ScrollbarStep.PageDecrease => d.BackPage.Node,
+            _ => d.ForwardPage.Node,
         };
         if (part is null || (part.States & InputStates.Disabled) != 0)
         {
-            _holding = false;
+            d.Holding = false;
             return;
         }
         var now = view.Context.Now;
-        if ((part.States & InputStates.Pressed) != 0 && now >= _next)
+        if ((part.States & InputStates.Pressed) != 0 && now >= d.Next)
         {
-            var interval = _held is ScrollbarStep.LineDecrease or ScrollbarStep.LineIncrease
+            var interval = d.Held is ScrollbarStep.LineDecrease or ScrollbarStep.LineIncrease
                 ? LineInterval
                 : PageInterval;
-            _next = now + TimeSpan.FromSeconds(interval);
-            Step(_held);
+            d.Next = now + TimeSpan.FromSeconds(interval);
+            Step(d.Held);
         }
         Tick(view);
     }
 
     void Tick(UiView view)
     {
-        if (_ticking || !_holding)
+        ref var d = ref Data;
+        if (d.Ticking || !d.Holding)
             return;
-        _ticking = true;
-        view.Context.Dispatcher.Post(this, static b => b.OnTick());
+        d.Ticking = true;
+        view.Context.Dispatcher.Post(Callback.Of(this, static b => b.OnTick()));
+    }
+
+    internal struct Values
+    {
+        public Host<ScrollbarProps> Host;
+        public NodeRef Track;
+        public NodeRef Grip;
+        public NodeRef BackArrow;
+        public NodeRef ForwardArrow;
+        public NodeRef BackPage;
+        public NodeRef ForwardPage;
+        public UiView? View;
+        public float Shown;
+        public float Min;
+        public float Max;
+        public bool Vertical;
+        public ScrollbarStep Held;
+        public bool Holding;
+        public bool Ticking;
+        public TimeSpan Next;
     }
 }

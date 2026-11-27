@@ -368,7 +368,7 @@ public sealed class ReconcileTests
                 using (ui.Box(id: "held")) { }
         });
         var held = driver.Get("held");
-        var handle = new NodeHandle(held);
+        var handle = held.Handle;
         shown = false;
         driver.Rerender();
         shown = true;

@@ -741,4 +741,44 @@ public sealed partial class AnalyzerTests
                 ("TRL3012", Harness.LineOf(source, "ui.Layout(algorithm")),
             ]);
     }
+
+    [Test]
+    public async Task Hooks_keep_formatted_text_only_as_a_bare_text_value()
+    {
+        const string source =
+            Preamble
+            + """
+                public readonly record struct Labelled(TextValue Label, int Count);
+
+                public sealed record Named(TextValue Name);
+
+                public sealed class Holder
+                {
+                    public TextValue Name;
+                }
+
+                public sealed class Texts : Component<CardProps>
+                {
+                    protected override void Render(Ui ui, in CardProps p)
+                    {
+                        var holder = ui.Remember(static () => new Holder());
+                        ui.Effect(holder, ui.Format($"{1}"), static (h, t, cx) => { });
+                        ui.Effect(holder, (Text: ui.Format($"{2}"), Count: 1), static (h, t, cx) => { });
+                        var labelled = ui.State(new Labelled(ui.Format($"{3}"), 1));
+                        ui.Effect(holder, new Named(ui.Format($"{4}")), static (h, t, cx) => { });
+                        ui.Effect(holder, holder, static (h, t, cx) => { });
+                    }
+                }
+                """;
+
+        var reported = await Harness.Analyze(new HookArgumentAnalyzer(), source);
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL3026", Harness.LineOf(source, "(Text: ui.Format")),
+                ("TRL3026", Harness.LineOf(source, "ui.State(new Labelled")),
+                ("TRL3026", Harness.LineOf(source, "new Named(")),
+            ]);
+    }
 }

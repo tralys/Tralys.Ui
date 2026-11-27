@@ -48,7 +48,8 @@ public sealed class ScrollingAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsGreaterThan(0f);
     }
 
@@ -57,7 +58,8 @@ public sealed class ScrollingAllocationTests
     {
         var area = new AreaFixture { ContentHeight = 100000f };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
 
         var down = driver.Hold(Bars.Arrow(driver, forward: true), settle: false);
         var downBytes = driver.WorstFrameBytes(static d => d.Frame());
@@ -77,7 +79,8 @@ public sealed class ScrollingAllocationTests
     {
         var area = new AreaFixture { ContentHeight = 2000f };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var held = driver.Hold(Bars.Thumb(driver));
         var moves = new Moves(held, new Vector2(0f, 2f));
         var seen = new Counter();
@@ -128,7 +131,8 @@ public sealed class ScrollingAllocationTests
     {
         var area = new AreaFixture { ContentHeight = 100000f };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollTo(null, 50000f);
         driver.Settle();
         var walk = new Walk(driver.Get("content"));
@@ -172,8 +176,10 @@ public sealed class ScrollingAllocationTests
         mouse.Release();
 
         await Assert.That(bytes).IsEqualTo(0L);
-        var header = await Assert.That(follow.Header).IsNotNull();
-        var lead = await Assert.That(follow.Lead).IsNotNull();
+        var header = follow.Header;
+        await Assert.That(header.IsNone).IsFalse();
+        var lead = follow.Lead;
+        await Assert.That(lead.IsNone).IsFalse();
         await Assert.That(header.Offset.X).IsEqualTo(lead.Offset.X);
     }
 
@@ -182,8 +188,10 @@ public sealed class ScrollingAllocationTests
     {
         var chat = new Chat();
         using var driver = chat.Render();
-        var handle = await Assert.That(chat.Handle).IsNotNull();
-        var first = await Assert.That(chat.First).IsNotNull();
+        var handle = chat.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
+        var first = chat.First;
+        await Assert.That(first.IsNone).IsFalse();
 
         var bytes = driver.WorstFrameBytes(
             (first, handle),
@@ -211,7 +219,8 @@ public sealed class ScrollingAllocationTests
     {
         var growing = new Growing();
         using var driver = growing.Render();
-        var tall = await Assert.That(growing.Tall).IsNotNull();
+        var tall = growing.Tall;
+        await Assert.That(tall.IsNone).IsFalse();
 
         var bytes = driver.WorstFrameBytes(
             tall,
@@ -383,7 +392,7 @@ internal sealed class Walk(Node target)
 /// <summary>A scroll area 100 high over content 50 or 1000 high.</summary>
 internal sealed class Growing
 {
-    public State<bool>? Tall;
+    public State<bool> Tall;
 
     public UiDriver Render() =>
         UiDriver.Render(
@@ -403,8 +412,8 @@ internal sealed class Chat
     const int Shown = 30;
     static readonly string[] Lines = Make();
 
-    public ScrollHandle? Handle;
-    public State<int>? First;
+    public ScrollHandle Handle;
+    public State<int> First;
 
     public UiDriver Render() =>
         UiDriver.Render(

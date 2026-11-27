@@ -18,7 +18,8 @@ internal enum Dirty : ushort
 }
 
 [FramePath]
-internal record struct LayoutStyle
+[Compared]
+internal partial record struct LayoutStyle
 {
     public Direction Direction;
     public FlexWrap Wrap;
@@ -30,6 +31,7 @@ internal record struct LayoutStyle
     public Thickness Padding;
     public Thickness Border;
     public Overflow Overflow;
+    public ScrollGutter Gutter;
     public byte QuarterTurns;
     public Length Width;
     public Length Height;
@@ -39,109 +41,91 @@ internal record struct LayoutStyle
     public Length MaxHeight;
     public float AspectRatio;
     public Size IntrinsicSize;
-
-    /// <summary>What <c>Equals</c> says, without copying either style.</summary>
-    public readonly bool Same(in LayoutStyle other) =>
-        Direction == other.Direction
-        && Wrap == other.Wrap
-        && Align == other.Align
-        && Justify == other.Justify
-        && AlignContent == other.AlignContent
-        && RowGap.Equals(other.RowGap)
-        && ColumnGap.Equals(other.ColumnGap)
-        && Padding == other.Padding
-        && Border == other.Border
-        && Overflow == other.Overflow
-        && QuarterTurns == other.QuarterTurns
-        && Width == other.Width
-        && Height == other.Height
-        && MinWidth == other.MinWidth
-        && MinHeight == other.MinHeight
-        && MaxWidth == other.MaxWidth
-        && MaxHeight == other.MaxHeight
-        && AspectRatio.Equals(other.AspectRatio)
-        && IntrinsicSize == other.IntrinsicSize;
 }
 
 [FramePath]
-internal record struct VisualStyle
+[Compared("DrawsLike", "CompositesLike", "CompositesLikeAtAnyOpacity")]
+internal partial record struct VisualStyle
 {
+    [Reads("DrawsLike")]
     public Paint Background;
+
+    [Reads("DrawsLike")]
     public Paint BorderPaint;
+
+    [Reads("DrawsLike", "CompositesLike", "CompositesLikeAtAnyOpacity")]
     public CornerRadius Radius;
+
+    [Reads("DrawsLike")]
     public BoxShadow Shadow;
+
+    [Reads("CompositesLike", "CompositesLikeAtAnyOpacity")]
     public Paint Mask;
+
+    [Reads("CompositesLike")]
     public float? Opacity;
+
+    [Reads("CompositesLike", "CompositesLikeAtAnyOpacity")]
     public Transform Transform;
+
+    [Reads("CompositesLike", "CompositesLikeAtAnyOpacity")]
     public Vector2? TransformOrigin;
-
-    /// <summary>What <c>Equals</c> says, without copying either style.</summary>
-    public readonly bool Same(in VisualStyle other) => DrawsLike(other) && CompositesLike(other);
-
-    public readonly bool DrawsLike(in VisualStyle other) =>
-        Background == other.Background
-        && BorderPaint == other.BorderPaint
-        && Radius == other.Radius
-        && Shadow == other.Shadow;
-
-    public readonly bool CompositesLike(in VisualStyle other) =>
-        Mask == other.Mask
-        && Nullable.Equals(Opacity, other.Opacity)
-        && Transform == other.Transform
-        && Nullable.Equals(TransformOrigin, other.TransformOrigin)
-        && Radius == other.Radius;
-
-    public readonly bool CompositesLikeAtAnyOpacity(in VisualStyle other) =>
-        Mask == other.Mask
-        && Transform == other.Transform
-        && Nullable.Equals(TransformOrigin, other.TransformOrigin)
-        && Radius == other.Radius;
 }
 
 [FramePath]
-internal record struct InheritStyle
+[Compared("StylesLike")]
+internal partial record struct InheritStyle
 {
+    [Reads("StylesLike")]
     public Paint Color;
+
+    [Reads("StylesLike")]
     public string? FontFamily;
+
+    [Reads("StylesLike")]
     public float FontSize;
+
+    [Reads("StylesLike")]
     public FontWeight FontWeight;
+
+    [Reads("StylesLike")]
     public FontStyle? FontStyle;
+
+    [Reads("StylesLike")]
     public float LineHeight;
+
+    [Reads("StylesLike")]
     public float? LetterSpacing;
+
+    [Reads("StylesLike")]
     public bool? TabularDigits;
+
+    [Reads("StylesLike")]
     public TextAlign TextAlign;
+
+    [Reads("StylesLike")]
     public TextVariant? TextVariant;
+
+    [Reads("StylesLike")]
     public PointerEvents PointerEvents;
+
+    [Reads]
     public bool Disabled;
+
+    [Reads("StylesLike")]
     public Theme? Theme;
+
+    [Reads("StylesLike")]
     public Density? Density;
+
+    [Reads]
     public InputStates ForceStates;
+
+    [Reads]
     public Type? ForceStatesOn;
 
     public readonly InputStates ForcedInside =>
         ForceStatesOn is null ? ForceStates : InputStates.None;
-
-    /// <summary>What <c>Equals</c> says, without copying either style.</summary>
-    public readonly bool Same(in InheritStyle other) =>
-        StylesLike(other)
-        && Disabled == other.Disabled
-        && ForceStates == other.ForceStates
-        && ForceStatesOn == other.ForceStatesOn;
-
-    public readonly bool StylesLike(in InheritStyle other) =>
-        Color == other.Color
-        && string.Equals(FontFamily, other.FontFamily, StringComparison.Ordinal)
-        && FontSize.Equals(other.FontSize)
-        && FontWeight == other.FontWeight
-        && FontStyle == other.FontStyle
-        && LineHeight.Equals(other.LineHeight)
-        && Nullable.Equals(LetterSpacing, other.LetterSpacing)
-        && TabularDigits == other.TabularDigits
-        && TextAlign == other.TextAlign
-        && TextVariant == other.TextVariant
-        && PointerEvents == other.PointerEvents
-        && ReferenceEquals(Theme, other.Theme)
-        && Density == other.Density;
 }
 
 [FramePath]

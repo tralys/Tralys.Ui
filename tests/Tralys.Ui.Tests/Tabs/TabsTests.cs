@@ -95,7 +95,8 @@ public sealed class TabsTests
             new Size(300, 100)
         );
         driver.View.Context.SmoothScrolling = false;
-        var handle = await Assert.That(strip.Scroll).IsNotNull();
+        var handle = strip.Scroll;
+        await Assert.That(handle.IsNone).IsFalse();
         var overflows = handle.Extent.Width > handle.Viewport.Width;
 
         driver.Wheel(driver.Get("first"), new System.Numerics.Vector2(0f, -1f));
@@ -105,7 +106,7 @@ public sealed class TabsTests
 
     sealed class Strip
     {
-        public ScrollHandle? Scroll;
+        public ScrollHandle Scroll;
     }
 
     [Test]

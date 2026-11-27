@@ -295,6 +295,45 @@ public sealed class AllocationTests
     }
 
     [Test]
+    public async Task Handles_read_written_and_called_back_through_allocate_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            var count = ui.State(0);
+            var box = ui.Ref();
+            var scroll = ui.ScrollHandle();
+            using (ui.Box(direction: Direction.Column, gap: 4))
+            {
+                using (
+                    ui.Box(
+                        width: 40,
+                        height: 20,
+                        onClick: Callback.Of(model, count, static (m, c) => c.Value = m.Count),
+                        id: "box"
+                    )
+                ) { }
+                using (ui.Box(overflow: Overflow.ScrollY, height: 30, scroll: scroll))
+                using (ui.Box(height: 40 + count.Value % 3, nodeRef: box)) { }
+                ui.Text(ui.Format($"{box.Bounds.Height}{scroll.Offset.Y}{count.Peek}"));
+            }
+        });
+        var target = driver.Get("box");
+
+        var bytes = driver.WorstFrameBytes(
+            (Model: model, Target: target),
+            static (d, s) =>
+            {
+                s.Model.Count++;
+                d.Click(s.Target, settle: false);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task A_new_node_allocates_only_itself()
     {
         _ = new Node(NodeKind.Image);
@@ -378,7 +417,6 @@ public sealed class AllocationTests
                 );
             }
         });
-        driver.View.VerifiesFrames = true;
         var frames = new Patches(model);
 
         var bytes = driver.WorstFrameBytes(
@@ -392,9 +430,14 @@ public sealed class AllocationTests
             }
         );
 
+        for (var i = 0; i < 2; i++)
+        {
+            model.Count++;
+            driver.Frame();
+        }
+
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(frames.Wrong).IsEqualTo(0);
-        await Assert.That(driver.View.FrameDifference).IsNull();
     }
 
     sealed class Turns(Model model, Node after)

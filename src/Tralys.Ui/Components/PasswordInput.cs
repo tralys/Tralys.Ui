@@ -38,10 +38,10 @@ public readonly record struct PasswordInputProps
     public bool AutoFocus { get; init; }
 
     /// <summary>The field Enter moves the focus to, when it can take it, in place of submitting.</summary>
-    public NodeRef? Next { get; init; }
+    public NodeRef Next { get; init; }
 
     /// <summary>Bound to its text, the node that takes the focus.</summary>
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 
     public Callback OnSubmit { get; init; }
 

@@ -181,7 +181,6 @@ public sealed class PaintTests
             }
         });
         var view = driver.View;
-        view.VerifiesFrames = true;
         var list = new DrawList(new GradientRampAtlas());
         var changed = new List<bool> { view.Render(list), view.Render(list) };
 
@@ -196,7 +195,6 @@ public sealed class PaintTests
         await Assert
             .That(string.Join(" ", changed))
             .IsEqualTo("True False True False True False True False True False");
-        await Assert.That(view.FrameDifference).IsNull();
     }
 
     [Test]
@@ -265,7 +263,6 @@ public sealed class PaintTests
                 ui.Text("steady");
             }
         });
-        driver.View.VerifiesFrames = true;
 
         pips.Count = 4;
         driver.Frame();
@@ -276,7 +273,6 @@ public sealed class PaintTests
         driver.Frame();
 
         await Assert.That((more, nudged)).IsEqualTo((true, false));
-        await Assert.That(driver.View.FrameDifference).IsNull();
     }
 
     [Test]
@@ -312,7 +308,6 @@ public sealed class PaintTests
                 }
             }
         });
-        driver.View.VerifiesFrames = true;
         var patched = 0;
 
         for (var step = 1; step <= 12; step++)
@@ -326,7 +321,6 @@ public sealed class PaintTests
         }
 
         await Assert.That(patched).IsEqualTo(12);
-        await Assert.That(driver.View.FrameDifference).IsNull();
     }
 
     [Test]

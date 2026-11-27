@@ -8,7 +8,7 @@ public sealed partial class UiView
     ValueList<ShortcutHook> _shortcuts;
     ValueList<ActionScopeState> _scopes;
     ActionScopeState? _rootScope;
-    ValueList<NodeEntry> _actionBoxes;
+    ValueList<Held<Node>> _actionBoxes;
     ValueList<ActionInfo> _actionInfos;
 
     internal void AddShortcut(ShortcutHook hook) => _shortcuts.Add(hook);
@@ -72,11 +72,11 @@ public sealed partial class UiView
     {
         try
         {
+            UserCode.Count();
             return callback.CanRun;
         }
-        catch (Exception fault) when (Context.OnFault is not null)
+        catch (Exception fault) when (UserCode.Claim(fault))
         {
-            Context.OnFault(fault);
             return false;
         }
     }
@@ -130,6 +130,7 @@ public sealed partial class UiView
     /// <returns>Whether anything ran.</returns>
     public bool RunAction(UiAction action)
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         return action.Name is not null && RunActions(default, null, action);
     }
@@ -149,11 +150,8 @@ public sealed partial class UiView
         }
         for (var i = 0; i < _actionBoxes.Count; )
         {
-            var entry = _actionBoxes[i];
-            var node = entry.Node;
             if (
-                !node.IsMounted
-                || node.Generation != entry.Generation
+                _actionBoxes[i].Item is not { IsMounted: true } node
                 || node.Interaction?.Props.Action is not { Name: not null } action
             )
             {

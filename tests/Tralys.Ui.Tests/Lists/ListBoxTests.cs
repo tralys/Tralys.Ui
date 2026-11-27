@@ -273,7 +273,8 @@ public sealed class ListBoxTests
             new Size(400, 300)
         );
 
-        var handle = await Assert.That(scroll.Handle).IsNotNull();
+        var handle = scroll.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollTo(null, 300f);
         driver.Settle();
         shelf.Reverse();
@@ -504,5 +505,5 @@ public sealed class ListBoxTests
 
 internal sealed class ScrollHolder
 {
-    public ScrollHandle? Handle;
+    public ScrollHandle Handle;
 }

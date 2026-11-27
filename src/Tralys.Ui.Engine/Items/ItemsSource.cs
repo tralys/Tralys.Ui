@@ -230,7 +230,7 @@ sealed class ListItemsSource<T>(IReadOnlyList<T> items) : ItemsSourceAdapter<T>(
 sealed class TrackedItemsSource<T> : ChangingItemsSource<T>
 {
     public TrackedItemsSource(Tralys.Ui.Mvvm.ObservableList<T> list)
-        : base(list) => list.Subscribe(OnChanged);
+        : base(list) => list.Mirror(OnChanged);
 
     [FramePath]
     protected override void Track() { }

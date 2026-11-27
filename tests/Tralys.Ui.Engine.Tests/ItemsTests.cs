@@ -24,6 +24,22 @@ public sealed class ItemsTests
         await Assert.That(newcomer.Told).IsEqualTo(1);
     }
 
+    [Test]
+    public async Task ATrackedSource_HearsOfAChange_BeforeASubscriberThatThrows()
+    {
+        var list = new ObservableList<string>();
+        using var throwing = list.Subscribe(
+            static (_, in _) => throw new InvalidOperationException()
+        );
+        var items = ItemsSource.From(list);
+        var counter = new Counter(null);
+        items.AddListener(counter);
+
+        await Assert.That(() => list.Add("first")).Throws<InvalidOperationException>();
+        await Assert.That(counter.Told).IsEqualTo(1);
+        await Assert.That(items.Count).IsEqualTo(1);
+    }
+
     sealed class Counter(Counter? successor) : IItemsSourceListener
     {
         Counter? _successor = successor;

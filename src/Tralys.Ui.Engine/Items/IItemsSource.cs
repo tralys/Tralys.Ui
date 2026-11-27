@@ -17,8 +17,10 @@ public interface IItemsSource
     [FramePath]
     int IndexOf(object? item);
 
+    [Trusted]
     void AddListener(IItemsSourceListener listener);
 
+    [Trusted]
     void RemoveListener(IItemsSourceListener listener);
 }
 
@@ -28,6 +30,7 @@ public interface IItemsSourceListener
     /// <summary>Runs after <paramref name="source"/> changed as <paramref name="change"/> says. It does not change the
     /// source, whose other listeners have yet to hear of this change; a change that follows from it is posted.</summary>
     [FramePath]
+    [UserCode]
     void OnItemsChanged(IItemsSource source, in ItemsChange change);
 }
 

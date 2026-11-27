@@ -65,10 +65,10 @@ public readonly record struct NumberInputProps
     public bool AutoFocus { get; init; }
 
     /// <summary>The field Enter moves the focus to, when it can take it, in place of submitting.</summary>
-    public NodeRef? Next { get; init; }
+    public NodeRef Next { get; init; }
 
     /// <summary>Bound to its text, the node that takes the focus.</summary>
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 
     /// <summary>Runs on Enter with the value the field settled to.</summary>
     public Callback<double> OnSubmit { get; init; }
@@ -100,7 +100,7 @@ public sealed class NumberInput : Component<NumberInputProps>
             static hooks => new NumberInputModel(hooks.Text, hooks.Field, hooks.Rewrites)
         );
         model.Host = ui.Self(p);
-        model.Text = p.NodeRef ?? own;
+        model.Text = p.NodeRef.IsNone ? own : p.NodeRef;
         var focused = ui.IsFocusWithin;
         ui.Effect(model, focused, static (m, focused, _) => m.FocusMoved(focused));
         var pad =

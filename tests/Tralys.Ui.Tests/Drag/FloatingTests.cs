@@ -347,7 +347,8 @@ public sealed class FloatingTests
         driver.Wheel(driver.Get("scrolled"), new Vector2(0f, -1f));
 
         await Assert.That(scrolled).IsEqualTo(new Rect(0f, 30f, 200f, 70f));
-        var content = await Assert.That(board.ContentScroll).IsNotNull();
+        var content = board.ContentScroll;
+        await Assert.That(content.IsNone).IsFalse();
         await Assert.That(content.Offset.Y).IsGreaterThan(0f);
     }
 
@@ -385,12 +386,12 @@ internal sealed class FloatBoard
     public float AreaHeight = 300f;
     public Size Content;
     public float ScrolledHeight;
-    public ScrollHandle? ContentScroll;
+    public ScrollHandle ContentScroll;
     public Vector2 Offset;
     public readonly Counter Clicks = new();
     public readonly List<Rect> Commits = [];
     public readonly List<DragPhase> Drags = [];
-    State<Rect>? _state;
+    State<Rect> _state;
     readonly Callback<Rect> _change;
     readonly Callback<Rect> _commit;
     readonly Handler<DragEvent> _drag;
@@ -405,9 +406,9 @@ internal sealed class FloatBoard
                 if (b.Kept)
                     return;
                 b.Bounds = r;
-                if (b._state is not { } state)
+                if (b._state.IsNone)
                     throw new InvalidOperationException("The board moved before it rendered.");
-                state.Value = r;
+                b._state.Value = r;
             }
         );
         _commit = Callback<Rect>.Of(this, static (b, r) => b.Commits.Add(r));

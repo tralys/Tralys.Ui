@@ -373,11 +373,19 @@ public sealed partial class DrawList
         if (Replaying)
         {
             ReplayTrack(layer, device);
+            _patchContent = _patchTracked ? _patchContent.Union(device) : device;
+            _patchTracked = true;
             return;
         }
 
         layer.Content = layer.Primitives == 0 ? device : layer.Content.Union(device);
         layer.Primitives++;
+        if (_openSpan >= 0)
+        {
+            ref var span = ref _spans[_openSpan];
+            span.Content = span.Tracked ? span.Content.Union(device) : device;
+            span.Tracked = true;
+        }
     }
 
     static uint Scale(uint rgba, float opacity)

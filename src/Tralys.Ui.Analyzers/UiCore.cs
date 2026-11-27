@@ -20,6 +20,13 @@ sealed class UiCore
         Slot = compilation.GetTypeByMetadataName("Tralys.Ui.Slot`1");
         Resettable = compilation.GetTypeByMetadataName("Tralys.Ui.IResettable");
         Equatable = compilation.GetTypeByMetadataName("System.IEquatable`1");
+        var handles = ImmutableDictionary.CreateBuilder<INamedTypeSymbol, string>(
+            SymbolEqualityComparer.Default
+        );
+        foreach (var (name, source) in HandleSources)
+            if (compilation.GetTypeByMetadataName(name) is { } handle)
+                handles[handle] = source;
+        Handles = handles.ToImmutable();
         var placement = compilation.GetTypeByMetadataName(UiShapes.Placement);
         Placement = placement is null
             ? ImmutableDictionary<string, ITypeSymbol>.Empty
@@ -48,6 +55,24 @@ sealed class UiCore
     public INamedTypeSymbol? Resettable { get; }
 
     public INamedTypeSymbol? Equatable { get; }
+
+    static readonly (string Name, string Source)[] HandleSources =
+    [
+        ("Tralys.Ui.State`1", "ui.State"),
+        ("Tralys.Ui.NodeRef", "ui.Ref"),
+        ("Tralys.Ui.ScrollHandle", "ui.ScrollHandle"),
+        ("Tralys.Ui.NodeHandle", "node.Handle"),
+        ("Tralys.Ui.Host`1", "ui.Self"),
+    ];
+
+    ImmutableDictionary<INamedTypeSymbol, string> Handles { get; }
+
+    /// <summary>Where a handle of <paramref name="type"/> comes from, or null when it is no ui handle.</summary>
+    public string? HandleSource(ITypeSymbol? type) =>
+        type is INamedTypeSymbol named
+        && Handles.TryGetValue(named.OriginalDefinition, out var source)
+            ? source
+            : null;
 
     public ImmutableDictionary<string, ITypeSymbol> Placement { get; }
 

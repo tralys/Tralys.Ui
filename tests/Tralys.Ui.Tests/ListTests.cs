@@ -105,7 +105,7 @@ public sealed class ListTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                if (requested.Scroll is null)
+                if (requested.Scroll.IsNone)
                 {
                     requested.Scroll = scroll;
                     scroll.ScrollToIndex(5000);
@@ -149,7 +149,8 @@ public sealed class ListTests
         }
         driver.Focus(driver.Get("list"));
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
         scroll.ScrollTo(null, 4400);
@@ -176,7 +177,8 @@ public sealed class ListTests
         var state = new ListState();
         using var driver = Render(lines, state);
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
         lines[0].Name = "renamed";
@@ -252,7 +254,8 @@ public sealed class ListTests
         var row = driver.Get("line 1");
         driver.Focus(row);
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
 
@@ -273,7 +276,8 @@ public sealed class ListTests
         var state = new ListState();
         using var driver = Render(lines, state);
         driver.Focus(driver.Get("line 1"));
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
 
@@ -291,7 +295,8 @@ public sealed class ListTests
         var state = new ListState();
         using var driver = Render(lines, state);
         driver.Focus(driver.Get("line 1"));
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
 
@@ -317,7 +322,8 @@ public sealed class ListTests
         var lines = Line.Many(1000);
         var state = new ListState();
         using var driver = Render(lines, state);
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 400);
         driver.Settle();
         var top = driver.Get("line 20").ViewBounds;
@@ -335,7 +341,8 @@ public sealed class ListTests
         var lines = Line.Many(1000);
         var state = new ListState();
         using var driver = Render(lines, state);
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 2000);
         driver.Settle();
 
@@ -356,7 +363,8 @@ public sealed class ListTests
         var state = new ListState();
         using var driver = Render(lines, state);
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollToIndex(600);
         driver.Settle();
 
@@ -538,6 +546,38 @@ public sealed class ListTests
         await Assert.That(state.Selection.Single).IsEqualTo((UiKey)1);
     }
 
+    [Test]
+    public async Task A_grid_left_to_its_own_width_is_its_columns_of_its_widest_cell_wide()
+    {
+        var lines = Line.Many(9);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Row, overflow: Overflow.ScrollX))
+                    ui.VirtualList(
+                        items: lines,
+                        itemKey: Line.ById,
+                        row: Squares,
+                        columns: 3,
+                        gap: 4,
+                        height: 100,
+                        id: "grid"
+                    );
+            },
+            View
+        );
+        driver.Settle();
+
+        await Assert.That(driver.Get("grid").ViewBounds.Width).IsEqualTo(3 * 20f + 2 * 4f);
+    }
+
+    static readonly Slot<Line> Squares = Slot<Line>.Of(
+        static (ui, _, _) =>
+        {
+            using (ui.Box(width: 20, height: 20)) { }
+        }
+    );
+
     static readonly Slot<Line> SpaceOnlyRows = Slot<Line>.Of(
         static (ui, line, _) =>
         {
@@ -584,7 +624,8 @@ public sealed class ListTests
             View
         );
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollToIndex(150);
         driver.Settle();
 
@@ -656,7 +697,8 @@ public sealed class ListTests
         );
         var before = driver.Get("list").ViewBounds.Width;
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 10000);
         driver.Settle();
 
@@ -834,7 +876,7 @@ public sealed class ListTests
         );
 
     [Test]
-    public async Task A_list_a_grids_auto_column_measures_with_no_height_limit_faults_once_realizes_only_the_rows_in_reach_and_goes_idle()
+    public async Task A_list_a_grids_auto_column_measures_with_no_height_limit_realizes_only_the_rows_in_reach_goes_idle_and_faults_nothing()
     {
         var lines = Line.Many(200);
         var seen = new HashSet<int>();
@@ -873,10 +915,35 @@ public sealed class ListTests
 
         driver.Frame();
 
-        await Assert.That(faults.Count).IsEqualTo(1);
-        await Assert.That(faults[0]).IsTypeOf<InvalidOperationException>();
+        await Assert.That(faults.Count).IsEqualTo(0);
         await Assert.That(seen.Max()).IsLessThan(20);
         await Assert.That(driver.Stats.Layouts).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task A_list_left_with_no_height_limit_faults_once()
+    {
+        var lines = Line.Many(50);
+        var faults = new List<Exception>();
+        var shown = false;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                if (!shown)
+                    return;
+                using (ui.Box(direction: Direction.Column, overflow: Overflow.ScrollY, height: 200))
+                    ui.VirtualList(items: lines, itemKey: Line.ById, row: Squares);
+            },
+            View
+        );
+        driver.View.Context.OnFault = faults.Add;
+        shown = true;
+        driver.Rerender();
+        driver.Settle();
+        driver.Frame();
+
+        await Assert.That(faults.Count).IsEqualTo(1);
+        await Assert.That(faults[0]).IsTypeOf<InvalidOperationException>();
     }
 
     [Test]
@@ -967,7 +1034,8 @@ public sealed class ListTests
         driver.Click(driver.Get("line 2"));
         driver.Focus(driver.Get("list"));
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 1500);
         driver.Settle();
         var far = Selected(driver.Get("list"));
@@ -1119,7 +1187,8 @@ public sealed class ListTests
         var lines = Line.Many(50);
         var state = new ListState();
         using var driver = Render(lines, state);
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         var before = scroll.Extent.Height;
 
         for (var i = 50; i < 60; i++)
@@ -1158,7 +1227,8 @@ public sealed class ListTests
             View
         );
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(1000, null);
         driver.Settle();
 
@@ -1174,7 +1244,8 @@ public sealed class ListTests
         var lines = Line.Many(1000);
         var state = new ListState();
         using var driver = Render(lines, state);
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 2000);
         driver.Settle();
         var top = driver.Get("line 100");
@@ -1211,7 +1282,8 @@ public sealed class ListTests
             },
             View
         );
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 3000);
         driver.Settle();
         var name = InView(driver);
@@ -1327,8 +1399,10 @@ public sealed class ListTests
             View
         );
 
-        var allScroll = await Assert.That(allState.Scroll).IsNotNull();
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var allScroll = allState.Scroll;
+        await Assert.That(allScroll.IsNone).IsFalse();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         all.Add(new Line { Id = 10, Name = "line 10" });
         allScroll.ScrollToIndex(10);
         stack.Settle();
@@ -1351,7 +1425,8 @@ public sealed class ListTests
         driver.Click(driver.Get("line 2"));
         var two = driver.Get("line 2");
 
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         driver.WindowFocus(false);
         scroll.ScrollTo(null, 1000);
         driver.Settle();
@@ -1381,7 +1456,8 @@ public sealed class ListTests
             lines[i].Height = 60;
         var state = new ListState();
         using var driver = Render(lines, state);
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 700);
         driver.Settle();
         var row = driver.Get("line 40");
@@ -1478,7 +1554,7 @@ internal sealed class Everything : ISelection
 
 internal sealed class ListState
 {
-    public ScrollHandle? Scroll;
+    public ScrollHandle Scroll;
     public IItemsSource<Line>? Items;
     public readonly SelectionSet Selection = new();
     public int Reports;

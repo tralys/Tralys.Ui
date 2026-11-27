@@ -28,7 +28,7 @@ public readonly record struct PanZoomProps
 
     /// <summary>The handle its pan is read and requested through, as a scroll area's: its offset runs from the outer
     /// edge of <see cref="BoundaryMargin"/> around the zoomed children; its own when null.</summary>
-    public ScrollHandle? Scroll { get; init; }
+    public ScrollHandle Scroll { get; init; }
 
     public Length Width { get; init; }
 
@@ -65,7 +65,7 @@ public sealed class PanZoom : Component<PanZoomProps>
             static hooks => new PanZoomModel(hooks.Own, hooks.Scroll, hooks.Root, hooks.Content)
         );
         model.Host = ui.Self(p);
-        model.Handle = p.Scroll ?? ownScroll;
+        model.Handle = p.Scroll.IsNone ? ownScroll : p.Scroll;
         ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
         var (min, max) = Range(p);
         var zoom = Math.Clamp(Valid(p.Zoom) ?? own.Value, min, max);
@@ -207,7 +207,7 @@ internal sealed class PanZoomModel
         _anchored = false;
         if (was == 0f)
         {
-            if (!Handle.HasRequest)
+            if (Handle.Cell is not { HasRequest: true })
                 Handle.ScrollTo(margin.Left, margin.Top);
             return;
         }
@@ -563,6 +563,6 @@ internal sealed class PanZoomModel
         if (_ticking || (!_coasting && _stick == default))
             return;
         _ticking = true;
-        view.Context.Dispatcher.Post(this, static m => m.OnTick());
+        view.Context.Dispatcher.Post(Callback.Of(this, static m => m.OnTick()));
     }
 }

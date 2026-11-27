@@ -1,40 +1,55 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using Tralys.Ui.Fonts;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Testing;
 
 /// <summary>Mounts UI on a view of its own and drives it as a host would: frames, input through real hit testing, and
-/// queries over the node tree. It belongs to the thread that made it.</summary>
+/// queries over the node tree. It belongs to the thread that made it. Every frame runs <see cref="UiChecks"/>, and
+/// <see cref="Dispose"/> mounts the root afresh with faults injected in place of calls of user code, and throws if the
+/// framework broke under them.</summary>
 public sealed partial class UiDriver : IDisposable
 {
+    const int MostFrames = 600;
+    const int FaultRuns = 8;
+
+    readonly Setup _setup;
+    readonly bool _sweeps;
     readonly UiContext _context;
     readonly TestHost _host = new();
     readonly GradientRampAtlas _ramps = new();
     readonly DrawList _list;
     TimeSpan _time;
     int _frame;
+    bool _disposed;
 
-    UiDriver(
-        Action<Ui> root,
-        Size size,
-        Theme? theme,
-        Density density,
-        float scale,
-        ITextureProvider? textures,
-        TextServices? text
-    )
+    UiDriver(Setup setup, Action<Exception>? onFault, bool sweeps, TimeProvider? time = null)
     {
-        _context = new UiContext(text ?? TestFonts.ForThisThread(), textures, theme, density);
-        View = new UiView(_context, _host, scale)
+        _setup = setup;
+        _sweeps = sweeps;
+        _context = new UiContext(
+            setup.Text ?? TestFonts.ForThisThread(),
+            setup.Textures,
+            setup.Theme,
+            setup.Density
+        )
         {
-            Size = size == default ? new Size(800f, 600f) : size,
+            OnFault = onFault,
+            ReducedMotion = !sweeps,
+        };
+        if (time is not null)
+            _context.Time = time;
+        UiChecks.Enable(_context);
+        View = new UiView(_context, _host, setup.Scale)
+        {
+            Size = setup.Size == default ? new Size(800f, 600f) : setup.Size,
         };
         _list = new DrawList(_ramps);
         _context.Advance(_time);
-        View.Mount(Slot.Of(root));
+        View.Mount(Slot.Of(setup.Root));
     }
 
     /// <summary>Mounts <paramref name="root"/>, lays it out and settles before returning.</summary>
@@ -57,7 +72,11 @@ public sealed partial class UiDriver : IDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(root);
-        var driver = new UiDriver(root, size, theme, density, scale, textures, text);
+        var driver = new UiDriver(
+            new Setup(root, size, theme, density, scale, textures, text),
+            onFault: null,
+            sweeps: true
+        );
         driver.Settle();
         return driver;
     }
@@ -183,7 +202,15 @@ public sealed partial class UiDriver : IDisposable
 
     /// <summary>Runs frames until two in a row leave nothing to do; a forever loop doesn't hold it up.</summary>
     /// <exception cref="InvalidOperationException">The view was still busy after <paramref name="maxFrames"/>.</exception>
-    public void Settle(int maxFrames = 600)
+    public void Settle(int maxFrames = MostFrames)
+    {
+        if (!Settled(maxFrames))
+            throw new InvalidOperationException(
+                $"The view was still busy after {maxFrames} frames."
+            );
+    }
+
+    bool Settled(int maxFrames)
     {
         var idle = 0;
         for (var i = 0; i < maxFrames; i++)
@@ -191,9 +218,9 @@ public sealed partial class UiDriver : IDisposable
             Frame();
             idle = !View.HasWork ? idle + 1 : 0;
             if (idle == 2)
-                return;
+                return true;
         }
-        throw new InvalidOperationException($"The view was still busy after {maxFrames} frames.");
+        return false;
     }
 
     /// <summary>The one node whose id is <paramref name="id"/>.</summary>
@@ -446,11 +473,137 @@ public sealed partial class UiDriver : IDisposable
         }
     }
 
+    /// <summary>Unmounts the root, then mounts it afresh on views of its own, once as it is and then with faults
+    /// injected in place of calls of user code, and throws if the framework broke under them, or if once the faults
+    /// stop and everything renders again, the view differs from the one mounted without them. A root whose own code
+    /// faults or throws mounted afresh is left unswept.</summary>
+    /// <exception cref="InvalidOperationException">Under an injected fault, a check failed or the framework threw, or
+    /// the view didn't come back.</exception>
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
         View.Dispose();
         _context.Dispose();
+        if (_sweeps)
+            SweepFaults();
     }
+
+    // A fault injected into the test's own run would skip code its asserts read, so the sweep mounts afresh.
+    void SweepFaults()
+    {
+        var faulted = false;
+        long calls;
+        long retried;
+        string clean;
+        var time = new FrozenTime(_context.Time.GetUtcNow(), _context.Time.LocalTimeZone);
+        try
+        {
+            UserCode.Inject(0, 0);
+            using (var twin = new UiDriver(_setup, _ => faulted = true, sweeps: false, time))
+            {
+                twin.Settled(MostFrames);
+                clean = twin.Shown();
+            }
+            calls = UserCode.Calls;
+            retried = UserCode.RetriedCalls;
+        }
+        catch (CheckFailure broken)
+        {
+            throw new InvalidOperationException(
+                $"Mounted afresh with no fault injected, the framework broke: {broken.Message}",
+                broken
+            );
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (faulted)
+            return;
+        SweepFaults(calls, retriedOnly: false, clean: null, time);
+        SweepFaults(retried, retriedOnly: true, clean, time);
+    }
+
+    // Only a call the framework makes again can promise the view comes back once the faults stop.
+    void SweepFaults(long calls, bool retriedOnly, string? clean, TimeProvider time)
+    {
+        var runs = (int)Math.Min(calls, FaultRuns);
+        var which = retriedOnly ? "retried call" : "call";
+        for (var first = 1; first <= runs; first++)
+        {
+            UserCode.Inject(first, runs, retriedOnly);
+            string? differs = null;
+            try
+            {
+                using var faulty = new UiDriver(_setup, static _ => { }, sweeps: false, time);
+                faulty.Settled(MostFrames);
+                UserCode.Inject(0, 0);
+                if (clean is not null)
+                {
+                    faulty.View.RerenderAll();
+                    faulty.View.RelayoutAll();
+                    faulty.Settled(MostFrames);
+                    differs = FirstDifference(clean, faulty.Shown());
+                }
+            }
+            catch (Exception broken)
+            {
+                throw new InvalidOperationException(
+                    $"Mounted afresh with a fault injected in place of {which} {first} of user code and of every {runs}th after it, the framework broke: {broken.Message}",
+                    broken
+                );
+            }
+            finally
+            {
+                UserCode.Inject(0, 0);
+            }
+            if (differs is not null)
+                throw new InvalidOperationException(
+                    $"Mounted afresh with a fault injected in place of {which} {first} of user code and of every {runs}th after it, then rendered again with none, the view differs from one mounted without faults: {differs}"
+                );
+        }
+    }
+
+    string Shown()
+    {
+        View.ForgetHistory();
+        Settled(MostFrames);
+        return $"{LayoutDump.Of(View).ToJson()}\n{DrawCommandStream.Of(View)}";
+    }
+
+    static string? FirstDifference(string expected, string actual)
+    {
+        var want = expected.Split('\n');
+        var got = actual.Split('\n');
+        for (var i = 0; i < Math.Max(want.Length, got.Length); i++)
+        {
+            var w = i < want.Length ? want[i] : "(nothing)";
+            var g = i < got.Length ? got[i] : "(nothing)";
+            if (w != g)
+                return $"line {i + 1} is '{g.Trim()}' where it was '{w.Trim()}'";
+        }
+        return null;
+    }
+
+    // Every twin reads one wall clock that never moves, so a view drawn from the time compares equal.
+    sealed class FrozenTime(DateTimeOffset now, TimeZoneInfo zone) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override TimeZoneInfo LocalTimeZone => zone;
+    }
+
+    sealed record Setup(
+        Action<Ui> Root,
+        Size Size,
+        Theme? Theme,
+        Density Density,
+        float Scale,
+        ITextureProvider? Textures,
+        TextServices? Text
+    );
 
     sealed class Pump : SynchronizationContext
     {
@@ -465,8 +618,8 @@ public sealed partial class UiDriver : IDisposable
 
         public void Run()
         {
-            foreach (var (callback, state) in _work.GetConsumingEnumerable())
-                callback(state);
+            foreach (var work in _work.GetConsumingEnumerable())
+                UserCode.Run(work, static w => w.Callback(w.State));
         }
     }
 }

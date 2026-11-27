@@ -89,7 +89,8 @@ public sealed class PanZoomTests
         await Assert.That(least).IsEqualTo(0.5f);
         await Assert.That(view.Zooms.Count).IsEqualTo(reports + 1);
         await Assert.That(view.Zooms[^1]).IsEqualTo(0.5f * MathF.Sqrt(1.1f)).Within(0.0001f);
-        var around = await Assert.That(outer.Outer).IsNotNull();
+        var around = outer.Outer;
+        await Assert.That(around.IsNone).IsFalse();
         await Assert.That(around.Offset).IsEqualTo(Vector2.Zero);
     }
 
@@ -337,7 +338,8 @@ public sealed class PanZoomTests
         var inner = new ScrollState();
         var view = new PanFixture { Inner = inner };
         using var driver = view.Render();
-        var scroll = await Assert.That(inner.Outer).IsNotNull();
+        var scroll = inner.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
         var list = driver.Get("list");
 
         driver.Drag(list, new Vector2(0f, -30f), PointerKind.Touch);
@@ -358,7 +360,8 @@ public sealed class PanZoomTests
         var outer = new ScrollState();
         var view = new PanFixture { Around = outer };
         using var driver = view.Render();
-        var around = await Assert.That(outer.Outer).IsNotNull();
+        var around = outer.Outer;
+        await Assert.That(around.IsNone).IsFalse();
         var root = driver.Get("pz");
 
         var turning = driver.Hold(root, PointerKind.Touch);
@@ -400,7 +403,8 @@ public sealed class PanZoomTests
         driver.Drag(driver.Get("pz"), new Vector2(-30f, -40f));
 
         await Assert.That(view.Offset(driver)).IsEqualTo(new Vector2(30f, 40f));
-        var around = await Assert.That(outer.Outer).IsNotNull();
+        var around = outer.Outer;
+        await Assert.That(around.IsNone).IsFalse();
         await Assert.That(around.Offset).IsEqualTo(Vector2.Zero);
     }
 
@@ -411,7 +415,8 @@ public sealed class PanZoomTests
         using var driver = view.Render();
         var started = view.Offset(driver);
 
-        var handle = await Assert.That(view.Handle).IsNotNull();
+        var handle = view.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollBy(new Vector2(-10f, 30f));
         driver.Settle();
 
@@ -484,7 +489,7 @@ internal sealed class PanFixture
     public bool WithGrid;
     public bool WithHandle;
     public Vector2? StartAt;
-    public ScrollHandle? Handle;
+    public ScrollHandle Handle;
     public ScrollState? Around;
     public bool DragToPan;
     public ScrollState? Inner;
@@ -525,8 +530,8 @@ internal sealed class PanFixture
     void View(Ui ui, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
         using var fragment = ui.Fragment(file: file, line: line);
-        Handle = WithHandle ? ui.ScrollHandle() : null;
-        if (Handle is not null && StartAt is { } at)
+        Handle = WithHandle ? ui.ScrollHandle() : default;
+        if (!Handle.IsNone && StartAt is { } at)
         {
             Handle.ScrollTo(at.X, at.Y);
             StartAt = null;

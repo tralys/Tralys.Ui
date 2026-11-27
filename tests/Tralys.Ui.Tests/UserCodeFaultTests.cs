@@ -1,0 +1,78 @@
+using Tralys.Ui.Testing;
+
+namespace Tralys.Ui.Tests;
+
+public sealed class UserCodeFaultTests
+{
+    [Test]
+    public async Task A_remembered_value_whose_make_throws_keeps_the_last_one_until_one_is_made()
+    {
+        var model = new Model();
+        var first = new Gate();
+        var second = new Gate { Fails = true };
+        var gate = first;
+        var shown = new List<Lease>();
+        using var driver = UiDriver.Render(ui =>
+        {
+            _ = model.Count;
+            shown.Add(
+                ui.Remember(
+                    gate,
+                    static g => g.Fails ? throw new InvalidOperationException() : new Lease()
+                )
+            );
+        });
+        var faults = new List<Exception>();
+        driver.View.Context.OnFault = faults.Add;
+
+        gate = second;
+        model.Count = 1;
+        driver.Settle();
+        second.Fails = false;
+        model.Count = 2;
+        driver.Settle();
+
+        await Assert.That(faults.Count).IsEqualTo(1);
+        await Assert.That(shown[^1].Disposed).IsFalse();
+        await Assert.That(shown[0].Disposed).IsTrue();
+    }
+
+    [Test]
+    public async Task A_remembered_value_whose_dispose_throws_goes_to_on_fault_and_the_rest_are_still_disposed()
+    {
+        var model = new Model { Remember = true };
+        var kept = new Lease();
+        using var driver = UiDriver.Render(ui =>
+        {
+            if (!model.Remember)
+                return;
+            ui.Remember(kept, static k => k);
+            ui.Remember(static () => new Throwing());
+        });
+        var faults = new List<Exception>();
+        driver.View.Context.OnFault = faults.Add;
+
+        model.Remember = false;
+        driver.Settle();
+
+        await Assert.That(faults.Count).IsEqualTo(1);
+        await Assert.That(kept.Disposed).IsTrue();
+    }
+
+    sealed class Gate
+    {
+        public bool Fails;
+    }
+
+    sealed class Lease : IDisposable
+    {
+        public bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    sealed class Throwing : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException();
+    }
+}

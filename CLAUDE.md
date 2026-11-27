@@ -25,7 +25,8 @@ consumer-facing, and relative links break there. This file covers working in the
 ## Zero allocation per frame
 
 - Code that runs every frame carries `[FramePath]`, on the member or its type. TRL2001–2006 then reject LINQ,
-  iterators, `params` arrays, string concatenation, capturing lambdas and boxing. Restructure; never suppress.
+  iterators, `params` arrays, string concatenation, capturing lambdas and boxing. Restructure: correctness rules can't
+  be suppressed (TRL0002).
 - The analyzers see marked code, every override and implementation of a marked member, and every member of the same
   compilation a frame path calls, directly or through others: a delegate, a handler or a lambda is no call, nor is what
   a `throw` builds, and a call through an interface or a virtual member reaches no implementation or override of it
@@ -47,6 +48,8 @@ consumer-facing, and relative links break there. This file covers working in the
 
 - Interaction goes through `UiDriver` (`Click`, `Drag`, `Type`, `Press`, `Settle`, ...), never by raising events
   or setting state the input would have set.
+- `UiDriver` and `StoryStage` run `UiChecks` every frame, and a driver's `Dispose` sweeps injected faults; a failure
+  there is a framework defect, never a test to loosen.
 
 ## Components
 

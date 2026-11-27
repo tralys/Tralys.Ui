@@ -71,7 +71,8 @@ public sealed class ThumbTests
         await Assert
             .That(thumb.Log.ToString())
             .IsEqualTo("start -10,-7.5 -20,-15 -30,-22.5 -40,-30 end");
-        var outer = await Assert.That(scroll.Outer).IsNotNull();
+        var outer = scroll.Outer;
+        await Assert.That(outer.IsNone).IsFalse();
         await Assert.That(outer.Offset).IsEqualTo(Vector2.Zero);
     }
 }

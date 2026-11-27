@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers;
 
@@ -10,13 +11,10 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CollectionChangedAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Rule = new(
+    static readonly DiagnosticDescriptor Rule = Descriptors.Hint(
         "TRL2101",
         "BCL collection change notification",
-        "'{0}' raises INotifyCollectionChanged, which allocates its event args on every change; prefer a collection with struct change events",
-        "Tralys.Ui",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        "'{0}' raises INotifyCollectionChanged, which allocates its event args on every change; prefer a collection with struct change events"
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

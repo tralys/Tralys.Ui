@@ -38,6 +38,14 @@ internal static class ListEnds
 [FramePath]
 internal static class ListBarParts
 {
+    public static readonly ScrollGutter Gutter = GutterFor(ScrollbarVisibility.Auto);
+
+    public static ScrollGutter GutterFor(ScrollbarVisibility vertical) =>
+        new(ScrollAreaBar.Space, ScrollAreaBar.Kept(vertical), GutterMode.None);
+
+    public static ScrollGutter SidewaysGutterFor(ScrollbarVisibility horizontal) =>
+        new(ScrollAreaBar.Space, GutterMode.None, ScrollAreaBar.Kept(horizontal));
+
     public static float Space(ScrollHandle scroll, ScrollbarVisibility visibility) =>
         ScrollAreaBar.Shows(scroll, visibility, vertical: true) ? ScrollAreaBar.Space : 0f;
 
@@ -68,7 +76,6 @@ internal static class ListBarParts
             line: line
         );
 
-    // In flow under the scroller, so the bar shortens the viewport rather than covering the last row in view.
     public static void SidewaysListBar(
         this Ui ui,
         ScrollHandle scroll,
@@ -83,7 +90,10 @@ internal static class ListBarParts
             vertical: false,
             visibility: visibility,
             shown: ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
-            margin: new Thickness(0f, 0f, right, 0f),
+            position: Position.Absolute,
+            left: 0f,
+            right: right,
+            bottom: 0f,
             key: key,
             file: file,
             line: line

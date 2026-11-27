@@ -41,6 +41,7 @@ sealed class StoryStage : IDisposable
             SmoothScrolling = false,
             Icons = Icons.Set,
         };
+        UiChecks.Enable(Context);
         View = new UiView(Context, new StageHost()) { Size = new Size(Width, Height) };
         _draw = draw ?? new Recorder().Record;
         Context.Advance(_now);

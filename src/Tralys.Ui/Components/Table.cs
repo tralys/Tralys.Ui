@@ -126,7 +126,7 @@ public readonly record struct TableProps<TItem>
     public Func<TItem, TableRowLook>? RowLook { get; init; }
 
     /// <summary>The rows' scroll position; the table's own when null.</summary>
-    public ScrollHandle? Scroll { get; init; }
+    public ScrollHandle Scroll { get; init; }
 
     /// <summary>Builds every row, however many the viewport shows, as a short table sized to its rows does.</summary>
     public bool RealizeAll { get; init; }
@@ -213,7 +213,7 @@ public static partial class Table
                     fontWeight: t.Weight(WeightToken.Interface),
                     onDrag: layout?.HeaderDrag ?? default,
                     onWheel: layout?.HeaderWheel ?? default,
-                    nodeRef: layout?.HeaderRow
+                    nodeRef: layout?.HeaderRow ?? default
                 )
             )
             {
@@ -330,7 +330,7 @@ public static partial class Table
                 var at = layout?.ColumnAt(shown) ?? shown;
                 var column = columns[at];
                 var size = TableLayout.SizeOf(layout, at, column.Width, column.Fill);
-                var measure = layout is not null && size.Measures ? ui.Ref(key: at) : null;
+                var measure = layout is not null && size.Measures ? ui.Ref(key: at) : default;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -346,7 +346,7 @@ public static partial class Table
                     )
                 )
                 {
-                    if (measure is not null)
+                    if (!measure.IsNone)
                         using (
                             ui.Box(
                                 direction: Direction.Column,
@@ -358,7 +358,7 @@ public static partial class Table
                     else
                         Content(ui, column, item, index);
                 }
-                if (layout is not null && measure is not null)
+                if (layout is not null && !measure.IsNone)
                     ui.Effect(
                         layout,
                         new Grown(at, measure.Size.Width + CellPadding.Left + CellPadding.Right),
@@ -442,7 +442,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
         model.Listen(items);
         model.Choose(p.Selectable ? p.Value : default);
         var layout = model.Layout;
-        layout.Rows = p.Scroll ?? layout.Own;
+        layout.Rows = p.Scroll.IsNone ? layout.Own : p.Scroll;
         layout.Sync(columns);
         layout.Sorts = !p.OnSortChange.IsEmpty;
         layout.Reorderable = p.Reorderable ?? true;
@@ -468,6 +468,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                     grow: 1f,
                     overflow: Overflow.ScrollX,
                     scroll: layout.Sideways,
+                    gutter: ListBarParts.SidewaysGutterFor(sidewaysBar),
                     panning: Panning.HorizontalOnly
                 )
             )
@@ -492,7 +493,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                     selection: model,
                     onSelectionChange: model.Selected,
                     onAction: p.OnRowActivate,
-                    padding: new Thickness(0f, 0f, bar, 0f),
+                    gutter: ListBarParts.GutterFor(p.VerticalScrollbar),
                     grow: 1f,
                     width: across,
                     minWidth: Length.Full

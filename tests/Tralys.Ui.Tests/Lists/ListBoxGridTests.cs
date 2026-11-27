@@ -208,6 +208,34 @@ public sealed class ListBoxGridTests
     }
 
     [Test]
+    public async Task A_grid_given_no_width_fits_as_many_columns_as_the_width_it_is_offered_holds()
+    {
+        var twenty = ItemsSource.From(Words.Numbered(20));
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start, width: 400))
+                    ui.ListBox(
+                        items: twenty,
+                        itemKey: Words.ByText,
+                        itemText: Words.Text,
+                        card: Card,
+                        layout: ListLayout.Grid,
+                        itemWidth: 50,
+                        itemHeight: 50,
+                        height: 200
+                    );
+            },
+            new Size(600, 400)
+        );
+        driver.Settle();
+
+        var top = Of(driver, "0").ViewBounds.Y;
+        await Assert.That(Of(driver, "5").ViewBounds.Y).IsEqualTo(top);
+        await Assert.That(Of(driver, "6").ViewBounds.Y).IsGreaterThan(top);
+    }
+
+    [Test]
     public async Task A_filled_grid_keeping_the_aspect_settles_at_every_height_as_its_bar_comes_and_goes()
     {
         var height = new Model { Count = 400 };
@@ -336,7 +364,8 @@ public sealed class ListBoxGridTests
             },
             new Size(600, 400)
         );
-        var handle = await Assert.That(scroll.Handle).IsNotNull();
+        var handle = scroll.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var extent = handle.Extent.Height;
         handle.ScrollToEnd();
         driver.Settle();

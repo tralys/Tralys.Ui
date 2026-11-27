@@ -109,12 +109,7 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
                 items: rows,
                 itemKey: GroupedRows<TGroup, TItem>.ById,
                 row: model.Row,
-                padding: new Thickness(
-                    0f,
-                    0f,
-                    ListBarParts.Space(scroll, ScrollbarVisibility.Auto),
-                    0f
-                ),
+                gutter: ListBarParts.Gutter,
                 scroll: scroll,
                 realizeAll: p.RealizeAll,
                 selectionMode: SelectionMode.Single,

@@ -1,35 +1,41 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Tralys.Ui.Fonts;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui;
 
 [FramePath]
-internal record struct TextProps
+[Compared("FlowsLike", "StylesLike", "HighlightsLike", "CompositesLike")]
+internal partial record struct TextProps
 {
+    [Reads("FlowsLike", "StylesLike")]
     public float StrokeWidth;
-    public Paint Stroke;
-    public bool Underline;
-    public bool Wrap;
-    public TextTrimming Trimming;
-    public int MaxLines;
-    public Paint HighlightColor;
-    public Paint HighlightBackground;
-    public DropShadow? Shadow;
 
-    /// <summary>What <c>Equals</c> says, without copying either.</summary>
-    public readonly bool Same(in TextProps other) =>
-        StrokeWidth.Equals(other.StrokeWidth)
-        && Stroke == other.Stroke
-        && Nullable.Equals(Shadow, other.Shadow)
-        && Underline == other.Underline
-        && Wrap == other.Wrap
-        && Trimming == other.Trimming
-        && MaxLines == other.MaxLines
-        && HighlightColor == other.HighlightColor
-        && HighlightBackground == other.HighlightBackground;
+    [Reads("StylesLike")]
+    public Paint Stroke;
+
+    [Reads]
+    public bool Underline;
+
+    [Reads("FlowsLike")]
+    public bool Wrap;
+
+    [Reads("FlowsLike")]
+    public TextTrimming Trimming;
+
+    [Reads("FlowsLike")]
+    public int MaxLines;
+
+    [Reads("HighlightsLike")]
+    public Paint HighlightColor;
+
+    [Reads]
+    public Paint HighlightBackground;
+
+    [Reads("CompositesLike")]
+    public DropShadow? Shadow;
 }
 
 [FramePath]
@@ -42,10 +48,8 @@ internal sealed class TextPayload : NodePayload
     float _arranged = float.PositiveInfinity;
     float _lineHeight;
     TextAlign _align;
-    int _maxContentVersion = -1;
-    float _maxContentWidth;
-    float _minContentWidth;
-    float _scale;
+    Memo<WidthKey, ContentWidths> _widths;
+    int _flow;
 
     internal bool Rich;
     internal bool HasLinks;
@@ -84,7 +88,8 @@ internal sealed class TextPayload : NodePayload
         Props = default;
         Owner = null;
         _arranged = float.PositiveInfinity;
-        _maxContentVersion = -1;
+        _widths.Clear();
+        _flow = 0;
         Rich = HasLinks = _highlighting = _contentDirty = false;
         _leaves.Release();
         _runUnderline.Release();
@@ -95,8 +100,6 @@ internal sealed class TextPayload : NodePayload
         SharedArrays<Rect>.Release(ref _rects);
         Pool<TextPayload>.Return(this);
     }
-
-    internal void Invalidate() => _maxContentVersion = -1;
 
     internal bool SetText(
         UiView view,
@@ -156,31 +159,34 @@ internal sealed class TextPayload : NodePayload
         length = text.Length;
     }
 
-    static bool Same(in TextProps stored, in TextProps written)
-    {
-        var same = stored.Same(written);
-        Debug.Assert(same == stored.Equals(written));
-        return same;
-    }
-
     internal bool WriteProps(UiView view, Node node, in TextProps props)
     {
-        if (Same(Props, props))
+        if (WriteNudge.Current is not { } nudge)
+            return WritePropsNow(view, node, props);
+        var nudged = props;
+        nudge.Nudge(node, ref nudged);
+        return WritePropsNow(view, node, nudged);
+    }
+
+    bool WritePropsNow(UiView view, Node node, in TextProps props)
+    {
+        if (Props.Same(props))
             return false;
-        var flows =
-            Props.Wrap != props.Wrap
-            || Props.Trimming != props.Trimming
-            || Props.MaxLines != props.MaxLines
-            || Props.StrokeWidth != props.StrokeWidth;
-        if (Props.HighlightColor != props.HighlightColor)
+        var flows = !Props.FlowsLike(props);
+        var styles = !Props.StylesLike(props);
+        if (!Props.HighlightsLike(props))
             _contentDirty |= _highlighting;
-        if (!Nullable.Equals(Props.Shadow, props.Shadow))
+        if (!Props.CompositesLike(props))
             view.MarkComposite();
         Props = props;
-        if (flows)
+        if (flows || styles)
         {
             node.Dirty |= Dirty.Env;
             view.MarkEnvBelow(node);
+        }
+        if (flows)
+        {
+            _flow++;
             view.InvalidateMeasure(node);
         }
         view.MarkPaint(node);
@@ -219,7 +225,7 @@ internal sealed class TextPayload : NodePayload
         _align = env.TextAlign;
         if (!lays)
         {
-            _maxContentVersion = -1;
+            _flow++;
             view.InvalidateMeasure(node);
         }
         view.MarkPaint(node);
@@ -412,34 +418,42 @@ internal sealed class TextPayload : NodePayload
 
     static float Ceil(float value, float scale) => MathF.Ceiling(value * scale - 1e-3f) / scale;
 
-    void EnsureContentWidths(float scale)
+    ContentWidths Widths(float scale) =>
+        _widths.Get(
+            new WidthKey(Buffer.LayoutVersion, scale, _flow),
+            this,
+            static (key, text) => text.MeasureWidths(key.Scale)
+        );
+
+    ContentWidths MeasureWidths(float scale)
     {
-        if (_maxContentVersion == Buffer.LayoutVersion && _scale == scale)
-            return;
         Lay(_layout, float.PositiveInfinity, scale);
-        _maxContentWidth = Ceil(_layout.Size.Width, scale);
-        _minContentWidth =
+        var max = Ceil(_layout.Size.Width, scale);
+        var min =
             Trimming != TextTrimming.None ? 0f
-            : Props.Wrap ? MathF.Min(_maxContentWidth, Ceil(_layout.MinContentWidth, scale))
-            : _maxContentWidth;
-        _maxContentVersion = Buffer.LayoutVersion;
-        _scale = scale;
+            : Props.Wrap ? MathF.Min(max, Ceil(_layout.MinContentWidth, scale))
+            : max;
+        return new ContentWidths(max, min);
     }
+
+    readonly record struct WidthKey(int LayoutVersion, float Scale, int Flow);
+
+    readonly record struct ContentWidths(float Max, float Min);
 
     internal Size Measure(UiView view, Node node, Avail width)
     {
         if (EnsureContent())
             view.MarkPaint(node);
         var scale = view.Scale;
-        EnsureContentWidths(scale);
+        var widths = Widths(scale);
         switch (width.Kind)
         {
             case AvailKind.MaxContent:
                 Lay(_layout, float.PositiveInfinity, scale);
-                return new Size(_maxContentWidth, _layout.Size.Height);
+                return new Size(widths.Max, _layout.Size.Height);
             case AvailKind.MinContent:
-                Lay(_layout, Bounded ? _minContentWidth : float.PositiveInfinity, scale);
-                return new Size(_minContentWidth, _layout.Size.Height);
+                Lay(_layout, Bounded ? widths.Min : float.PositiveInfinity, scale);
+                return new Size(widths.Min, _layout.Size.Height);
             case AvailKind.Exact:
                 Lay(_layout, Bounded ? width.Value : float.PositiveInfinity, scale);
                 return new Size(width.Value, _layout.Size.Height);
@@ -679,7 +693,8 @@ internal abstract class CanvasPayload : NodePayload, Mvvm.IChangeObserver
 
     internal void Detach() => _dependencies.Clear();
 
-    internal abstract void Draw(DrawingContext dc, Size size, float scale, CanvasPaths paths);
+    /// <summary>Draws the canvas; false when its draw faulted, so what it recorded is left out.</summary>
+    internal abstract bool Draw(DrawingContext dc, Size size, float scale, CanvasPaths paths);
 
     internal abstract bool HasHitTest { get; }
 
@@ -711,7 +726,7 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
         return true;
     }
 
-    internal override void Draw(DrawingContext dc, Size size, float scale, CanvasPaths paths)
+    internal override bool Draw(DrawingContext dc, Size size, float scale, CanvasPaths paths)
     {
         if (!Written)
             throw Unwritten();
@@ -719,7 +734,13 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
         var tracking = Mvvm.Observation.Track(this);
         try
         {
+            UserCode.CountRetried();
             _draw(dc, _state, new CanvasInfo(size, scale, paths));
+            return true;
+        }
+        catch (Exception fault) when (UserCode.Claim(fault))
+        {
+            return false;
         }
         finally
         {

@@ -11,6 +11,8 @@ internal abstract class ListPayload : NodePayload
     internal abstract bool Arrange(Size size);
 
     internal abstract void UnmountRows();
+
+    internal abstract void ForgetWidest();
 }
 
 [FramePath]
@@ -21,10 +23,6 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     readonly Dictionary<UiKey, Node> _byKey = [];
     readonly char[] _typed = new char[32];
-    readonly Handler<PointerEvent> _onDown;
-    readonly Handler<PointerEvent> _onUp;
-    readonly Handler<PointerEvent> _onCancel;
-    readonly Handler<KeyEvent> _onKey;
     UiView? _view;
     Node? _node;
     ComponentHost? _owner;
@@ -49,8 +47,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     float _estimate = FirstEstimate;
     float _widest;
     float _nextWidest;
-    bool _crossAuto;
+    bool _narrowed;
+    bool _tracked;
     bool _reportedUnbounded;
+    bool _measuredUnbounded;
     int _poolKeeps;
     float _poolWindow;
     int _heldLine = -1;
@@ -67,16 +67,17 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     int _typedLength;
     TimeSpan _typedAt;
 
-    public ListPayload()
-    {
-        _onDown = Handler<PointerEvent>.Of(this, static (list, ref e) => list.PointerDown(ref e));
-        _onUp = Handler<PointerEvent>.Of(this, static (list, ref e) => list.PointerUp(ref e));
-        _onCancel = Handler<PointerEvent>.Of(
-            this,
-            static (list, ref e) => list.PointerCanceled(ref e)
-        );
-        _onKey = Handler<KeyEvent>.Of(this, static (list, ref e) => list.KeyDown(ref e));
-    }
+    Handler<PointerEvent> OnDown =>
+        Handler<PointerEvent>.Of(this, static (list, ref e) => list.PointerDown(ref e));
+
+    Handler<PointerEvent> OnUp =>
+        Handler<PointerEvent>.Of(this, static (list, ref e) => list.PointerUp(ref e));
+
+    Handler<PointerEvent> OnCancel =>
+        Handler<PointerEvent>.Of(this, static (list, ref e) => list.PointerCanceled(ref e));
+
+    Handler<KeyEvent> OnKey =>
+        Handler<KeyEvent>.Of(this, static (list, ref e) => list.KeyDown(ref e));
 
     public ref Dependencies Dependencies => ref _dependencies;
 
@@ -84,7 +85,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
 
     Node ListNode => _node ?? throw Detached();
 
-    ScrollHandle Handle =>
+    ScrollCell Handle =>
         ListNode.Scroller
         ?? throw new InvalidOperationException(
             "A virtual list scrolls with its own handle, which another scroll container has taken."
@@ -117,10 +118,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             AutoFocus = autoFocus,
             TabIndex = tabIndex,
             TabNavigation = Navigation.Once,
-            OnPointerDown = _onDown,
-            OnPointerUp = _onUp,
-            OnPointerCancel = _onCancel,
-            OnKeyDown = _onKey,
+            OnPointerDown = OnDown,
+            OnPointerUp = OnUp,
+            OnPointerCancel = OnCancel,
+            OnKeyDown = OnKey,
             Cursor = cursor,
         };
 
@@ -234,7 +235,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             Widest = widest,
         };
         var innerV = MathF.Max(0f, viewportV - g.PadV - (Horizontal ? pad.Bottom : pad.Right));
-        g.CellV = MathF.Max(0f, (innerV - (columns - 1) * g.Gap) / columns);
+        g.CellV =
+            _props.ColumnWidth > 0f
+                ? _props.ColumnWidth
+                : MathF.Max(0f, (innerV - (columns - 1) * g.Gap) / columns);
         g.Bounded = !_props.RealizeAll && float.IsFinite(viewportU);
         g.Cache = g.Bounded ? MathF.Max(0f, _props.CacheLength ?? viewportU / 2f) : 0f;
         return g;
@@ -251,23 +255,21 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var pbU = horizontal
             ? border.Left + border.Right + pad.Left + pad.Right
             : border.Top + border.Bottom + pad.Top + pad.Bottom;
-        var pbV = horizontal
-            ? border.Top + border.Bottom + pad.Top + pad.Bottom
-            : border.Left + border.Right + pad.Left + pad.Right;
+        var pbV =
+            (
+                horizontal
+                    ? border.Top + border.Bottom + pad.Top + pad.Bottom
+                    : border.Left + border.Right + pad.Left + pad.Right
+            ) + GutterV(ListNode.Gutter);
 
         float mainSize;
         float crossSize;
         var unbounded = !main.IsBounded && main.Kind != AvailKind.MinContent;
-        if (unbounded && !_props.RealizeAll && !_reportedUnbounded)
-        {
-            _reportedUnbounded = true;
-            View.Context.Report(Faults.UnboundedList(horizontal, _file, _line, _owner));
-        }
+        _measuredUnbounded |= unbounded && !_props.RealizeAll;
         if (!unbounded || !_props.RealizeAll)
         {
             mainSize = main.IsBounded ? main.Value : pbU;
-            crossSize = cross.IsExact ? cross.Value : pbV + _widest;
-            _crossAuto = !cross.IsExact;
+            crossSize = Cross(cross, pbV, _widest);
         }
         else
         {
@@ -286,24 +288,81 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 Realize(ref g, anchor: 0, anchorU: 0f);
                 mainSize += RunEnd(g.Gap);
             }
-            crossSize = cross.IsExact ? cross.Value : pbV + _nextWidest;
+            crossSize = Cross(cross, pbV, _nextWidest);
         }
         return horizontal ? new Size(mainSize, crossSize) : new Size(crossSize, mainSize);
+    }
+
+    // A grid's columns share its width, so a width taken from its cells would feed back into them.
+    float Cross(Avail cross, float pbV, float widest)
+    {
+        var columns = Columns;
+        var grid = columns > 1 || _props.ColumnWidth > 0f;
+        if (cross.IsExact || (grid && cross.IsBounded))
+            return cross.Value;
+        var cell = _props.ColumnWidth > 0f ? _props.ColumnWidth : widest;
+        return pbV + columns * cell + (columns - 1) * Gap;
     }
 
     internal override bool Arrange(Size size)
     {
         var horizontal = Horizontal;
         var border = ListNode.Layout.Border;
-        var viewport = new Size(
+        // A flex line probes its items unbounded before it sizes them, so only a list left at its padding faults.
+        if (_measuredUnbounded && !_reportedUnbounded)
+        {
+            var pad = ListNode.Layout.Padding;
+            var pbU = horizontal
+                ? border.Left + border.Right + pad.Left + pad.Right
+                : border.Top + border.Bottom + pad.Top + pad.Bottom;
+            if ((horizontal ? size.Width : size.Height) <= pbU)
+            {
+                _reportedUnbounded = true;
+                UserCode.Fault(Faults.UnboundedList(horizontal, _file, _line, _owner));
+            }
+        }
+        _measuredUnbounded = false;
+        var room = new Size(
             MathF.Max(0f, size.Width - border.Left - border.Right),
             MathF.Max(0f, size.Height - border.Top - border.Bottom)
         );
+        var gutter = ListNode.Layout.Gutter;
+        var mode = horizontal ? gutter.Horizontal : gutter.Vertical;
+        if (!gutter.Keeps(mode))
+        {
+            ListNode.Gutter = default;
+            return ArrangeIn(room, gutterV: 0f, out _);
+        }
+        var kept = mode == GutterMode.Always || GutterV(ListNode.Gutter) > 0f;
+        var remeasure = ArrangeIn(room, kept ? gutter.Size : 0f, out var overflows);
+        if (mode != GutterMode.Auto || overflows == kept)
+            return remeasure;
+        ArrangeIn(room, overflows ? gutter.Size : 0f, out _);
+        return true;
+    }
+
+    float GutterV(Size gutter) => Horizontal ? gutter.Height : gutter.Width;
+
+    internal override void ForgetWidest()
+    {
+        _widest = _nextWidest = 0f;
+        _tracked = false;
+        View.InvalidateMeasure(ListNode);
+    }
+
+    // The rows laid out without the room decide whether it is kept, however wide they were laid out this time.
+    bool ArrangeIn(Size room, float gutterV, out bool overflows)
+    {
+        var horizontal = Horizontal;
+        ListNode.Gutter = horizontal ? new Size(0f, gutterV) : new Size(gutterV, 0f);
+        var viewport = horizontal
+            ? new Size(room.Width, MathF.Max(0f, room.Height - gutterV))
+            : new Size(MathF.Max(0f, room.Width - gutterV), room.Height);
         var g = Measuring(
             horizontal ? viewport.Width : viewport.Height,
             horizontal ? viewport.Height : viewport.Width,
             crossExact: true,
-            widest: _crossAuto
+            widest: true
         );
         if (_selectionStale)
             TrackSelection();
@@ -338,12 +397,14 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                 SetMainOffset(wanted);
                 Realize(ref g);
             }
-            if (_crossAuto)
-                _widest = MathF.Max(_widest, _nextWidest);
         }
 
         FocusPending();
         SettleLoose();
+        overflows =
+            g.Count > 0
+            && ExtentWithout(g, horizontal ? room.Height : room.Width)
+                > g.ViewportU + UiView.Epsilon;
         var extentU = g.Count == 0 ? g.ViewportU : ExtentU(g);
         handle.ViewportSize = viewport;
         handle.ExtentSize = horizontal
@@ -351,12 +412,40 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             : new Size(viewport.Width, extentU);
         View.SettleOffset(ListNode, handle, MainVector(MathF.Max(0f, extentU - g.ViewportU)));
         ArrangeRows(ref g, viewport);
+        if (g.Count > 0)
+        {
+            _widest = _narrowed || !_tracked ? _nextWidest : MathF.Max(_widest, _nextWidest);
+            _tracked = true;
+        }
+        _narrowed = false;
         Order();
         Trim(ref g);
-        return _crossAuto && _widest != widest;
+        return _widest != widest;
     }
 
     Vector2 MainVector(float value) => Horizontal ? new Vector2(value, 0f) : new Vector2(0f, value);
+
+    // The rows in view measured across the whole room, whether or not the room is kept, so both ways decide alike.
+    float ExtentWithout(in Geometry g, float roomV)
+    {
+        if (_props.FixedRowHeight || _first < 0 || _sizes.Count == 0)
+            return ExtentU(g);
+        var whole = Measuring(g.ViewportU, roomV, crossExact: true, widest: false);
+        var columns = whole.Columns;
+        var shown = 0f;
+        for (var line = 0; line < _sizes.Count; line++)
+        {
+            var size = 0f;
+            for (var c = 0; c < columns; c++)
+            {
+                if (_cells[line * columns + c] is { } row)
+                    size = MathF.Max(size, MeasureRow(ref whole, row));
+            }
+            shown += size;
+        }
+        var stride = shown / _sizes.Count + whole.Gap;
+        return whole.PadU + MathF.Max(0f, whole.Lines * stride - whole.Gap) + whole.PadEndU;
+    }
 
     float Estimate()
     {
@@ -578,6 +667,8 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             host.Stale = true;
         }
         host.At = index;
+        if (host.Stale || host.Index != index)
+            host.Natural = 0f;
         if (host.Stale || host.Dirty || host.Index != index || host.Row != _props.Row)
         {
             host.Item = item;
@@ -595,15 +686,14 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     bool FlagRoot(Node row, RowHost<TItem> host)
     {
         var root = host.Root;
-        if (host.FlaggedRoot != root)
+        if (root is null ? !host.FlaggedRoot.IsEmpty : !host.FlaggedRoot.Is(root))
         {
-            if (host.FlaggedRoot is { } old && old.Generation == host.FlaggedGeneration)
+            if (host.FlaggedRoot.Item is { } old)
             {
                 old.RowFocusable = false;
                 old.SetRowSelected(false);
             }
-            host.FlaggedRoot = root;
-            host.FlaggedGeneration = root?.Generation ?? 0;
+            host.FlaggedRoot = new Held<Node>(root);
         }
         if (root is null)
             return false;
@@ -620,7 +710,13 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         && _props.Selection is { } selection
         && selection.Contains(key);
 
-    Size MeasureNode(ref Geometry g, Node node, out float marginU, out float marginV)
+    Size MeasureNode(
+        ref Geometry g,
+        Node node,
+        out float marginU,
+        out float marginV,
+        out float natural
+    )
     {
         var horizontal = g.Horizontal;
         var m = node.Place.Margin;
@@ -638,12 +734,22 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var size = horizontal
             ? View.Measure(node, mainAvail, crossAvail)
             : View.Measure(node, crossAvail, mainAvail);
+        natural = 0f;
         if (g.Widest)
         {
-            var natural = horizontal
-                ? View.Measure(node, mainAvail, Avail.MaxContent).Height
-                : View.Measure(node, Avail.MaxContent, mainAvail).Width;
-            _nextWidest = MathF.Max(_nextWidest, natural + marginV);
+            // The widest row sizes the cell, so a percentage of the cell counts as auto here, as in CSS.
+            var basis = node.PctBasis;
+            node.PctBasis = horizontal
+                ? new Vector2(basis.X, float.NaN)
+                : new Vector2(float.NaN, basis.Y);
+            natural =
+                (
+                    horizontal
+                        ? View.Measure(node, mainAvail, Avail.MaxContent).Height
+                        : View.Measure(node, Avail.MaxContent, mainAvail).Width
+                ) + marginV;
+            node.PctBasis = basis;
+            _nextWidest = MathF.Max(_nextWidest, natural);
         }
         return size;
     }
@@ -653,12 +759,25 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         _rowNodes.Clear();
         UiView.CollectChildren(row, ref _rowNodes);
         var main = 0f;
+        var widest = 0f;
         for (var i = 0; i < _rowNodes.Count; i++)
         {
-            var size = MeasureNode(ref g, _rowNodes[i], out var marginU, out _);
+            var size = MeasureNode(ref g, _rowNodes[i], out var marginU, out _, out var natural);
             main += (g.Horizontal ? size.Width : size.Height) + marginU;
+            widest = MathF.Max(widest, natural);
         }
+        NoteNatural(ref g, row, widest);
         return main;
+    }
+
+    // A row that came back narrower may have set the widest, so the rows held now set it again.
+    void NoteNatural(ref Geometry g, Node row, float natural)
+    {
+        if (!g.Widest)
+            return;
+        var host = HostOf(row);
+        _narrowed |= natural < host.Natural - UiView.Epsilon;
+        host.Natural = natural;
     }
 
     void ArrangeRows(ref Geometry g, Size viewport)
@@ -727,10 +846,12 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var v = g.PadV + column * (g.CellV + g.Gap);
         var stack = g.PadU + u;
         var single = _rowNodes.Count == 1;
+        var widest = 0f;
         for (var i = 0; i < _rowNodes.Count; i++)
         {
             var node = _rowNodes[i];
-            var size = MeasureNode(ref g, node, out var marginU, out _);
+            var size = MeasureNode(ref g, node, out var marginU, out _, out var natural);
+            widest = MathF.Max(widest, natural);
             var m = node.Place.Margin;
             var main = horizontal ? size.Width : size.Height;
             if (single && (horizontal ? node.Layout.Width : node.Layout.Height).IsAuto)
@@ -742,6 +863,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             View.Arrange(node, rect, toView, snapped);
             stack += main + marginU;
         }
+        NoteNatural(ref g, row, widest);
     }
 
     bool ScrollToIndex(ref Geometry g)
@@ -909,7 +1031,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     void Retire(Node row)
     {
         var host = HostOf(row);
-        host.FlaggedRoot = null;
+        host.FlaggedRoot = default;
         host.At = -1;
         View.RetireRow(row);
         _spares.Add(row);
@@ -1587,7 +1709,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         _kept = _empty = null;
         _estimate = FirstEstimate;
         _widest = _nextWidest = 0f;
-        _crossAuto = _reportedUnbounded = false;
+        _reportedUnbounded = _measuredUnbounded = _narrowed = _tracked = false;
         _poolKeeps = 0;
         _poolWindow = 0f;
         _heldLine = -1;
@@ -1630,8 +1752,8 @@ internal sealed class RowHost<TItem> : ComponentHost
     internal int Index = -1;
     internal int At = -1;
     internal bool Stale;
-    internal Node? FlaggedRoot;
-    internal int FlaggedGeneration;
+    internal float Natural;
+    internal Held<Node> FlaggedRoot;
 
     internal override Type ComponentType => typeof(VirtualListRow);
 
@@ -1655,7 +1777,8 @@ internal sealed class RowHost<TItem> : ComponentHost
         Item = default;
         Index = At = -1;
         Stale = false;
-        FlaggedRoot = null;
+        Natural = 0f;
+        FlaggedRoot = default;
         Pool<RowHost<TItem>>.Return(this);
     }
 }

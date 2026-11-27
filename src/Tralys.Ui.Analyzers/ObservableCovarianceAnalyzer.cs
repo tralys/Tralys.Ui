@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
+using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers;
 
@@ -11,13 +12,10 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ObservableCovarianceAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Rule = new(
+    static readonly DiagnosticDescriptor Rule = Descriptors.Hint(
         "TRL2102",
         "Observable collection seen through a wider element type",
-        "'{0}' seen as '{1}' is never heard changing by a list showing it; expose it as 'IReadOnlyList<{2}>'",
-        "Tralys.Ui",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        "'{0}' seen as '{1}' is never heard changing by a list showing it; expose it as 'IReadOnlyList<{2}>'"
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = [Rule];

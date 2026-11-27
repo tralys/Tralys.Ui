@@ -46,10 +46,71 @@ public readonly record struct ScrollChange(
     Size ViewportDelta
 );
 
-/// <summary>A scroll container's position, and requests to move it. Each container has one, the one it was given as its
-/// <c>scroll</c> or its own. Reads are tracked and render again in the next update.</summary>
+/// <summary>A scroll container's position, and requests to move it, as <c>ui.ScrollHandle</c> returns it. Each container
+/// has one, the one it was given as its <c>scroll</c> or its own. Reads are tracked and render again in the next update.
+/// The default handle is none, and so is one whose owner has unmounted: it reads zero and ignores requests.</summary>
 [FramePath]
-public sealed class ScrollHandle : IObservable
+public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
+{
+    readonly Held<ScrollCell> _cell;
+
+    internal ScrollHandle(ScrollCell cell) => _cell = new Held<ScrollCell>(cell);
+
+    internal ScrollCell? Cell => _cell.Item;
+
+    /// <summary>How far the content is scrolled from its start. Tracked.</summary>
+    public Vector2 Offset => Cell?.Offset ?? default;
+
+    /// <summary>The size of the area the content shows through, as of the last layout. Tracked.</summary>
+    public Size Viewport => Cell?.Viewport ?? default;
+
+    /// <summary>The size of the content, padding included, as of the last layout. Tracked.</summary>
+    public Size Extent => Cell?.Extent ?? default;
+
+    /// <summary>Whether the handle is none: the default, or one whose owner has unmounted.</summary>
+    public bool IsNone => Cell is null;
+
+    /// <summary>Scrolls to <paramref name="x"/> and <paramref name="y"/> at the next layout, clamped there; a null axis
+    /// stays where it is. With <paramref name="animate"/> it glides there while the context's <c>SmoothScrolling</c>
+    /// is on; otherwise it moves at once, stopping any glide or coast.</summary>
+    public void ScrollTo(float? x, float? y, bool animate = false) => Cell?.ScrollTo(x, y, animate);
+
+    /// <summary>Scrolls by <paramref name="delta"/> at the next layout, clamped there.</summary>
+    public void ScrollBy(Vector2 delta, bool animate = false) => Cell?.ScrollBy(delta, animate);
+
+    /// <summary>Scrolls to the end, as the next layout settles it, and stays at the end while what comes before it
+    /// changes size, until scrolled elsewhere.</summary>
+    public void ScrollToEnd() => Cell?.ScrollToEnd();
+
+    /// <summary>Scrolls by <paramref name="pages"/> viewports along the scrolling axis, at once.</summary>
+    public void PageBy(int pages) => Cell?.PageBy(pages);
+
+    /// <summary>Scrolls a <c>VirtualList</c> to show its item at <paramref name="index"/>, realizing it, at the next
+    /// layout. An index out of range is ignored.</summary>
+    public void ScrollToIndex(int index, ScrollAlign align = default, bool animate = false) =>
+        Cell?.ScrollToIndex(index, align, animate);
+
+    /// <summary>Scrolls every scroll container around <paramref name="target"/>'s node, innermost first, as little as
+    /// <paramref name="align"/> allows to show it, at the next layout.</summary>
+    public void ScrollIntoView(NodeRef target, ScrollAlign align = default, bool animate = false)
+    {
+        if (target.Node is { View: { } view } node)
+            view.RequestReveal(node, align, animate);
+    }
+
+    public bool Equals(ScrollHandle other) => _cell.Equals(other._cell);
+
+    public override bool Equals(object? obj) => obj is ScrollHandle other && Equals(other);
+
+    public override int GetHashCode() => _cell.GetHashCode();
+
+    public static bool operator ==(ScrollHandle left, ScrollHandle right) => left.Equals(right);
+
+    public static bool operator !=(ScrollHandle left, ScrollHandle right) => !left.Equals(right);
+}
+
+[FramePath]
+internal sealed class ScrollCell : Pooled, IObservable
 {
     ObserverSet _observers;
     internal Node? Node;
@@ -81,7 +142,8 @@ public sealed class ScrollHandle : IObservable
 
     ref ObserverSet IObservable.Observers => ref _observers;
 
-    /// <summary>How far the content is scrolled from its start. Tracked.</summary>
+    internal ScrollHandle Handle => new(this);
+
     public Vector2 Offset
     {
         get
@@ -91,7 +153,6 @@ public sealed class ScrollHandle : IObservable
         }
     }
 
-    /// <summary>The size of the area the content shows through, as of the last layout. Tracked.</summary>
     public Size Viewport
     {
         get
@@ -101,7 +162,6 @@ public sealed class ScrollHandle : IObservable
         }
     }
 
-    /// <summary>The size of the content, padding included, as of the last layout. Tracked.</summary>
     public Size Extent
     {
         get
@@ -111,10 +171,7 @@ public sealed class ScrollHandle : IObservable
         }
     }
 
-    /// <summary>Scrolls to <paramref name="x"/> and <paramref name="y"/> at the next layout, clamped there; a null axis
-    /// stays where it is. With <paramref name="animate"/> it glides there while the context's <c>SmoothScrolling</c>
-    /// is on; otherwise it moves at once, stopping any glide or coast.</summary>
-    public void ScrollTo(float? x, float? y, bool animate = false)
+    public void ScrollTo(float? x, float? y, bool animate)
     {
         if (x is { } toX)
         {
@@ -129,15 +186,12 @@ public sealed class ScrollHandle : IObservable
         Request(animate);
     }
 
-    /// <summary>Scrolls by <paramref name="delta"/> at the next layout, clamped there.</summary>
-    public void ScrollBy(Vector2 delta, bool animate = false)
+    public void ScrollBy(Vector2 delta, bool animate)
     {
         RequestBy += delta;
         Request(animate);
     }
 
-    /// <summary>Scrolls to the end, as the next layout settles it, and stays at the end while what comes before it
-    /// changes size, until scrolled elsewhere.</summary>
     public void ScrollToEnd()
     {
         ClearRequests();
@@ -146,7 +200,6 @@ public sealed class ScrollHandle : IObservable
         Invalidate();
     }
 
-    /// <summary>Scrolls by <paramref name="pages"/> viewports along the scrolling axis, at once.</summary>
     public void PageBy(int pages)
     {
         var view = ViewportSize;
@@ -156,9 +209,7 @@ public sealed class ScrollHandle : IObservable
         Request(animate: false);
     }
 
-    /// <summary>Scrolls a <c>VirtualList</c> to show its item at <paramref name="index"/>, realizing it, at the next
-    /// layout. An index out of range is ignored.</summary>
-    public void ScrollToIndex(int index, ScrollAlign align = default, bool animate = false)
+    public void ScrollToIndex(int index, ScrollAlign align, bool animate)
     {
         if (index < 0)
             return;
@@ -170,15 +221,6 @@ public sealed class ScrollHandle : IObservable
         if (!animate)
             StopMotion();
         Invalidate();
-    }
-
-    /// <summary>Scrolls every scroll container around <paramref name="target"/>'s node, innermost first, as little as
-    /// <paramref name="align"/> allows to show it, at the next layout.</summary>
-    public void ScrollIntoView(NodeRef target, ScrollAlign align = default, bool animate = false)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        if (target.Node is { View: { } view } node)
-            view.RequestReveal(node, align, animate);
     }
 
     internal bool ScrollsVertically() =>
@@ -219,6 +261,20 @@ public sealed class ScrollHandle : IObservable
         CoastVelocity = default;
     }
 
+    // Without a gutter the bar lies over the content and can't change its overflow, so overflow alone decides.
+    internal bool AutoBarShows(bool vertical)
+    {
+        Observation.Read(this, 0);
+        if (Node is not { } node)
+            return false;
+        var gutter = node.Layout.Gutter;
+        if (gutter.Keeps(vertical ? gutter.Vertical : gutter.Horizontal))
+            return (vertical ? node.Gutter.Width : node.Gutter.Height) > 0f;
+        return vertical
+            ? ExtentSize.Height > ViewportSize.Height
+            : ExtentSize.Width > ViewportSize.Width;
+    }
+
     internal void Notify() => _observers.Notify(this, 0);
 
     internal void Release()
@@ -226,7 +282,7 @@ public sealed class ScrollHandle : IObservable
         Node?.View?.UnbindScroller(this);
         _observers.Clear();
         Reset();
-        Pool<ScrollHandle>.Return(this);
+        Pool<ScrollCell>.Return(this);
     }
 
     internal void Reset()
@@ -290,21 +346,21 @@ internal record struct ScrollProps
 {
     public Panning Panning;
     public bool DragToPan;
-    public ScrollHandle? FollowScroll;
+    public ScrollHandle FollowScroll;
     public Callback<ScrollChange> OnScrollChange;
+
+    public readonly ScrollCell? Lead => FollowScroll.Cell;
 }
 
 [FramePath]
 internal sealed class ScrollHandleHook : Hook
 {
-    public ScrollHandle? Handle;
-
-    public static ScrollHandle Rent() => Pool<ScrollHandle>.TryRent() ?? new ScrollHandle();
+    public ScrollCell? Cell;
 
     public override void Discard()
     {
-        Handle?.Release();
-        Handle = null;
+        Cell?.Release();
+        Cell = null;
         Pool<ScrollHandleHook>.Return(this);
     }
 }

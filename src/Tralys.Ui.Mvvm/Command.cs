@@ -41,7 +41,7 @@ public sealed class Command
         if (!CanRun)
             return;
         if (_run is { } run)
-            run();
+            UserCode.Run(run, static r => r());
         else if (_runAsync is { } runAsync && _inFlight is { } inFlight)
             inFlight.Start(runAsync);
     }
@@ -89,7 +89,7 @@ public sealed class Command<T>
         if (!CanRun(parameter))
             return;
         if (_run is { } run)
-            run(parameter);
+            UserCode.Run(run, parameter, static (r, p) => r(p));
         else if (_runAsync is { } runAsync && _inFlight is { } inFlight)
             inFlight.Start(runAsync, parameter);
     }

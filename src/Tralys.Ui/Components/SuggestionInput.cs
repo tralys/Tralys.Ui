@@ -73,7 +73,7 @@ public readonly record struct SuggestionInputProps
     public bool AutoFocus { get; init; }
 
     /// <summary>Bound to its text, the node that takes the focus.</summary>
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 
     /// <summary>Runs on Enter, when no row takes the key.</summary>
     public Callback OnSubmit { get; init; }
@@ -100,7 +100,7 @@ public sealed class SuggestionInput : Component<SuggestionInputProps>
         );
         model.Host = ui.Self(p);
         model.Bind(p);
-        model.Text = p.NodeRef ?? own;
+        model.Text = p.NodeRef.IsNone ? own : p.NodeRef;
         ui.Effect(model, p.Source, static (m, source, _) => m.SourceChanged(source));
         ui.Effect(model, Math.Max(1, p.MaxSuggestions ?? 5), static (m, max, _) => m.Resize(max));
         ui.Effect(
@@ -410,7 +410,14 @@ internal sealed class SuggestionInputModel : IDisposable
         if (query.IsEmpty || !Focused)
             Dismiss();
         else if (_source is { } source)
-            source.Suggest(query, Rows);
+        {
+            try
+            {
+                UserCode.Count();
+                source.Suggest(query, Rows);
+            }
+            catch (Exception fault) when (UserCode.Claim(fault)) { }
+        }
         else if (Host.Props.Rows is null)
             Dismiss();
     }
@@ -474,9 +481,15 @@ internal sealed class SuggestionInputModel : IDisposable
         return true;
     }
 
+    void CancelSource()
+    {
+        if (_source is { } source)
+            UserCode.Run(source, static s => s.Cancel());
+    }
+
     internal void Dismiss()
     {
-        _source?.Cancel();
+        CancelSource();
         Rows.Close();
         _onDismiss.Invoke();
     }
@@ -485,14 +498,14 @@ internal sealed class SuggestionInputModel : IDisposable
     {
         if (ReferenceEquals(source, _source))
             return;
-        _source?.Cancel();
+        CancelSource();
         _source = source;
         Rows.Close();
     }
 
     internal void Resize(int max)
     {
-        _source?.Cancel();
+        CancelSource();
         _own.Resize(max);
     }
 

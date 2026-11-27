@@ -54,10 +54,10 @@ public readonly record struct LayerInfo(
 public readonly struct Anchor : IEquatable<Anchor>
 {
     readonly AnchorKind _kind;
-    readonly NodeRef? _node;
+    readonly NodeRef _node;
     readonly Rect _rect;
 
-    Anchor(AnchorKind kind, NodeRef? node, Rect rect)
+    Anchor(AnchorKind kind, NodeRef node, Rect rect)
     {
         _kind = kind;
         _node = node;
@@ -66,35 +66,27 @@ public readonly struct Anchor : IEquatable<Anchor>
 
     internal AnchorKind Kind => _kind;
 
-    internal NodeRef? Node => _node;
+    internal NodeRef Node => _node;
 
     internal Rect Area => _rect;
 
-    public static implicit operator Anchor(NodeRef node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new Anchor(AnchorKind.Node, node, default);
-    }
+    public static implicit operator Anchor(NodeRef node) => new(AnchorKind.Node, node, default);
 
     /// <summary>Part of <paramref name="node"/>, in its own border-box space; a zero size is a point in it.</summary>
-    public static Anchor Within(NodeRef node, Rect local)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new Anchor(AnchorKind.Within, node, local);
-    }
+    public static Anchor Within(NodeRef node, Rect local) => new(AnchorKind.Within, node, local);
 
     /// <summary>A point in view space.</summary>
     public static Anchor Point(Vector2 viewPoint) =>
-        new(AnchorKind.View, null, new Rect(viewPoint.X, viewPoint.Y, 0f, 0f));
+        new(AnchorKind.View, default, new Rect(viewPoint.X, viewPoint.Y, 0f, 0f));
 
     /// <summary>A rectangle in view space.</summary>
-    public static Anchor Rect(Rect viewRect) => new(AnchorKind.View, null, viewRect);
+    public static Anchor Rect(Rect viewRect) => new(AnchorKind.View, default, viewRect);
 
     /// <summary>Where the pointer was when the layer mounted.</summary>
-    public static Anchor Pointer => new(AnchorKind.Pointer, null, default);
+    public static Anchor Pointer => new(AnchorKind.Pointer, default, default);
 
     public bool Equals(Anchor other) =>
-        _kind == other._kind && ReferenceEquals(_node, other._node) && _rect == other._rect;
+        _kind == other._kind && _node == other._node && _rect == other._rect;
 
     public override bool Equals(object? obj) => obj is Anchor other && Equals(other);
 

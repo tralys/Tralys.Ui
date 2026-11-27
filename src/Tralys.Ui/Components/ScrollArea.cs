@@ -22,13 +22,13 @@ public enum ScrollbarVisibility : byte
 public readonly record struct ScrollAreaProps
 {
     /// <summary>The handle its offset is read and requested through; its own when null.</summary>
-    public ScrollHandle? Scroll { get; init; }
+    public ScrollHandle Scroll { get; init; }
 
     public ScrollbarVisibility Horizontal { get; init; }
 
     public ScrollbarVisibility Vertical { get; init; }
 
-    /// <summary>Space between the area's edges, or its bars, and the viewport the content shows through.</summary>
+    /// <summary>Space between the area's edges, or its bars, and the children, which scrolls with them.</summary>
     public Thickness Padding { get; init; }
 
     /// <summary>The fill under the bars and the viewport, inside <see cref="Border"/>.</summary>
@@ -44,7 +44,7 @@ public readonly record struct ScrollAreaProps
 
     /// <summary>A handle whose horizontal offset and range this area holds to, as a pinned header row follows the
     /// table under it.</summary>
-    public ScrollHandle? FollowScroll { get; init; }
+    public ScrollHandle FollowScroll { get; init; }
 
     public Callback<ScrollChange> OnScrollChange { get; init; }
 
@@ -62,35 +62,33 @@ public readonly record struct ScrollAreaProps
     public bool Disabled { get; init; }
 }
 
-/// <summary>Shows its children through a viewport set in by <see cref="ScrollAreaProps.Padding"/>, scrolled by the wheel, a
-/// finger, its bars and its handle, with a vertical bar down its right edge and a horizontal bar along its bottom, each
-/// shown as its <see cref="ScrollbarVisibility"/> says. The bars rest at 0.35 opacity while nothing reaches for them,
-/// show fully while the pointer is over the area, the focus is within it or something inside holds a pointer, and fade
-/// back over 0.25 s 1.2 s after the last of those ends. A bar's arrows glide a line of 16, its track a page, both adding
-/// to a glide under way, and its thumb moves the content at once.</summary>
+/// <summary>Shows its children scrolled by the wheel, a finger, its bars and its handle, with a vertical bar down its
+/// right edge and a horizontal bar along its bottom, each shown as its <see cref="ScrollbarVisibility"/> says over room
+/// the viewport keeps for it, and <see cref="ScrollAreaProps.Padding"/> inside the bars, scrolling with the children. An
+/// auto bar shows exactly when the children laid out without its room overflow. The bars rest at 0.35 opacity while
+/// nothing reaches for them, show fully while the pointer is over the area, the focus is within it or something inside
+/// holds a pointer, and fade back over 0.25 s 1.2 s after the last of those ends. A bar's arrows glide a line of 16, its
+/// track a page, both adding to a glide under way, and its thumb moves the content at once.</summary>
 [Children]
 public sealed class ScrollArea : Component<ScrollAreaProps>
 {
-    static readonly GridTracks Cells = new(Track.Fr(1f), Track.Auto);
-
     protected override void Render(Ui ui, in ScrollAreaProps p)
     {
-        var handle = p.Scroll ?? ui.ScrollHandle();
-        var wheel = ui.Remember(handle, static h => new Wheel(h));
+        var handle = p.Scroll.IsNone ? ui.ScrollHandle() : p.Scroll;
         var shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing;
         var acrossX = p.Horizontal != ScrollbarVisibility.Disabled;
         var acrossY = p.Vertical != ScrollbarVisibility.Disabled;
-        wheel.X = acrossX;
-        wheel.Y = acrossY;
         var overflow =
             acrossX && acrossY ? Overflow.Scroll
             : acrossX ? Overflow.ScrollX
             : acrossY ? Overflow.ScrollY
             : Overflow.Clip;
+        var beside = ScrollAreaBar.Shows(handle, p.Vertical, vertical: true);
+        var under = ScrollAreaBar.Shows(handle, p.Horizontal, vertical: false);
         using (
-            ui.Grid(
-                columns: Cells,
-                rows: Cells,
+            ui.Box(
+                direction: Direction.Column,
+                overflow: Overflow.Clip,
                 width: p.Width,
                 height: p.Height,
                 maxWidth: p.MaxWidth,
@@ -106,14 +104,18 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
                     direction: Direction.Column,
                     overflow: overflow,
                     scroll: handle,
+                    gutter: new ScrollGutter(
+                        ScrollAreaBar.Space,
+                        ScrollAreaBar.Kept(p.Vertical),
+                        ScrollAreaBar.Kept(p.Horizontal)
+                    ),
                     panning: p.Panning,
                     dragToPan: p.DragToPan,
                     followScroll: p.FollowScroll,
                     onScrollChange: p.OnScrollChange,
-                    onWheel: wheel.Turned,
-                    margin: p.Padding,
-                    column: 1,
-                    row: 1
+                    onWheel: Handler<WheelEvent>.Of(handle, static (h, ref e) => Turned(h, ref e)),
+                    padding: p.Padding,
+                    grow: 1f
                 )
             )
                 ui.Children();
@@ -122,64 +124,52 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
                 vertical: true,
                 visibility: p.Vertical,
                 shown: shown,
-                column: 2,
-                row: 1
+                position: Position.Absolute,
+                top: 0f,
+                right: 0f,
+                bottom: under ? ScrollAreaBar.Space : 0f
             );
             ui.ScrollAreaBar(
                 handle: handle,
                 vertical: false,
                 visibility: p.Horizontal,
                 shown: shown,
-                column: 1,
-                row: 2
+                position: Position.Absolute,
+                left: 0f,
+                right: beside ? ScrollAreaBar.Space : 0f,
+                bottom: 0f
             );
         }
     }
 
-    [FramePath]
-    sealed class Wheel
+    static void Turned(ScrollHandle handle, ref WheelEvent e)
     {
-        internal readonly Handler<WheelEvent> Turned;
-        internal readonly ScrollHandle Handle;
-        internal bool X;
-        internal bool Y;
-
-        public Wheel(ScrollHandle handle)
-        {
-            Handle = handle;
-            Turned = Handler<WheelEvent>.Of(
-                this,
-                static (w, ref e) =>
-                {
-                    if (w.Takes(e.Notches))
-                        e.StopPropagation();
-                }
+        if (handle.Cell?.Node is not { } scroller)
+            return;
+        var notches = e.Notches;
+        var offset = handle.Offset;
+        var extent = handle.Extent;
+        var viewport = handle.Viewport;
+        var takes =
+            (
+                scroller.ScrollsX
+                && notches.X != 0f
+                && (notches.X > 0f ? offset.X < extent.Width - viewport.Width : offset.X > 0f)
+            )
+            || (
+                scroller.ScrollsY
+                && notches.Y != 0f
+                && (notches.Y < 0f ? offset.Y < extent.Height - viewport.Height : offset.Y > 0f)
             );
-        }
-
-        bool Takes(Vector2 notches)
-        {
-            var offset = Handle.Offset;
-            var extent = Handle.Extent;
-            var viewport = Handle.Viewport;
-            return (
-                    X
-                    && notches.X != 0f
-                    && (notches.X > 0f ? offset.X < extent.Width - viewport.Width : offset.X > 0f)
-                )
-                || (
-                    Y
-                    && notches.Y != 0f
-                    && (notches.Y < 0f ? offset.Y < extent.Height - viewport.Height : offset.Y > 0f)
-                );
-        }
+        if (takes)
+            e.StopPropagation();
     }
 }
 
 public readonly record struct ScrollAreaBarProps
 {
     /// <summary>The scroller the bar shows and moves.</summary>
-    public ScrollHandle? Handle { get; init; }
+    public ScrollHandle Handle { get; init; }
 
     public bool Vertical { get; init; }
 
@@ -207,22 +197,27 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
     static readonly Transition Fade = new(0.25f, new KeySpline(0f, 0f, 1f, 1f), 1.2f);
 
     /// <summary>Whether a bar of <paramref name="visibility"/> shows over <paramref name="handle"/> as it stands: always
-    /// while visible, and while the content overflows that way while auto.</summary>
+    /// while visible, and while auto, while the scroller keeps the room a <see cref="ScrollGutter"/> asks of it there,
+    /// or, where it keeps none, while its content overflows that way.</summary>
     public static bool Shows(ScrollHandle handle, ScrollbarVisibility visibility, bool vertical) =>
         visibility == ScrollbarVisibility.Visible
-        || (
-            visibility == ScrollbarVisibility.Auto
-            && (
-                vertical
-                    ? handle.Extent.Height > handle.Viewport.Height
-                    : handle.Extent.Width > handle.Viewport.Width
-            )
-        );
+        || visibility == ScrollbarVisibility.Auto
+            && handle.Cell is { } cell
+            && cell.AutoBarShows(vertical);
+
+    internal static GutterMode Kept(ScrollbarVisibility visibility) =>
+        visibility switch
+        {
+            ScrollbarVisibility.Auto => GutterMode.Auto,
+            ScrollbarVisibility.Visible => GutterMode.Always,
+            _ => GutterMode.None,
+        };
 
     protected override void Render(Ui ui, in ScrollAreaBarProps p)
     {
+        var handle = p.Handle;
         if (
-            p.Handle is not { } handle
+            handle.IsNone
             || p.Visibility is ScrollbarVisibility.Hidden or ScrollbarVisibility.Disabled
         )
             return;
@@ -231,9 +226,6 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
         var length = p.Vertical ? extent.Height : extent.Width;
         var shows = p.Vertical ? viewport.Height : viewport.Width;
         var offset = handle.Offset;
-        var bar = ui.Remember(static () => AreaBar.Rent());
-        bar.Handle = handle;
-        bar.Vertical = p.Vertical;
         var opacity = ui.Animate(p.Shown ? 1f : Idle, p.Shown ? Transition.Instant : Fade);
         if (!Shows(handle, p.Visibility, p.Vertical))
             return;
@@ -241,12 +233,20 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
             ui.Box(
                 direction: p.Vertical ? Direction.Row : Direction.Column,
                 opacity: opacity,
-                onWheel: bar.Turned
+                onWheel: Handler<WheelEvent>.Of(handle, static (h, ref e) => Wheel(h, ref e))
             )
         )
             ui.Scrollbar(
                 value: p.Vertical ? offset.Y : offset.X,
-                onValueChange: bar.Moved,
+                onValueChange: p.Vertical
+                    ? Callback<ScrollbarChange>.Of(
+                        handle,
+                        static (h, change) => Move(h, true, change)
+                    )
+                    : Callback<ScrollbarChange>.Of(
+                        handle,
+                        static (h, change) => Move(h, false, change)
+                    ),
                 max: MathF.Max(0f, length - shows),
                 viewportSize: shows,
                 lineStep: LineStep,
@@ -255,62 +255,39 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
             );
     }
 
-    [FramePath]
-    sealed class AreaBar : IDisposable
+    static void Move(ScrollHandle handle, bool vertical, ScrollbarChange change)
     {
-        internal readonly Callback<ScrollbarChange> Moved;
-        internal readonly Handler<WheelEvent> Turned;
-        internal ScrollHandle? Handle;
-        internal bool Vertical;
-
-        public AreaBar()
+        if (handle.IsNone)
+            return;
+        var page = vertical ? handle.Viewport.Height : handle.Viewport.Width;
+        var by = change.Step switch
         {
-            Moved = Callback<ScrollbarChange>.Of(this, static (b, change) => b.Move(change));
-            Turned = Handler<WheelEvent>.Of(this, static (b, ref e) => b.Wheel(ref e));
+            ScrollbarStep.LineDecrease => -LineStep,
+            ScrollbarStep.LineIncrease => LineStep,
+            ScrollbarStep.PageDecrease => -page,
+            ScrollbarStep.PageIncrease => page,
+            _ => float.NaN,
+        };
+        if (float.IsNaN(by))
+        {
+            if (vertical)
+                handle.ScrollTo(null, change.Value);
+            else
+                handle.ScrollTo(change.Value, null);
+            return;
         }
+        handle.ScrollBy(vertical ? new Vector2(0f, by) : new Vector2(by, 0f), animate: true);
+    }
 
-        internal static AreaBar Rent() => Pool<AreaBar>.TryRent() ?? new AreaBar();
-
-        public void Dispose()
+    static void Wheel(ScrollHandle handle, ref WheelEvent e)
+    {
+        if (
+            handle.Cell?.Node is { View: { } view } scroller
+            && view.WheelScroll(scroller, e.Notches)
+        )
         {
-            Handle = null;
-            Pool<AreaBar>.Return(this);
-        }
-
-        void Move(ScrollbarChange change)
-        {
-            if (Handle is not { } handle)
-                return;
-            var page = Vertical ? handle.Viewport.Height : handle.Viewport.Width;
-            var by = change.Step switch
-            {
-                ScrollbarStep.LineDecrease => -LineStep,
-                ScrollbarStep.LineIncrease => LineStep,
-                ScrollbarStep.PageDecrease => -page,
-                ScrollbarStep.PageIncrease => page,
-                _ => float.NaN,
-            };
-            if (float.IsNaN(by))
-            {
-                if (Vertical)
-                    handle.ScrollTo(null, change.Value);
-                else
-                    handle.ScrollTo(change.Value, null);
-                return;
-            }
-            handle.ScrollBy(Vertical ? new Vector2(0f, by) : new Vector2(by, 0f), animate: true);
-        }
-
-        void Wheel(ref WheelEvent e)
-        {
-            if (
-                Handle?.Node is { View: { } view } scroller
-                && view.WheelScroll(scroller, e.Notches)
-            )
-            {
-                e.StopPropagation();
-                e.PreventDefault();
-            }
+            e.StopPropagation();
+            e.PreventDefault();
         }
     }
 }

@@ -95,9 +95,9 @@ sealed class ListScene(Item[] items) : ViewScene(800, 600)
             new ListProps { Items = ItemsSource.From(items), Scroll = _scroll }
         );
 
-    public override void ScrollTo(float offset) => _scroll.Handle?.ScrollTo(null, offset);
+    public override void ScrollTo(float offset) => _scroll.Handle.ScrollTo(null, offset);
 
-    public override float ScrollOffset => _scroll.Handle?.Offset.Y ?? 0f;
+    public override float ScrollOffset => _scroll.Handle.Offset.Y;
 
     public override float ScrollMax =>
         _scroll.Handle is { } handle
@@ -219,7 +219,7 @@ sealed class LineRow : Component<LineRowProps>
 
 sealed class ScrollState
 {
-    public ScrollHandle? Handle;
+    public ScrollHandle Handle;
 }
 
 readonly record struct ListProps

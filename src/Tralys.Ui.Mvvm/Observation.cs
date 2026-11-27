@@ -8,6 +8,7 @@ public interface IChangeObserver
 {
     /// <summary>Runs on the observer's dispatcher thread after <paramref name="property"/> of
     /// <paramref name="source"/> changed.</summary>
+    [UserCode]
     void OnChanged(object source, int property);
 
     /// <summary>The links to what the observer read, kept by the observer and written only by observation.</summary>
@@ -124,7 +125,7 @@ public static class Observation
         public static readonly Action<PendingWrite<TOwner, T>> Run = static pending =>
         {
             if (Interlocked.Exchange(ref pending._claimed, 1) == 0)
-                pending._write(pending._owner, pending._value);
+                UserCode.Run(pending, static p => p._write(p._owner, p._value));
         };
 
         readonly TOwner _owner = owner;
@@ -382,15 +383,29 @@ public struct ObserverSet
     public readonly void Notify(object source, int property)
     {
         var bit = Observation.Bit(property);
+        var held = default(HeldFault);
         for (var i = _count - 1; i >= 0; i--)
         {
             if (!TryGet(i, out var link) || (link.Mask & bit) == 0 || link.Observer is null)
                 continue;
-            if (link.Dispatcher is null || link.Dispatcher.CheckAccess())
-                link.Observer.OnChanged(source, property);
-            else
-                link.Dispatcher.Post(new Notice(link.Observer, source, property), Notice.Deliver);
+            try
+            {
+                UserCode.Count();
+                if (link.Dispatcher is not null && !link.Dispatcher.CheckAccess())
+                    link.Dispatcher.Post(
+                        new Notice(link.Observer, source, property),
+                        Notice.Deliver
+                    );
+                else
+                    link.Observer.OnChanged(source, property);
+            }
+            catch (Exception fault)
+            {
+                if (!UserCode.Claim(fault))
+                    held.Hold(fault);
+            }
         }
+        held.Rethrow();
     }
 
     /// <summary>Unlinks every observer, as a pooled source does before it is used again.</summary>
@@ -560,6 +575,6 @@ public struct ObserverSet
     readonly record struct Notice(IChangeObserver Observer, object Source, int Property)
     {
         public static readonly Action<Notice> Deliver = static notice =>
-            notice.Observer.OnChanged(notice.Source, notice.Property);
+            UserCode.Run(notice, static n => n.Observer.OnChanged(n.Source, n.Property));
     }
 }

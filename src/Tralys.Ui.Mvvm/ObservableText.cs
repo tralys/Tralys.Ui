@@ -103,6 +103,7 @@ public sealed class ObservableText : IObservable
         _version++;
         _caret = caret;
         _observers.Notify(this, Content);
-        Changed?.Invoke();
+        if (Changed is { } changed)
+            UserCode.Run(changed, static c => c());
     }
 }

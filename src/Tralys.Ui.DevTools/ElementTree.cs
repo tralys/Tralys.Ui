@@ -11,7 +11,7 @@ internal sealed class InspectorRow : TreeRow
     internal readonly InspectorModel Model;
     internal readonly Callback<bool> Hover;
     internal bool Hovered;
-    internal int Generation;
+    internal Held<Node> Bound;
     internal int Key;
     internal int ChildrenStamp = -1;
     internal readonly List<InspectorRow> Children = [];
@@ -40,7 +40,7 @@ internal sealed class InspectorRow : TreeRow
     internal void Bind(Node node, int key)
     {
         _node = node;
-        Generation = node.Generation;
+        Bound = new Held<Node>(node);
         Key = key;
         ChildrenStamp = -1;
         Children.Clear();
@@ -100,7 +100,7 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
         {
             foreach (var (node, row) in _rows)
             {
-                if (!node.IsMounted || node.Generation != row.Generation)
+                if (row.Bound.Item is not { IsMounted: true })
                     _dead.Add(node);
             }
             foreach (var node in _dead)
@@ -168,8 +168,8 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
         {
             parent.ChildrenStamp = _stamp;
             parent.Children.Clear();
-            if (parent.Peek.IsMounted && parent.Peek.Generation == parent.Generation)
-                Collect(parent.Peek, parent.Children);
+            if (parent.Bound.Item is { IsMounted: true } shown)
+                Collect(shown, parent.Children);
         }
         return parent.Children;
     }
@@ -189,7 +189,7 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
     {
         if (_rows.TryGetValue(node, out var row))
         {
-            if (row.Generation == node.Generation)
+            if (row.Bound.Is(node))
                 return row;
             row.IsExpanded = false;
             row.Bind(node, ++_nextKey);

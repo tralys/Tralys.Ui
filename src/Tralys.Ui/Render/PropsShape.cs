@@ -6,6 +6,7 @@ namespace Tralys.Ui;
 /// the <c>bool Disabled</c> member that disables the component, and how the inspector reads each member. Generated code
 /// registers one per props type; nothing else derives from it.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
+[Trusted]
 public abstract class PropsShape<TProps>
     where TProps : struct, IEquatable<TProps>
 {
@@ -50,6 +51,7 @@ public readonly ref struct TextKeeper
 }
 
 /// <summary>Receives a component's props one member at a time, from <see cref="Node.DescribeProps"/>.</summary>
+[Trusted]
 public interface IPropsVisitor
 {
     /// <summary>One member: its name as declared, and its value as last rendered.</summary>

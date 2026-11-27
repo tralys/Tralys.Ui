@@ -25,7 +25,8 @@ public static class Primitives
         float? columnGap = null,
         Thickness padding = default,
         Overflow overflow = default,
-        ScrollHandle? scroll = null,
+        ScrollHandle scroll = default,
+        ScrollGutter gutter = default,
         int quarterTurns = 0,
         Paint background = default,
         Border border = default,
@@ -84,7 +85,7 @@ public static class Primitives
         Handler<DropEvent> onDrop = default,
         Panning panning = default,
         bool dragToPan = false,
-        ScrollHandle? followScroll = null,
+        ScrollHandle followScroll = default,
         Callback<ScrollChange> onScrollChange = default,
         float grow = 0,
         float? shrink = null,
@@ -117,7 +118,7 @@ public static class Primitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -137,7 +138,7 @@ public static class Primitives
                 FollowScroll = followScroll,
                 OnScrollChange = onScrollChange,
             },
-            scroll,
+            scroll.Cell,
             overflow >= Overflow.ScrollX
         );
         var interacts =
@@ -233,6 +234,7 @@ public static class Primitives
                 Padding = padding,
                 Border = border.Width,
                 Overflow = overflow,
+                Gutter = gutter,
                 QuarterTurns = (byte)(quarterTurns & 3),
                 Width = width,
                 Height = height,
@@ -324,7 +326,7 @@ public static class Primitives
         Align justifyItems = default,
         Thickness padding = default,
         Overflow overflow = default,
-        ScrollHandle? scroll = null,
+        ScrollHandle scroll = default,
         int firstColumn = 0,
         Paint background = default,
         Border border = default,
@@ -383,7 +385,7 @@ public static class Primitives
         Handler<DropEvent> onDrop = default,
         Panning panning = default,
         bool dragToPan = false,
-        ScrollHandle? followScroll = null,
+        ScrollHandle followScroll = default,
         Callback<ScrollChange> onScrollChange = default,
         float grow = 0,
         float? shrink = null,
@@ -416,7 +418,7 @@ public static class Primitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -436,7 +438,7 @@ public static class Primitives
                 FollowScroll = followScroll,
                 OnScrollChange = onScrollChange,
             },
-            scroll,
+            scroll.Cell,
             overflow >= Overflow.ScrollX
         );
         if (node.Payload is not GridPayload grid)
@@ -668,7 +670,7 @@ public static class Primitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -762,7 +764,7 @@ public static class Primitives
     /// <summary>Custom drawing: <paramref name="draw"/>, a static callback, records what the canvas shows from
     /// <paramref name="state"/>, again only when the state differs, the size changes or something it read while
     /// drawing changes.</summary>
-    public static void Canvas<TState>(
+    public static void Canvas<[Held(Holding.Kept | Holding.Compared)] TState>(
         this Ui ui,
         TState state,
         CanvasDraw<TState> draw,
@@ -808,7 +810,7 @@ public static class Primitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -992,7 +994,7 @@ public static class Primitives
         in InteractionProps interaction,
         in Placement place,
         bool selected,
-        NodeRef? nodeRef,
+        NodeRef nodeRef,
         bool changed = false
     ) =>
         Write(
@@ -1015,7 +1017,7 @@ public static class Primitives
         in InheritStyle inherit,
         in Placement place,
         bool selected,
-        NodeRef? nodeRef,
+        NodeRef nodeRef,
         bool changed
     )
     {

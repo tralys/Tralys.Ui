@@ -493,10 +493,11 @@ public sealed class MenuTests
     public async Task A_menu_opens_at_a_point_inside_its_anchor_against_its_bounds_or_at_a_view_point_and_a_submenu_beside_its_row()
     {
         var anchor = (Anchor?)null;
-        var area = new NodeRef();
+        var area = default(NodeRef);
         using var driver = UiDriver
             .Render(ui =>
             {
+                area = ui.Ref();
                 using (ui.Box(padding: 40, align: Align.Start))
                 using (ui.Box(width: 120, height: 40, nodeRef: area, id: "area"))
                     ui.Menu(open: true, anchor: anchor ?? default, content: Nested);

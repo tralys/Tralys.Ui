@@ -15,6 +15,18 @@ public enum TabActivation : byte
     Manual,
 }
 
+/// <summary>How a <see cref="Tabs"/>' strip draws.</summary>
+public enum TabsVariant : byte
+{
+    /// <summary>Labels on the background around them, the selected one in its accent over an underline.</summary>
+    Line,
+
+    /// <summary>A strip on <see cref="ColorToken.BgSubtle"/> over a rule, its tabs side by side between dividers, and
+    /// the selected one open onto the panel below in <see cref="ColorToken.Bg"/>, its label strong and its accent
+    /// along its top, as a document area's tabs.</summary>
+    Enclosed,
+}
+
 public readonly record struct TabsProps
 {
     /// <summary>The selected tab's value; null leaves it to the tabs, starting at <see cref="DefaultValue"/>. An
@@ -30,6 +42,8 @@ public readonly record struct TabsProps
 
     /// <summary>Sizes every tab; <see cref="ComponentSize.Md"/> by default.</summary>
     public ComponentSize? Size { get; init; }
+
+    public TabsVariant Variant { get; init; }
 
     public bool Disabled { get; init; }
 
@@ -66,13 +80,17 @@ public readonly record struct TabsListProps
 {
     /// <summary>The handle the strip's sideways scroll is read and requested through, as a scroll area's; its own when
     /// null.</summary>
-    public ScrollHandle? Scroll { get; init; }
+    public ScrollHandle Scroll { get; init; }
 
     public Callback<ScrollChange> OnScrollChange { get; init; }
 
     /// <summary>A wheel turn over the strip, before it scrolls by itself: a handler that steps it by a tab calls
     /// <c>PreventDefault</c>.</summary>
     public Handler<WheelEvent> OnWheel { get; init; }
+
+    /// <summary>What the strip shows after its tabs and outside their scroll, such as the actions of what the tabs
+    /// show.</summary>
+    public Slot Trailing { get; init; }
 }
 
 public readonly record struct TabsTabProps
@@ -84,7 +102,8 @@ public readonly record struct TabsTabProps
     /// <summary>What the tab shows when it has no <see cref="Text"/>.</summary>
     public Slot Content { get; init; }
 
-    /// <summary>The selected label and underline; the theme's accent by default.</summary>
+    /// <summary>The selected tab's accent: its label and underline, or the bar along the top of an
+    /// <see cref="TabsVariant.Enclosed"/> tab; the theme's accent by default.</summary>
     public Color? Accent { get; init; }
 
     public bool Disabled { get; init; }
@@ -114,6 +133,7 @@ internal readonly record struct TabsContext(
     TabsModel? Model,
     UiKey Selected,
     ComponentSize Size,
+    TabsVariant Variant,
     bool Drags,
     TabActivation Activation
 );
@@ -167,6 +187,7 @@ public sealed class Tabs : Component<TabsProps>
                 model,
                 selected,
                 p.Size ?? ComponentSize.Md,
+                p.Variant,
                 p.Reorderable || p.DragGroup is not null,
                 p.ActivationMode
             )
@@ -177,13 +198,15 @@ public sealed class Tabs : Component<TabsProps>
                 direction: Direction.Column,
                 width: p.Width,
                 height: p.Height,
+                minWidth: 0f,
+                minHeight: 0f,
                 color: ui.IsDisabled ? t.Color(ColorToken.FgDisabled) : default(Paint),
                 onKeyDown: model.KeyDown,
                 nodeRef: model.Root
             )
         )
         {
-            using (ui.Box(direction: Direction.Column, grow: 1))
+            using (ui.Box(direction: Direction.Column, grow: 1, minWidth: 0f, minHeight: 0f))
                 ui.Children();
             if (seam.Shown)
                 ui.Canvas(
@@ -217,25 +240,46 @@ public sealed class Tabs : Component<TabsProps>
         protected override void Render(Ui ui, in TabsListProps p)
         {
             var c = ui.Use(Context);
-            using (ui.Box())
-            using (
-                ui.Box(
-                    grow: 1,
-                    overflow: Overflow.ScrollX,
-                    panning: Panning.HorizontalOnly,
-                    tabNavigation: Navigation.Once,
-                    scroll: p.Scroll,
-                    onScrollChange: p.OnScrollChange,
-                    onWheel: p.OnWheel,
-                    nodeRef: c.Model?.List
+            var t = ui.Theme;
+            var enclosed = c.Variant == TabsVariant.Enclosed;
+            using (ui.Box(background: enclosed ? (Paint)t.Color(ColorToken.BgSubtle) : default))
+            {
+                if (enclosed)
+                    using (
+                        ui.Box(
+                            height: 1f,
+                            background: t.Color(ColorToken.BorderMuted),
+                            pointerEvents: PointerEvents.None,
+                            position: Position.Absolute,
+                            left: 0f,
+                            right: 0f,
+                            bottom: 0f
+                        )
+                    ) { }
+                using (
+                    ui.Box(
+                        grow: 1,
+                        overflow: Overflow.ScrollX,
+                        panning: Panning.HorizontalOnly,
+                        tabNavigation: Navigation.Once,
+                        scroll: p.Scroll,
+                        onScrollChange: p.OnScrollChange,
+                        onWheel: p.OnWheel,
+                        nodeRef: c.Model?.List ?? default
+                    )
                 )
-            )
-                ui.Children();
+                    ui.Children();
+                if (!p.Trailing.IsEmpty)
+                    using (ui.Box(align: Align.Center))
+                        p.Trailing.Render(ui);
+            }
         }
     }
 
     /// <summary>A tab: its label lit while hovered, and in the accent over an underline while selected, or on the
-    /// skin's <see cref="SkinPart.TabActive"/> art when there is some; a disabled tab's label is greyed out.</summary>
+    /// skin's <see cref="SkinPart.TabActive"/> art when there is some; a disabled tab's label is greyed out. An
+    /// <see cref="TabsVariant.Enclosed"/> tab sits between dividers, its label muted until selected, when it opens onto
+    /// the panel with its accent along its top.</summary>
     public sealed class Tab : Component<TabsTabProps>
     {
         protected override void Render(Ui ui, in TabsTabProps p)
@@ -246,6 +290,7 @@ public sealed class Tabs : Component<TabsProps>
             var tab = ui.Remember(c.Model, static model => new TabEntry(model));
             tab.Value = p.Value;
             tab.Ref = ui.Ref();
+            var enclosed = c.Variant == TabsVariant.Enclosed;
             var selected = p.Value.IsKeyed && c.Selected == p.Value;
             var hovered = ui.IsHovered;
             var activeArt = selected ? t.Skin(SkinPart.TabActive) : null;
@@ -253,8 +298,10 @@ public sealed class Tabs : Component<TabsProps>
             var label =
                 ui.IsDisabled ? t.Color(ColorToken.FgDisabled)
                 : selected && activeArt is not null ? t.Color(ColorToken.FgOnAccent)
+                : selected && enclosed ? t.Color(ColorToken.FgStrong)
                 : selected ? p.Accent ?? t.Color(ColorToken.FgAccent)
                 : hovered ? t.Color(ColorToken.FgHover)
+                : enclosed ? t.Color(ColorToken.FgMuted)
                 : t.Color(ColorToken.Fg);
             using (
                 ui.Box(
@@ -263,9 +310,12 @@ public sealed class Tabs : Component<TabsProps>
                     width: p.Width,
                     minHeight: m.Height,
                     padding: m.PaddingX,
+                    background: enclosed && selected && activeArt is null
+                        ? (Paint)t.Color(ColorToken.Bg)
+                        : default,
                     color: ui.Animate(label),
                     fontSize: m.FontSize,
-                    fontWeight: t.Weight(WeightToken.Interface),
+                    fontWeight: t.Weight(enclosed ? WeightToken.Content : WeightToken.Interface),
                     cursor: Cursors.Hand,
                     selected: selected,
                     onClick: tab.Click,
@@ -288,6 +338,18 @@ public sealed class Tabs : Component<TabsProps>
                     ui.Text(p.Text);
                 else
                     p.Content.Render(ui);
+                if (enclosed)
+                    using (
+                        ui.Box(
+                            width: 1f,
+                            background: t.Color(ColorToken.BorderMuted),
+                            pointerEvents: PointerEvents.None,
+                            position: Position.Absolute,
+                            top: 0f,
+                            right: 0f,
+                            bottom: 0f
+                        )
+                    ) { }
                 if (selected)
                     using (
                         ui.Box(
@@ -297,7 +359,8 @@ public sealed class Tabs : Component<TabsProps>
                             position: Position.Absolute,
                             left: 0f,
                             right: 0f,
-                            bottom: 0f
+                            top: enclosed ? 0f : Length.Auto,
+                            bottom: enclosed ? Length.Auto : 0f
                         )
                     ) { }
                 if (ui.IsFocusVisible)
@@ -306,7 +369,8 @@ public sealed class Tabs : Component<TabsProps>
         }
     }
 
-    /// <summary>The content of the tab whose value it shares, shown only while that tab is selected.</summary>
+    /// <summary>The content of the tab whose value it shares, shown only while that tab is selected. Like the tabs around
+    /// it, it shrinks below its content, so a panel larger than the room scrolls or clips inside it.</summary>
     [Children]
     public sealed class Panel : Component<TabsPanelProps>
     {
@@ -315,7 +379,14 @@ public sealed class Tabs : Component<TabsProps>
             var c = ui.Use(Context);
             if (!p.Value.IsKeyed || c.Selected != p.Value)
                 return;
-            using (ui.Box(direction: Direction.Column, arrowNavigation: Navigation.Contained))
+            using (
+                ui.Box(
+                    direction: Direction.Column,
+                    minWidth: 0f,
+                    minHeight: 0f,
+                    arrowNavigation: Navigation.Contained
+                )
+            )
                 ui.Children();
         }
     }

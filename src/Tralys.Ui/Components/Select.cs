@@ -333,12 +333,7 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
                         itemKey: p.ItemKey,
                         row: SelectModel<TItem>.Row,
                         columns: p.Columns,
-                        padding: new Thickness(
-                            0f,
-                            0f,
-                            ListBarParts.Space(model.Scroll, ScrollbarVisibility.Auto),
-                            0f
-                        ),
+                        gutter: ListBarParts.Gutter,
                         scroll: model.Scroll,
                         realizeAll: p.RealizeAll,
                         grow: 1f
@@ -389,7 +384,7 @@ internal sealed class SelectModel<TItem> : IDisposable
     internal readonly State<bool> OpenState;
     internal readonly State<int> Moves;
     internal readonly ScrollHandle Scroll;
-    internal NodeRef? SearchText;
+    internal NodeRef SearchText;
     internal readonly ObservableText Query = new();
     internal UiView? View;
     internal UiKey Target;
@@ -554,7 +549,7 @@ internal sealed class SelectModel<TItem> : IDisposable
                 if (next >= 0)
                     Light(next);
                 else if (back && Props.Searchable)
-                    SearchText?.Focus(visible: true);
+                    SearchText.Focus(visible: true);
                 break;
             case Key.Down or Key.Up or Key.Home or Key.End or Key.PageDown or Key.PageUp:
                 if (lit < 0)

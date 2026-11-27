@@ -1,3 +1,5 @@
+using Tralys.Ui.Mvvm;
+
 namespace Tralys.Ui;
 
 /// <summary>How much room a view's layout has, ordered from least to most.</summary>
@@ -72,12 +74,10 @@ public sealed partial class UiView
         InvalidateEnv(_root, EnvReads.SizeClass);
         try
         {
+            UserCode.Count();
             SizeClassChanged?.Invoke(this, EventArgs.Empty);
         }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     static SizeClass Classify(Size usable) =>

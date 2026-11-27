@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 using Tralys.Ui.CodeGen;
@@ -9,24 +10,38 @@ namespace Tralys.Ui.Analyzers;
 /// <summary>Keeps call-site identity apart. A method that takes a <c>Ui</c> and makes identity-carrying calls forwards
 /// its caller's file and line to its one top-level call, or wraps its body in a <c>ui.Fragment</c> that does (TRL3003);
 /// <c>Render</c> and registered stories are exempt. A node, component, fragment or hook call in a loop body passes
-/// <c>key:</c> unless a scope inside the loop already tells its iterations apart (TRL3004).</summary>
+/// <c>key:</c> unless a scope inside the loop already tells its iterations apart (TRL3004). A ui handle comes from the
+/// hook or member that makes it, never from <c>new</c>, which makes one of none (TRL3014), and is never nullable, since
+/// its default is already none (TRL3015).</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class IdentityAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Unforwarded = Descriptors.Error(
+    static readonly DiagnosticDescriptor Unforwarded = Descriptors.Correctness(
         "TRL3003",
         "A ui helper does not forward its caller's identity",
         "'{0}' {1}, so every place that calls it shares one identity"
     );
 
-    static readonly DiagnosticDescriptor Unkeyed = Descriptors.Error(
+    static readonly DiagnosticDescriptor Unkeyed = Descriptors.Correctness(
         "TRL3004",
         "An identity-carrying ui call in a loop has no key",
         "'{0}' runs in a loop without key:, so its iterations share one identity; pass key:, or wrap it in a keyed ui.Fragment"
     );
 
+    static readonly DiagnosticDescriptor MadeWithNew = Descriptors.Correctness(
+        "TRL3014",
+        "A ui handle is made with new",
+        "A '{0}' made with new is none and stays none; take it from {1}"
+    );
+
+    static readonly DiagnosticDescriptor NullableHandle = Descriptors.Correctness(
+        "TRL3015",
+        "A ui handle is nullable",
+        "'{0}' is a ui handle, whose default is already none; drop the '?' and test IsNone"
+    );
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [Unforwarded, Unkeyed];
+    [Unforwarded, Unkeyed, MadeWithNew, NullableHandle];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -37,6 +52,12 @@ public sealed class IdentityAnalyzer : DiagnosticAnalyzer
             if (UiCore.From(start.Compilation) is not { } core)
                 return;
             start.RegisterOperationAction(c => Loop(c, core), OperationKind.Invocation);
+            start.RegisterOperationAction(c => Made(c, core), OperationKind.ObjectCreation);
+            start.RegisterSyntaxNodeAction(
+                c => Nullable(c, core),
+                SyntaxKind.NullableType,
+                SyntaxKind.GenericName
+            );
             start.RegisterOperationAction(
                 c =>
                 {
@@ -70,6 +91,39 @@ public sealed class IdentityAnalyzer : DiagnosticAnalyzer
                     Unkeyed,
                     invocation.Syntax.GetLocation(),
                     invocation.TargetMethod.Name
+                )
+            );
+    }
+
+    static void Made(OperationAnalysisContext context, UiCore core)
+    {
+        var creation = (IObjectCreationOperation)context.Operation;
+        if (creation.Arguments.Length == 0 && core.HandleSource(creation.Type) is { } source)
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    MadeWithNew,
+                    creation.Syntax.GetLocation(),
+                    creation.Type?.Name,
+                    source
+                )
+            );
+    }
+
+    static void Nullable(SyntaxNodeAnalysisContext context, UiCore core)
+    {
+        if (
+            context.SemanticModel.GetTypeInfo(context.Node, context.CancellationToken).Type
+                is INamedTypeSymbol
+                {
+                    OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
+                } nullable
+            && core.HandleSource(nullable.TypeArguments[0]) is not null
+        )
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    NullableHandle,
+                    context.Node.GetLocation(),
+                    nullable.TypeArguments[0].Name
                 )
             );
     }

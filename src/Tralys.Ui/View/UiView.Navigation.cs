@@ -7,7 +7,7 @@ public sealed partial class UiView
     bool TabNavigate(bool backward)
     {
         var root = FocusScopeRoot();
-        var focused = _windowInactive ? null : _focused;
+        var focused = _windowInactive ? null : Focused;
         Node? next;
         if (focused is null || !root.IsAncestorOrSelfOf(focused))
             next = backward ? LastIn(root, root) : FirstIn(root, root);
@@ -21,7 +21,7 @@ public sealed partial class UiView
 
     bool ArrowNavigate(NavDirection direction)
     {
-        if (_windowInactive || _focused is not { } focused)
+        if (_windowInactive || Focused is not { } focused)
             return false;
         var root = FocusScopeRoot();
         if (!root.IsAncestorOrSelfOf(focused) || Move(root, focused, direction) is not { } next)
@@ -35,6 +35,7 @@ public sealed partial class UiView
     /// <returns>The stop the search lands on, <paramref name="from"/> when a contained group keeps it, or null.</returns>
     public Node? Navigate(Node from, NavDirection direction, Node? within = null)
     {
+        using var entered = Context.Enter();
         ArgumentNullException.ThrowIfNull(from);
         VerifyAccess();
         if (within is null)
@@ -239,11 +240,10 @@ public sealed partial class UiView
         for (var i = 0; i < _onceMemory.Count; i++)
         {
             var memory = _onceMemory[i];
-            if (memory.Group != group || memory.GroupGeneration != group.Generation)
+            if (!memory.Group.Is(group))
                 continue;
-            var active = memory.Active;
             return
-                active.Generation == memory.ActiveGeneration
+                memory.Active.Item is { } active
                 && CanFocus(active)
                 && IsStop(active)
                 && group.IsAncestorOrSelfOf(active)
@@ -263,25 +263,18 @@ public sealed partial class UiView
             for (var i = _onceMemory.Count - 1; i >= 0; i--)
             {
                 var memory = _onceMemory[i];
-                if (!memory.Group.IsMounted || memory.Group.Generation != memory.GroupGeneration)
+                if (memory.Group.Item is not { IsMounted: true })
                 {
                     _onceMemory.RemoveAtSwap(i);
                     continue;
                 }
-                if (memory.Group != group)
+                if (!memory.Group.Is(group))
                     continue;
-                _onceMemory[i] = new OnceMemory(
-                    group,
-                    group.Generation,
-                    focused,
-                    focused.Generation
-                );
+                _onceMemory[i] = new OnceMemory(new Held<Node>(group), new Held<Node>(focused));
                 found = true;
             }
             if (!found)
-                _onceMemory.Add(
-                    new OnceMemory(group, group.Generation, focused, focused.Generation)
-                );
+                _onceMemory.Add(new OnceMemory(new Held<Node>(group), new Held<Node>(focused)));
         }
     }
 
@@ -346,12 +339,7 @@ public sealed partial class UiView
 
     readonly record struct Found(Node? Item, int TabKey, int Order);
 
-    readonly record struct OnceMemory(
-        Node Group,
-        int GroupGeneration,
-        Node Active,
-        int ActiveGeneration
-    );
+    readonly record struct OnceMemory(Held<Node> Group, Held<Node> Active);
 
     struct Scan(Node root, Seeking seeking, Node? find, int fromTabKey, int fromOrder)
     {

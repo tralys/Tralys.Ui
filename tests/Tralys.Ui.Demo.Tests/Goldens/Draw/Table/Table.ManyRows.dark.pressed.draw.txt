@@ -15,7 +15,7 @@ RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]
 RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]/TableHeaderCell[0]/Box[0]/Box[0]: clip 0,0 182x31
 RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]/TableHeaderCell[0]/Box[0]/Box[0]/Box[0]/Text[0]: glyphs 4 in -0.22,1.85 35.06x10.89 #9fa7b1
 RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]/TableHeaderCell[0]/Box[0]/TableGripper[1]/Box[0]/Box[0]: box 0,0 2x31 fill #3c434c
-RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/VirtualList[1]: clip 0,0 380x288
+RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/VirtualList[1]: clip 0,0 364x288
 RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[0]/Row[0]/Box[0]: box 0,0 364x28 radius 3,3,3,3 fill #2a313a
 RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[0]/Row[0]/Box[0]/Fragment[0]/Box[0]: clip 0,0 182x18
 RootComponent[0]/Box[0]/Box[0]/Table[1]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[0]/Row[0]/Box[0]/Fragment[0]/Box[0]/Fragment[0]/Text[0]: glyphs 11 in -0.26,2.16 104.26x12.7 #97bcff

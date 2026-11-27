@@ -30,7 +30,7 @@ public readonly record struct SearchInputProps
     public bool AutoFocus { get; init; }
 
     /// <summary>Bound to its text, the node that takes the focus.</summary>
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 
     /// <summary>Runs the search: on Enter, and once the clear button empties it.</summary>
     public Callback OnSubmit { get; init; }

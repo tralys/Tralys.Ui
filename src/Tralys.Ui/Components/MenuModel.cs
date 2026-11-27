@@ -3,50 +3,29 @@ using System.Diagnostics.CodeAnalysis;
 namespace Tralys.Ui.Components;
 
 [FramePath]
-internal sealed class MenuLevel : IDisposable
+internal sealed class MenuLevel : UiModel<MenuLevel.Values>
 {
     static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(400);
 
     readonly List<MenuEntry> _rows = [];
-    internal readonly Handler<KeyEvent> KeyDown;
-    internal readonly Callback CloseAll;
-    internal MenuLevel? Parent;
-    internal MenuEntry? Header;
-    internal Callback OnClose;
-    internal bool IsBar;
-    internal State<MenuEntry?>? OpenRow;
-    internal State<bool>? Reserve;
-    internal NodeRef? Panel;
-    internal UiView? View;
-    internal bool FocusFirst;
-    internal bool TakesFocus;
-    internal State<int>? Closed;
-    MenuEntry? _hovered;
-    MenuEntry? _pendingHeader;
-    bool _pendingVisible;
-    TimeSpan _due;
-    bool _ticking;
-    bool _disposed;
 
-    MenuLevel()
-    {
-        KeyDown = Handler<KeyEvent>.Of(this, static (l, ref e) => l.Pressed(ref e));
-        CloseAll = Callback.Of(this, static l => l.Root.Close());
-    }
+    internal Handler<KeyEvent> KeyDown =>
+        Handler<KeyEvent>.Of(this, static (l, ref e) => l.Pressed(ref e));
 
-    internal static MenuLevel Rent()
-    {
-        var level = Pool<MenuLevel>.TryRent() ?? new MenuLevel();
-        level._disposed = false;
-        return level;
-    }
+    internal Callback CloseAll => Callback.Of(this, static l => l.Root.Close());
+
+    internal MenuLevel? Parent => Data.Parent;
+
+    internal MenuEntry? Header => Data.Header;
+
+    internal bool IsBar => Data.IsBar;
 
     MenuLevel Root
     {
         get
         {
             var level = this;
-            while (level.Parent is { } parent)
+            while (level.Data.Parent is { } parent)
                 level = parent;
             return level;
         }
@@ -57,14 +36,15 @@ internal sealed class MenuLevel : IDisposable
 
     internal void Bind(MenuLevel? parent, MenuEntry? header, Callback onClose, bool isBar)
     {
-        Parent = parent;
-        OnClose = onClose;
-        IsBar = isBar;
-        if (!ReferenceEquals(Header, header))
+        ref var d = ref Data;
+        d.Parent = parent;
+        d.OnClose = onClose;
+        d.IsBar = isBar;
+        if (!ReferenceEquals(d.Header, header))
         {
-            if (Header is { } old && ReferenceEquals(old.Child, this))
+            if (d.Header is { } old && ReferenceEquals(old.Child, this))
                 old.Child = null;
-            Header = header;
+            d.Header = header;
         }
         if (header is not null)
             header.Child = this;
@@ -75,43 +55,42 @@ internal sealed class MenuLevel : IDisposable
     internal void Unregister(MenuEntry entry)
     {
         _rows.Remove(entry);
-        if (_disposed)
-            return;
-        if (ReferenceEquals(_hovered, entry))
-            _hovered = null;
-        if (ReferenceEquals(_pendingHeader, entry))
-            _pendingHeader = null;
-        if (OpenRow is { } openRow && ReferenceEquals(openRow.Peek, entry))
-            openRow.Value = null;
+        if (ReferenceEquals(Data.Hovered, entry))
+            Data.Hovered = null;
+        if (ReferenceEquals(Data.PendingHeader, entry))
+            Data.PendingHeader = null;
+        if (ReferenceEquals(Data.OpenRow.Peek, entry))
+            Data.OpenRow.Value = null;
         RefreshReserve();
     }
 
     internal void RefreshReserve()
     {
-        if (_disposed || Reserve is not { } reserve)
+        if (Data.Reserve.IsNone)
             return;
         var any = false;
         for (var i = 0; i < _rows.Count && !any; i++)
             any = _rows[i].WantsIcon;
-        reserve.Value = any;
+        Data.Reserve.Value = any;
     }
 
-    internal bool IsOpen(MenuEntry entry) => ReferenceEquals(OpenRow?.Value, entry);
+    internal bool IsOpen(MenuEntry entry) => ReferenceEquals(Data.OpenRow.Value, entry);
 
-    internal bool IsOpenNow(MenuEntry entry) => ReferenceEquals(OpenRow?.Peek, entry);
+    internal bool IsOpenNow(MenuEntry entry) => ReferenceEquals(Data.OpenRow.Peek, entry);
 
     internal void SetOpen(MenuEntry? entry)
     {
-        if (OpenRow is not { } openRow)
+        var openRow = Data.OpenRow;
+        if (openRow.IsNone)
             return;
         var was = openRow.Peek;
         if (ReferenceEquals(was, entry))
             return;
         if (
-            _hovered is { } hovered
+            Data.Hovered is { } hovered
             && (ReferenceEquals(hovered, was) || ReferenceEquals(hovered, entry))
         )
-            _hovered = null;
+            Data.Hovered = null;
         openRow.Value = entry;
     }
 
@@ -134,34 +113,33 @@ internal sealed class MenuLevel : IDisposable
         if (IsBar)
             SetOpen(null);
         else
-            OnClose.Invoke();
+            Data.OnClose.Invoke();
     }
 
     internal void Shown(UiView view)
     {
-        View = view;
-        if (FocusFirst)
+        Data.View = view;
+        if (Data.FocusFirst)
             FocusFirstRow();
-        else if (TakesFocus)
-            Panel?.Focus();
+        else if (Data.TakesFocus)
+            Data.Panel.Focus();
     }
 
     // A header asked to take the focus while the dropdown holds it would wait for the dropdown to give it back.
     internal void CloseTo(MenuEntry? header, bool visible)
     {
-        _pendingHeader = header;
-        _pendingVisible = visible;
+        Data.PendingHeader = header;
+        Data.PendingVisible = visible;
         SetOpen(null);
-        if (Closed is { } closed)
-            closed.Value++;
+        Data.Closed.Value++;
     }
 
     internal void DropdownClosed()
     {
-        if (_pendingHeader is not { } header)
+        if (Data.PendingHeader is not { } header)
             return;
-        _pendingHeader = null;
-        header.Ref?.Focus(visible: _pendingVisible);
+        Data.PendingHeader = null;
+        header.Ref.Focus(visible: Data.PendingVisible);
     }
 
     internal void FocusFirstRow()
@@ -174,47 +152,47 @@ internal sealed class MenuLevel : IDisposable
     {
         if (entry is null)
             return;
-        entry.Ref?.Focus(visible: true);
-        entry.Ref?.ScrollIntoView();
+        entry.Ref.Focus(visible: true);
+        entry.Ref.ScrollIntoView();
     }
 
     internal void Hovered(MenuEntry entry)
     {
         if (IsBar)
         {
-            if (OpenRow?.Peek is { } open && !ReferenceEquals(open, entry))
+            if (Data.OpenRow.Peek is { } open && !ReferenceEquals(open, entry))
                 Switch(entry, focusFirst: false, keys: false);
             return;
         }
-        entry.Ref?.Focus();
-        if (View is not { } view)
+        entry.Ref.Focus();
+        if (Data.View is not { } view)
             return;
-        _hovered = entry;
-        _due = view.Context.Now + HoverDelay;
+        Data.Hovered = entry;
+        Data.Due = view.Context.Now + HoverDelay;
         Tick(view);
     }
 
     void Tick(UiView view)
     {
-        if (_ticking)
+        if (Data.Ticking)
             return;
-        _ticking = true;
-        view.Context.Dispatcher.Post(this, static l => l.Ticked());
+        Data.Ticking = true;
+        view.Context.Dispatcher.Post(Callback.Of(this, static l => l.Ticked()));
     }
 
     void Ticked()
     {
-        _ticking = false;
-        if (_disposed || _hovered is not { } entry || View is not { } view)
+        Data.Ticking = false;
+        if (Data.Hovered is not { } entry || Data.View is not { } view)
             return;
-        if (view.Context.Now < _due)
+        if (view.Context.Now < Data.Due)
         {
             Tick(view);
             return;
         }
-        _hovered = null;
+        Data.Hovered = null;
         if (
-            entry.Ref?.Node is not { } node
+            entry.Ref.Node is not { } node
             || (node.States & InputStates.Hovered) == 0
             || (node.States & InputStates.Disabled) != 0
         )
@@ -256,10 +234,10 @@ internal sealed class MenuLevel : IDisposable
         var at = IndexOf(from);
         if (Step(at, step) is not { } target)
             return;
-        if (OpenRow?.Peek is not null)
+        if (Data.OpenRow.Peek is not null)
             Switch(target, focusFirst: true, keys: true);
         else
-            target.Ref?.Focus(visible: true);
+            target.Ref.Focus(visible: true);
     }
 
     void Pressed(ref KeyEvent e)
@@ -336,10 +314,10 @@ internal sealed class MenuLevel : IDisposable
                 Parent.Move(Header, -1);
                 return true;
             case Key.Left when Parent is not null:
-                Header?.Ref?.Focus(visible: true);
+                Header?.Ref.Focus(visible: true);
                 Parent.SetOpen(null);
                 return true;
-            case Key.Escape when InDropdown && OpenRow?.Peek is null:
+            case Key.Escape when InDropdown && Data.OpenRow.Peek is null:
                 Parent.CloseTo(Header, visible: true);
                 return true;
             case Key.Left or Key.Right when Parent is null:
@@ -359,13 +337,14 @@ internal sealed class MenuLevel : IDisposable
     {
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (_rows[i].Ref?.Node is { } node && (node.States & InputStates.Focused) != 0)
+            if (_rows[i].Ref.Node is { } node && (node.States & InputStates.Focused) != 0)
                 return _rows[i];
         }
         return null;
     }
 
-    bool PanelFocused() => Panel?.Node is { } panel && (panel.States & InputStates.Focused) != 0;
+    bool PanelFocused() =>
+        Data.Panel.Node is { } panel && (panel.States & InputStates.Focused) != 0;
 
     MenuEntry? Step(int from, int step)
     {
@@ -381,11 +360,11 @@ internal sealed class MenuLevel : IDisposable
 
     bool Eligible(MenuEntry entry)
     {
-        if (entry.Ref?.Node is not { Parent: not null } node)
+        if (entry.Ref.Node is not { Parent: not null } node)
             return false;
         if ((node.States & InputStates.Disabled) != 0)
             return false;
-        for (var at = node; at is not null && !ReferenceEquals(at, Panel?.Node); at = at.Parent)
+        for (var at = node; at is not null && !ReferenceEquals(at, Data.Panel.Node); at = at.Parent)
         {
             if (at.Placement.Hidden || at.Placement.Collapsed)
                 return false;
@@ -407,14 +386,14 @@ internal sealed class MenuLevel : IDisposable
     {
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (_rows[i].Ref?.Node is not { Parent: not null })
+            if (_rows[i].Ref.Node is not { Parent: not null })
                 return;
         }
         for (var i = 1; i < _rows.Count; i++)
         {
             var row = _rows[i];
             var j = i - 1;
-            while (j >= 0 && TreeOrder.Before(row.Ref?.Node, _rows[j].Ref?.Node))
+            while (j >= 0 && TreeOrder.Before(row.Ref.Node, _rows[j].Ref.Node))
             {
                 _rows[j + 1] = _rows[j];
                 j--;
@@ -423,97 +402,118 @@ internal sealed class MenuLevel : IDisposable
         }
     }
 
-    public void Dispose()
+    protected override void Reset()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
-        if (Header is { } header && ReferenceEquals(header.Child, this))
+        if (Data.Header is { } header && ReferenceEquals(header.Child, this))
             header.Child = null;
         _rows.Clear();
-        _hovered = _pendingHeader = null;
-        _ticking = false;
-        Parent = null;
-        Header = null;
-        OnClose = default;
-        IsBar = FocusFirst = TakesFocus = false;
-        OpenRow = null;
-        Reserve = null;
-        Closed = null;
-        Panel = null;
-        View = null;
-        Pool<MenuLevel>.Return(this);
+    }
+
+    internal struct Values
+    {
+        public MenuLevel? Parent;
+        public MenuEntry? Header;
+        public Callback OnClose;
+        public bool IsBar;
+        public State<MenuEntry?> OpenRow;
+        public State<bool> Reserve;
+        public NodeRef Panel;
+        public UiView? View;
+        public bool FocusFirst;
+        public bool TakesFocus;
+        public State<int> Closed;
+        public MenuEntry? Hovered;
+        public MenuEntry? PendingHeader;
+        public bool PendingVisible;
+        public TimeSpan Due;
+        public bool Ticking;
     }
 }
 
 [FramePath]
-internal sealed class MenuEntry : IDisposable
+internal sealed class MenuEntry : UiModel<MenuEntry.Values>
 {
-    MenuLevel? _level;
-    bool _disposed;
-    internal readonly Callback Click;
-    internal readonly Callback CloseSubmenu;
-    internal readonly Handler<PointerEvent> PointerMove;
-    internal readonly Callback<bool> HoverChange;
-    internal readonly Handler<PointerEvent> HeaderPress;
-    internal Host<MenuItemProps> Host;
-    internal NodeRef? Ref;
-    internal MenuLevel? Child;
-    internal bool FocusFirstOnOpen;
-    internal bool HasItems;
-    internal bool WantsIcon;
-    bool _rested;
+    internal Callback Click => Callback.Of(this, static m => m.Clicked());
 
-    MenuEntry()
-    {
-        Click = Callback.Of(this, static m => m.Clicked());
-        CloseSubmenu = Callback.Of(
+    internal Callback CloseSubmenu =>
+        Callback.Of(
             this,
             static m =>
             {
-                if (m._level is { } level && level.IsOpenNow(m))
+                if (m.Level is { } level && level.IsOpenNow(m))
                     level.SetOpen(null);
             }
         );
-        PointerMove = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
-        HoverChange = Callback<bool>.Of(
+
+    internal Handler<PointerEvent> PointerMove =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
+
+    internal Callback<bool> HoverChange =>
+        Callback<bool>.Of(
             this,
             static (m, hovered) =>
             {
                 if (!hovered)
-                    m._rested = false;
+                    m.Data.Rested = false;
             }
         );
-        HeaderPress = Handler<PointerEvent>.Of(this, static (m, ref e) => m.HeaderPressed(ref e));
-    }
 
-    internal static MenuEntry Rent(MenuLevel? level)
+    internal Handler<PointerEvent> HeaderPress =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.HeaderPressed(ref e));
+
+    internal NodeRef Ref => Data.Ref;
+
+    internal Host<MenuItemProps> Host => Data.Host;
+
+    internal MenuLevel? Child
     {
-        var entry = Pool<MenuEntry>.TryRent() ?? new MenuEntry();
-        entry._disposed = false;
-        entry._level = level;
-        level?.Register(entry);
-        return entry;
+        get => Data.Child;
+        set => Data.Child = value;
     }
 
-    internal bool IsOpen => _level is { } level && level.IsOpen(this);
+    internal bool FocusFirstOnOpen
+    {
+        get => Data.FocusFirstOnOpen;
+        set => Data.FocusFirstOnOpen = value;
+    }
+
+    internal bool HasItems => Data.HasItems;
+
+    internal bool WantsIcon => Data.WantsIcon;
+
+    internal bool IsOpen => Level is { } level && level.IsOpen(this);
+
+    MenuLevel? Level => Data.Level.Item;
+
+    internal void Bind(MenuLevel? level, Host<MenuItemProps> host, NodeRef node)
+    {
+        ref var d = ref Data;
+        d.Host = host;
+        d.Ref = node;
+        if (level is null || d.Level.Is(level))
+            return;
+        d.Level.Item?.Unregister(this);
+        d.Level = new Held<MenuLevel>(level);
+        level.Register(this);
+    }
 
     internal void Update(bool hasItems, bool wantsIcon)
     {
-        HasItems = hasItems;
-        if (!hasItems && _level is { } level && level.IsOpenNow(this))
+        ref var d = ref Data;
+        d.HasItems = hasItems;
+        if (!hasItems && Level is { } level && level.IsOpenNow(this))
             level.SetOpen(null);
-        if (wantsIcon == WantsIcon)
+        if (wantsIcon == d.WantsIcon)
             return;
-        WantsIcon = wantsIcon;
-        _level?.RefreshReserve();
+        d.WantsIcon = wantsIcon;
+        Level?.RefreshReserve();
     }
 
     void Clicked()
     {
         if (HasItems)
         {
-            if (_level is { IsBar: false } level)
+            if (Level is { IsBar: false } level)
                 level.Open(this, focusFirst: false);
             return;
         }
@@ -522,21 +522,21 @@ internal sealed class MenuEntry : IDisposable
 
     internal void Activate()
     {
-        var p = Host.Props;
+        var p = Data.Host.Props;
         if (!p.OnClick.CanRun)
             return;
         if (p.Checkable)
             p.OnCheckedChange.Invoke(!p.Checked);
         p.OnClick.Invoke();
         if (!p.StaysOpen)
-            _level?.CloseAll.Invoke();
+            Level?.CloseAll.Invoke();
     }
 
     void Moved(ref PointerEvent e)
     {
-        if (_rested || e.Pointer.Kind == PointerKind.Touch || _level is not { } level)
+        if (Data.Rested || e.Pointer.Kind == PointerKind.Touch || Level is not { } level)
             return;
-        _rested = true;
+        Data.Rested = true;
         level.Hovered(this);
     }
 
@@ -545,20 +545,20 @@ internal sealed class MenuEntry : IDisposable
         if (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             return;
         e.PreventDefault();
-        _level?.HeaderPressed(this);
+        Level?.HeaderPressed(this);
     }
 
-    public void Dispose()
+    protected override void Reset() => Level?.Unregister(this);
+
+    internal struct Values
     {
-        if (_disposed)
-            return;
-        _disposed = true;
-        _level?.Unregister(this);
-        _level = null;
-        Host = default;
-        Ref = null;
-        Child = null;
-        FocusFirstOnOpen = HasItems = WantsIcon = _rested = false;
-        Pool<MenuEntry>.Return(this);
+        public Held<MenuLevel> Level;
+        public Host<MenuItemProps> Host;
+        public NodeRef Ref;
+        public MenuLevel? Child;
+        public bool FocusFirstOnOpen;
+        public bool HasItems;
+        public bool WantsIcon;
+        public bool Rested;
     }
 }

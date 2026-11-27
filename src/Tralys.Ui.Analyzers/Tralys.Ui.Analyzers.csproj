@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <TralysSharedFile Include="Descriptors" />
+    <TralysSharedFile Include="EquatableArray" />
+    <TralysSharedFile Include="IsExternalInitPolyfill" />
+    <TralysSharedFile Include="LocationInfo" />
     <TralysSharedFile Include="SymbolText" />
     <TralysSharedFile Include="UiShapes" />
   </ItemGroup>

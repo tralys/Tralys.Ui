@@ -47,6 +47,7 @@ public sealed partial class Node
     internal long SpanList;
     internal Size RecordedSize;
     internal Rect ContentExtent;
+    internal Size Gutter;
     internal bool MeasurePending;
     MeasureCache _cache;
 
@@ -105,13 +106,14 @@ public sealed partial class Node
         if (Commands is { } commands)
         {
             commands.Release();
-            Pool<RenderCommandBuffer>.Return(commands);
+            CommandBuffers.Return(commands);
             Commands = null;
         }
         Span = -1;
         SpanList = 0;
         RecordedSize = default;
         ContentExtent = default;
+        Gutter = default;
         MeasurePending = false;
         ClearCache();
     }

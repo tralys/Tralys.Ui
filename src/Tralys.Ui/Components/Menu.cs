@@ -132,10 +132,9 @@ public sealed class Menu : Component<MenuProps>
             var c = ui.Use(Context);
             var t = ui.Theme;
             var m = t.Metrics(c.Size);
-            var entry = ui.Remember(c.Level, static level => MenuEntry.Rent(level));
-            entry.Host = ui.Self(p);
+            var entry = ui.Model<MenuLevel?, MenuEntry>(c.Level);
             var node = ui.Ref();
-            entry.Ref = node;
+            entry.Bind(c.Level, ui.Self(p), node);
             entry.Update(
                 hasItems: !p.Items.IsEmpty,
                 wantsIcon: !p.Icon.IsEmpty || p.Checkable || p.Checked
@@ -316,14 +315,15 @@ public sealed class Menubar : Component<MenubarProps>
     protected override void Render(Ui ui, in MenubarProps p)
     {
         var size = p.Size ?? ComponentSize.Md;
-        var bar = ui.Remember(static () => MenuLevel.Rent());
+        var bar = ui.Model<MenuLevel>();
         bar.Bind(null, null, default, isBar: true);
+        ref var d = ref bar.Data;
         var openRow = ui.RefState<MenuEntry>();
-        bar.OpenRow = openRow;
+        d.OpenRow = openRow;
         var closed = ui.State(0);
-        bar.Closed = closed;
+        d.Closed = closed;
         var panel = ui.Ref();
-        bar.Panel = panel;
+        d.Panel = panel;
         ui.Effect(bar, closed.Value, static (b, _, _) => b.DropdownClosed());
         ui.Effect(
             bar,
@@ -439,15 +439,16 @@ internal sealed class MenuPanel : Component<MenuPanelProps>
 {
     protected override void Render(Ui ui, in MenuPanelProps p)
     {
-        var level = ui.Remember(static () => MenuLevel.Rent());
+        var level = ui.Model<MenuLevel>();
         level.Bind(p.Parent, p.Header, p.OnClose, isBar: false);
-        level.OpenRow = ui.RefState<MenuEntry>();
+        ref var d = ref level.Data;
+        d.OpenRow = ui.RefState<MenuEntry>();
         var reserve = ui.State(false);
-        level.Reserve = reserve;
+        d.Reserve = reserve;
         var panel = ui.Ref();
-        level.Panel = panel;
-        level.FocusFirst = p.FocusFirst;
-        level.TakesFocus = p.TakesFocus;
+        d.Panel = panel;
+        d.FocusFirst = p.FocusFirst;
+        d.TakesFocus = p.TakesFocus;
         var scroll = ui.ScrollHandle();
         ui.Effect(level, 0, static (l, _, cx) => l.Shown(cx.View));
         ui.Provide(
@@ -473,12 +474,7 @@ internal sealed class MenuPanel : Component<MenuPanelProps>
                     ui.Box(
                         direction: Direction.Column,
                         grow: 1,
-                        padding: new Thickness(
-                            0f,
-                            0f,
-                            ListBarParts.Space(scroll, ScrollbarVisibility.Auto),
-                            0f
-                        ),
+                        gutter: ListBarParts.Gutter,
                         overflow: Overflow.ScrollY,
                         scroll: scroll,
                         maxHeight: p.MaxHeight,

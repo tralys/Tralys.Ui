@@ -1,5 +1,5 @@
 RootComponent[0]/Box[0]/Box[0]/Text[0]: glyphs 86 in -0.78,1.64 697.65x16.07 #454c55
-RootComponent[0]/Box[0]/Box[0]/GroupedList[1]/Box[0]/VirtualList[0]: clip 0,0 260x300
+RootComponent[0]/Box[0]/Box[0]/GroupedList[1]/Box[0]/VirtualList[0]: clip 0,0 244x300
 RootComponent[0]/Box[0]/Box[0]/GroupedList[1]/Box[0]/VirtualList[0]/VirtualListRow[0]/Row[0]/Box[0]/Box[0]/Text[0]: glyphs 7 in -0.52,2.16 61.49x15.56 #121820
 RootComponent[0]/Box[0]/Box[0]/GroupedList[1]/Box[0]/VirtualList[0]/VirtualListRow[0]/Row[0]/Box[0]/Box[1]: matrix 0,1,-1,0,233,9
 RootComponent[0]/Box[0]/Box[0]/GroupedList[1]/Box[0]/VirtualList[0]/VirtualListRow[0]/Row[0]/Box[0]/Box[1]/Icon[0]/Box[0]/Text[0]: glyphs 1 in 3.63,2.44 6.74x10.37 #616973

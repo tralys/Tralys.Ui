@@ -40,7 +40,7 @@ internal sealed class TableHeaderCell : Component<TableHeaderCellProps>
         var t = ui.Theme;
         var cell = ui.Ref();
         layout?.Register(p.Index, cell);
-        var content = layout is not null && p.Measures ? ui.Ref() : null;
+        var content = layout is not null && p.Measures ? ui.Ref() : default;
         var lit =
             !p.Sorts || ui.IsDisabled ? default
             : ui.IsPressed ? t.Color(ColorToken.StatePressed)
@@ -94,7 +94,7 @@ internal sealed class TableHeaderCell : Component<TableHeaderCellProps>
                     bottom: 0f
                 );
         }
-        if (layout is not null && content is not null)
+        if (layout is not null && !content.IsNone)
             ui.Effect(
                 layout,
                 new Grown(p.Index, content.Size.Width),
@@ -162,7 +162,7 @@ internal sealed class TableLayout
     internal readonly Handler<DragEvent> HeaderDrag;
     internal readonly Handler<WheelEvent> HeaderWheel;
     internal readonly State<int> Version;
-    internal State<DropLine>? Drop;
+    internal State<DropLine> Drop;
     internal readonly ScrollHandle Own;
     internal readonly ScrollHandle Sideways;
     internal ScrollHandle Rows;
@@ -178,7 +178,7 @@ internal sealed class TableLayout
     float[] _measured = [];
     float[] _dragged = [];
     int[] _order = [];
-    NodeRef?[] _headers = [];
+    NodeRef[] _headers = [];
     HeaderDragMode _mode;
     int _moving = -1;
     int _drop = -1;
@@ -248,7 +248,7 @@ internal sealed class TableLayout
             _fills = new bool[count];
             _measured = new float[count];
             _dragged = new float[count];
-            _headers = new NodeRef?[count];
+            _headers = new NodeRef[count];
             for (var i = 0; i < count; i++)
             {
                 _order[i] = i;
@@ -294,14 +294,14 @@ internal sealed class TableLayout
                 if (
                     !Resizable
                     || (uint)column >= (uint)_headers.Length
-                    || _headers[column] is not { } header
+                    || _headers[column] is { IsNone: true }
                 )
                 {
                     e.PreventDefault();
                     return;
                 }
                 _resizing = column;
-                _resizeFrom = header.Size.Width;
+                _resizeFrom = _headers[column].Size.Width;
                 _resizeBefore = _dragged[column];
                 break;
             case DragPhase.Move when _resizing == column:
@@ -379,8 +379,7 @@ internal sealed class TableLayout
         _mode = HeaderDragMode.None;
         _moving = -1;
         _drop = -1;
-        if (Drop is { } drop)
-            drop.Value = default;
+        Drop.Value = default;
     }
 
     int ShownAt(float x)
@@ -396,7 +395,8 @@ internal sealed class TableLayout
 
     Rect HeaderBounds(int shown)
     {
-        if (_headers[_order[shown]] is not { } header)
+        var header = _headers[_order[shown]];
+        if (header.IsNone)
             return default;
         var bounds = header.Bounds;
         return new Rect(bounds.X - HeaderRow.Bounds.X, 0f, bounds.Width, bounds.Height);
@@ -418,8 +418,7 @@ internal sealed class TableLayout
             }
         }
         _drop = drop;
-        if (Drop is { } line)
-            line.Value = new DropLine(true, edge);
+        Drop.Value = new DropLine(true, edge);
     }
 
     void Place()

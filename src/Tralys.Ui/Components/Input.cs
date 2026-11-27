@@ -78,11 +78,11 @@ public readonly record struct InputProps
     public bool KeepSelectionOnFocus { get; init; }
 
     /// <summary>The field Enter moves the focus to, when it can take it, in place of submitting.</summary>
-    public NodeRef? Next { get; init; }
+    public NodeRef Next { get; init; }
 
     /// <summary>Bound to its text, the node that takes the focus, so another field can name it as its
     /// <see cref="Next"/>.</summary>
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 
     public Callback OnSubmit { get; init; }
 
@@ -120,7 +120,7 @@ public sealed class Input : Component<InputProps>
         var flush = p.Variant == FieldVariant.Flush;
         var border = flush ? new Thickness(0f, 0f, 0f, 1f) : new Thickness(1f);
         var lines = p.Multiline || p.Wrap;
-        var text = p.NodeRef ?? ui.Ref();
+        var text = p.NodeRef.IsNone ? ui.Ref() : p.NodeRef;
         var cursor = disabled ? Cursors.Arrow : Cursors.IBeam;
 
         var value = p.Text.Span;

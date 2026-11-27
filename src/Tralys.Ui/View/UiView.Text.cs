@@ -17,6 +17,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool TextInput(ReadOnlySpan<char> text)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (text.IsEmpty || _textBlocked)
             return false;
@@ -28,7 +29,7 @@ public sealed partial class UiView
 
     internal bool CaretBlinks =>
         !_windowInactive
-        && _focused is { Payload: EditorPayload { CaretShown: true } } focused
+        && Focused is { Payload: EditorPayload { CaretShown: true } } focused
         && Drawn(focused);
 
     internal void Raise<T>(Callback<T> callback, T value) => Invoke(callback, value);
@@ -39,12 +40,10 @@ public sealed partial class UiView
     {
         try
         {
+            UserCode.Count();
             text.Set(value);
         }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     internal string? ClipboardText() => _host.GetClipboardText();
@@ -113,7 +112,7 @@ public sealed partial class UiView
     void UpdateEditors()
     {
         var focused =
-            !_windowInactive && _focused is { Payload: EditorPayload editor } node && Drawn(node)
+            !_windowInactive && Focused is { Payload: EditorPayload editor } node && Drawn(node)
                 ? editor
                 : null;
         focused?.Blink(this, Context.Now);
@@ -160,7 +159,7 @@ public sealed partial class UiView
 
     internal void ReleaseCapture(Node node, Pointer pointer)
     {
-        if (FindState(pointer) is { } state && state.Captor == node)
+        if (FindState(pointer) is { } state && state.Captor.Is(node))
             SetCaptor(state, null);
     }
 

@@ -232,9 +232,10 @@ public sealed class LayoutTests
     [Test]
     public async Task A_scroll_area_in_a_definite_grids_auto_row_keeps_to_the_row_and_scrolls()
     {
-        var scroll = new ScrollHandle();
+        var scroll = default(ScrollHandle);
         using var driver = UiDriver.Render(ui =>
         {
+            scroll = ui.ScrollHandle();
             using (ui.Box(direction: Direction.Column, width: 200, height: 100))
             using (ui.Grid(grow: 1, minHeight: 0))
             using (ui.ScrollArea(scroll: scroll, id: "area"))
@@ -448,6 +449,39 @@ public sealed class LayoutTests
         await Assert
             .That(driver.View.HitTest(new System.Numerics.Vector2(15, 90))?.Id)
             .IsEqualTo("turned");
+    }
+
+    [Test]
+    public async Task A_quarter_turned_child_shrinks_to_a_percentage_minimum_of_the_axis_it_lies_along()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(width: 100, height: 400, align: Align.Start))
+            using (
+                ui.Box(
+                    width: 20,
+                    height: 300,
+                    minHeight: Length.Percent(50),
+                    quarterTurns: 1,
+                    id: "turned"
+                )
+            ) { }
+        });
+
+        await Assert.That(driver.Get("turned").ViewBounds.Width).IsEqualTo(100f);
+    }
+
+    [Test]
+    public async Task A_box_scrolling_across_a_column_keeps_its_content_height()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, width: 300, height: 200))
+            using (ui.Box(direction: Direction.Row, overflow: Overflow.ScrollX, id: "strip"))
+            using (ui.Box(width: 600, height: 40)) { }
+        });
+
+        await Assert.That(driver.Get("strip").ViewBounds.Height).IsEqualTo(40f);
     }
 
     static readonly Color Ink = Color.FromRgb(200, 60, 40);

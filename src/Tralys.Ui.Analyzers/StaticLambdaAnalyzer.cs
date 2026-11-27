@@ -13,7 +13,7 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class StaticLambdaAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor NotStatic = Descriptors.Error(
+    static readonly DiagnosticDescriptor NotStatic = Descriptors.Correctness(
         "TRL3002",
         "A callback, handler, slot or draw lambda is not static",
         "Make this lambda static and pass what it needs as its state; callbacks compare by their delegate, which a lambda that isn't static may make anew"

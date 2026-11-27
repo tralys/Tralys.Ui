@@ -27,7 +27,7 @@ RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 
 RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #7f8791
 RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x126 radius 3,3,3,3 fill #7f8791
 RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #7f8791
-RootComponent[0]/Box[0]/Box[0]/ListBox[1]/Box[0]/VirtualList[0]: clip 0,0 200x180
+RootComponent[0]/Box[0]/Box[0]/ListBox[1]/Box[0]/VirtualList[0]: clip 0,0 184x180
 RootComponent[0]/Box[0]/Box[0]/ListBox[1]/Box[0]/VirtualList[0]/VirtualListRow[0]/Row[0]/Box[0]/Box[0]/Icon[0]/Box[0]/Text[0]: glyphs 1 in 0.59,0.13 14.81x17.19 #bfc7d2
 RootComponent[0]/Box[0]/Box[0]/ListBox[1]/Box[0]/VirtualList[0]/VirtualListRow[0]/Row[0]/Box[0]/Box[0]/Text[1]: glyphs 6 in -0.52,1.64 43.4x13.22 #bfc7d2
 RootComponent[0]/Box[0]/Box[0]/ListBox[1]/Box[0]/VirtualList[0]/VirtualListRow[1]/Row[0]/Box[0]: box 0,0 184x32 radius 3,3,3,3 fill #2a313a

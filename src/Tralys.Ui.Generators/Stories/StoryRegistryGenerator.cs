@@ -16,7 +16,7 @@ namespace Tralys.Ui.Generators.Stories;
 [Generator(LanguageNames.CSharp)]
 public sealed class StoryRegistryGenerator : IIncrementalGenerator
 {
-    static readonly DiagnosticDescriptor DuplicateKey = Descriptors.Error(
+    static readonly DiagnosticDescriptor DuplicateKey = Descriptors.Correctness(
         "TRL3013",
         "Two stories share a key",
         "The story key '{0}' is registered more than once; rename all but one of its stories"

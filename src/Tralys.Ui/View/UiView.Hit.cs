@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui;
@@ -10,6 +11,7 @@ public sealed partial class UiView
     /// <summary>The topmost node that takes pointer input at <paramref name="viewPixel"/>, disabled ones included.</summary>
     public Node? HitTest(Vector2 viewPixel)
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         return HitAt(viewPixel / _scale);
     }
@@ -20,6 +22,7 @@ public sealed partial class UiView
     /// scene's hover with it.</summary>
     public bool TakesPress(Vector2 viewPixel)
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         var point = viewPixel / _scale;
         var hit = HitAt(point);
@@ -157,11 +160,11 @@ public sealed partial class UiView
     {
         try
         {
+            UserCode.Count();
             return canvas.HitTest(point, size);
         }
-        catch (Exception fault) when (Context.OnFault is not null)
+        catch (Exception fault) when (UserCode.Claim(fault))
         {
-            Context.OnFault(fault);
             return false;
         }
     }
@@ -172,8 +175,8 @@ public sealed partial class UiView
         var padding = Rect.FromEdges(
             border.Left,
             border.Top,
-            size.Width - border.Right,
-            size.Height - border.Bottom
+            size.Width - border.Right - node.Gutter.Width,
+            size.Height - border.Bottom - node.Gutter.Height
         );
         return padding.Contains(point)
             && InRounded(padding, node.Visual.Radius.Deflate(border), point);

@@ -4,7 +4,7 @@ namespace Tralys.Ui;
 
 public sealed partial class Node
 {
-    internal ScrollHandle? Scroller;
+    internal ScrollCell? Scroller;
     internal ScrollProps ScrollProps;
     internal bool PansFromPressables;
     internal Vector2 ScrollApplied;
@@ -19,7 +19,7 @@ public sealed partial class Node
 
     internal bool IsFocusable => RowFocusable || Interaction?.Props.IsFocusable == true;
 
-    internal bool WriteScroll(in ScrollProps props, ScrollHandle? handle, bool scrolls)
+    internal bool WriteScroll(in ScrollProps props, ScrollCell? handle, bool scrolls)
     {
         var view = MountedView;
         var changed = false;
@@ -38,9 +38,9 @@ public sealed partial class Node
         }
         if (ScrollProps != props)
         {
-            if (!ReferenceEquals(ScrollProps.FollowScroll, props.FollowScroll))
+            if (ScrollProps.FollowScroll != props.FollowScroll)
             {
-                view.Followed(this, props.FollowScroll is not null);
+                view.Followed(this, !props.FollowScroll.IsNone);
                 view.InvalidateArrange(this);
             }
             ScrollProps = props;

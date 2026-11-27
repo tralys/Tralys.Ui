@@ -100,6 +100,9 @@ test driver.
 - An input edits its `ObservableText` in place: a keystroke makes no string, and re-renders what read the text.
 - `ui.State` holds a component's own state. `ui.Remember` keeps a value, `ui.Effect` runs an effect and `ui.Loop`
   animates.
+- `ui.Model<T>()` rents a `UiModel` kept from mount to unmount, which subscribes in `Mounted`.
+- A scrollbar of your own draws over room its scroller keeps with `gutter:`, so showing it can't change what
+  overflows.
 
 ### Hosting
 
@@ -123,6 +126,8 @@ test driver.
 - `new Inspector(view, host)` inspects a `UiView` from a view of its own.
 - `UiDriver.Render(ui => ui.Counter(model: model))` mounts a component headless for a test.
   - Drive it with `Click`, `Type`, `Press`, `Drag` and `Settle`.
+  - Each frame checks that what it kept matches a fresh pass, and `Dispose` mounts the root again with faults
+    injected into your code, failing the test if the framework broke or didn't come back.
 - `[FramePath]` makes the analyzers reject allocation in your per-frame code and in everything of yours it calls.
   - `[ColdPath]` marks a callee that runs once for what it makes, such as a cache filled on first use.
 

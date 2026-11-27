@@ -14,7 +14,8 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture();
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var down = Bars.Arrow(driver, forward: true);
 
         driver.Click(down, settle: false);
@@ -45,7 +46,8 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture();
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         driver.View.Context.SmoothScrolling = false;
 
         var held = driver.Hold(Bars.Page(driver, forward: true), settle: false);
@@ -97,7 +99,8 @@ public sealed class ScrollAreaTests
         driver.Settle();
         area.ContentHeight = 2000f;
         driver.Rerender();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollToEnd();
         driver.Settle();
 
@@ -112,7 +115,8 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture { ContentHeight = 50f, Padding = 12f };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var fitting = (Bars.Shown(driver), handle.Viewport);
         area.ContentHeight = 300f;
         driver.Rerender();
@@ -129,11 +133,11 @@ public sealed class ScrollAreaTests
         area.Vertical = ScrollbarVisibility.Visible;
         driver.Rerender();
 
-        await Assert.That(fitting).IsEqualTo((0, new Size(176f, 76f)));
-        await Assert.That(overflowing).IsEqualTo((1, new Size(160f, 76f)));
+        await Assert.That(fitting).IsEqualTo((0, new Size(200f, 100f)));
+        await Assert.That(overflowing).IsEqualTo((1, new Size(184f, 100f)));
         await Assert.That(bar).IsEqualTo(new Rect(origin.X + 184f, origin.Y, 16f, 100f));
         await Assert.That((content.X - origin.X, content.Y - origin.Y)).IsEqualTo((12f, 12f));
-        await Assert.That(hidden).IsEqualTo((0, new Size(176f, 76f)));
+        await Assert.That(hidden).IsEqualTo((0, new Size(200f, 100f)));
         await Assert.That(wheeled).IsEqualTo(48f);
         await Assert.That(Bars.Shown(driver)).IsEqualTo(1);
         await Assert.That(driver.All<ScrollbarThumb>().Count).IsEqualTo(0);
@@ -151,7 +155,8 @@ public sealed class ScrollAreaTests
 
         await Assert.That(bar).IsEqualTo(new Rect(origin.X + 182f, origin.Y + 2f, 16f, 96f));
         await Assert.That((content.X - origin.X, content.Y - origin.Y)).IsEqualTo((2f, 2f));
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Viewport).IsEqualTo(new Size(180f, 96f));
     }
 
@@ -172,7 +177,8 @@ public sealed class ScrollAreaTests
         await Assert.That(Bars.Shown(driver)).IsEqualTo(0);
         await Assert.That(driver.GetText(area.Text).ViewBounds.Width).IsLessThanOrEqualTo(200f);
         await Assert.That(driver.GetText(area.Text).ViewBounds.Height).IsGreaterThan(40f);
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.X).IsEqualTo(0f);
     }
 
@@ -184,7 +190,8 @@ public sealed class ScrollAreaTests
 
         driver.Wheel(driver.Get("area"), new Vector2(0f, -1f));
 
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsEqualTo(48f);
     }
 
@@ -196,7 +203,8 @@ public sealed class ScrollAreaTests
 
         driver.Wheel(Bars.Track(driver), new Vector2(0f, -1f));
 
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsEqualTo(48f);
     }
 
@@ -253,7 +261,8 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture { ContentHeight = 4000f };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var content = driver.Get("content");
 
         var slow = driver.Hold(content, PointerKind.Touch, settle: false);
@@ -307,8 +316,10 @@ public sealed class ScrollAreaTests
             new Size(400, 300)
         );
 
-        var inner = await Assert.That(outer.Inner).IsNotNull();
-        var around = await Assert.That(outer.Outer).IsNotNull();
+        var inner = outer.Inner;
+        await Assert.That(inner.IsNone).IsFalse();
+        var around = outer.Outer;
+        await Assert.That(around.IsNone).IsFalse();
         driver.Fling(driver.Get("strip"), new Vector2(-40f, 4f));
         var across = (inner.Offset, around.Offset);
         driver.Drag(driver.Get("strip"), new Vector2(4f, -40f), PointerKind.Touch);
@@ -330,7 +341,8 @@ public sealed class ScrollAreaTests
             Cursor = Cursors.Hand,
         };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var content = driver.Get("content");
 
         driver.Hover(content);
@@ -385,7 +397,8 @@ public sealed class ScrollAreaTests
         bar.MoveBy(new Vector2(0f, 10f));
         bar.Release();
 
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(area.Dragged).IsEqualTo(new Vector2(80f, 32f));
         await Assert.That(handle.Offset.X).IsEqualTo(0f);
         await Assert.That(handle.Offset.Y).IsGreaterThan(0f);
@@ -413,8 +426,10 @@ public sealed class ScrollAreaTests
         mouse.Release();
         driver.Hover(driver.Get("inner"));
 
-        var inner = await Assert.That(outer.Inner).IsNotNull();
-        var around = await Assert.That(outer.Outer).IsNotNull();
+        var inner = outer.Inner;
+        await Assert.That(inner.IsNone).IsFalse();
+        var around = outer.Outer;
+        await Assert.That(around.IsNone).IsFalse();
         await Assert.That(inner.Offset).IsEqualTo(new Vector2(10f, 0f));
         await Assert.That(around.Offset).IsEqualTo(Vector2.Zero);
     }
@@ -424,9 +439,12 @@ public sealed class ScrollAreaTests
     {
         var follow = new FollowFixture();
         using var driver = follow.Render();
-        var lead = await Assert.That(follow.Lead).IsNotNull();
-        var header = await Assert.That(follow.Header).IsNotNull();
-        var footer = await Assert.That(follow.Footer).IsNotNull();
+        var lead = follow.Lead;
+        await Assert.That(lead.IsNone).IsFalse();
+        var header = follow.Header;
+        await Assert.That(header.IsNone).IsFalse();
+        var footer = follow.Footer;
+        await Assert.That(footer.IsNone).IsFalse();
 
         driver.Drag(driver.Get("board"), new Vector2(-30f, 0f));
         var panned = (lead.Offset.X, header.Offset.X, footer.Offset.X);
@@ -447,7 +465,8 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture { ContentHeight = 2000f, WithMarks = true };
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var offsets = new List<float>();
 
         void Reveal(string id)
@@ -475,7 +494,8 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture();
         using var driver = area.Render();
-        var handle = await Assert.That(area.Handle).IsNotNull();
+        var handle = area.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         var offsets = new List<float>();
 
         void Then()
@@ -514,7 +534,7 @@ public sealed class ScrollAreaTests
         {
             var first = ui.ScrollHandle();
             var second = ui.ScrollHandle();
-            if (pair.Outer is null)
+            if (pair.Outer.IsNone)
                 first.ScrollTo(null, 300f);
             pair.Outer = first;
             pair.Inner = second;
@@ -537,8 +557,10 @@ public sealed class ScrollAreaTests
             }
         });
 
-        var first = await Assert.That(pair.Outer).IsNotNull();
-        var second = await Assert.That(pair.Inner).IsNotNull();
+        var first = pair.Outer;
+        await Assert.That(first.IsNone).IsFalse();
+        var second = pair.Inner;
+        await Assert.That(second.IsNone).IsFalse();
         await Assert.That(first.Offset.Y).IsEqualTo(300f);
         await Assert.That(second.Offset.Y).IsEqualTo(300f);
     }
@@ -565,7 +587,7 @@ public sealed class ScrollAreaTests
 /// <summary>A 200 × 100 <see cref="ScrollArea"/> over content of a set size, beside a focusable box.</summary>
 internal sealed class AreaFixture
 {
-    public ScrollHandle? Handle;
+    public ScrollHandle Handle;
     public float ContentWidth;
     public float ContentHeight = 1000f;
     public float Width = 200f;
@@ -596,7 +618,7 @@ internal sealed class AreaFixture
             new Size(400, 300)
         );
 
-    public readonly NodeRef?[] Marks = new NodeRef?[MarkIds.Length];
+    public readonly NodeRef[] Marks = new NodeRef[MarkIds.Length];
 
     static readonly string[] MarkIds = ["shown", "below", "above", "tall", "far"];
     static readonly float[] MarkTops = [40f, 200f, 100f, 400f, 1000f];
@@ -604,7 +626,8 @@ internal sealed class AreaFixture
 
     public NodeRef Mark(string id)
     {
-        if (Marks[Array.IndexOf(MarkIds, id)] is not { } mark)
+        var mark = Marks[Array.IndexOf(MarkIds, id)];
+        if (mark.IsNone)
             throw new InvalidOperationException($"No mark '{id}' rendered; it needs WithMarks.");
         return mark;
     }
@@ -683,9 +706,9 @@ internal sealed class AreaFixture
 /// <summary>A board area with a header and a footer following its horizontal scroll.</summary>
 internal sealed class FollowFixture
 {
-    public ScrollHandle? Lead;
-    public ScrollHandle? Header;
-    public ScrollHandle? Footer;
+    public ScrollHandle Lead;
+    public ScrollHandle Header;
+    public ScrollHandle Footer;
 
     public UiDriver Render() =>
         UiDriver.Render(

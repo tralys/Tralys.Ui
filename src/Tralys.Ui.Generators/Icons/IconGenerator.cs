@@ -12,7 +12,7 @@ public sealed class IconGenerator : IIncrementalGenerator
 {
     const string RoleNamespace = "Tralys.Ui";
 
-    static readonly DiagnosticDescriptor IconError = Descriptors.Error(
+    static readonly DiagnosticDescriptor IconError = Descriptors.Correctness(
         "TRL4101",
         "Icon set does not compile",
         "Icon set: {0}"

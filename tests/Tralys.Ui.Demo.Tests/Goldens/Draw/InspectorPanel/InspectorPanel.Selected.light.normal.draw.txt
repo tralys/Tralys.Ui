@@ -53,44 +53,45 @@ RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/Box[2]/ElementTreePane[0
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/Box[2]/ElementTreePane[0]/Tree[0]/Box[0]/Box[0]/VirtualList[0]/VirtualListRow[6]/ElementRow[0]/Item[0]/Box[0]/Box[2]/Box[0]/Text[0]: glyphs 3 in -0.22,1.85 23.06x10.89 #454c55
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/Box[2]/ElementTreePane[0]/Tree[0]/Box[0]/Box[0]/VirtualList[0]/VirtualListRow[6]/ElementRow[0]/Item[0]/Box[0]/Box[2]/Box[0]/Text[1]: glyphs 5 in -0.89,1.85 36.91x10.89 #454c55
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ResizeHandle[3]/Box[0]: box 0,0 359x4 fill #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]: clip 0,0 343x217
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[0]: glyphs 3 in -0.22,1.85 23.06x10.89 #121820
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[1]: glyphs 5 in -0.89,1.85 36.91x10.89 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]/Text[0]: glyphs 13 in -0.22,1.85 81.94x10.89 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[2]: glyphs 12 in -0.67,1.85 103.01x13.11 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[3]: glyphs 32 in -0.22,1.4 216.53x13.78 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Text[1]: glyphs 5 in -0.22,1.85 36.23x10.89 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Text[1]: glyphs 7 in -0.22,1.85 48.11x10.89 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Text[1]: glyphs 7 in -0.22,1.85 50.46x10.89 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Text[1]: glyphs 8 in -0.22,1.4 51.57x11.33 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Text[0]: glyphs 15 in -0.22,1.85 102.41x10.89 #121820
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Text[1]: glyphs 8 in -0.22,1.4 50.08x11.33 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/PropertyList[6]/Box[0]/Box[0]/Text[0]: glyphs 4 in -0.67,1.85 26.89x10.89 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/PropertyList[6]/Box[0]/Box[0]/Text[1]: glyphs 6 in 0.22,1.85 41.35x10.89 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]: layer 0.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Text[1]: glyphs 13 in -0.22,1.85 98.79x13.33 #2a313a
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[8]: glyphs 13 in -0.22,1.85 97.94x10.89 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[9]: glyphs 38 in 5.24,1.4 260.66x13.78 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[10]: glyphs 51 in 5.24,1.4 338.99x13.56 #454c55
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #616973
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x172 radius 3,3,3,3 fill #616973
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Grid[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #616973
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]: clip 0,0 359x217
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]: clip 0,0 343x217
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[0]: glyphs 3 in -0.22,1.85 23.06x10.89 #121820
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[1]: glyphs 5 in -0.89,1.85 36.91x10.89 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]/Text[0]: glyphs 13 in -0.22,1.85 81.94x10.89 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[2]: glyphs 12 in -0.67,1.85 103.01x13.11 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[3]: glyphs 32 in -0.22,1.4 216.53x13.78 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Text[1]: glyphs 5 in -0.22,1.85 36.23x10.89 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[1]/Box[0]/Text[1]: glyphs 7 in -0.22,1.85 48.11x10.89 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[2]/Box[0]/Text[1]: glyphs 7 in -0.22,1.85 50.46x10.89 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[3]/Box[0]/Text[1]: glyphs 8 in -0.22,1.4 51.57x11.33 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Text[0]: glyphs 15 in -0.22,1.85 102.41x10.89 #121820
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[5]/Checkbox[1]/Box[0]/Text[1]: glyphs 8 in -0.22,1.4 50.08x11.33 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/PropertyList[6]/Box[0]/Box[0]/Text[0]: glyphs 4 in -0.67,1.85 26.89x10.89 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/PropertyList[6]/Box[0]/Box[0]/Text[1]: glyphs 6 in 0.22,1.85 41.35x10.89 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]: layer 0.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #e0e9f4 border 1,1,1,1 #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: matrix 0,0,0,0,7.5,7.5
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,0.79 11x9.04 7 verbs 6 points #25ff493e even-odd fill #ecf4ff
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Checkbox[7]/Box[0]/Text[1]: glyphs 13 in -0.22,1.85 98.79x13.33 #2a313a
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[8]: glyphs 13 in -0.22,1.85 97.94x10.89 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[9]: glyphs 38 in 5.24,1.4 260.66x13.78 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[10]: glyphs 51 in 5.24,1.4 338.99x13.56 #454c55
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #616973
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x172 radius 3,3,3,3 fill #616973
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #616973

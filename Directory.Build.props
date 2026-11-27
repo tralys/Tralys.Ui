@@ -39,6 +39,7 @@
 
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <CompilerVisibleProperty Include="IsPackable" />
     <AdditionalFiles Include="PublicAPI.Shipped.txt;PublicAPI.Unshipped.txt" />
     <None
       Include="$(MSBuildThisFileDirectory)README.md"

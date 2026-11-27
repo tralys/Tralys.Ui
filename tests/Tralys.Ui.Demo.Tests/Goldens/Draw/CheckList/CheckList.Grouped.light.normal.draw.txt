@@ -1,4 +1,4 @@
-RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]: clip 0,0 220x240
+RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]: clip 0,0 204x240
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]/Item[0]/Box[0]/Text[0]: glyphs 5 in -0.22,1.4 36.48x11.33 #454c55
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]/Item[0]/Box[0]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 20x20 radius 2,2,2,2 fill #113478 border 1,1,1,1 #113478
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]/Item[0]/Box[0]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]: path 0,1 14x11.5 7 verbs 6 points #ab8b9220 even-odd fill #ecf4ff

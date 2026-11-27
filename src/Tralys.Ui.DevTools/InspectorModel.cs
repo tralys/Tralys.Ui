@@ -64,7 +64,7 @@ internal sealed partial class InspectorModel : ObservableObject
     ];
 
     readonly UiView? _target;
-    readonly NodeRef? _rootRef;
+    readonly NodeRef _rootRef;
     float _speedBefore = 1f;
     readonly Dictionary<int, string> _stateNames = [];
     readonly Dictionary<int, string> _envNames = [];
@@ -75,18 +75,15 @@ internal sealed partial class InspectorModel : ObservableObject
     readonly List<Rect> _gaps = new(64);
     internal readonly List<InspectorRow> ShownRows = [];
     UiView? _tracedOn;
-    Node? _tracing;
-    int _tracingGeneration;
+    Held<Node> _tracing;
     int _recentAt;
-    int _selectedGeneration;
-    Node? _held;
-    int _heldGeneration;
+    Held<Node> _selection;
+    Held<Node> _held;
     InputStates _heldBefore;
     int _treeStamp = -1;
     Shown _shown;
     Vector2? _pickAt;
-    Node? _rowHovered;
-    int _rowHoveredGeneration;
+    Held<Node> _rowHovered;
 
     public InspectorModel(UiView target)
         : this()
@@ -111,7 +108,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public UiView Target => _target ?? Root.View ?? throw NotMounted();
 
-    public Node Root => _target?.Root ?? _rootRef?.Node ?? throw NotMounted();
+    public Node Root => _target?.Root ?? _rootRef.Node ?? throw NotMounted();
 
     static InvalidOperationException NotMounted() => new("The inspected root is not mounted.");
 
@@ -119,7 +116,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public PropertyTable Props { get; }
 
-    public ScrollHandle? TreeScroll { get; set; }
+    public ScrollHandle TreeScroll { get; set; }
 
     public Action<string>? OpenSource { get; set; }
 
@@ -194,10 +191,10 @@ internal sealed partial class InspectorModel : ObservableObject
     {
         if (node is not null && (node.View != Target || !IsWithin(node, Root) || node == Root))
             node = null;
-        if (node == Selected && node?.Generation == _selectedGeneration)
+        if (_selection.Is(node))
             return;
         Selected = node;
-        _selectedGeneration = node?.Generation ?? 0;
+        _selection = new Held<Node>(node);
         Held = InputStates.None;
         Hold();
         Props.Forget();
@@ -241,8 +238,8 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public void Open()
     {
-        if (Selected is { File: { } file } node)
-            OpenSource?.Invoke(SourceLink(file, node.Line));
+        if (Selected is { File: { } file } node && OpenSource is { } open)
+            UserCode.Run(open, SourceLink(file, node.Line), static (o, link) => o(link));
     }
 
     public void Toggle(InputStates state)
@@ -279,11 +276,7 @@ internal sealed partial class InspectorModel : ObservableObject
     {
         if (
             Selected is { } selected
-            && (
-                !selected.IsMounted
-                || selected.Generation != _selectedGeneration
-                || !IsWithin(selected, Root)
-            )
+            && (!selected.IsMounted || !_selection.Is(selected) || !IsWithin(selected, Root))
         )
             Select(null);
         if (Target.TreeStamp != _treeStamp)
@@ -356,12 +349,9 @@ internal sealed partial class InspectorModel : ObservableObject
     public void HoverRow(Node node, bool hovered)
     {
         if (hovered)
-        {
-            _rowHovered = node;
-            _rowHoveredGeneration = node.Generation;
-        }
-        else if (_rowHovered == node)
-            _rowHovered = null;
+            _rowHovered = new Held<Node>(node);
+        else if (_rowHovered.Is(node))
+            _rowHovered = default;
         RefreshHover();
     }
 
@@ -373,12 +363,12 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public void Release()
     {
-        if (_held is { } held && held.IsMounted && held.Generation == _heldGeneration)
+        if (_held.Item is { IsMounted: true } held)
             Target.ForceStates(held, _heldBefore);
-        _held = null;
+        _held = default;
         _tracedOn?.TraceGaps(null, _traced);
         _tracedOn = null;
-        _tracing = null;
+        _tracing = default;
         if (SpeedStep != 0)
             Target.Context.AnimationSpeed = _speedBefore;
     }
@@ -478,25 +468,24 @@ internal sealed partial class InspectorModel : ObservableObject
         var index = Tree.Reveal(node);
         if (index < 0)
             return default(UiKey);
-        TreeScroll?.ScrollToIndex(index);
+        TreeScroll.ScrollToIndex(index);
         return Tree.Rows[index].Key;
     }
 
     void Hold()
     {
         var component = ComponentOf(Selected);
-        if (_held is { } previous && previous != component)
+        if (!_held.IsEmpty && !_held.Is(component))
         {
-            if (previous.IsMounted && previous.Generation == _heldGeneration)
+            if (_held.Item is { IsMounted: true } previous)
                 Target.ForceStates(previous, _heldBefore);
-            _held = null;
+            _held = default;
         }
-        if (component is null || (_held is null && Held == InputStates.None))
+        if (component is null || (_held.IsEmpty && Held == InputStates.None))
             return;
-        if (_held is null)
+        if (_held.IsEmpty)
         {
-            _held = component;
-            _heldGeneration = component.Generation;
+            _held = new Held<Node>(component);
             _heldBefore = component.ForcedByView;
         }
         Target.ForceStates(component, _heldBefore | Held);
@@ -528,11 +517,10 @@ internal sealed partial class InspectorModel : ObservableObject
 
     void Trace(Node? node)
     {
-        if (node == _tracing && (node is null || node.Generation == _tracingGeneration))
+        if (node is null ? _tracing.IsEmpty : _tracing.Is(node))
             return;
         _tracedOn?.TraceGaps(null, _traced);
-        _tracing = node;
-        _tracingGeneration = node?.Generation ?? 0;
+        _tracing = new Held<Node>(node);
         _tracedOn = node?.View;
         _tracedOn?.TraceGaps(node, _traced);
     }
@@ -562,9 +550,9 @@ internal sealed partial class InspectorModel : ObservableObject
 
     void RefreshHover()
     {
-        if (_rowHovered is { } row && (!row.IsMounted || row.Generation != _rowHoveredGeneration))
-            _rowHovered = null;
-        var shown = Boxed(Picking && _pickAt is { } at ? Pick(at) : _rowHovered);
+        if (_rowHovered.Item is not { IsMounted: true })
+            _rowHovered = default;
+        var shown = Boxed(Picking && _pickAt is { } at ? Pick(at) : _rowHovered.Item);
         HoverBox = shown is null || Collapsed(shown) ? null : Relative(shown.ViewBounds);
     }
 

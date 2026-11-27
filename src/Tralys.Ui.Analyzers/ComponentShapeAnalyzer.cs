@@ -15,24 +15,31 @@ namespace Tralys.Ui.Analyzers;
 /// each a reference type, a primitive, an enum, a <c>Nullable&lt;T&gt;</c> or an <c>IEquatable&lt;T&gt;</c> struct,
 /// and none taking the argument name of a placement or call-site argument; a member of a non-nullable reference type,
 /// or of a type parameter that may be one, is <c>required</c>, since a call that omits it leaves it null
-/// (TRL3001).</summary>
+/// (TRL3001). A <c>LayoutAlgorithm&lt;TState&gt;</c>, one instance of which serves every node, keeps no instance state
+/// (TRL3025).</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor PropsShape = Descriptors.Error(
+    static readonly DiagnosticDescriptor PropsShape = Descriptors.Correctness(
         "TRL3001",
         "Props are not a readonly record struct of { get; init; } members",
         "'{0}' {1}"
     );
 
-    static readonly DiagnosticDescriptor ComponentShape = Descriptors.Error(
+    static readonly DiagnosticDescriptor ComponentShape = Descriptors.Correctness(
         "TRL3006",
         "A component is not a sealed, stateless class",
         "The component '{0}' {1}"
     );
 
+    static readonly DiagnosticDescriptor LayoutState = Descriptors.Correctness(
+        "TRL3025",
+        "A custom layout keeps instance state",
+        "The layout '{0}' keeps '{1}', but one instance serves every node and keeps nothing between calls; keep it in the node's state instead"
+    );
+
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [PropsShape, ComponentShape];
+    [PropsShape, ComponentShape, LayoutState];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -49,7 +56,37 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
                 c => Analyze(c, core, (INamedTypeSymbol)c.Symbol, checkedProps),
                 SymbolKind.NamedType
             );
+            if (
+                start.Compilation.GetTypeByMetadataName("Tralys.Ui.LayoutAlgorithm`1") is { } layout
+            )
+                start.RegisterSymbolAction(
+                    c => Stateless(c, (INamedTypeSymbol)c.Symbol, layout),
+                    SymbolKind.NamedType
+                );
         });
+    }
+
+    static void Stateless(
+        SymbolAnalysisContext context,
+        INamedTypeSymbol type,
+        INamedTypeSymbol layout
+    )
+    {
+        var derives = false;
+        for (var at = type.BaseType; at is not null && !derives; at = at.BaseType)
+            derives = SymbolEqualityComparer.Default.Equals(at.OriginalDefinition, layout);
+        if (!derives)
+            return;
+        foreach (var member in type.GetMembers())
+        {
+            if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field)
+                continue;
+            var named = (ISymbol?)field.AssociatedSymbol ?? field;
+            if (named.Locations.FirstOrDefault(l => l.IsInSource) is { } location)
+                context.ReportDiagnostic(
+                    Diagnostic.Create(LayoutState, location, type.Name, named.Name)
+                );
+        }
     }
 
     static void Analyze(

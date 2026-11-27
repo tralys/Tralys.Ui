@@ -129,7 +129,7 @@ public sealed class InputPointerTests
     [Test]
     public async Task A_finger_swiping_an_input_in_an_area_that_pans_both_ways_selects_rather_than_scrolls()
     {
-        var scroll = new Seen<ScrollHandle?>();
+        var scroll = new Seen<ScrollHandle>();
         var hello = new ObservableText("hello world");
         using var driver = UiDriver.Render(ui =>
         {
@@ -151,7 +151,8 @@ public sealed class InputPointerTests
         driver.Drag(driver.TextOf(), new Vector2(-60f, -30f), PointerKind.Touch);
 
         var selection = driver.Selection();
-        var handle = await Assert.That(scroll.Value).IsNotNull();
+        var handle = scroll.Value;
+        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset).IsEqualTo(Vector2.Zero);
         await Assert.That(selection.Caret).IsNotEqualTo(selection.Anchor);
     }

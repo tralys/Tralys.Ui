@@ -5,8 +5,7 @@ public sealed partial class UiView
     ValueList<FocusScope> _modalBoxes;
     ValueList<FocusScope> _activeModals;
     ValueList<FocusScope> _entering;
-    ValueList<Node> _returnAncestors;
-    ValueList<int> _returnGenerations;
+    ValueList<Held<Node>> _returnAncestors;
     FocusReturn _return;
     bool _layersInactive;
 
@@ -15,7 +14,7 @@ public sealed partial class UiView
         for (var i = 0; i < _modalBoxes.Count; i++)
         {
             var known = _modalBoxes[i];
-            if (known.Node == node && known.Generation == node.Generation)
+            if (known.Holds(node))
                 return;
         }
         var scope = Pool<FocusScope>.TryRent() ?? new FocusScope();
@@ -25,7 +24,7 @@ public sealed partial class UiView
 
     internal Node FocusScopeRoot()
     {
-        for (var n = _focused; n is not null; n = n._parent)
+        for (var n = Focused; n is not null; n = n._parent)
         {
             if (HoldingScope(n) is not null)
                 return n;
@@ -35,17 +34,14 @@ public sealed partial class UiView
 
     internal Node? CommandTarget()
     {
-        if (_focused is { Payload: IEditCommandTarget })
-            return _focused;
-        for (var n = _focused; n is not null; n = n._parent)
+        if (Focused is { Payload: IEditCommandTarget })
+            return Focused;
+        for (var n = Focused; n is not null; n = n._parent)
         {
             if (n.Kind != NodeKind.Layer)
                 continue;
             var scope = PayloadOf(n).Scope;
-            if (
-                scope.Opener is { Payload: IEditCommandTarget } opener
-                && opener.Generation == scope.OpenerGeneration
-            )
+            if (scope.Opener.Item is { Payload: IEditCommandTarget } opener)
                 return opener;
         }
         return null;
@@ -117,7 +113,7 @@ public sealed partial class UiView
         return false;
     }
 
-    bool FocusInside(Node node) => _focused is { } focused && node.IsAncestorOrSelfOf(focused);
+    bool FocusInside(Node node) => Focused is { } focused && node.IsAncestorOrSelfOf(focused);
 
     internal Node? FirstStop(Node within) =>
         IsStop(within) && CanFocus(within) ? within : FirstIn(within, within);
@@ -147,16 +143,16 @@ public sealed partial class UiView
             var scope = payload.Scope;
             var shown = Drawn(layer) && !ExitingLayer(layer);
             SyncModal(scope, shown && layer.Interaction?.Props.Modal == true, live: true);
-            if (shown == scope.Shown)
-                continue;
-            scope.Shown = shown;
-            if (shown)
+            if (shown != scope.Shown)
             {
-                if (payload.Props.AutoFocus && !FocusInside(layer))
-                    AutoFocus(layer, payload);
+                scope.Shown = shown;
+                scope.AutoFocusPending = shown && payload.Props.AutoFocus;
+                if (!shown && FocusInside(layer))
+                    ReturnFocus(scope);
             }
-            else if (FocusInside(layer))
-                ReturnFocus(scope);
+            // Content that has nothing to focus yet, such as a render that threw, may have a stop once it renders.
+            if (scope.AutoFocusPending)
+                scope.AutoFocusPending = !FocusInside(layer) && !AutoFocus(layer, payload);
         }
     }
 
@@ -179,7 +175,7 @@ public sealed partial class UiView
     void Activate(FocusScope scope)
     {
         _activeModals.Add(scope);
-        if (_focused is { } focused && scope.Node is { } node && !node.IsAncestorOrSelfOf(focused))
+        if (Focused is { } focused && scope.Node is { } node && !node.IsAncestorOrSelfOf(focused))
         {
             scope.Opened(focused);
             MoveFocus(null, FocusCause.Code, visible: false);
@@ -192,38 +188,47 @@ public sealed partial class UiView
 
     void EnterModals()
     {
+        var kept = 0;
         for (var i = 0; i < _entering.Count; i++)
         {
             var scope = _entering[i];
             if (!scope.EnterPending)
                 continue;
-            scope.EnterPending = false;
             if (!scope.Active || !scope.IsLive || FocusInside(scope.Node))
+            {
+                scope.EnterPending = false;
                 continue;
-            if (FirstStop(scope.Node) is { } first)
-                MoveFocus(first, FocusCause.Code, _keyboardLast);
+            }
+            if (FirstStop(scope.Node) is not { } first)
+            {
+                _entering[kept++] = scope;
+                continue;
+            }
+            scope.EnterPending = false;
+            MoveFocus(first, FocusCause.Code, _keyboardLast);
         }
-        _entering.Clear();
+        _entering.Truncate(kept);
     }
 
-    void AutoFocus(Node layer, LayerPayload payload)
+    bool AutoFocus(Node layer, LayerPayload payload)
     {
-        var content = payload.Props.Content?.Node ?? layer;
-        if (FirstStop(content) is { } first)
-            Focus(first, FocusCause.Code, visible: false);
+        var content = payload.Props.Content.Node ?? layer;
+        if (FirstStop(content) is not { } first)
+            return false;
+        Focus(first, FocusCause.Code, visible: false);
+        return true;
     }
 
     bool DeferFocus(Node node)
     {
         var deferred = false;
-        for (var n = _focused; n is not null; n = n._parent)
+        for (var n = Focused; n is not null; n = n._parent)
         {
             if (HoldingScope(n) is not { } scope)
                 continue;
             if (n.IsAncestorOrSelfOf(node))
                 break;
-            scope.Deferred = node;
-            scope.DeferredGeneration = node.Generation;
+            scope.Deferred = new Held<Node>(node);
             deferred = true;
         }
         return deferred;
@@ -233,7 +238,6 @@ public sealed partial class UiView
     {
         _return = default;
         _returnAncestors.Clear();
-        _returnGenerations.Clear();
         CheckFocusOutside();
     }
 
@@ -294,63 +298,47 @@ public sealed partial class UiView
     {
         _return.Restore = scope.Layer?.Props.RestoreFocus ?? true;
         _return.Deferred = scope.Deferred;
-        _return.DeferredGeneration = scope.DeferredGeneration;
         _returnAncestors.Clear();
-        _returnGenerations.Clear();
-        if (scope.Opener is { } opener)
+        if (!scope.Opener.IsEmpty)
         {
-            _return.Opener = opener;
-            _return.OpenerGeneration = scope.OpenerGeneration;
+            _return.Opener = scope.Opener;
             for (var i = 0; i < scope.OpenerAncestors.Count; i++)
-            {
                 _returnAncestors.Add(scope.OpenerAncestors[i]);
-                _returnGenerations.Add(scope.OpenerAncestorGenerations[i]);
-            }
             return;
         }
         var owner = scope.Node?._parent;
-        _return.Opener = owner;
-        _return.OpenerGeneration = owner?.Generation ?? 0;
+        _return.Opener = new Held<Node>(owner);
         for (var a = owner?._parent; a is not null; a = a._parent)
         {
-            if (!a.IsFocusable)
-                continue;
-            _returnAncestors.Add(a);
-            _returnGenerations.Add(a.Generation);
+            if (a.IsFocusable)
+                _returnAncestors.Add(new Held<Node>(a));
         }
     }
 
     Node? PickReturn()
     {
         Node? target = null;
-        if (_return.Restore && Returnable(_return.Opener, _return.OpenerGeneration))
-            target = _return.Opener;
-        else if (Returnable(_return.Deferred, _return.DeferredGeneration))
-            target = _return.Deferred;
+        if (_return.Restore && Returnable(_return.Opener) is { } opener)
+            target = opener;
+        else if (Returnable(_return.Deferred) is { } deferred)
+            target = deferred;
         else
         {
             for (var i = 0; i < _returnAncestors.Count && target is null; i++)
-            {
-                if (Returnable(_returnAncestors[i], _returnGenerations[i]))
-                    target = _returnAncestors[i];
-            }
+                target = Returnable(_returnAncestors[i]);
         }
         _return = default;
         _returnAncestors.Clear();
-        _returnGenerations.Clear();
         return target;
     }
 
-    bool Returnable(Node? node, int generation) =>
-        node is not null && node.Generation == generation && CanFocus(node);
+    Node? Returnable(Held<Node> held) => held.Item is { } node && CanFocus(node) ? node : null;
 
     struct FocusReturn
     {
         public bool Pending;
         public bool Restore;
-        public Node? Opener;
-        public int OpenerGeneration;
-        public Node? Deferred;
-        public int DeferredGeneration;
+        public Held<Node> Opener;
+        public Held<Node> Deferred;
     }
 }

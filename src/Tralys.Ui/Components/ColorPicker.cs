@@ -139,15 +139,16 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
     {
         var t = ui.Theme;
         var m = t.Metrics(p.Size ?? ComponentSize.Md);
-        var model = ui.Remember(static () => ColorPickerModel.Rent());
-        model.Host = ui.Self(p);
-        model.Knob = m.IconSize;
-        model.Swatched = ui.Use(Swatched);
+        var model = ui.Model<ColorPickerModel>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Knob = m.IconSize;
+        d.Swatched = ui.Use(Swatched);
         var changes = ui.State(0);
-        model.Changes = changes;
+        d.Changes = changes;
         _ = changes.Value;
         model.Follow(p.Value);
-        var hsv = model.Hsv;
+        var hsv = d.Hsv;
         var knob = m.IconSize;
         var bar = MathF.Max(0f, knob - 4f);
         var radius = t.Radius(RadiusToken.Md);
@@ -237,7 +238,7 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
                                     ui.Box(
                                         width: 18f,
                                         height: SwatchSize,
-                                        background: model.Previous,
+                                        background: d.Previous,
                                         cursor: hand,
                                         focusable: false,
                                         onClick: model.Restore
@@ -522,8 +523,8 @@ internal sealed class ColorPickerHex : Component<ColorPickerHexProps>
     {
         var model = p.Model;
         if (!ui.IsFocusWithin)
-            model.Drafting = false;
-        if (!model.Drafting)
+            model.Data.Drafting = false;
+        if (!model.Data.Drafting)
             model.HexDraft.Set(ColorPicker.Hex(ui, p.Value, p.Alpha).Span);
         using (ui.Box(align: Align.Center, onKeyDown: model.HexKey))
             ui.Input(text: model.HexDraft, onEdit: model.HexTyped, size: p.Size, grow: 1f);
@@ -622,9 +623,9 @@ internal readonly record struct HsvColor(float H, float S, float V, byte A)
 }
 
 [FramePath]
-internal sealed class ColorPickerModel : IDisposable
+internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
 {
-    enum Part : byte
+    internal enum Part : byte
     {
         None,
         Square,
@@ -632,51 +633,46 @@ internal sealed class ColorPickerModel : IDisposable
         Alpha,
     }
 
-    internal readonly Handler<PointerEvent> SquareDown;
-    internal readonly Handler<PointerEvent> HueDown;
-    internal readonly Handler<PointerEvent> AlphaDown;
-    internal readonly Handler<PointerEvent> Move;
-    internal readonly Handler<PointerEvent> Up;
-    internal readonly Handler<PointerEvent> Cancel;
-    internal readonly Callback<Color> Pick;
-    internal readonly Callback Restore;
-    internal readonly Callback HexTyped;
-    internal readonly Handler<KeyEvent> HexKey;
-    internal Host<ColorPickerProps> Host;
-    internal Callback Swatched;
-    internal State<int>? Changes;
-    internal float Knob;
-    internal HsvColor Hsv = new(60f, 0f, 0f, 255);
-    internal Color Previous;
-    internal readonly ObservableText HexDraft = new();
-    internal bool Drafting;
-    Color _shown;
-    bool _followed;
-    Part _drag;
-    Pointer _pointer;
+    static readonly HsvColor Unset = new(60f, 0f, 0f, 255);
 
-    public ColorPickerModel()
-    {
-        SquareDown = Handler<PointerEvent>.Of(
-            this,
-            static (m, ref e) => m.Down(ref e, Part.Square)
-        );
-        HueDown = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Hue));
-        AlphaDown = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Alpha));
-        Move = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
-        Up = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e));
-        Cancel = Handler<PointerEvent>.Of(
+    internal readonly ObservableText HexDraft = new();
+
+    internal Handler<PointerEvent> SquareDown =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Square));
+
+    internal Handler<PointerEvent> HueDown =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Hue));
+
+    internal Handler<PointerEvent> AlphaDown =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Alpha));
+
+    internal Handler<PointerEvent> Move =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
+
+    internal Handler<PointerEvent> Up =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e));
+
+    internal Handler<PointerEvent> Cancel =>
+        Handler<PointerEvent>.Of(
             this,
             static (m, ref e) =>
             {
-                if (m._drag != Part.None && e.Pointer == m._pointer)
-                    m._drag = Part.None;
+                ref var d = ref m.Data;
+                if (d.Drag != Part.None && e.Pointer == d.Pointer)
+                    d.Drag = Part.None;
             }
         );
-        Pick = Callback<Color>.Of(this, static (m, swatch) => m.Swatch(swatch));
-        Restore = Callback.Of(this, static m => m.Report(m.Previous, rederive: true));
-        HexTyped = Callback.Of(this, static m => m.Typed());
-        HexKey = Handler<KeyEvent>.Of(
+
+    internal Callback<Color> Pick =>
+        Callback<Color>.Of(this, static (m, swatch) => m.Swatch(swatch));
+
+    internal Callback Restore =>
+        Callback.Of(this, static m => m.Report(m.Data.Previous, rederive: true));
+
+    internal Callback HexTyped => Callback.Of(this, static m => m.Typed());
+
+    internal Handler<KeyEvent> HexKey =>
+        Handler<KeyEvent>.Of(
             this,
             static (m, ref e) =>
             {
@@ -684,60 +680,46 @@ internal sealed class ColorPickerModel : IDisposable
                     m.Committed();
             }
         );
-    }
 
-    ref readonly ColorPickerProps Props => ref Host.Props;
+    ref readonly ColorPickerProps Props => ref Data.Host.Props;
 
-    internal static ColorPickerModel Rent() =>
-        Pool<ColorPickerModel>.TryRent() ?? new ColorPickerModel();
-
-    public void Dispose()
-    {
-        Host = default;
-        Swatched = default;
-        Changes = null;
-        Hsv = new(60f, 0f, 0f, 255);
-        Previous = _shown = default;
-        Drafting = false;
-        _followed = false;
-        _drag = Part.None;
-        Pool<ColorPickerModel>.Return(this);
-    }
-
-    byte EditedAlpha => Props.ShowAlpha ? Hsv.A : (byte)255;
+    byte EditedAlpha => Props.ShowAlpha ? Data.Hsv.A : (byte)255;
 
     /// <summary>Changes the knobs to a value from outside, leaving them where they stand for the value they made.</summary>
     internal void Follow(Color value)
     {
-        if (!_followed)
+        ref var d = ref Data;
+        var prior = d.Hsv;
+        if (!d.Followed)
         {
-            _followed = true;
-            Previous = value;
+            d.Followed = true;
+            d.Previous = value;
+            prior = Unset;
         }
-        else if (value == _shown)
+        else if (value == d.Shown)
             return;
-        _shown = value;
-        Hsv = HsvColor.FromColor(value, Hsv);
+        d.Shown = value;
+        d.Hsv = HsvColor.FromColor(value, prior);
     }
 
     void Down(ref PointerEvent e, Part part)
     {
         if (
-            (_drag != Part.None && e.Pointer != _pointer)
+            (Data.Drag != Part.None && e.Pointer != Data.Pointer)
             || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
         )
             return;
         e.Capture();
         e.PreventDefault();
         e.StopPropagation();
-        _drag = part;
-        _pointer = e.Pointer;
+        Data.Drag = part;
+        Data.Pointer = e.Pointer;
         DragTo(e.Position, e.Size);
     }
 
     void Moved(ref PointerEvent e)
     {
-        if (_drag == Part.None || e.Pointer != _pointer || e.Phase != PointerPhase.Move)
+        if (Data.Drag == Part.None || e.Pointer != Data.Pointer || e.Phase != PointerPhase.Move)
             return;
         if (
             e.Pointer.Kind == PointerKind.Mouse
@@ -745,7 +727,7 @@ internal sealed class ColorPickerModel : IDisposable
                 : !e.IsInContact
         )
         {
-            _drag = Part.None;
+            Data.Drag = Part.None;
             return;
         }
         e.StopPropagation();
@@ -754,41 +736,41 @@ internal sealed class ColorPickerModel : IDisposable
 
     void Released(ref PointerEvent e)
     {
-        if (_drag == Part.None || e.Pointer != _pointer)
+        if (Data.Drag == Part.None || e.Pointer != Data.Pointer)
             return;
         e.StopPropagation();
-        _drag = Part.None;
+        Data.Drag = Part.None;
     }
 
     void DragTo(Vector2 at, Size size)
     {
-        var knob = Knob;
+        var knob = Data.Knob;
         var x = Math.Clamp((at.X - knob / 2f) / MathF.Max(1f, size.Width - knob), 0f, 1f);
         var y = Math.Clamp((at.Y - knob / 2f) / MathF.Max(1f, size.Height - knob), 0f, 1f);
-        var hsv = _drag switch
+        var hsv = Data.Drag switch
         {
-            Part.Square => Hsv with { S = x, V = 1f - y },
-            Part.Hue => Hsv with { H = x * 360f },
-            _ => Hsv with { A = (byte)MathF.Round(x * 255f) },
+            Part.Square => Data.Hsv with { S = x, V = 1f - y },
+            Part.Hue => Data.Hsv with { H = x * 360f },
+            _ => Data.Hsv with { A = (byte)MathF.Round(x * 255f) },
         };
-        if (hsv != Hsv)
+        if (hsv != Data.Hsv)
         {
-            Hsv = hsv;
+            Data.Hsv = hsv;
             Changed();
         }
-        Report((Hsv with { A = EditedAlpha }).ToColor(), rederive: false);
+        Report((Data.Hsv with { A = EditedAlpha }).ToColor(), rederive: false);
     }
 
     void Swatch(Color swatch)
     {
         var alpha = EditedAlpha;
         Report(alpha == 0 ? swatch : swatch with { A = alpha }, rederive: true);
-        Swatched.Invoke();
+        Data.Swatched.Invoke();
     }
 
     void Typed()
     {
-        Drafting = true;
+        Data.Drafting = true;
         Changed();
         if (ColorPicker.TryParseHex(HexDraft.Span, Props.ShowAlpha, EditedAlpha, out var color))
             Report(color, rederive: true);
@@ -796,24 +778,38 @@ internal sealed class ColorPickerModel : IDisposable
 
     void Committed()
     {
-        if (!Drafting)
+        if (!Data.Drafting)
             return;
-        Drafting = false;
+        Data.Drafting = false;
         Changed();
     }
 
     void Changed()
     {
-        if (Changes is { } changes)
-            changes.Value++;
+        Data.Changes.Value++;
     }
 
     void Report(Color color, bool rederive)
     {
         if (rederive)
-            Hsv = HsvColor.FromColor(color, Hsv);
-        _shown = color;
+            Data.Hsv = HsvColor.FromColor(color, Data.Hsv);
+        Data.Shown = color;
         if (color != Props.Value)
             Props.OnValueChange.Invoke(color);
+    }
+
+    internal struct Values
+    {
+        public Host<ColorPickerProps> Host;
+        public Callback Swatched;
+        public State<int> Changes;
+        public float Knob;
+        public HsvColor Hsv;
+        public Color Previous;
+        public bool Drafting;
+        public Color Shown;
+        public bool Followed;
+        public Part Drag;
+        public Pointer Pointer;
     }
 }

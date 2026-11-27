@@ -14,43 +14,40 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
     const string Args = "global::System.ComponentModel.PropertyChangedEventArgs";
     const string ObservableObject = "global::" + GeneratedMembers.ObservableObject;
 
-    static readonly DiagnosticDescriptor OwnerNotPartial = Descriptors.Error(
+    static readonly DiagnosticDescriptor OwnerNotPartial = Descriptors.Correctness(
         "TRL3201",
         "Observable property owner must be partial",
         "'{0}' must be declared partial for its observable properties to be generated"
     );
 
-    static readonly DiagnosticDescriptor NotObservableObject = Descriptors.Error(
+    static readonly DiagnosticDescriptor NotObservableObject = Descriptors.Correctness(
         "TRL3202",
         "Observable property owner must be an ObservableObject",
         "'{0}' does not derive from Tralys.Ui.Mvvm.ObservableObject, which raises the changes of '{1}'"
     );
 
-    static readonly DiagnosticDescriptor NotPartialInstance = Descriptors.Error(
+    static readonly DiagnosticDescriptor NotPartialInstance = Descriptors.Correctness(
         "TRL3203",
         "Observable property must be a partial instance property with no body",
         "'{0}' must be a partial instance property with no body of its own for its body to be generated"
     );
 
-    static readonly DiagnosticDescriptor NotEquatable = Descriptors.Error(
+    static readonly DiagnosticDescriptor NotEquatable = Descriptors.Correctness(
         "TRL3204",
         "Struct observable property type must be equatable",
         "'{0}' is a '{1}', which must implement IEquatable<{1}>; comparing it otherwise boxes on every set"
     );
 
-    static readonly DiagnosticDescriptor UnknownDependent = Descriptors.Error(
+    static readonly DiagnosticDescriptor UnknownDependent = Descriptors.Correctness(
         "TRL3205",
         "Notified property does not exist",
         "'{0}' names '{1}' in [NotifyPropertyChangedFor], but its type has no property '{1}'"
     );
 
-    static readonly DiagnosticDescriptor SetterCallbackTaken = new(
+    static readonly DiagnosticDescriptor SetterCallbackTaken = Descriptors.Hint(
         "TRL3206",
         "Setter callback name is taken",
-        "'{0}' gets no '{1}' setter callback, since its type already has a member named '{1}'",
-        "Tralys.Ui",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        "'{0}' gets no '{1}' setter callback, since its type already has a member named '{1}'"
     );
 
     const string Callback = "Tralys.Ui.Callback`1";

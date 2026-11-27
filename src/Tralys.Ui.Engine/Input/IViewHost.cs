@@ -2,6 +2,7 @@ namespace Tralys.Ui;
 
 /// <summary>What a <c>UiView</c> asks of the window that hosts it. Tralys.Ui draws no cursor, owns no clipboard,
 /// raises no keyboard and plays no haptic itself; the host does each through its platform layer.</summary>
+[Trusted]
 public interface IViewHost
 {
     /// <summary>Shows <paramref name="cursor"/> while the mouse is over the view; null when the UI asks for none, so

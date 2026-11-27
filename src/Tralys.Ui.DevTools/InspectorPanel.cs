@@ -162,7 +162,7 @@ internal sealed class ElementRow : Component<ElementRowProps>
     protected override void Render(Ui ui, in ElementRowProps p)
     {
         var row = p.Item;
-        var entry = ui.Remember(static () => ShownRow.Rent());
+        var entry = ui.Model<ShownRow>();
         entry.Bind(p.Model, row);
         ui.TreeItem(content: Slot.Of(row, static (ui, r) => RowLabel(ui, r)));
     }
@@ -211,39 +211,37 @@ internal sealed class ElementRow : Component<ElementRowProps>
     }
 }
 
-internal sealed class ShownRow : IDisposable
+internal sealed class ShownRow : UiModel<ShownRow.Values>
 {
-    InspectorModel? _model;
-    InspectorRow? _row;
-
-    public static ShownRow Rent() => Pool<ShownRow>.TryRent() ?? new ShownRow();
-
     public void Bind(InspectorModel model, InspectorRow row)
     {
-        if (ReferenceEquals(_row, row) && ReferenceEquals(_model, model))
+        ref var d = ref Data;
+        if (ReferenceEquals(d.Row, row) && ReferenceEquals(d.Model, model))
             return;
         Leave();
-        _model = model;
-        _row = row;
+        d.Model = model;
+        d.Row = row;
         model.ShownRows.Add(row);
     }
 
+    protected override void Reset() => Leave();
+
     void Leave()
     {
-        if (_row is { } row && _model is { } model)
+        ref var d = ref Data;
+        if (d.Row is { } row && d.Model is { } model)
         {
             model.ShownRows.Remove(row);
             if (row.Hovered)
                 row.HoverChanged(false);
         }
-        _row = null;
-        _model = null;
+        d = default;
     }
 
-    public void Dispose()
+    internal struct Values
     {
-        Leave();
-        Pool<ShownRow>.Return(this);
+        public InspectorModel? Model;
+        public InspectorRow? Row;
     }
 }
 

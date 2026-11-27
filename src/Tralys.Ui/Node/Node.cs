@@ -3,7 +3,7 @@ namespace Tralys.Ui;
 /// <summary>A node of the one tree that identity, context, bubbling, layout and paint all walk. Primitives and
 /// components write them; nothing else does.</summary>
 [FramePath]
-public sealed partial class Node
+public sealed partial class Node : Pooled
 {
     internal Node? _parent;
     internal Node? _first;
@@ -12,7 +12,6 @@ public sealed partial class Node
     internal Node? _prev;
     internal int Depth;
     internal UiView? View;
-    internal int Generation;
     internal bool IsMounted;
 
     internal string? File;
@@ -28,7 +27,7 @@ public sealed partial class Node
     internal NodePayload? Payload;
     internal ComponentHost? Host;
     internal HookList? Hooks;
-    internal NodeRef? Ref;
+    internal NodeRefCell? Ref;
 
     internal Dirty Dirty;
     internal bool EnvBelow;
@@ -99,6 +98,10 @@ public sealed partial class Node
                 Interaction?.Props.Modal == true
             )
             : null;
+
+    /// <summary>A handle that holds this node past the frame, and lets go once the view releases it or recycles its
+    /// row.</summary>
+    public NodeHandle Handle => new(this);
 
     /// <summary>The props a component node last rendered with.</summary>
     public TProps Props<TProps>()
@@ -185,7 +188,6 @@ public sealed partial class Node
         _parent = _first = _last = _next = _prev = null;
         Depth = 0;
         View = null;
-        Generation++;
         IsMounted = false;
         File = null;
         Line = 0;
@@ -279,7 +281,7 @@ internal sealed class Interaction
 }
 
 [FramePath]
-internal abstract class NodePayload
+internal abstract class NodePayload : Pooled
 {
     public abstract void Release(UiView view);
 }

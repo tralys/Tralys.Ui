@@ -24,14 +24,12 @@ public sealed partial class UiView
     struct GestureState
     {
         public Vector2 DownAt;
-        public Node? Draggable;
-        public int DraggableGeneration;
+        public Held<Node> Draggable;
         public object? Data;
         public DragEffect Effects;
         public Slot Preview;
         public Callback<DragEffect> OnDragEnd;
-        public Node? Dragging;
-        public int DraggingGeneration;
+        public Held<Node> Dragging;
         public bool DraggingDeparted;
         public MouseButton Button;
         public Vector2 Last;
@@ -86,7 +84,7 @@ public sealed partial class UiView
         for (var i = 0; i < _pointers.Count; i++)
         {
             var other = _pointers[i];
-            if (other != state && other.Pressing && other.Press.Owner == owner)
+            if (other != state && other.Pressing && other.Press.Owner.Is(owner))
                 return true;
         }
         return false;
@@ -105,7 +103,7 @@ public sealed partial class UiView
 
     void HideFocusRing()
     {
-        if (_focused is { } shown && (shown._states & InputStates.FocusVisible) != 0)
+        if (Focused is { } shown && (shown._states & InputStates.FocusVisible) != 0)
             shown.SetStates(shown._states & ~InputStates.FocusVisible);
         _focusVisible = false;
     }
@@ -125,8 +123,7 @@ public sealed partial class UiView
             ref readonly var props = ref interaction.Props;
             if (props.DragData is null && !primary)
                 continue;
-            g.Draggable = node;
-            g.DraggableGeneration = node.Generation;
+            g.Draggable = new Held<Node>(node);
             g.Data = props.DragData;
             g.Effects = props.DragEffects;
             g.Preview = props.DragPreview;
@@ -145,14 +142,14 @@ public sealed partial class UiView
             DeliverDrag(dragging, DragPhase.Move, state, delta);
             return false;
         }
-        if (g.Draggable is not { } node)
+        if (g.Draggable.IsEmpty)
             return false;
         if (!DragThreshold.IsCrossed(state.Pointer.Kind, state.Position - g.DownAt))
             return false;
-        g.Draggable = null;
+        var draggable = g.Draggable.Item;
+        g.Draggable = default;
         if (
-            node.Generation != g.DraggableGeneration
-            || !node.IsMounted
+            draggable is not { IsMounted: true } node
             || (node._states & InputStates.Disabled) != 0
             || !Drawn(node)
             || DragRunning()
@@ -162,7 +159,7 @@ public sealed partial class UiView
         if (
             captor is not null
             && captor != node
-            && !(state.Pressing && captor == state.Press.Owner)
+            && !(state.Pressing && state.Press.Owner.Is(captor))
         )
             return false;
 
@@ -184,7 +181,7 @@ public sealed partial class UiView
                 Cancel(state, held);
                 if (Live(state.Captor) is { } still)
                     SetCapturing(still, false);
-                state.Captor = null;
+                state.Captor = default;
             }
             BeginDragDrop(state, node, g.Data, g.Effects, g.Preview, g.OnDragEnd, g.Button);
             return true;
@@ -192,8 +189,7 @@ public sealed partial class UiView
 
         if (state.Pressing)
             EndPress(state);
-        g.Dragging = node;
-        g.DraggingGeneration = node.Generation;
+        g.Dragging = new Held<Node>(node);
         g.DraggingDeparted = false;
         g.Last = state.Position;
         SetCaptor(state, node);
@@ -204,25 +200,21 @@ public sealed partial class UiView
     }
 
     static Node? LiveDrag(ref GestureState g) =>
-        g.Dragging is { IsMounted: true } node
-        && node.Generation == g.DraggingGeneration
-        && !g.DraggingDeparted
-            ? node
-            : null;
+        g.Dragging.Item is { IsMounted: true } node && !g.DraggingDeparted ? node : null;
 
     void ValidateDrag(PointerState state)
     {
         ref var g = ref state.Gesture;
-        if (g.Dragging is not { } node)
+        if (g.Dragging.IsEmpty)
             return;
-        if (node.Generation != g.DraggingGeneration)
+        if (g.Dragging.Item is not { } node)
         {
-            g.Dragging = null;
+            g.Dragging = default;
             return;
         }
         if (!g.DraggingDeparted && (node._states & InputStates.Disabled) == 0 && Drawn(node))
             return;
-        g.Dragging = null;
+        g.Dragging = default;
         g.DraggingDeparted = false;
         DeliverDrag(node, DragPhase.Cancel, state, default);
     }
@@ -257,24 +249,17 @@ public sealed partial class UiView
             IsHeld = state.Gesture.Held,
             Button = state.Gesture.Button,
         };
-        try
-        {
-            handler.Invoke(ref e);
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        handler.Invoke(ref e);
         return e.Prevented;
     }
 
     void EndGestureDrag(PointerState state, MouseButton button)
     {
         ref var g = ref state.Gesture;
-        if (g.Dragging is null || g.Button != button)
+        if (g.Dragging.IsEmpty || g.Button != button)
             return;
         var dragging = LiveDrag(ref g);
-        g.Dragging = null;
+        g.Dragging = default;
         if (dragging is not null)
             DeliverDrag(dragging, DragPhase.End, state, state.Position - g.Last);
     }
@@ -282,18 +267,18 @@ public sealed partial class UiView
     void CancelGestureDrag(PointerState state)
     {
         ref var g = ref state.Gesture;
-        g.Draggable = null;
-        if (g.Dragging is null)
+        g.Draggable = default;
+        if (g.Dragging.IsEmpty)
             return;
         var dragging = LiveDrag(ref g);
-        g.Dragging = null;
+        g.Dragging = default;
         if (dragging is not null)
             DeliverDrag(dragging, DragPhase.Cancel, state, default);
     }
 
     void CaptureTaken(PointerState state, Node captor)
     {
-        if (state.Gesture.Dragging is { } dragging && dragging != captor)
+        if (!state.Gesture.Dragging.IsEmpty && !state.Gesture.Dragging.Is(captor))
             CancelGestureDrag(state);
     }
 
@@ -306,7 +291,7 @@ public sealed partial class UiView
         if (DragDropDrives(state) && state.Buttons == 0)
             CancelDragDrop();
         ref var g = ref state.Gesture;
-        if (g.Dragging is not null && (lost & (1 << (int)g.Button)) != 0)
+        if (!g.Dragging.IsEmpty && (lost & (1 << (int)g.Button)) != 0)
             CancelGestureDrag(state);
         var pressed = state.Pressing && (lost & (1 << (int)state.Press.Button)) != 0;
         if (pressed)
@@ -319,7 +304,7 @@ public sealed partial class UiView
                 Cancel(state, captor);
                 if (Live(state.Captor) is { } still)
                     SetCapturing(still, false);
-                state.Captor = null;
+                state.Captor = default;
             }
         }
         if (pressed)
@@ -346,7 +331,7 @@ public sealed partial class UiView
             return false;
         var press = state.Press;
         if (
-            press.Owner is { IsMounted: true } owner
+            press.Owner.Item is { IsMounted: true } owner
             && (owner._states & InputStates.Disabled) == 0
             && owner.IsAncestorOrSelfOf(hit)
             && owner.Interaction?.Props.OnLongPress is { IsEmpty: false } longPress
@@ -359,8 +344,7 @@ public sealed partial class UiView
         {
             for (var i = 0; i < press.Chain.Count; i++)
             {
-                var node = press.Chain[i];
-                if (node.IsMounted && node.IsAncestorOrSelfOf(hit))
+                if (press.Chain[i].Item is { IsMounted: true } node && node.IsAncestorOrSelfOf(hit))
                 {
                     ran = BubbleContextMenu(state, node, button);
                     break;
@@ -401,14 +385,7 @@ public sealed partial class UiView
                 continue;
             AimAt(ref e, node);
             ran = true;
-            try
-            {
-                interaction.Props.OnContextMenu.Invoke(ref e);
-            }
-            catch (Exception fault) when (Context.OnFault is not null)
-            {
-                Context.OnFault(fault);
-            }
+            interaction.Props.OnContextMenu.Invoke(ref e);
         }
         return ran;
     }
@@ -435,14 +412,7 @@ public sealed partial class UiView
 
     void Invoke(Callback callback)
     {
-        try
-        {
-            callback.Invoke();
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        callback.Invoke();
     }
 
     void DepartedGestures(Node node)
@@ -450,10 +420,10 @@ public sealed partial class UiView
         for (var p = 0; p < _pointers.Count; p++)
         {
             ref var g = ref _pointers[p].Gesture;
-            if (g.Dragging is { } dragging && node.IsAncestorOrSelfOf(dragging))
+            if (g.Dragging.Item is { } dragging && node.IsAncestorOrSelfOf(dragging))
                 g.DraggingDeparted = true;
-            if (g.Draggable is { } draggable && node.IsAncestorOrSelfOf(draggable))
-                g.Draggable = null;
+            if (g.Draggable.Item is { } draggable && node.IsAncestorOrSelfOf(draggable))
+                g.Draggable = default;
         }
         DepartedDragDrop(node);
     }
@@ -474,6 +444,7 @@ public sealed partial class UiView
                 state.Pointer.Kind == PointerKind.Mouse
                 && state.Inside
                 && state.Hover.Count > 0
+                && state.Hover[0].Item is { } hovered
                 && !DragDropDrives(state)
             )
             {
@@ -490,7 +461,7 @@ public sealed partial class UiView
                     Buttons = HeldButtons(state),
                     IsInContact = InContact(state),
                 };
-                Bubble(state, state.Hover[0], ref e, PointerPhase.Still);
+                Bubble(state, hovered, ref e, PointerPhase.Still);
             }
         }
         RepeatDPad(now);

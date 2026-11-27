@@ -74,6 +74,8 @@ public sealed partial class UiView
 
     static void Retire(Node node)
     {
+        node.Expire();
+        node.MeasurePending = false;
         if (node.Host is { } host)
         {
             var caller = host.Caller;
@@ -86,7 +88,10 @@ public sealed partial class UiView
             for (var i = items.Count - 1; i >= 0; i--)
             {
                 if (items[i].SurvivesRecycle)
+                {
+                    items[i].Recycled();
                     continue;
+                }
                 items[i].Discard();
                 items.RemoveAt(i);
             }
@@ -114,11 +119,6 @@ public sealed partial class UiView
             host.Mounted(this, node, host.Caller ?? caller);
             host.Dirty = true;
         }
-        if (node.Hooks is { } hooks)
-        {
-            for (var i = 0; i < hooks.Items.Count; i++)
-                hooks.Items[i].Recycled();
-        }
         for (var child = node._first; child is not null; child = child._next)
             Reuse(child, caller);
     }
@@ -131,6 +131,5 @@ public sealed partial class UiView
             MoveFocus(node, FocusCause.Code, visible);
     }
 
-    internal bool HoldsFocus(Node row) =>
-        _focused is { } focused && row.IsAncestorOrSelfOf(focused);
+    internal bool HoldsFocus(Node row) => Focused is { } focused && row.IsAncestorOrSelfOf(focused);
 }

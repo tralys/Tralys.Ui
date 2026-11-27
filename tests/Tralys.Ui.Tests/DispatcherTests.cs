@@ -44,7 +44,7 @@ public sealed class DispatcherTests
     }
 
     [Test]
-    public async Task With_no_fault_handler_a_post_that_throws_surfaces_from_the_update_and_what_it_cut_short_runs_at_the_next()
+    public async Task With_no_fault_handler_a_post_that_throws_surfaces_once_the_update_it_was_drained_in_has_finished()
     {
         var log = new List<string>();
         var model = new Model { Name = "before" };
@@ -63,11 +63,8 @@ public sealed class DispatcherTests
         {
             threw = true;
         }
-        var cutShort = (log.Count, driver.GetText("before").IsMounted);
-        driver.Frame();
 
         await Assert.That(threw).IsTrue();
-        await Assert.That(cutShort).IsEqualTo((0, true));
         await Assert.That(log).IsEquivalentTo(["after"]);
         await Assert.That(driver.GetText("after").IsMounted).IsTrue();
     }

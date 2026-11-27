@@ -15,37 +15,37 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class FramePathAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Linq = Descriptors.Error(
+    static readonly DiagnosticDescriptor Linq = Descriptors.Correctness(
         "TRL2001",
         "LINQ on a frame path",
         "'{0}' is LINQ, which allocates its iterators and delegates; loop instead"
     );
 
-    static readonly DiagnosticDescriptor Iterator = Descriptors.Error(
+    static readonly DiagnosticDescriptor Iterator = Descriptors.Correctness(
         "TRL2002",
         "Iterator on a frame path",
         "{0}; index the collection or enumerate a struct enumerator instead"
     );
 
-    static readonly DiagnosticDescriptor Params = Descriptors.Error(
+    static readonly DiagnosticDescriptor Params = Descriptors.Correctness(
         "TRL2003",
         "params array on a frame path",
         "Calling '{0}' allocates its params array; pass a span or the values one by one"
     );
 
-    static readonly DiagnosticDescriptor Concat = Descriptors.Error(
+    static readonly DiagnosticDescriptor Concat = Descriptors.Correctness(
         "TRL2004",
         "String concatenation on a frame path",
         "{0} allocates a string; format into a reused buffer instead"
     );
 
-    static readonly DiagnosticDescriptor Capture = Descriptors.Error(
+    static readonly DiagnosticDescriptor Capture = Descriptors.Correctness(
         "TRL2005",
         "Capturing delegate on a frame path",
         "{0} allocates a delegate each time it runs; make it static and pass its state"
     );
 
-    static readonly DiagnosticDescriptor Boxing = Descriptors.Error(
+    static readonly DiagnosticDescriptor Boxing = Descriptors.Correctness(
         "TRL2006",
         "Boxing on a frame path",
         "Converting '{0}' to '{1}' boxes it"

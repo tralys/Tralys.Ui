@@ -54,6 +54,7 @@ public interface IFontFace : IDisposable
 }
 
 /// <summary>Takes a glyph's outline from <see cref="IFontFace.TryReadOutline{TSink}"/>.</summary>
+[Trusted]
 public interface IGlyphOutlineSink
 {
     /// <summary>Starts a contour at <paramref name="point"/>, closing the one before it.</summary>

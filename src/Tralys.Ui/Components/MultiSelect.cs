@@ -189,12 +189,7 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
                 items: items,
                 itemKey: p.ItemKey,
                 row: model.Row,
-                padding: new Thickness(
-                    0f,
-                    0f,
-                    ListBarParts.Space(scroll, ScrollbarVisibility.Auto),
-                    0f
-                ),
+                gutter: ListBarParts.Gutter,
                 scroll: scroll,
                 selectionMode: SelectionMode.Multiple,
                 selection: model.Ticks.Of(p.Value),

@@ -10,8 +10,8 @@ public sealed partial class UiView
     const float EdgeZone = 32f;
     const float EdgeSpeed = 600f;
 
-    ValueList<ScrollHandle> _scrollMotions;
-    ValueList<ScrollHandle> _scrollNotices;
+    ValueList<ScrollCell> _scrollMotions;
+    ValueList<ScrollCell> _scrollNotices;
     ValueList<Reveal> _reveals;
     ValueList<Node> _followers;
 
@@ -42,13 +42,13 @@ public sealed partial class UiView
             ? node.SnappedToView
             : Matrix3x2.CreateTranslation(-node.ScrollApplied) * node.SnappedToView;
 
-    internal void BindScroller(Node node, ScrollHandle? handle)
+    internal void BindScroller(Node node, ScrollCell? handle)
     {
         if (node.Scroller is not null)
             ReleaseScroller(node);
         if (handle is null)
         {
-            handle = Pool<ScrollHandle>.TryRent() ?? new ScrollHandle();
+            handle = Pool<ScrollCell>.TryRent() ?? new ScrollCell();
             handle.Implicit = true;
         }
         else if (handle.Node is { } other && other != node)
@@ -78,11 +78,11 @@ public sealed partial class UiView
         if (handle.Implicit)
         {
             handle.Reset();
-            Pool<ScrollHandle>.Return(handle);
+            Pool<ScrollCell>.Return(handle);
         }
     }
 
-    internal void UnbindScroller(ScrollHandle handle)
+    internal void UnbindScroller(ScrollCell handle)
     {
         if (handle.Node is not { } node || node.Scroller != handle)
             return;
@@ -99,7 +99,7 @@ public sealed partial class UiView
     {
         if (node.Scroller is not null)
             ReleaseScroller(node);
-        if (node.ScrollProps.FollowScroll is not null)
+        if (node.ScrollProps.Lead is not null)
         {
             var at = _followers.IndexOf(node);
             if (at >= 0)
@@ -123,8 +123,8 @@ public sealed partial class UiView
             : node.Frame.Size;
         var border = node.Layout.Border;
         return new Size(
-            MathF.Max(0f, frame.Width - border.Left - border.Right),
-            MathF.Max(0f, frame.Height - border.Top - border.Bottom)
+            MathF.Max(0f, frame.Width - border.Left - border.Right - node.Gutter.Width),
+            MathF.Max(0f, frame.Height - border.Top - border.Bottom - node.Gutter.Height)
         );
     }
 
@@ -136,14 +136,14 @@ public sealed partial class UiView
         );
         if (
             node.ScrollsX
-            && node.ScrollProps.FollowScroll is { Node: { ScrollsX: true } } lead
+            && node.ScrollProps.Lead is { Node: { ScrollsX: true } } lead
             && lead != node.Scroller
         )
             max.X = MathF.Max(0f, lead.ExtentSize.Width - lead.ViewportSize.Width);
         return max;
     }
 
-    static Vector2 MaxOffset(Node node, ScrollHandle handle) =>
+    static Vector2 MaxOffset(Node node, ScrollCell handle) =>
         MaxOffset(node, handle.ViewportSize, handle.ExtentSize);
 
     static Vector2 Clamp(Vector2 offset, Vector2 max) =>
@@ -154,7 +154,7 @@ public sealed partial class UiView
 
     Vector2 SnapOffset(Vector2 offset) => new(SnapEdge(offset.X), SnapEdge(offset.Y));
 
-    void ScrollerArranged(Node node, ScrollHandle handle)
+    void ScrollerArranged(Node node, ScrollCell handle)
     {
         var border = node.Layout.Border;
         var content = node.ContentExtent;
@@ -175,7 +175,7 @@ public sealed partial class UiView
     static Vector2 EndOf(Node node, Vector2 offset, Vector2 max) =>
         node.ScrollsY ? new Vector2(offset.X, max.Y) : new Vector2(max.X, offset.Y);
 
-    internal void ResolveRequests(Node node, ScrollHandle handle, Vector2 max)
+    internal void ResolveRequests(Node node, ScrollCell handle, Vector2 max)
     {
         if (!handle.HasRequest)
             return;
@@ -201,11 +201,7 @@ public sealed partial class UiView
             handle.StopMotion();
             handle.Current = target;
         }
-        if (
-            acrossX
-            && node.ScrollProps.FollowScroll is { Node: { } leadNode } lead
-            && lead != handle
-        )
+        if (acrossX && node.ScrollProps.Lead is { Node: { } leadNode } lead && lead != handle)
         {
             lead.StopMotion();
             lead.Current = new Vector2(target.X, lead.Current.Y);
@@ -213,9 +209,9 @@ public sealed partial class UiView
         }
     }
 
-    internal void SettleOffset(Node node, ScrollHandle handle, Vector2 max)
+    internal void SettleOffset(Node node, ScrollCell handle, Vector2 max)
     {
-        if (node.ScrollProps.FollowScroll is { } lead && lead != handle)
+        if (node.ScrollProps.Lead is { } lead && lead != handle)
             handle.Current = new Vector2(lead.Current.X, handle.Current.Y);
         handle.Current = Clamp(handle.Current, max);
         if (handle.Motion == ScrollMotion.Glide)
@@ -234,12 +230,12 @@ public sealed partial class UiView
         QueueScrollNotice(handle);
     }
 
-    void LeadMoved(ScrollHandle lead)
+    void LeadMoved(ScrollCell lead)
     {
         for (var i = 0; i < _followers.Count; i++)
         {
             var follower = _followers[i];
-            if (follower.ScrollProps.FollowScroll == lead && follower.Scroller != lead)
+            if (follower.ScrollProps.Lead == lead && follower.Scroller != lead)
                 InvalidateArrange(follower);
         }
     }
@@ -280,7 +276,7 @@ public sealed partial class UiView
         _layoutChildren.Truncate(start);
     }
 
-    void QueueScrollNotice(ScrollHandle handle)
+    void QueueScrollNotice(ScrollCell handle)
     {
         if (
             handle.NoticeQueued
@@ -325,9 +321,9 @@ public sealed partial class UiView
         _scrollNotices.Clear();
     }
 
-    internal void GlideFor(ScrollHandle handle, Vector2 target) => GlideTo(handle, target);
+    internal void GlideFor(ScrollCell handle, Vector2 target) => GlideTo(handle, target);
 
-    void GlideTo(ScrollHandle handle, Vector2 target)
+    void GlideTo(ScrollCell handle, Vector2 target)
     {
         if (target == handle.Current)
         {
@@ -341,7 +337,7 @@ public sealed partial class UiView
         AddMotion(handle);
     }
 
-    internal void Coast(ScrollHandle handle, Vector2 velocity)
+    internal void Coast(ScrollCell handle, Vector2 velocity)
     {
         handle.Motion = ScrollMotion.Coast;
         handle.CoastVelocity = velocity;
@@ -349,7 +345,7 @@ public sealed partial class UiView
         AddMotion(handle);
     }
 
-    void AddMotion(ScrollHandle handle)
+    void AddMotion(ScrollCell handle)
     {
         if (handle.Moving)
             return;
@@ -440,7 +436,7 @@ public sealed partial class UiView
         return 0f;
     }
 
-    static void StepGlide(ScrollHandle handle, TimeSpan now)
+    static void StepGlide(ScrollCell handle, TimeSpan now)
     {
         var t = (float)(now - handle.GlideStart).TotalSeconds / GlideSeconds;
         if (!(t < 1f))
@@ -454,7 +450,7 @@ public sealed partial class UiView
         handle.Current = handle.GlideFrom + (handle.GlideTo - handle.GlideFrom) * eased;
     }
 
-    static void StepCoast(Node node, ScrollHandle handle, TimeSpan now)
+    static void StepCoast(Node node, ScrollCell handle, TimeSpan now)
     {
         var seconds = (float)(now - handle.CoastTime).TotalSeconds;
         handle.CoastTime = now;
@@ -484,10 +480,12 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool Wheel(Vector2 at, Vector2 notches, ModifierKeys m)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         UseDevice(InputDevice.KeyboardMouse);
         var position = at / _scale;
-        var target = Live(FindState(Pointer.Mouse)?.Captor) ?? HitAt(position);
+        var target =
+            (FindState(Pointer.Mouse) is { } mouse ? Live(mouse.Captor) : null) ?? HitAt(position);
         if (target is null)
             return DismissableLayerOver(position);
         if ((target._states & InputStates.Disabled) != 0)
@@ -499,14 +497,7 @@ public sealed partial class UiView
             if (node.Interaction?.Props.OnWheel is { IsEmpty: false } handler)
             {
                 e.Position = LocalPosition(node, position);
-                try
-                {
-                    handler.Invoke(ref e);
-                }
-                catch (Exception fault) when (Context.OnFault is not null)
-                {
-                    Context.OnFault(fault);
-                }
+                handler.Invoke(ref e);
             }
             if (node.Kind == NodeKind.Layer)
                 break;
@@ -566,9 +557,9 @@ public sealed partial class UiView
     static bool CanMove(bool scrolls, float delta, float from, float max) =>
         scrolls && delta != 0f && (delta > 0f ? from < max : from > 0f);
 
-    void Scrolled(Node node, ScrollHandle handle)
+    void Scrolled(Node node, ScrollCell handle)
     {
-        if (node.ScrollProps.FollowScroll is { Node: { } leadNode } lead && lead != handle)
+        if (node.ScrollProps.Lead is { Node: { } leadNode } lead && lead != handle)
         {
             var target = handle.Motion == ScrollMotion.Glide ? handle.GlideTo.X : handle.Current.X;
             lead.StopMotion();
@@ -582,15 +573,15 @@ public sealed partial class UiView
     }
 
     internal void RequestReveal(Node node, ScrollAlign align, bool animate) =>
-        _reveals.Add(new Reveal(node, node.Generation, align, animate));
+        _reveals.Add(new Reveal(new Held<Node>(node), align, animate));
 
     void SettleScroll()
     {
         for (var i = 0; i < _reveals.Count; i++)
         {
             var reveal = _reveals[i];
-            if (reveal.Node.Generation == reveal.Generation && reveal.Node.IsMounted)
-                RevealNow(reveal.Node, reveal.Align, reveal.Animate);
+            if (reveal.Node.Item is { IsMounted: true } node)
+                RevealNow(node, reveal.Align, reveal.Animate);
         }
         _reveals.Clear();
         for (var round = 0; round < 4 && LayoutPending(); round++)
@@ -681,5 +672,5 @@ public sealed partial class UiView
         return new Rect(FrameSize(target)).TransformedBy(matrix);
     }
 
-    readonly record struct Reveal(Node Node, int Generation, ScrollAlign Align, bool Animate);
+    readonly record struct Reveal(Held<Node> Node, ScrollAlign Align, bool Animate);
 }

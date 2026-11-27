@@ -1,1 +1,3 @@
 #nullable enable
+Tralys.Ui.Testing.UiChecks
+static Tralys.Ui.Testing.UiChecks.Enable(Tralys.Ui.UiContext! context) -> void

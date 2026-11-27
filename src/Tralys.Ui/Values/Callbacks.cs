@@ -42,12 +42,13 @@ public readonly struct Callback : IEquatable<Callback>
         return new(fn, a, null, value, One<TState>.Id);
     }
 
+    /// <summary>Runs <paramref name="fn"/> on two states, each a class or a ui handle.</summary>
+    /// <exception cref="ArgumentException">A state is a value that is not a ui handle.</exception>
     public static Callback Of<T1, T2>(T1 a, T2 b, [FramePath] Action<T1, T2> fn)
-        where T1 : class
-        where T2 : class
     {
         ArgumentNullException.ThrowIfNull(fn);
-        return new(fn, a, b, 0, Two<T1, T2>.Id);
+        CallbackState.Pack(a, b, out var first, out var second, out var value);
+        return new(fn, first, second, value, Two<T1, T2>.Id);
     }
 
     /// <summary>Runs <paramref name="fn"/> on <paramref name="host"/> while the component it was taken from stays
@@ -77,11 +78,18 @@ public readonly struct Callback : IEquatable<Callback>
 
     internal bool IsGated => _invoker != 0 && Invokers<Invoker>.At(_invoker).IsGated;
 
-    /// <summary>Runs it; one made from a command does nothing while the command can't run.</summary>
+    /// <summary>Runs it; one made from a command does nothing while the command can't run. A throw goes to the
+    /// context's <see cref="UiContext.OnFault"/> while the framework runs it, and to the caller otherwise.</summary>
     public void Invoke()
     {
-        if (_fn is { } fn)
+        if (_fn is not { } fn)
+            return;
+        try
+        {
+            UserCode.Count();
             Invokers<Invoker>.At(_invoker).Invoke(fn, _a, _b, _value);
+        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     public bool Equals(Callback other) =>
@@ -120,21 +128,25 @@ public readonly struct Callback : IEquatable<Callback>
     {
         public static readonly int Id = Invokers<Invoker>.Add(new One<T>());
 
-        public override void Invoke(object fn, object? a, object? b, long value) =>
-            Unsafe.As<Action<T>>(fn)(CallbackState.Unpack<T>(a, value));
+        public override void Invoke(object fn, object? a, object? b, long value)
+        {
+            if (CallbackState.Live<T>(a, value))
+                Unsafe.As<Action<T>>(fn)(CallbackState.Unpack<T>(a, value));
+        }
     }
 
     sealed class Two<T1, T2> : Invoker
-        where T1 : class
-        where T2 : class
     {
         public static readonly int Id = Invokers<Invoker>.Add(new Two<T1, T2>());
 
-        public override void Invoke(object fn, object? a, object? b, long value) =>
-            Unsafe.As<Action<T1, T2>>(fn)(
-                CallbackState.Reference<T1>(a),
-                CallbackState.Reference<T2>(b)
-            );
+        public override void Invoke(object fn, object? a, object? b, long value)
+        {
+            if (CallbackState.Live<T1, T2>(a, b, value))
+                Unsafe.As<Action<T1, T2>>(fn)(
+                    CallbackState.Unpack<T1>(a, (int)value),
+                    CallbackState.Unpack<T2>(b, (int)(value >> 32))
+                );
+        }
     }
 
     sealed class OfHost<TProps> : Invoker
@@ -214,12 +226,13 @@ public readonly struct Callback<TArg> : IEquatable<Callback<TArg>>
         return new(fn, a, null, value, One<TState>.Id);
     }
 
+    /// <summary>Runs <paramref name="fn"/> on two states, each a class or a ui handle.</summary>
+    /// <exception cref="ArgumentException">A state is a value that is not a ui handle.</exception>
     public static Callback<TArg> Of<T1, T2>(T1 a, T2 b, [FramePath] Action<T1, T2, TArg> fn)
-        where T1 : class
-        where T2 : class
     {
         ArgumentNullException.ThrowIfNull(fn);
-        return new(fn, a, b, 0, Two<T1, T2>.Id);
+        CallbackState.Pack(a, b, out var first, out var second, out var value);
+        return new(fn, first, second, value, Two<T1, T2>.Id);
     }
 
     /// <summary>Runs <paramref name="fn"/> on <paramref name="host"/> while the component it was taken from stays
@@ -242,11 +255,18 @@ public readonly struct Callback<TArg> : IEquatable<Callback<TArg>>
     public bool IsEmpty => _fn is null;
 
     /// <summary>Runs it; one made from a command does nothing while the command can't run with
-    /// <paramref name="arg"/>.</summary>
+    /// <paramref name="arg"/>. A throw goes to the context's <see cref="UiContext.OnFault"/> while the framework runs
+    /// it, and to the caller otherwise.</summary>
     public void Invoke(TArg arg)
     {
-        if (_fn is { } fn)
+        if (_fn is not { } fn)
+            return;
+        try
+        {
+            UserCode.Count();
             Invokers<Invoker>.At(_invoker).Invoke(fn, _a, _b, _value, arg);
+        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     public bool Equals(Callback<TArg> other) =>
@@ -281,22 +301,26 @@ public readonly struct Callback<TArg> : IEquatable<Callback<TArg>>
     {
         public static readonly int Id = Invokers<Invoker>.Add(new One<T>());
 
-        public override void Invoke(object fn, object? a, object? b, long value, TArg arg) =>
-            Unsafe.As<Action<T, TArg>>(fn)(CallbackState.Unpack<T>(a, value), arg);
+        public override void Invoke(object fn, object? a, object? b, long value, TArg arg)
+        {
+            if (CallbackState.Live<T>(a, value))
+                Unsafe.As<Action<T, TArg>>(fn)(CallbackState.Unpack<T>(a, value), arg);
+        }
     }
 
     sealed class Two<T1, T2> : Invoker
-        where T1 : class
-        where T2 : class
     {
         public static readonly int Id = Invokers<Invoker>.Add(new Two<T1, T2>());
 
-        public override void Invoke(object fn, object? a, object? b, long value, TArg arg) =>
-            Unsafe.As<Action<T1, T2, TArg>>(fn)(
-                CallbackState.Reference<T1>(a),
-                CallbackState.Reference<T2>(b),
-                arg
-            );
+        public override void Invoke(object fn, object? a, object? b, long value, TArg arg)
+        {
+            if (CallbackState.Live<T1, T2>(a, b, value))
+                Unsafe.As<Action<T1, T2, TArg>>(fn)(
+                    CallbackState.Unpack<T1>(a, (int)value),
+                    CallbackState.Unpack<T2>(b, (int)(value >> 32)),
+                    arg
+                );
+        }
     }
 
     sealed class OfHost<TProps> : Invoker
@@ -383,12 +407,13 @@ public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
         return new(fn, a, null, value, One<TState>.Id);
     }
 
+    /// <summary>Runs <paramref name="fn"/> on two states, each a class or a ui handle.</summary>
+    /// <exception cref="ArgumentException">A state is a value that is not a ui handle.</exception>
     public static Handler<TEvent> Of<T1, T2>(T1 a, T2 b, RefAction<T1, T2, TEvent> fn)
-        where T1 : class
-        where T2 : class
     {
         ArgumentNullException.ThrowIfNull(fn);
-        return new(fn, a, b, 0, Two<T1, T2>.Id);
+        CallbackState.Pack(a, b, out var first, out var second, out var value);
+        return new(fn, first, second, value, Two<T1, T2>.Id);
     }
 
     /// <summary>Runs <paramref name="fn"/> on <paramref name="host"/> while the component it was taken from stays
@@ -404,8 +429,14 @@ public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
 
     internal void Invoke(ref TEvent e)
     {
-        if (_fn is { } fn)
+        if (_fn is not { } fn)
+            return;
+        try
+        {
+            UserCode.Count();
             Invokers<Invoker>.At(_invoker).Invoke(fn, _a, _b, _value, ref e);
+        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     public bool Equals(Handler<TEvent> other) =>
@@ -440,22 +471,26 @@ public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
     {
         public static readonly int Id = Invokers<Invoker>.Add(new One<T>());
 
-        public override void Invoke(object fn, object? a, object? b, long value, ref TEvent e) =>
-            Unsafe.As<RefAction<T, TEvent>>(fn)(CallbackState.Unpack<T>(a, value), ref e);
+        public override void Invoke(object fn, object? a, object? b, long value, ref TEvent e)
+        {
+            if (CallbackState.Live<T>(a, value))
+                Unsafe.As<RefAction<T, TEvent>>(fn)(CallbackState.Unpack<T>(a, value), ref e);
+        }
     }
 
     sealed class Two<T1, T2> : Invoker
-        where T1 : class
-        where T2 : class
     {
         public static readonly int Id = Invokers<Invoker>.Add(new Two<T1, T2>());
 
-        public override void Invoke(object fn, object? a, object? b, long value, ref TEvent e) =>
-            Unsafe.As<RefAction<T1, T2, TEvent>>(fn)(
-                CallbackState.Reference<T1>(a),
-                CallbackState.Reference<T2>(b),
-                ref e
-            );
+        public override void Invoke(object fn, object? a, object? b, long value, ref TEvent e)
+        {
+            if (CallbackState.Live<T1, T2>(a, b, value))
+                Unsafe.As<RefAction<T1, T2, TEvent>>(fn)(
+                    CallbackState.Unpack<T1>(a, (int)value),
+                    CallbackState.Unpack<T2>(b, (int)(value >> 32)),
+                    ref e
+                );
+        }
     }
 
     sealed class OfHost<TProps> : Invoker
@@ -475,37 +510,92 @@ public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
 [FramePath]
 static class CallbackState
 {
+    const string Shapes =
+        "A callback's state is a class, a ui handle, or a value of at most 8 bytes that holds no references.";
+
     public static void Pack<T>(T state, out object? reference, out long value)
     {
-        value = 0;
+        if (Shape<T>.IsHandle)
+        {
+            ref var held = ref Unsafe.As<T, Held<Pooled>>(ref state);
+            reference = held.Taken;
+            value = held.Generation;
+            return;
+        }
         if (!typeof(T).IsValueType)
         {
             reference = Unsafe.As<T, object?>(ref state);
+            value = reference is Pooled pooled ? pooled.Generation : 0;
             return;
         }
-        if (
-            RuntimeHelpers.IsReferenceOrContainsReferences<T>()
-            || Unsafe.SizeOf<T>() > sizeof(long)
-        )
-            throw new ArgumentException(
-                "A callback's state is a class, or a value of at most 8 bytes that holds no references.",
-                nameof(state)
-            );
+        if (!Shape<T>.IsInline)
+            throw new ArgumentException(Shapes, nameof(state));
         reference = null;
+        value = 0;
         Unsafe.WriteUnaligned(ref Unsafe.As<long, byte>(ref value), state);
     }
 
-    public static T Unpack<T>(object? reference, long value) =>
-        typeof(T).IsValueType
+    public static void Pack<T1, T2>(
+        T1 a,
+        T2 b,
+        out object? first,
+        out object? second,
+        out long value
+    )
+    {
+        if (typeof(T1).IsValueType && !Shape<T1>.IsHandle)
+            throw new ArgumentException(Shapes, nameof(a));
+        if (typeof(T2).IsValueType && !Shape<T2>.IsHandle)
+            throw new ArgumentException(Shapes, nameof(b));
+        Pack(a, out first, out var low);
+        Pack(b, out second, out var high);
+        value = (uint)low | (high << 32);
+    }
+
+    /// <summary>Whether a state packed as <paramref name="reference"/> and <paramref name="value"/> is still the
+    /// generation it was packed at: a handle or a pooled object reused since is not, nor is a handle of none.</summary>
+    public static bool Live<T>(object? reference, long value)
+    {
+        if (Shape<T>.IsHandle)
+            return reference is Pooled cell && cell.Generation == (int)value;
+        return typeof(T).IsValueType
+            || reference is not Pooled pooled
+            || pooled.Generation == (int)value;
+    }
+
+    public static bool Live<T1, T2>(object? first, object? second, long value) =>
+        Live<T1>(first, (int)value) && Live<T2>(second, (int)(value >> 32));
+
+    public static T Unpack<T>(object? reference, long value)
+    {
+        if (Shape<T>.IsHandle)
+        {
+            var held = new Held<Pooled>(Unsafe.As<Pooled>(reference), (int)value);
+            return Unsafe.As<Held<Pooled>, T>(ref held);
+        }
+        return typeof(T).IsValueType
             ? Unsafe.ReadUnaligned<T>(ref Unsafe.As<long, byte>(ref value))
             : Unsafe.As<object?, T>(ref reference);
+    }
 
-    public static T Reference<T>(object? reference)
-        where T : class =>
-        Unsafe.As<T>(
-            reference
-                ?? throw new InvalidOperationException(
-                    "A callback or slot made with a class state holds that state, and it is null."
-                )
-        );
+    static class Shape<T>
+    {
+        public static readonly bool IsHandle = HandleOf();
+
+        public static readonly bool IsInline =
+            typeof(T).IsValueType
+            && !RuntimeHelpers.IsReferenceOrContainsReferences<T>()
+            && Unsafe.SizeOf<T>() <= sizeof(long);
+
+        static bool HandleOf()
+        {
+            if (!typeof(IHandle).IsAssignableFrom(typeof(T)))
+                return false;
+            if (Unsafe.SizeOf<T>() != Unsafe.SizeOf<Held<Pooled>>())
+                throw new InvalidOperationException(
+                    "A ui handle holds one Held<T> and nothing else."
+                );
+            return true;
+        }
+    }
 }

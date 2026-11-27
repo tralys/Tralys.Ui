@@ -1,19 +1,13 @@
 namespace Tralys.Ui;
 
 [FramePath]
-internal record struct GridStyle
+[Compared]
+internal partial record struct GridStyle
 {
     public GridTracks Columns;
     public GridTracks Rows;
     public Align JustifyItems;
     public int FirstColumn;
-
-    /// <summary>What <c>Equals</c> says, without copying either style.</summary>
-    public readonly bool Same(in GridStyle other) =>
-        Columns.Same(other.Columns)
-        && Rows.Same(other.Rows)
-        && JustifyItems == other.JustifyItems
-        && FirstColumn == other.FirstColumn;
 }
 
 /// <summary>A grid's tracks and item alignment, kept out of the layout style every node carries.</summary>
@@ -30,6 +24,15 @@ internal sealed class GridPayload : NodePayload
         ref grid.Payload is GridPayload payload ? ref payload.Style : ref None;
 
     public bool Write(UiView view, Node node, in GridStyle style)
+    {
+        if (WriteNudge.Current is not { } nudge)
+            return WriteNow(view, node, style);
+        var nudged = style;
+        nudge.Nudge(node, ref nudged);
+        return WriteNow(view, node, nudged);
+    }
+
+    bool WriteNow(UiView view, Node node, in GridStyle style)
     {
         if (Style.Same(style))
             return false;

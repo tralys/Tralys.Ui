@@ -138,7 +138,8 @@ public sealed class ListBoxReorderTests
     {
         var moves = new Moves();
         using var driver = Render(moves, Words.Of("a", "b", "c", "d"), height: 40);
-        var scroll = await Assert.That(moves.Scroll).IsNotNull();
+        var scroll = moves.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         var overflow = scroll.Extent.Height - scroll.Viewport.Height;
 
         driver.Drag(Of(driver, "b"), new Vector2(0, -overflow), PointerKind.Touch);
@@ -238,7 +239,7 @@ public sealed class ListBoxReorderTests
         readonly ValueLog<(ListReorder? Move, UiKey Value)> _log = new(Spelled);
         public bool On = true;
         public Func<ListReorder, bool>? Can;
-        public ScrollHandle? Scroll;
+        public ScrollHandle Scroll;
 
         public List<string> Log => _log.Lines;
 

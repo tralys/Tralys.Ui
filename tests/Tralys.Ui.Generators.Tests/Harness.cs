@@ -124,15 +124,21 @@ static class Harness
     // The generators run first, so a source may call the components it declares.
     public static async Task<IEnumerable<(string Id, int Line)>> Analyze(
         DiagnosticAnalyzer analyzer,
-        string source
-    ) => (await Reported(analyzer, source)).Select(Located);
+        string source,
+        Func<CompilationOptions, CompilationOptions>? options = null,
+        IReadOnlyDictionary<string, string>? buildProperties = null
+    ) => (await Reported(analyzer, source, options, buildProperties)).Select(Located);
 
     public static async Task<ImmutableArray<Diagnostic>> Reported(
         DiagnosticAnalyzer analyzer,
-        string source
+        string source,
+        Func<CompilationOptions, CompilationOptions>? options = null,
+        IReadOnlyDictionary<string, string>? buildProperties = null
     )
     {
         var compilation = Generate(source, out _);
+        if (options is not null)
+            compilation = compilation.WithOptions(options(compilation.Options));
         var broken = compilation
             .GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -142,7 +148,13 @@ static class Harness
                 string.Join("\n", broken.Select(d => d.ToString()))
             );
 
-        return await compilation.WithAnalyzers([analyzer]).GetAnalyzerDiagnosticsAsync();
+        var analyzerOptions = new AnalyzerOptions(
+            [],
+            new BuildProperties(buildProperties ?? new Dictionary<string, string>())
+        );
+        return await compilation
+            .WithAnalyzers([analyzer], analyzerOptions)
+            .GetAnalyzerDiagnosticsAsync();
     }
 
     public static async Task<string> Fix(

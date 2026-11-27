@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui;
@@ -77,6 +78,7 @@ public abstract class LayoutAlgorithm<TState>
     /// <summary>Places every child with <see cref="LayoutContext.PlaceChild"/> in a node whose border box is
     /// <paramref name="size"/>.</summary>
     [FramePath]
+    [UserCode]
     public abstract void Arrange(ref LayoutContext cx, TState state, Size size);
 }
 
@@ -226,7 +228,12 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
     {
         if (!Written)
             throw Unwritten();
-        _algorithm.Arrange(ref cx, _state, size);
+        try
+        {
+            UserCode.CountRetried();
+            _algorithm.Arrange(ref cx, _state, size);
+        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     static InvalidOperationException Unwritten() =>
@@ -247,7 +254,7 @@ public static class LayoutPrimitive
     /// <summary>A node <paramref name="algorithm"/> measures and whose children it places, from
     /// <paramref name="state"/>, compared with <see cref="EqualityComparer{T}.Default"/>: an unequal state lays it
     /// out again. It draws a box's decoration, and its block holds its children.</summary>
-    public static Scope Layout<TState>(
+    public static Scope Layout<[Held(Holding.Kept | Holding.Compared)] TState>(
         this Ui ui,
         LayoutAlgorithm<TState> algorithm,
         TState state,
@@ -288,7 +295,7 @@ public static class LayoutPrimitive
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0

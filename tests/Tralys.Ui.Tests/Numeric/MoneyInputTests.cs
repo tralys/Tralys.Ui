@@ -118,17 +118,7 @@ public sealed class MoneyInputTests
 
 internal sealed class MoneyOwner
 {
-    State<long>? _value;
-
-    public State<long> Value
-    {
-        get
-        {
-            if (_value is not { } value)
-                throw new InvalidOperationException("The owner has not rendered yet.");
-            return value;
-        }
-    }
+    public State<long> Value;
 
     public readonly List<long> Reports = [];
     public readonly List<long> Submits = [];
@@ -157,7 +147,7 @@ internal sealed class MoneyOwner
         UiDriver.Render(
             ui =>
             {
-                _value = ui.State(start);
+                Value = ui.State(start);
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
                     field(ui, this);

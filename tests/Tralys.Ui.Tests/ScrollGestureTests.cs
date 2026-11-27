@@ -76,7 +76,8 @@ public sealed class ScrollGestureTests
         mouse.LoseRelease();
         driver.Hover(driver.Get("pane"));
 
-        var scroll = await Assert.That(state.Outer).IsNotNull();
+        var scroll = state.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
         await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0, 30));
     }
 
@@ -92,7 +93,8 @@ public sealed class ScrollGestureTests
         driver.WindowFocus(true);
         mouse.MoveBy(new Vector2(0, -30));
 
-        var scroll = await Assert.That(state.Outer).IsNotNull();
+        var scroll = state.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
         await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0, 30));
     }
 
@@ -104,7 +106,8 @@ public sealed class ScrollGestureTests
 
         driver.Fling(driver.Get("row2"), new Vector2(0, -60));
 
-        var scroll = await Assert.That(state.Outer).IsNotNull();
+        var scroll = state.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
         await Assert.That(scroll.Offset.Y).IsGreaterThan(60f);
     }
 
@@ -120,7 +123,8 @@ public sealed class ScrollGestureTests
         finger.MoveBy(new Vector2(0, -56), seconds: 0.05f, settle: false);
         finger.Release();
 
-        var scroll = await Assert.That(state.Outer).IsNotNull();
+        var scroll = state.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
         await Assert.That(scroll.Offset.Y).IsGreaterThan(60f);
     }
 
@@ -129,7 +133,8 @@ public sealed class ScrollGestureTests
     {
         var state = new ScrollState();
         using var driver = Feed(state);
-        var scroll = await Assert.That(state.Outer).IsNotNull();
+        var scroll = state.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
 
         driver.Fling(driver.Get("row2"), new Vector2(0, -60), settle: false);
         driver.Frame();
@@ -166,7 +171,8 @@ public sealed class ScrollGestureTests
             View
         );
 
-        var scroll = await Assert.That(state.Outer).IsNotNull();
+        var scroll = state.Outer;
+        await Assert.That(scroll.IsNone).IsFalse();
         var mouse = driver.Hold(driver.Get("source"));
         mouse.MoveBy(new Vector2(0, 176), settle: false);
         driver.Frame(0.1f);

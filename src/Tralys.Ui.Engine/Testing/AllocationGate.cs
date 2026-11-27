@@ -5,9 +5,15 @@ namespace Tralys.Ui.Testing;
 /// <summary>Measures what a frame allocates on the calling thread once warm.</summary>
 public static class AllocationGate
 {
+    [ThreadStatic]
+    static int t_measuring;
+
+    internal static bool IsMeasuring => t_measuring != 0;
+
     /// <summary>The worst single-frame allocation of <paramref name="frames"/> consecutive runs, taken as the least
     /// across <paramref name="windows"/> windows: a cost every frame pays shows in every window, while a one-off
-    /// runtime disturbance such as a tier-up lands in only one.</summary>
+    /// runtime disturbance such as a tier-up lands in only one. The checks a test driver runs are held off while it
+    /// measures, so it measures the path an app runs.</summary>
     /// <exception cref="InvalidOperationException">The process collects garbage in the background, which counts the
     /// unused rest of the calling thread's allocation context as allocated; the project running the gate must set
     /// <c>ConcurrentGarbageCollection</c> to false.</exception>
@@ -30,21 +36,29 @@ public static class AllocationGate
                     + "kilobytes. Set ConcurrentGarbageCollection to false in the project that runs the gate."
             );
 
-        for (var i = 0; i < warmup; i++)
-            frame();
-
-        var least = long.MaxValue;
-        for (var window = 0; window < windows && least > 0; window++)
+        t_measuring++;
+        try
         {
-            var worst = 0L;
-            for (var i = 0; i < frames; i++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < warmup; i++)
                 frame();
-                worst = Math.Max(worst, GC.GetAllocatedBytesForCurrentThread() - before);
+
+            var least = long.MaxValue;
+            for (var window = 0; window < windows && least > 0; window++)
+            {
+                var worst = 0L;
+                for (var i = 0; i < frames; i++)
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    frame();
+                    worst = Math.Max(worst, GC.GetAllocatedBytesForCurrentThread() - before);
+                }
+                least = Math.Min(least, worst);
             }
-            least = Math.Min(least, worst);
+            return least;
         }
-        return least;
+        finally
+        {
+            t_measuring--;
+        }
     }
 }

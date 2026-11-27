@@ -1,6 +1,7 @@
 namespace Tralys.Ui.Mvvm;
 
 /// <summary>The thread a UI context runs on, as observation sees it: a change made elsewhere is posted here.</summary>
+[Trusted]
 public interface IUiDispatcher
 {
     /// <summary>Whether the calling thread is the dispatcher's.</summary>

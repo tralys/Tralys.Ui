@@ -117,6 +117,7 @@ sealed class GallerySidebar : Component<GalleryPartProps>
                         );
                 }
             }
+            model.Search = ui.Ref();
             using (ui.Box(direction: Direction.Column, padding: 12))
                 ui.SearchInput(
                     text: model.Query,

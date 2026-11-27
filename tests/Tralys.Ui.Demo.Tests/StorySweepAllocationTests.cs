@@ -1,5 +1,6 @@
 using System.Numerics;
 using Tralys.Ui.Gallery;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
@@ -77,13 +78,134 @@ public sealed class StorySweepAllocationTests
         if (input == Input.TouchDensity)
             stage.Context.Density = Density.Touch;
         stage.Settle(story);
-        stage.View.VerifiesFrames = true;
         var sweep = new Sweep(stage, story, input);
 
         for (var frame = 0; frame < Math.Max(60, 2 * sweep.Cycle); frame++)
             sweep.Frame();
+    }
 
-        await Assert.That(stage.View.FrameDifference).IsNull();
+    const int FaultPeriod = 8;
+
+    [Test]
+    [MethodDataSource(nameof(Cases))]
+    public async Task The_story_under_the_input_and_mounted_again_keeps_the_framework_whole_with_faults_injected_in_place_of_user_code(
+        string key,
+        Input input
+    )
+    {
+        var story = await Assert.That(DemoOptions.Find(key)).IsNotNull();
+        using var stage = new StoryStage();
+        stage.Context.OnFault = static _ => { };
+        if (input == Input.TouchDensity)
+            stage.Context.Density = Density.Touch;
+        stage.Settle(story);
+        var sweep = new Sweep(stage, story, input);
+
+        UserCode.Inject(1 + (IndexOf(key) + (int)input) % FaultPeriod, FaultPeriod);
+        try
+        {
+            for (var frame = 0; frame < Math.Max(60, 2 * sweep.Cycle); frame++)
+                sweep.Frame();
+            stage.View.Mount(Slot.Of(static _ => { }));
+            stage.Show(story);
+            for (var frame = 0; frame < 60; frame++)
+                stage.Frame();
+        }
+        finally
+        {
+            UserCode.Inject(0, 0);
+        }
+    }
+
+    public static IEnumerable<(string Story, int First)> Mounts()
+    {
+        foreach (var story in StoryRegistry.All)
+        {
+            for (var first = 1; first <= FaultPeriod; first++)
+                yield return (story.Key, first);
+        }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Mounts))]
+    public async Task The_story_mounted_with_faults_injected_in_place_of_renders_effects_layouts_and_draws_comes_back_as_mounted_without_them_once_they_stop(
+        string key,
+        int first
+    )
+    {
+        var story = await Assert.That(DemoOptions.Find(key)).IsNotNull();
+        using var stage = Stage();
+        stage.Context.OnFault = static _ => { };
+        UserCode.Inject(first, FaultPeriod, retriedOnly: true);
+        try
+        {
+            stage.Show(story);
+            for (var frame = 0; frame < 60; frame++)
+                stage.Frame();
+        }
+        finally
+        {
+            UserCode.Inject(0, 0);
+        }
+        stage.View.RerenderAll();
+        stage.View.RelayoutAll();
+        Idle(stage);
+        var recovered = Neutral(stage);
+        using var fresh = Stage();
+        fresh.Settle(story);
+
+        await Assert.That(FirstDifference(Neutral(fresh), recovered)).IsNull();
+    }
+
+    static StoryStage Stage()
+    {
+        var stage = new StoryStage();
+        stage.Context.ReducedMotion = true;
+        return stage;
+    }
+
+    static string Neutral(StoryStage stage)
+    {
+        var view = stage.View;
+        view.PointerLeave(Pointer.Mouse);
+        view.ForgetHistory();
+        Idle(stage);
+        return $"{stage.Layout().ToJson()}\n{stage.Draw()}";
+    }
+
+    static void Idle(StoryStage stage)
+    {
+        var idle = 0;
+        for (var i = 0; i < 600 && idle < 2; i++)
+        {
+            stage.Frame();
+            idle = stage.View.IsIdle ? idle + 1 : 0;
+        }
+    }
+
+    static string? FirstDifference(string expected, string actual)
+    {
+        var want = expected.Split('\n');
+        var got = actual.Split('\n');
+        for (var i = 0; i < Math.Max(want.Length, got.Length); i++)
+        {
+            var w = i < want.Length ? want[i] : "(nothing)";
+            var g = i < got.Length ? got[i] : "(nothing)";
+            if (w != g)
+                return $"line {i + 1} is '{g.Trim()}' where a clean mount has '{w.Trim()}'";
+        }
+        return null;
+    }
+
+    static int IndexOf(string key)
+    {
+        var stories = StoryRegistry.All;
+        for (var i = 0; i < stories.Count; i++)
+        {
+            if (stories[i].Key == key)
+                return i;
+        }
+        return -1;
     }
 
     [Test]

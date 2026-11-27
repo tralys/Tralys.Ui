@@ -35,19 +35,16 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         "EasingToken",
     ];
 
-    static readonly DiagnosticDescriptor TokenError = Descriptors.Error(
+    static readonly DiagnosticDescriptor TokenError = Descriptors.Correctness(
         "TRL4001",
         "Design tokens do not compile",
         "Design tokens: {0}"
     );
 
-    static readonly DiagnosticDescriptor UnsetSlot = new(
+    static readonly DiagnosticDescriptor UnsetSlot = Descriptors.Hint(
         "TRL4002",
         "No design token fills a theme slot",
-        "Design tokens: {0}",
-        "Tralys.Ui",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true
+        "Design tokens: {0}"
     );
 
     const string EmbeddedTokens = "Tralys.Ui.Tokens/";

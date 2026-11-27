@@ -12,7 +12,7 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ScopeAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Unclosed = Descriptors.Error(
+    static readonly DiagnosticDescriptor Unclosed = Descriptors.Correctness(
         "TRL3010",
         "A Scope is not the resource of a using",
         "'{0}' opens a Scope; make it the resource of a using, so its block closes it"

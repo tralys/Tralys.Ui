@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui;
@@ -10,6 +9,7 @@ public abstract class Component<TProps>
     where TProps : struct, IEquatable<TProps>
 {
     [FramePath]
+    [UserCode]
     protected abstract void Render(Ui ui, in TProps p);
 
     [FramePath]
@@ -30,40 +30,31 @@ public readonly struct Host<TProps> : IEquatable<Host<TProps>>
 {
     static readonly TProps Unmounted = default;
 
-    readonly ComponentHost<TProps>? _host;
-    readonly int _generation;
+    readonly Held<ComponentHost<TProps>> _host;
 
-    internal Host(ComponentHost<TProps>? host, int generation)
-    {
-        _host = host;
-        _generation = generation;
-    }
+    internal Host(ComponentHost<TProps>? host, int generation) => _host = new(host, generation);
 
-    internal ComponentHost<TProps>? Owner => _host;
+    internal ComponentHost<TProps>? Owner => _host.Taken;
 
-    internal int Generation => _generation;
+    internal int Generation => _host.Generation;
 
     /// <summary>The props as of the latest render; default once the handle is stale.</summary>
-    public ref readonly TProps Props => ref Current ? ref _host.PropsRef : ref Unmounted;
+    public ref readonly TProps Props =>
+        ref _host.Item is { } host ? ref host.PropsRef : ref Unmounted;
 
-    public bool IsMounted => Current && _host.IsMounted;
-
-    [MemberNotNullWhen(true, nameof(_host))]
-    bool Current => _host is not null && _host.Generation == _generation;
+    public bool IsMounted => _host.Item is { IsMounted: true };
 
     /// <summary>The value of the nearest provider of <paramref name="key"/> above the component, as it is now; the
     /// read is not tracked.</summary>
     public T Use<T>(ContextKey<T> key)
         where T : IEquatable<T>? =>
-        ContextLookup.Find(Current && _host.IsMounted ? _host.Node : null, key, out _);
+        ContextLookup.Find(_host.Item is { IsMounted: true } host ? host.Node : null, key, out _);
 
-    public bool Equals(Host<TProps> other) =>
-        ReferenceEquals(_host, other._host) && _generation == other._generation;
+    public bool Equals(Host<TProps> other) => _host.Equals(other._host);
 
     public override bool Equals(object? obj) => obj is Host<TProps> other && Equals(other);
 
-    public override int GetHashCode() =>
-        HashCode.Combine(RuntimeHelpers.GetHashCode(_host), _generation);
+    public override int GetHashCode() => _host.GetHashCode();
 
     public static bool operator ==(Host<TProps> left, Host<TProps> right) => left.Equals(right);
 
@@ -77,7 +68,7 @@ static class Singleton<T>
 }
 
 [FramePath]
-internal abstract partial class ComponentHost : IChangeObserver
+internal abstract partial class ComponentHost : Pooled, IChangeObserver
 {
     internal Dependencies _dependencies;
     internal Node? Node;
@@ -91,7 +82,6 @@ internal abstract partial class ComponentHost : IChangeObserver
     internal bool RootAssigned;
     bool _mounted;
     internal bool PassesPlacement;
-    internal int Generation;
     internal long MountId;
     internal int RenderStamp;
     internal int Renders;
@@ -100,6 +90,7 @@ internal abstract partial class ComponentHost : IChangeObserver
     internal ValueList<ProvidedEntry> Provided;
     internal ValueList<object> UsedKeys;
     internal ValueList<EffectHook> PendingEffects;
+    internal ValueList<Held<ModelHook>> PendingMounts;
     internal PresenceHook? Presence;
     internal int RenderCount;
     internal long WakeAt = long.MaxValue;
@@ -144,7 +135,7 @@ internal abstract partial class ComponentHost : IChangeObserver
     internal virtual void Unmounted()
     {
         _mounted = false;
-        Generation++;
+        Expire();
         Dirty = false;
         _dependencies.Clear();
         View?.Context.Unwatch(this);
@@ -154,6 +145,7 @@ internal abstract partial class ComponentHost : IChangeObserver
         Provided.Clear();
         UsedKeys.Clear();
         PendingEffects.Clear();
+        PendingMounts.Clear();
         Root = null;
         Caller = null;
         Outlet = PreviousOutlet = null;
@@ -246,23 +238,4 @@ internal enum EnvReads : ushort
     Shown = 256,
     FocusedWithin = 512,
     ViewSize = 1024,
-}
-
-internal static class Pool<T>
-    where T : class
-{
-    [ThreadStatic]
-    static Stack<T>? t_items;
-
-    [FramePath]
-    public static T? TryRent()
-    {
-        if (t_items is { Count: > 0 } items)
-            return items.Pop();
-        PoolMisses.Add();
-        return null;
-    }
-
-    [FramePath]
-    public static void Return(T item) => (t_items ??= new Stack<T>()).Push(item);
 }

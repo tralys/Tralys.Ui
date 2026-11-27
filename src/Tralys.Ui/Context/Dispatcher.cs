@@ -36,6 +36,10 @@ public sealed class Dispatcher : IUiDispatcher
         Post(action, static run => run());
     }
 
+    /// <summary>Runs <paramref name="callback"/> at the context's next update; one made over a handle or model that has
+    /// moved on by then does nothing. From the context's thread it allocates nothing.</summary>
+    public void Post(Callback callback) => Post(callback, static run => run.Invoke());
+
     /// <summary>Runs <paramref name="action"/> with <paramref name="state"/> at the context's next update. From the
     /// context's thread it allocates nothing once its state type has been seen; from another, it allocates there.</summary>
     public void Post<TState>(TState state, Action<TState> action)
@@ -54,20 +58,12 @@ public sealed class Dispatcher : IUiDispatcher
     }
 
     [FramePath]
-    internal void Drain(Action<Exception>? onFault)
+    internal void Drain()
     {
         var count = _order.Count;
         for (var i = 0; i < count; i++)
         {
-            var queue = _order.Dequeue();
-            try
-            {
-                queue.RunNext();
-            }
-            catch (Exception e) when (onFault is not null)
-            {
-                onFault(e);
-            }
+            _order.Dequeue().RunNext();
         }
 
         var cross = _inbox.Count;
@@ -75,12 +71,10 @@ public sealed class Dispatcher : IUiDispatcher
         {
             try
             {
+                UserCode.Count();
                 post.Run();
             }
-            catch (Exception e) when (onFault is not null)
-            {
-                onFault(e);
-            }
+            catch (Exception e) when (UserCode.Claim(e)) { }
         }
     }
 
@@ -96,7 +90,12 @@ public sealed class Dispatcher : IUiDispatcher
         public override void RunNext()
         {
             var (state, action) = Items.Dequeue();
-            action(state);
+            try
+            {
+                UserCode.Count();
+                action(state);
+            }
+            catch (Exception fault) when (UserCode.Claim(fault)) { }
         }
     }
 

@@ -5,6 +5,92 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - Unreleased
+
+### Added
+
+- `ui.Model<T>()` and `ui.Model<TDep, T>(dep)` rent a `UiModel` from the framework's pool. A model's `Mounted` runs
+  once the render that made it completes, `Unmounted` before it goes back, and `Reset` before it serves another mount
+  or row. A `UiModel<TData>` keeps its per-mount values in `Data`, which is set to default each time. This replaces
+  hand-written `Rent`/`Dispose` pools.
+- `Dispatcher.Post(Callback)`: a posted tick checks its state's generation, so one posted for an earlier mount does
+  nothing.
+- `ScrollGutter` and `GutterMode`, with a `gutter:` parameter on `Box` and `VirtualList`: room a scroller keeps for
+  its bars, inside its border. An auto gutter is kept exactly when the content laid out without it overflows. A bar
+  drawn over it covers no content and can't make the content fit and hide itself.
+- `Tralys.Ui.Testing.UiChecks.Enable(context)` turns on the checks every `UiDriver` runs, for a test that drives a
+  context of its own.
+- `IsNone` on `State<T>`, `NodeRef` and `ScrollHandle`; equality on them and on `NodeHandle`; `Node.Handle`.
+- `ui.Effect` overloads that take a `State<T>`, `NodeRef` or `ScrollHandle` as their state.
+- `TabsVariant.Enclosed` and `variant:` on `Tabs`: a strip on a subtle surface over a rule, its tabs between dividers,
+  the selected one open onto its panel with its accent along its top. `trailing:` on `TabsList` shows what follows the
+  tabs, outside their scroll.
+- Correctness rules, which can't be suppressed:
+  - TRL0002: a suppression names a correctness rule.
+  - TRL3014 and TRL3015: a ui handle made with `new`, or a nullable ui handle.
+  - TRL3016: a callback's state is a shape it can't keep.
+  - TRL3017–TRL3022: a pooled type keeps a callback over itself, pools itself by hand, is made outside `ui.Model`,
+    subscribes in its constructor, is posted as a tick's state, or is kept past its frame.
+  - TRL3023 and TRL3024: user code called outside the user-code seam, or an app-implemented member not marked as
+    user code.
+  - TRL3025: a custom layout keeps instance state.
+  - TRL3026: a hook keeps text it can't copy.
+  - TRL4201–TRL4203: a compared record's fields must each name their readers.
+
+### Changed
+
+- **Breaking:** `State<T>`, `NodeRef` and `ScrollHandle` are readonly structs over cells the framework owns. `default`
+  is none: reads give `default` and writes do nothing. `new` doesn't compile (TRL3014) and `NodeRef?` is rejected
+  (TRL3015), so props that took `NodeRef?` or `ScrollHandle?` take the struct and test `IsNone` instead of `null`.
+- **Breaking:** a `Callback`, `Handler<T>` or `Slot` over a handle or a pooled object carries its generation, and one
+  made for an earlier mount or a recycled row does nothing when invoked.
+- **Breaking:** `FramePathAttribute` moved to Tralys.Ui.Mvvm, and Tralys.Ui.Engine forwards it.
+- **Breaking:** `ScrollArea` draws its bars over room its scroller keeps. `Padding` sits inside the viewport and
+  scrolls with the children. The area clips, so like any scroll container it shrinks to nothing in a flex line or a
+  grid's auto track.
+- **Breaking:** `ScrollAreaBar.Shows` with `ScrollbarVisibility.Auto` follows the scroller's gutter where it keeps
+  one, and its overflow where it doesn't. A bar that takes room beside its scroller must be backed by a `gutter:`
+  and drawn over it, as `ListBox`, `Table`, `Tree` and the menus now do; a bar decided from overflow and placed in
+  flow can show and hide each frame.
+- Correctness rules are not configurable and can't be suppressed by `#pragma`, `[SuppressMessage]` or a globalconfig.
+  Performance hints such as TRL2101 stay configurable.
+- A throw in a render, handler, effect, posted tick or model hook goes to `UiContext.OnFault`, and the framework
+  carries on. With no `OnFault`, the first fault is thrown when the outermost call into the framework ends. When one
+  observer throws, the others are still told.
+- `Remember` disposes the old value once `create` has returned, not before.
+- `UiModel.Mounted` runs after the first render completes. A faulted effect run or `Mounted` runs again after the
+  host's next render.
+- `UiDriver` checks every frame: a frame kept or patched must draw what a rebuild draws, a kept layout value must equal
+  one worked out again, and the tree must be whole after each call into the framework. `Dispose` mounts the root again
+  on views of its own with faults injected in place of user code, and throws if the framework broke or the view
+  didn't come back once the faults stopped. Tests that passed may now fail, and each such failure is a defect.
+  `AllocationGate` holds the checks off while it measures.
+- A list whose width follows its rows grows as wider rows show and shrinks when a shown row comes back narrower. While
+  it measures that width, a percentage of the row's cell counts as auto, as in CSS.
+- A layer opened with `autoFocus`, and a modal as it opens, take the focus once their content has something to focus,
+  not only at the moment they show.
+- `Tabs`, its body and each `TabsPanel` shrink below their content, so a panel larger than the room scrolls or clips
+  inside it instead of widening the tabs.
+- A multi-column `VirtualList` takes the whole of a bounded cross size. Under an unbounded one it is
+  `columns × (columnWidth or its widest cell)`.
+
+### Fixed
+
+- A stale callback, posted tick or kept handler acted on whoever reused its object: a scrollbar's hold-repeat stepped
+  the next bar.
+- A node collapsed on an update kept being drawn.
+- A `ScrollArea` allocated the state its wheel handler kept each time it mounted.
+- A patch that shrank what drew a layer's edge kept the layer's old bounds.
+- The caret, selection, typing and commit of a field followed its focus only through its own focus callback, so a
+  fault there left them stale. The view now tells the field directly.
+- An auto scrollbar flipped on and off each frame under content whose height follows its width.
+- A content-sized grid in a `ListBox` changed by a pixel each frame.
+- Text stroke didn't restyle, and changing an editor's kind (password masking) didn't lay it out again.
+- A text's content widths could stay from before a change to how it flows.
+- A box scrolling across a flex line lost its content size, and a percentage basis didn't turn with a quarter-turned
+  node.
+- An overlay layer was posted as a tick's state and served whoever rented it next.
+
 ## [0.2.0] - 2026-11-24
 
 ### Removed

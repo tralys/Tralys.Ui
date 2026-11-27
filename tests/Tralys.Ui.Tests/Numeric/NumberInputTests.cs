@@ -426,17 +426,7 @@ public sealed class NumberInputTests
 
 internal sealed class NumberOwner
 {
-    State<double>? _value;
-
-    public State<double> Value
-    {
-        get
-        {
-            if (_value is not { } value)
-                throw new InvalidOperationException("The owner has not rendered yet.");
-            return value;
-        }
-    }
+    public State<double> Value;
 
     public readonly List<double> Reports = [];
     public readonly List<double> Submits = [];
@@ -469,7 +459,7 @@ internal sealed class NumberOwner
         UiDriver.Render(
             ui =>
             {
-                _value = ui.State(start);
+                Value = ui.State(start);
                 using (
                     ui.Box(
                         direction: Direction.Column,

@@ -67,7 +67,7 @@ public static class TextPrimitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -184,7 +184,7 @@ public static class TextPrimitives
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -384,7 +384,7 @@ public static class TextPrimitives
         FontWeight fontWeight = default,
         bool disabled = false,
         Callback<bool> onHoverChange = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         string? id = null,
         UiKey key = default,
         [CallerFilePath] string file = "",
@@ -465,7 +465,7 @@ public static class TextPrimitives
             default,
             default,
             false,
-            null,
+            default,
             changed
         );
         b.Push(node);
@@ -482,7 +482,7 @@ public static class TextPrimitives
         UiKey key,
         string file,
         int line,
-        NodeRef? nodeRef = null
+        NodeRef nodeRef = default
     )
     {
         var node = b.Claim(NodeKind.Span, null, key, file, line, out _);

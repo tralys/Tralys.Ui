@@ -284,17 +284,7 @@ public sealed class SliderTests
 
 internal sealed class SliderOwner
 {
-    State<float>? _value;
-
-    public State<float> Value
-    {
-        get
-        {
-            if (_value is not { } value)
-                throw new InvalidOperationException("The owner has not rendered yet.");
-            return value;
-        }
-    }
+    public State<float> Value;
 
     public readonly List<bool> Ends = [];
     public float Min;
@@ -312,7 +302,7 @@ internal sealed class SliderOwner
     public UiDriver Render(float value, float width = 216f, float height = 200f) =>
         UiDriver.Render(ui =>
         {
-            var state = _value = ui.State(value);
+            var state = Value = ui.State(value);
             using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
             {
                 if (Focusable)

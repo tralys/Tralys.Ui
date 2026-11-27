@@ -116,7 +116,7 @@ public readonly record struct ListBoxProps<TItem>
     /// before a drop reports. Null lets every move through.</summary>
     public Func<ListReorder, bool>? CanReorder { get; init; }
 
-    public ScrollHandle? Scroll { get; init; }
+    public ScrollHandle Scroll { get; init; }
 
     /// <summary>When the bar down the list's right edge shows; while it does, the rows stop short of it.</summary>
     public ScrollbarVisibility VerticalScrollbar { get; init; }
@@ -127,7 +127,7 @@ public readonly record struct ListBoxProps<TItem>
 
     /// <summary>Binds the list's own node, which holds its rows, so code can focus it; its arrows then step from the
     /// first row.</summary>
-    public NodeRef? NodeRef { get; init; }
+    public NodeRef NodeRef { get; init; }
 
     /// <summary>The rows' size; <see cref="ComponentSize.Md"/> by default.</summary>
     public ComponentSize? Size { get; init; }
@@ -300,9 +300,9 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
         var t = ui.Theme;
         var size = p.Size ?? ComponentSize.Md;
-        var model = ui.Remember(static () => ListBoxModel<TItem>.Rent());
-        model.Host = ui.Self(p);
-        var scroll = p.Scroll ?? ui.ScrollHandle();
+        var model = ui.Model<ListBoxModel<TItem>>();
+        model.Own.Host = ui.Self(p);
+        var scroll = p.Scroll.IsNone ? ui.ScrollHandle() : p.Scroll;
         var mode = p.SelectionMode ?? SelectionMode.Single;
         var grid = p.Layout == ListLayout.Grid;
         var sideways = p.Layout == ListLayout.Horizontal;
@@ -318,9 +318,10 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         var bar = shows ? ScrollAreaBar.Space : 0f;
         var fit = shows && grid ? ListBoxModel<TItem>.Fit(p, scroll.Viewport.Width - bar) : full;
         var reorders = p.Reorderable && !grid;
-        model.Frame = reorders ? ui.Ref() : null;
-        model.Sideways = sideways;
-        model.Line = reorders ? ui.State<ReorderLine>(default) : null;
+        ref var reorder = ref model.Reorder;
+        reorder.Frame = reorders ? ui.Ref() : default;
+        reorder.Sideways = sideways;
+        reorder.Line = reorders ? ui.State<ReorderLine>(default) : default;
         ui.Provide(
             ListBoxModel<TItem>.Rows,
             new ListBoxRows<TItem>(
@@ -357,7 +358,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                 onKeyDown: grid ? ListEnds.Arrows
                     : sideways ? ListEnds.LeftRight
                     : ListEnds.UpDown,
-                nodeRef: reorders ? model.Frame : null
+                nodeRef: reorders ? reorder.Frame : default
             )
         )
         {
@@ -368,9 +369,13 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                 rowHeight: sideways ? p.ItemWidth : fixedHeight,
                 fixedRowHeight: sideways ? p.ItemWidth > 0f : fixedHeight > 0f,
                 columns: grid ? fit.Columns : 1,
+                columnWidth: grid ? fit.SlotWidth : 0f,
                 horizontal: sideways,
-                padding: new Thickness(0f, 0f, fit.Spare + bar, 0f),
+                padding: grid ? new Thickness(0f, 0f, bar, 0f) : default,
                 scroll: scroll,
+                gutter: grid ? default
+                    : sideways ? ListBarParts.SidewaysGutterFor(p.HorizontalScrollbar)
+                    : ListBarParts.GutterFor(p.VerticalScrollbar),
                 realizeAll: p.RealizeAll,
                 selectionMode: mode,
                 selection: mode == SelectionMode.Multiple ? p.Selection : model.Shown.Of(p.Value),
@@ -388,9 +393,13 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
             else
                 ui.ListBar(
                     scroll: scroll,
-                    visibility: shows ? ScrollbarVisibility.Visible : ScrollbarVisibility.Hidden
+                    visibility: grid
+                        ? shows
+                            ? ScrollbarVisibility.Visible
+                            : ScrollbarVisibility.Hidden
+                        : p.VerticalScrollbar
                 );
-            if (model.Line?.Value is { Shown: true } line)
+            if (reorder.Line.Value is { Shown: true } line)
                 ui.Canvas(
                     state: new ReorderLineLook(line, t.Color(ColorToken.BorderAccent)),
                     draw: ReorderLineLook.Draw,
@@ -427,32 +436,24 @@ internal readonly record struct ListBoxRows<TItem>(
     ComponentSize Size,
     float RowHeight,
     bool Grid,
-    RowReorder? Reorder,
+    IRowReorder? Reorder,
     KeyOf<TItem> Key,
     bool FillsSelection
 );
 
-internal readonly record struct GridFit(int Columns, float SlotHeight, float Spare);
+internal readonly record struct GridFit(int Columns, float SlotWidth, float SlotHeight);
 
 [FramePath]
-internal sealed class ListBoxModel<TItem> : RowReorder, IDisposable
+internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Values>
 {
     internal static readonly ContextKey<ListBoxRows<TItem>> Rows = new("ListBox", default);
 
     static readonly Thickness CardInset = new(ListBox.CardGap / 2f);
 
-    internal readonly Slot<TItem> Row;
-    internal readonly Slot Empty;
-    internal readonly Callback<SelectionChange> Picked;
     internal readonly ShownKey Shown = new();
-    internal Host<ListBoxProps<TItem>> Host;
-    ItemRange _reported = new(0, -1);
-    int _columns = 1;
-    float _rowHeight;
 
-    public ListBoxModel()
-    {
-        Row = Slot<TItem>.Of(
+    internal Slot<TItem> Row =>
+        Slot<TItem>.Of(
             this,
             static (ui, _, item, index) =>
             {
@@ -500,11 +501,13 @@ internal sealed class ListBoxModel<TItem> : RowReorder, IDisposable
                 }
             }
         );
-        Empty = Slot.Of(
+
+    internal Slot Empty =>
+        Slot.Of(
             this,
             static (ui, m) =>
             {
-                ref readonly var p = ref m.Host.Props;
+                ref readonly var p = ref m.Own.Host.Props;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -515,35 +518,23 @@ internal sealed class ListBoxModel<TItem> : RowReorder, IDisposable
                     ui.EmptyState(text: p.EmptyText, emblem: p.EmptyEmblem);
             }
         );
-        Picked = Callback<SelectionChange>.Of(this, static (m, change) => m.Pick(change));
-    }
 
-    internal static ListBoxModel<TItem> Rent() =>
-        Pool<ListBoxModel<TItem>>.TryRent() ?? new ListBoxModel<TItem>();
-
-    public void Dispose()
-    {
-        Host = default;
-        _reported = new(0, -1);
-        _columns = 1;
-        _rowHeight = 0f;
-        ForgetReorder();
-        Pool<ListBoxModel<TItem>>.Return(this);
-    }
+    internal Callback<SelectionChange> Picked =>
+        Callback<SelectionChange>.Of(this, static (m, change) => m.Pick(change));
 
     void Pick(in SelectionChange change)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Own.Host.Props;
         if (change.Action == SelectionAction.Replace && change.Key != p.Value)
             p.OnValueChange.Invoke(change.Key);
     }
 
     internal override bool CanMove(in ListReorder move) =>
-        Host.Props.CanReorder is not { } can || can(move);
+        Own.Host.Props.CanReorder is not { } can || can(move);
 
     internal override int IndexOf(UiKey key)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Own.Host.Props;
         if (p.Items is not { } items || p.ItemKey is not { } keyOf)
             return -1;
         for (var i = 0; i < items.Count; i++)
@@ -556,7 +547,7 @@ internal sealed class ListBoxModel<TItem> : RowReorder, IDisposable
 
     internal override void Moved(in ListReorder move)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Own.Host.Props;
         p.OnReorder.Invoke(move);
         var picked = new SelectionChange(SelectionAction.Replace, move.Value, move.Value);
         switch (p.SelectionMode ?? SelectionMode.Single)
@@ -574,22 +565,25 @@ internal sealed class ListBoxModel<TItem> : RowReorder, IDisposable
     /// a row height says which item that is.</summary>
     internal void KeepFirst(ScrollHandle scroll, int columns, float rowHeight)
     {
+        ref var d = ref Own;
         if (
-            (columns != _columns || rowHeight != _rowHeight)
-            && _rowHeight > 0f
+            (columns != d.Columns || rowHeight != d.RowHeight)
+            && d.RowHeight > 0f
             && scroll.Offset.Y is > 0f and var offset
         )
-            scroll.ScrollToIndex((int)(offset / _rowHeight) * _columns, ScrollAlign.Start);
-        _columns = columns;
-        _rowHeight = rowHeight;
+            scroll.ScrollToIndex((int)(offset / d.RowHeight) * d.Columns, ScrollAlign.Start);
+        d.Columns = columns;
+        d.RowHeight = rowHeight;
     }
 
     internal void Report(ItemRange range)
     {
-        if (range == _reported)
+        ref var d = ref Own;
+        if (range == (d.HasReported ? d.Reported : new ItemRange(0, -1)))
             return;
-        _reported = range;
-        Host.Props.OnVisibleRangeChange.Invoke(range);
+        d.HasReported = true;
+        d.Reported = range;
+        d.Host.Props.OnVisibleRangeChange.Invoke(range);
     }
 
     // Cards that fit only once narrowed beside the bar keep it, so the bar never comes and goes with their size.
@@ -612,7 +606,15 @@ internal sealed class ListBoxModel<TItem> : RowReorder, IDisposable
             widens && p.KeepAspect && p.ItemWidth > 0f
                 ? MathF.Round(itemWidth * p.ItemHeight / p.ItemWidth)
                 : p.ItemHeight;
-        var spare = width > 0f ? MathF.Max(0f, width - columns * (itemWidth + around)) : 0f;
-        return new GridFit(columns, MathF.Max(1f, itemHeight + around), spare);
+        return new GridFit(columns, itemWidth + around, MathF.Max(1f, itemHeight + around));
+    }
+
+    internal struct Values
+    {
+        public Host<ListBoxProps<TItem>> Host;
+        public ItemRange Reported;
+        public bool HasReported;
+        public int Columns;
+        public float RowHeight;
     }
 }

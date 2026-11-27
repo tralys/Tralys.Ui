@@ -11,17 +11,15 @@ public sealed partial class UiView
     ValueList<KeyTarget> _keyTargets;
     ValueList<Key> _heldKeys;
     ValueList<Node> _landed;
-    Node? _focused;
-    int _focusedGeneration;
-    ValueList<Node> _focusAncestors;
-    ValueList<int> _focusAncestorGenerations;
+    Held<Node> _focus;
+    ValueList<Held<Node>> _focusAncestors;
     bool _focusLost;
     bool _keyboardLast;
-    Node? _spacePressed;
+    Held<Node> _spacePressed;
     Cursor? _cursor;
 
     /// <summary>The focused node, if any.</summary>
-    public Node? Focused => _focused;
+    public Node? Focused => _focus.Item;
 
     /// <summary>A press landing at <paramref name="at"/>, in view pixels.</summary>
     /// <returns>Whether the UI took it.</returns>
@@ -34,6 +32,7 @@ public sealed partial class UiView
         int clicks = 1
     )
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (p.Kind != PointerKind.Mouse)
             b = MouseButton.Left;
@@ -89,7 +88,7 @@ public sealed partial class UiView
             Buttons = HeldButtons(state),
             IsInContact = InContact(state),
         };
-        var focusBefore = _focused;
+        var focusBefore = Focused;
         RecordLanded(target);
         Preview(state, target, ref e);
         Bubble(state, target, ref e, PointerPhase.Down);
@@ -101,7 +100,7 @@ public sealed partial class UiView
             if (primary)
             {
                 taken |= BeginPress(state, target, b);
-                if (_focused == focusBefore)
+                if (Focused == focusBefore)
                     taken |= FocusOnPress();
                 if (clicks == 2)
                     taken |= DoubleClick(target);
@@ -124,6 +123,7 @@ public sealed partial class UiView
         TimeSpan t
     )
     {
+        using var entered = Context.Enter();
         BeforeInput();
         PointerState state;
         if (p.Kind == PointerKind.Touch)
@@ -200,6 +200,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool PointerUp(Pointer p, Vector2 at, MouseButton b, ModifierKeys m, TimeSpan t)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (p.Kind != PointerKind.Mouse)
             b = MouseButton.Left;
@@ -225,7 +226,7 @@ public sealed partial class UiView
         {
             var gestured =
                 b == MouseButton.Left && PanClaimed(p)
-                || state.Gesture.Dragging is not null && state.Gesture.Button == b;
+                || !state.Gesture.Dragging.IsEmpty && state.Gesture.Button == b;
             EndGestureDrag(state, b);
             var hit = HitAt(state.Position);
             var target = Live(state.Captor) ?? hit;
@@ -277,6 +278,7 @@ public sealed partial class UiView
     /// <summary>Cancels what <paramref name="p"/> was doing: no release, no click.</summary>
     public void PointerCancel(Pointer p)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (FindState(p) is not { } state)
             return;
@@ -292,7 +294,7 @@ public sealed partial class UiView
             EndPress(state);
         if (Live(state.Captor) is { } captor)
             SetCapturing(captor, false);
-        state.Captor = null;
+        state.Captor = default;
         state.Buttons = 0;
         state.Gesture = default;
         state.InContact = false;
@@ -307,6 +309,7 @@ public sealed partial class UiView
     /// <summary>The pointer left the view: nothing is hovered, and a capture is kept.</summary>
     public void PointerLeave(Pointer p)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (FindState(p) is not { } state)
             return;
@@ -318,6 +321,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool KeyDown(Key k, ModifierKeys m, bool repeat)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         UseDevice(InputDevice.KeyboardMouse);
         _keyboardLast = true;
@@ -348,7 +352,7 @@ public sealed partial class UiView
         if (
             m != ModifierKeys.None
             || _windowInactive
-            || _focused is not { } focused
+            || Focused is not { } focused
             || focused.Interaction?.Props.IsPressable != true
         )
             return false;
@@ -367,12 +371,12 @@ public sealed partial class UiView
         {
             if (!focused.Interaction.Props.SpacePresses)
                 return false;
-            if (!repeat && _spacePressed is null)
+            if (!repeat && _spacePressed.Item is null)
             {
-                _spacePressed = focused;
+                _spacePressed = new Held<Node>(focused);
                 SetPressed(focused, 1);
             }
-            return _spacePressed == focused;
+            return _spacePressed.Is(focused);
         }
         return false;
     }
@@ -393,6 +397,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool KeyUp(Key k, ModifierKeys m)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         _textBlocked = false;
         for (var i = 0; i < _heldKeys.Count; i++)
@@ -411,11 +416,11 @@ public sealed partial class UiView
             BubbleKey(target, ref e, down: false);
             taken = e.Stopped || e.Prevented;
         }
-        if (k == Key.Space && _spacePressed is { } pressed)
+        if (k == Key.Space && _spacePressed.Item is { } pressed)
         {
-            _spacePressed = null;
+            _spacePressed = default;
             SetPressed(pressed, -1);
-            if (pressed.IsMounted && pressed == _focused)
+            if (pressed.IsMounted && pressed == Focused)
                 Click(pressed);
             taken = true;
         }
@@ -440,11 +445,11 @@ public sealed partial class UiView
         {
             if (_keyTargets[i].Key == key)
             {
-                _keyTargets[i] = new KeyTarget(key, target);
+                _keyTargets[i] = new KeyTarget(key, new Held<Node>(target));
                 return;
             }
         }
-        _keyTargets.Add(new KeyTarget(key, target));
+        _keyTargets.Add(new KeyTarget(key, new Held<Node>(target)));
     }
 
     Node? TakeKeyTarget(Key key)
@@ -453,7 +458,7 @@ public sealed partial class UiView
         {
             if (_keyTargets[i].Key != key)
                 continue;
-            var target = _keyTargets[i].Target;
+            var target = _keyTargets[i].Target.Item;
             _keyTargets.RemoveAtSwap(i);
             return target;
         }
@@ -469,14 +474,7 @@ public sealed partial class UiView
             var handler = down ? interaction.Props.OnKeyDown : interaction.Props.OnKeyUp;
             if (handler.IsEmpty)
                 continue;
-            try
-            {
-                handler.Invoke(ref e);
-            }
-            catch (Exception fault) when (Context.OnFault is not null)
-            {
-                Context.OnFault(fault);
-            }
+            handler.Invoke(ref e);
         }
     }
 
@@ -502,7 +500,7 @@ public sealed partial class UiView
 
     void MoveFocus(Node? next, FocusCause cause, bool visible)
     {
-        var old = _focused;
+        var old = Focused;
         if (next is not null && cause is FocusCause.Tab or FocusCause.Arrow)
             RequestReveal(next, ScrollAlign.Nearest, animate: false);
         if (old == next)
@@ -522,22 +520,14 @@ public sealed partial class UiView
                 ShowFocus(old, on: false, visible: false, keep: next);
         }
 
-        _focused = next;
+        _focus = new Held<Node>(next);
         _focusVisible = visible;
         _focusLost = false;
         _focusAncestors.Clear();
-        _focusAncestorGenerations.Clear();
-        if (next is not null)
+        for (var a = next?._parent; a is not null; a = a._parent)
         {
-            _focusedGeneration = next.Generation;
-            for (var a = next._parent; a is not null; a = a._parent)
-            {
-                if (a.IsFocusable)
-                {
-                    _focusAncestors.Add(a);
-                    _focusAncestorGenerations.Add(a.Generation);
-                }
-            }
+            if (a.IsFocusable)
+                _focusAncestors.Add(new Held<Node>(a));
         }
         EditStateChanged();
         if (!shows)
@@ -554,14 +544,10 @@ public sealed partial class UiView
         _focusNotifying++;
         try
         {
-            if (old?.Interaction?.Props.OnFocusChange is { IsEmpty: false } lost)
-                Invoke(lost, new FocusChange(false, cause));
-            if (
-                next is not null
-                && _focused == next
-                && next.Interaction?.Props.OnFocusChange is { IsEmpty: false } gained
-            )
-                Invoke(gained, new FocusChange(true, cause));
+            if (old is not null)
+                FocusChanged(old, new FocusChange(false, cause));
+            if (next is not null && Focused == next)
+                FocusChanged(next, new FocusChange(true, cause));
         }
         finally
         {
@@ -649,10 +635,7 @@ public sealed partial class UiView
 
     void ValidateFocus()
     {
-        if (
-            _focused is { } focused
-            && (focused.Generation != _focusedGeneration || !CanFocus(focused))
-        )
+        if (!_focus.IsEmpty && (Focused is not { } focused || !CanFocus(focused)))
             _focusLost = true;
         if (!_focusLost)
             return;
@@ -662,15 +645,14 @@ public sealed partial class UiView
         Node? fallback = null;
         for (var i = 0; i < _focusAncestors.Count; i++)
         {
-            var candidate = _focusAncestors[i];
-            if (candidate.Generation == _focusAncestorGenerations[i] && CanFocus(candidate))
+            if (_focusAncestors[i].Item is { } candidate && CanFocus(candidate))
             {
                 fallback = candidate;
                 break;
             }
         }
-        if (_focused is { } stale && (stale.Generation != _focusedGeneration || !stale.IsMounted))
-            _focused = null;
+        if (Focused is not { IsMounted: true })
+            _focus = default;
         MoveFocus(fallback, FocusCause.Code, visible: false);
     }
 
@@ -683,8 +665,8 @@ public sealed partial class UiView
             EndPress(state);
         var press = state.Press;
         state.Pressing = true;
-        press.Target = target;
-        press.Owner = owner;
+        press.Target = new Held<Node>(target);
+        press.Owner = new Held<Node>(owner);
         press.Start = state.Position;
         press.Button = button;
         press.Strayed = false;
@@ -696,7 +678,7 @@ public sealed partial class UiView
         {
             if (n.IsTransparent)
                 continue;
-            press.Chain.Add(n);
+            press.Chain.Add(new Held<Node>(n));
             press.Pressed.Add(false);
         }
         UpdatePressed(state);
@@ -708,7 +690,7 @@ public sealed partial class UiView
             case PressMode.Press:
                 Click(owner);
                 break;
-            case PressMode.Release when state.Captor is null:
+            case PressMode.Release when state.Captor.Item is null:
                 SetCaptor(state, owner);
                 break;
         }
@@ -741,12 +723,13 @@ public sealed partial class UiView
         var over = HitAt(state.Position);
         for (var i = 0; i < press.Chain.Count; i++)
         {
-            var node = press.Chain[i];
-            var now = node.IsMounted && node.IsAncestorOrSelfOf(over);
+            var node = press.Chain[i].Item;
+            var now = node is { IsMounted: true } && node.IsAncestorOrSelfOf(over);
             if (now == press.Pressed[i])
                 continue;
             press.Pressed[i] = now;
-            SetPressed(node, now ? 1 : -1);
+            if (node is not null)
+                SetPressed(node, now ? 1 : -1);
         }
     }
 
@@ -767,12 +750,12 @@ public sealed partial class UiView
         var press = state.Press;
         for (var i = 0; i < press.Chain.Count; i++)
         {
-            if (press.Pressed[i])
-                SetPressed(press.Chain[i], -1);
+            if (press.Pressed[i] && press.Chain[i].Item is { } node)
+                SetPressed(node, -1);
         }
         press.Chain.Clear();
         press.Pressed.Clear();
-        press.Owner = press.Target = null;
+        press.Owner = press.Target = default;
         state.Pressing = false;
     }
 
@@ -781,7 +764,7 @@ public sealed partial class UiView
         var clicked = false;
         if (
             state.Pressing
-            && state.Press is { Owner: { Interaction: { } interaction } owner } press
+            && state.Press is { Owner.Item: { Interaction: { } interaction } owner } press
             && press.Button == button
         )
         {
@@ -817,26 +800,21 @@ public sealed partial class UiView
     {
         if (node.Interaction is not { } interaction || (node._states & InputStates.Disabled) != 0)
             return;
-        try
-        {
-            interaction.Props.OnClick.Invoke();
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        interaction.Props.OnClick.Invoke();
     }
 
     void Invoke<T>(Callback<T> callback, T value)
     {
-        try
-        {
-            callback.Invoke(value);
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        callback.Invoke(value);
+    }
+
+    // An editor's selection, typing and commit follow the view's focus, so a fault in the app's handler can't skip them.
+    void FocusChanged(Node node, FocusChange change)
+    {
+        if (node.Payload is EditorPayload editor)
+            editor.FocusChanged(change);
+        if (node.Interaction?.Props.OnFocusChange is { IsEmpty: false } handler)
+            Invoke(handler, change);
     }
 
     ValueList<Node> _previewChain;
@@ -879,14 +857,7 @@ public sealed partial class UiView
     void Handle(PointerState state, Node node, Handler<PointerEvent> handler, ref PointerEvent e)
     {
         AimAt(ref e, node);
-        try
-        {
-            handler.Invoke(ref e);
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        handler.Invoke(ref e);
         if (e.CaptureRequest is { } captor)
         {
             e.CaptureRequest = null;
@@ -953,7 +924,7 @@ public sealed partial class UiView
             CaptureTaken(state, captor);
         if (old is not null)
             SetCapturing(old, false);
-        state.Captor = captor;
+        state.Captor = new Held<Node>(captor);
         if (captor is not null)
             SetCapturing(captor, true);
         if (old is not null && captor is not null)
@@ -970,6 +941,8 @@ public sealed partial class UiView
     }
 
     static Node? Live(Node? node) => node is { IsMounted: true } ? node : null;
+
+    static Node? Live(Held<Node> held) => Live(held.Item);
 
     void UpdateHover(PointerState state)
     {
@@ -993,14 +966,13 @@ public sealed partial class UiView
         var exits = _notices.Count;
         for (var i = 0; i < old.Count; i++)
         {
-            var node = old[i];
-            if (chain.IndexOf(node) < 0)
+            if (old[i].Item is { } node && chain.IndexOf(node) < 0)
                 Unhover(node, notify: true);
         }
         for (var i = chain.Count - 1; i >= 0; i--)
         {
             var node = chain[i];
-            if (old.IndexOf(node) >= 0)
+            if (old.IndexOf(new Held<Node>(node)) >= 0)
                 continue;
             node.HoverCount++;
             if (node.HoverCount == 1)
@@ -1008,13 +980,13 @@ public sealed partial class UiView
                 node.SetStates(node._states | InputStates.Hovered);
                 if (node.Interaction?.Props.OnHoverChange is { IsEmpty: false })
                     _notices.Add(
-                        new Notice(NoticeKind.Entered, node, node.Generation, state.Pointer)
+                        new Notice(NoticeKind.Entered, new Held<Node>(node), state.Pointer)
                     );
             }
         }
         state.Hover.Clear();
         for (var i = 0; i < chain.Count; i++)
-            state.Hover.Add(chain[i]);
+            state.Hover.Add(new Held<Node>(chain[i]));
         DeliverHover(exits);
         if (state.Pointer.Kind == PointerKind.Mouse)
             UpdateCursor(state);
@@ -1029,7 +1001,7 @@ public sealed partial class UiView
             return;
         node.SetStates(node._states & ~InputStates.Hovered);
         if (notify && node.Interaction?.Props.OnHoverChange is { IsEmpty: false })
-            _notices.Add(new Notice(NoticeKind.Exited, node, node.Generation, default));
+            _notices.Add(new Notice(NoticeKind.Exited, new Held<Node>(node), default));
     }
 
     // Hover changes of live nodes are told at once, exits before enters.
@@ -1043,11 +1015,7 @@ public sealed partial class UiView
             for (var i = from; i < _notices.Count; i++)
             {
                 var notice = _notices[i];
-                if (
-                    notice.Kind == kind
-                    && notice.Node.Generation == notice.Generation
-                    && notice.Node.Interaction is { } interaction
-                )
+                if (notice.Kind == kind && notice.Node.Item?.Interaction is { } interaction)
                     Invoke(interaction.Props.OnHoverChange, kind == NoticeKind.Entered);
             }
         }
@@ -1059,7 +1027,7 @@ public sealed partial class UiView
         Cursor? cursor = null;
         if (state.Inside)
         {
-            var from = Live(state.Captor) ?? (state.Hover.Count > 0 ? state.Hover[0] : null);
+            var from = Live(state.Captor) ?? (state.Hover.Count > 0 ? state.Hover[0].Item : null);
             for (var n = from; n is not null && cursor is null; n = n._parent)
                 cursor = n.Interaction?.Props.Cursor;
             if (MousePanning())
@@ -1076,15 +1044,14 @@ public sealed partial class UiView
         for (var p = 0; p < _pointers.Count; p++)
         {
             var state = _pointers[p];
-            if (state.Captor is { } captor && node.IsAncestorOrSelfOf(captor))
+            if (state.Captor.Item is { } captor && node.IsAncestorOrSelfOf(captor))
             {
                 SetCapturing(captor, false);
-                state.Captor = null;
+                state.Captor = default;
                 _notices.Add(
                     new Notice(
                         NoticeKind.CaptureLost,
-                        captor,
-                        captor.Generation,
+                        new Held<Node>(captor),
                         state.Pointer,
                         state.Position
                     )
@@ -1092,35 +1059,40 @@ public sealed partial class UiView
             }
             if (
                 state.Pressing
-                && state.Press.Target is { } target
+                && state.Press.Target.Item is { } target
                 && node.IsAncestorOrSelfOf(target)
             )
                 EndPress(state);
             for (var i = state.Hover.Count - 1; i >= 0; i--)
             {
-                var hovered = state.Hover[i];
-                if (!node.IsAncestorOrSelfOf(hovered))
+                var hovered = state.Hover[i].Item;
+                if (hovered is not null && !node.IsAncestorOrSelfOf(hovered))
                     continue;
-                Unhover(hovered, notify: true);
+                if (hovered is not null)
+                    Unhover(hovered, notify: true);
                 state.Hover.RemoveAt(i);
             }
         }
-        if (_spacePressed is { } pressed && node.IsAncestorOrSelfOf(pressed))
+        if (_spacePressed.Item is { } pressed && node.IsAncestorOrSelfOf(pressed))
         {
             SetPressed(pressed, -1);
-            _spacePressed = null;
+            _spacePressed = default;
         }
-        if (_focused is { } focused && node.IsAncestorOrSelfOf(focused))
+        if (Focused is { } focused && node.IsAncestorOrSelfOf(focused))
         {
             FocusDeparting(node, focused);
             focused.SetStates(focused._states & ~(InputStates.Focused | InputStates.FocusVisible));
             for (var a = focused._parent; a is not null; a = a._parent)
                 a.SetStates(a._states & ~InputStates.FocusWithin);
-            if (!_windowInactive && focused.Interaction?.Props.OnFocusChange is { IsEmpty: false })
-                _notices.Add(
-                    new Notice(NoticeKind.FocusLost, focused, focused.Generation, default)
-                );
-            _focused = null;
+            if (
+                !_windowInactive
+                && (
+                    focused.Interaction?.Props.OnFocusChange is { IsEmpty: false }
+                    || focused.Payload is EditorPayload
+                )
+            )
+                _notices.Add(new Notice(NoticeKind.FocusLost, new Held<Node>(focused), default));
+            _focus = default;
             _focusLost = true;
         }
         DepartedGestures(node);
@@ -1136,9 +1108,9 @@ public sealed partial class UiView
             for (var i = 0; i < _notices.Count; i++)
             {
                 var notice = _notices[i];
-                if (notice.Kind != kind || notice.Node.Generation != notice.Generation)
+                if (notice.Kind != kind || notice.Node.Item is not { } noticed)
                     continue;
-                var props = notice.Node.Interaction?.Props ?? default;
+                var props = noticed.Interaction?.Props ?? default;
                 switch (kind)
                 {
                     case NoticeKind.CaptureLost when !props.OnPointerCancel.IsEmpty:
@@ -1151,21 +1123,14 @@ public sealed partial class UiView
                             notice.At,
                             0
                         );
-                        AimAt(ref e, notice.Node);
-                        try
-                        {
-                            props.OnPointerCancel.Invoke(ref e);
-                        }
-                        catch (Exception fault) when (Context.OnFault is not null)
-                        {
-                            Context.OnFault(fault);
-                        }
+                        AimAt(ref e, noticed);
+                        props.OnPointerCancel.Invoke(ref e);
                         break;
                     case NoticeKind.Exited:
                         Invoke(props.OnHoverChange, false);
                         break;
                     case NoticeKind.FocusLost:
-                        Invoke(props.OnFocusChange, new FocusChange(false, FocusCause.Code));
+                        FocusChanged(noticed, new FocusChange(false, FocusCause.Code));
                         break;
                     case NoticeKind.DragLeft:
                         Invoke(props.OnDragLeave);
@@ -1190,7 +1155,7 @@ public sealed partial class UiView
         {
             var state = _pointers[i];
             if (
-                state.Captor is { } captor
+                state.Captor.Item is { } captor
                 && (
                     !captor.IsMounted
                     || (captor._states & InputStates.Disabled) != 0
@@ -1259,7 +1224,7 @@ public sealed partial class UiView
     {
         _pointers.Remove(state);
         state.Hover.Clear();
-        state.Captor = null;
+        state.Captor = default;
         EndPress(state);
         state.Buttons = 0;
         state.Gesture = default;
@@ -1275,24 +1240,24 @@ public sealed partial class UiView
         public bool InContact;
         public int Buttons;
         public int DismissedButtons;
-        public Node? Captor;
+        public Held<Node> Captor;
         public bool Pressing;
         public readonly Press Press = new();
-        public ValueList<Node> Hover;
+        public ValueList<Held<Node>> Hover;
         public ModifierKeys Modifiers;
         public GestureState Gesture;
     }
 
     sealed class Press
     {
-        public Node? Target;
-        public Node? Owner;
+        public Held<Node> Target;
+        public Held<Node> Owner;
         public Vector2 Start;
         public MouseButton Button;
         public bool Strayed;
         public HoldPhase Hold;
         public TimeSpan HoldSince;
-        public ValueList<Node> Chain;
+        public ValueList<Held<Node>> Chain;
         public ValueList<bool> Pressed;
     }
 
@@ -1307,11 +1272,10 @@ public sealed partial class UiView
 
     readonly record struct Notice(
         NoticeKind Kind,
-        Node Node,
-        int Generation,
+        Held<Node> Node,
         Pointer Pointer,
         Vector2 At = default
     );
 
-    readonly record struct KeyTarget(Key Key, Node Target);
+    readonly record struct KeyTarget(Key Key, Held<Node> Target);
 }

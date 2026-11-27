@@ -65,7 +65,7 @@ public sealed partial class UiView
         if (node.MeasurePending || !node.MeasuresHeld)
             return;
         node.MeasurePending = true;
-        _pendingMeasures.Add(new PendingMeasure(node, node.Generation, node.TakeCache()));
+        _pendingMeasures.Add(new PendingMeasure(new Held<Node>(node), node.TakeCache()));
     }
 
     // Deepest first, so a node is measured again only after every change below it has settled.
@@ -78,20 +78,21 @@ public sealed partial class UiView
         {
             while (_pendingMeasures.Count > 0)
             {
-                var deepest = 0;
+                var deepest = -1;
                 for (var i = 0; i < _pendingMeasures.Count; i++)
-                    deepest = Math.Max(deepest, _pendingMeasures[i].Node.Depth);
+                    deepest = Math.Max(deepest, _pendingMeasures[i].Node.Item?.Depth ?? -1);
                 for (var i = _pendingMeasures.Count - 1; i >= 0; i--)
                 {
-                    if (_pendingMeasures[i].Node.Depth != deepest)
-                        continue;
                     var pending = _pendingMeasures[i];
+                    var node = pending.Node.Item;
+                    if ((node?.Depth ?? -1) != deepest)
+                        continue;
                     _pendingMeasures.RemoveAtSwap(i);
-                    var node = pending.Node;
+                    if (node is null)
+                        continue;
                     node.MeasurePending = false;
                     if (
                         !node.IsMounted
-                        || node.Generation != pending.Generation
                         || node.Kind is NodeKind.Layer or NodeKind.Root
                         || !Moved(node, pending.Cache)
                     )
@@ -123,5 +124,5 @@ public sealed partial class UiView
         return moved;
     }
 
-    record struct PendingMeasure(Node Node, int Generation, Node.MeasureCache Cache);
+    record struct PendingMeasure(Held<Node> Node, Node.MeasureCache Cache);
 }

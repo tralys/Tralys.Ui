@@ -38,6 +38,7 @@ public sealed partial class UiView
     /// <returns>Whether the list changed.</returns>
     public bool Render(DrawList list)
     {
+        using var entered = Context.Enter();
         ArgumentNullException.ThrowIfNull(list);
         VerifyAccess();
         RepositionLayers();
@@ -52,7 +53,7 @@ public sealed partial class UiView
                 rebuild = true;
             else if (_paintDirty.Count == 0 && _faded.Count == 0)
             {
-                if (VerifiesFrames)
+                if ((Context.Checks & Checks.Frames) != 0)
                     Verify(list);
                 return false;
             }
@@ -73,14 +74,10 @@ public sealed partial class UiView
 
         if (rebuild)
             Rebuild(list);
-        else if (VerifiesFrames)
+        else if ((Context.Checks & Checks.Frames) != 0)
             Verify(list);
         return true;
     }
-
-    internal bool VerifiesFrames { get; set; }
-
-    internal string? FrameDifference { get; private set; }
 
     void Verify(DrawList list)
     {
@@ -91,7 +88,8 @@ public sealed partial class UiView
         rebuilt.Ramps.BeginFrame();
         rebuilt.ShadowDownsample = list.ShadowDownsample;
         DrawFrame(rebuilt);
-        FrameDifference ??= DrawListDifference.Of(list, rebuilt);
+        if (DrawListDifference.Of(list, rebuilt) is { } difference)
+            throw Faults.FrameDiffers(difference);
     }
 
     bool Patch(DrawList list)
@@ -273,8 +271,8 @@ public sealed partial class UiView
                 Rect.FromEdges(
                     border.Left,
                     border.Top,
-                    size.Width - border.Right,
-                    size.Height - border.Bottom
+                    size.Width - border.Right - node.Gutter.Width,
+                    size.Height - border.Bottom - node.Gutter.Height
                 ),
                 visual.Radius.Deflate(border)
             );
@@ -310,8 +308,7 @@ public sealed partial class UiView
 
     RenderCommandBuffer Record(Node node, Size size)
     {
-        var buffer = node.Commands ??=
-            Pool<RenderCommandBuffer>.TryRent() ?? new RenderCommandBuffer();
+        var buffer = node.Commands ??= CommandBuffers.Rent();
         var dc = buffer.Open();
         var recorded = false;
         try
@@ -356,15 +353,8 @@ public sealed partial class UiView
 
     void DrawCanvas(RenderCommandBuffer buffer, DrawingContext dc, CanvasPayload canvas, Size size)
     {
-        try
-        {
-            canvas.Draw(dc, size, _scale, _canvasPaths);
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
+        if (!canvas.Draw(dc, size, _scale, _canvasPaths))
             buffer.Clear();
-            Context.OnFault(fault);
-        }
     }
 
     void RecordBox(DrawingContext dc, Node node, Size size)

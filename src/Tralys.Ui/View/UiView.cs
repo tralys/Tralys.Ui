@@ -16,13 +16,13 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
     internal readonly FrameArena Arena = new();
 
     // Per kind, so a recycled node's recording capacity already fits what it records next.
-    readonly Stack<Node>?[] _nodes = new Stack<Node>?[KindCount];
+    readonly Spares<Node>?[] _nodes = new Spares<Node>?[KindCount];
     readonly Stack<HookList> _hookLists = new();
     readonly Stack<Interaction> _interactions = new();
     ValueList<ComponentHost> _dirtyHosts;
     ValueList<ComponentHost> _deferred;
     ValueList<EffectHook> _effects;
-    ValueList<NodeRef> _layoutNotices;
+    ValueList<NodeRefCell> _layoutNotices;
     ValueList<Node> _unmounted;
     Size _size;
     float _scale;
@@ -158,6 +158,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         where TComponent : Component<TProps>, new()
         where TProps : struct, IEquatable<TProps>
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         try
         {
@@ -176,6 +177,52 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
     public void Mount(Slot root) =>
         Mount<RootComponent, RootProps>(new RootProps { Content = root });
 
+    /// <summary>Drops every layout cache and lays out, records and composites the whole tree again at the next update.</summary>
+    internal void RelayoutAll()
+    {
+        InvalidateAll(_root);
+        _compositeDirty = true;
+    }
+
+    // History only a check comparing two views forgets: pending autofocus, focus, scroll offsets, list widths.
+    // It tells the app nothing, since twins share the app's state and a blur or scroll it heard would reach the next.
+    internal void ForgetHistory()
+    {
+        _autoFocus.Clear();
+        if (Focused is { } focused)
+            ShowFocus(focused, on: false, visible: false, keep: null);
+        _focus = default;
+        _focusAncestors.Clear();
+        ForgetHistory(_root);
+    }
+
+    void ForgetHistory(Node node)
+    {
+        if (node.Scroller is { } scroll)
+        {
+            scroll.ClearRequests();
+            scroll.ToEnd = false;
+            scroll.StopMotion();
+            scroll.Current = scroll.ReportedOffset = default;
+            scroll.Notify();
+            InvalidateArrange(node);
+        }
+        if (node.Payload is ListPayload list)
+            list.ForgetWidest();
+        for (var child = node._first; child is not null; child = child._next)
+            ForgetHistory(child);
+    }
+
+    /// <summary>Has every host in the tree render again, so every node writes what it is given once more.</summary>
+    internal void RerenderAll() => RerenderBelow(_root);
+
+    static void RerenderBelow(Node node)
+    {
+        node.Host?.Invalidate();
+        for (var child = node._first; child is not null; child = child._next)
+            RerenderBelow(child);
+    }
+
     internal void RerenderRoot()
     {
         for (var child = _root._first; child is not null; child = child._next)
@@ -189,11 +236,12 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
     /// layout, rendering again what that changes, so the frame drawn next shows the focus and hover it settled.</summary>
     public void Update()
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         UpdateStamp++;
         try
         {
-            Context.Dispatcher.Drain(Context.OnFault);
+            Context.Dispatcher.Drain();
             UpdateSizeClass();
             Arena.Reset();
             FinishExits();
@@ -333,31 +381,19 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         for (var i = 0; i < count; i++)
         {
             var effect = _effects[i];
-            if (!effect.Pending)
-                continue;
-            try
-            {
+            if (effect.Pending)
                 effect.Run(this);
-            }
-            catch (Exception e) when (Context.OnFault is not null)
-            {
-                Context.OnFault(e);
-            }
         }
         _effects.RemoveFirst(count);
         return _dirtyHosts.Count > 0 || _effects.Count > 0;
     }
 
-    internal void QueueLayoutNotice(NodeRef nodeRef) => _layoutNotices.Add(nodeRef);
+    internal void QueueLayoutNotice(NodeRefCell nodeRef) => _layoutNotices.Add(nodeRef);
 
     internal Node RentNode(NodeKind kind)
     {
-        if (_nodes[(int)kind] is not { Count: > 0 } spare)
-        {
-            PoolMisses.Add();
+        if ((_nodes[(int)kind] ??= new Spares<Node>()).TryRent() is not { } node)
             return new Node(kind) { View = this };
-        }
-        var node = spare.Pop();
         node.View = this;
         return node;
     }
@@ -416,7 +452,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
             EditorDetached(editor);
         if (node.Kind == NodeKind.Layer)
             LayerClosed(node);
-        if (node.Scroller is not null || node.ScrollProps.FollowScroll is not null)
+        if (node.Scroller is not null || node.ScrollProps.Lead is not null)
             DetachScroll(node);
         if (node.PaintQueued)
             RemovePaintDirty(node);
@@ -471,7 +507,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         }
         var kind = node.Kind;
         node.Reset();
-        (_nodes[(int)kind] ??= new Stack<Node>()).Push(node);
+        (_nodes[(int)kind] ??= new Spares<Node>()).Return(node);
     }
 
     internal void Faulted(ComponentHost host)
@@ -537,6 +573,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
     /// <summary>Unmounts the root.</summary>
     public void Dispose()
     {
+        using var entered = Context.Enter();
         if (_disposed)
             return;
         Context.Dispatcher.VerifyAccess();

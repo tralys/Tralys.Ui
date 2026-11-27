@@ -68,7 +68,7 @@ public sealed class ObservableListView<TItem, TRow>
             ? (ObservableList<TRow>)(object)items
             : new ObservableList<TRow>();
         _rowsView = new RowsView(_rows);
-        _subscription = items.Subscribe(OnItemsChanged);
+        _subscription = items.Mirror(OnItemsChanged);
         Rebuild();
     }
 
@@ -257,11 +257,8 @@ public sealed class ObservableListView<TItem, TRow>
         Array.Copy(_shown, index, _shown, index + count, size - count - index);
         MatchRange(index, items);
 
-        if (_transform is null)
+        if (_transform is not { } transform || !MakeRows(transform, items))
             return;
-        Grow(ref _made, count);
-        for (var i = 0; i < count; i++)
-            _made[i] = _transform(items[i]);
         try
         {
             _rows.InsertRange(index, _made.AsSpan(0, count));
@@ -310,14 +307,16 @@ public sealed class ObservableListView<TItem, TRow>
         }
         MatchRange(index, items);
 
-        if (_transform is null)
+        if (_transform is not { } transform || !MakeRows(transform, items))
             return;
-        Grow(ref _made, count);
-        _rows.Items.Slice(index, count).CopyTo(_made);
         try
         {
             for (var i = 0; i < count; i++)
-                _rows[index + i] = _transform(items[i]);
+            {
+                var old = _rows[index + i];
+                _rows[index + i] = _made[i];
+                _made[i] = old;
+            }
             DisposeMade(count);
         }
         finally
@@ -342,7 +341,7 @@ public sealed class ObservableListView<TItem, TRow>
     void Rebuild()
     {
         var items = _items.Items;
-        if (_transform is not null)
+        if (_transform is { } transform)
         {
             var old = _rows.Items.Length;
             Grow(ref _made, old);
@@ -357,9 +356,8 @@ public sealed class ObservableListView<TItem, TRow>
                 Array.Clear(_made, 0, old);
             }
 
-            Grow(ref _made, items.Length);
-            for (var i = 0; i < items.Length; i++)
-                _made[i] = _transform(items[i]);
+            if (!MakeRows(transform, items))
+                return;
             try
             {
                 _rows.AddRange(_made.AsSpan(0, items.Length));
@@ -393,7 +391,7 @@ public sealed class ObservableListView<TItem, TRow>
         {
             for (var i = 0; i < items.Length; i++)
             {
-                var shown = _filter(items[i]);
+                var shown = Matches(items[i]);
                 _shown[index + i] = shown;
                 if (shown)
                     _shownCount++;
@@ -418,7 +416,44 @@ public sealed class ObservableListView<TItem, TRow>
         }
     }
 
-    bool Matches(TItem item) => _filter is null || _filter(item);
+    bool Matches(TItem item)
+    {
+        if (_filter is not { } filter)
+            return true;
+        try
+        {
+            UserCode.Count();
+            return filter(item);
+        }
+        catch (Exception fault) when (UserCode.Claim(fault))
+        {
+            return false;
+        }
+    }
+
+    // A transform that throws leaves its item with no row, so the view stops following its list rather than show rows
+    // out of step with the items.
+    bool MakeRows(Func<TItem, TRow> transform, ReadOnlySpan<TItem> items)
+    {
+        Grow(ref _made, items.Length);
+        var made = 0;
+        try
+        {
+            UserCode.Count();
+            for (; made < items.Length; made++)
+                _made[made] = transform(items[made]);
+            return true;
+        }
+        catch (Exception fault)
+        {
+            DisposeMade(made);
+            Array.Clear(_made, 0, made);
+            Dispose();
+            if (!UserCode.Claim(fault))
+                throw;
+            return false;
+        }
+    }
 
     bool SetShown(int index, bool shown)
     {
@@ -453,13 +488,21 @@ public sealed class ObservableListView<TItem, TRow>
     void DisposeMade(int count)
     {
         for (var i = 0; i < count; i++)
-            (_made[i] as IDisposable)?.Dispose();
+            if (_made[i] is IDisposable disposable)
+                UserCode.Run(disposable, static d => d.Dispose());
     }
 
     void Raise(in RowChange change)
     {
         _observers.Notify(this, 0);
-        Changed?.Invoke(this, change);
+        if (Changed is not { } changed)
+            return;
+        try
+        {
+            UserCode.Count();
+            changed(this, change);
+        }
+        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     sealed class RowsView(ObservableList<TRow> rows) : IReadOnlyList<object>

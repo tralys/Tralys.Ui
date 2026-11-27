@@ -92,6 +92,22 @@ public sealed class WatchTests
     }
 
     [Test]
+    public async Task AFaultingReaction_WithNoOnFault_SurfacesOnlyOnceTheSourcesOtherObserversHaveHeard()
+    {
+        var gauge = new Gauge();
+        var seen = new List<int>();
+        using var recorder = Observation.Watch(() => gauge.Value, seen.Add, now: false);
+        using var faulting = Observation.Watch(
+            () => gauge.Value,
+            static _ => throw new InvalidOperationException(),
+            now: false
+        );
+
+        await Assert.That(() => gauge.Value = 4).Throws<InvalidOperationException>();
+        await Assert.That(seen).IsEquivalentTo([4]);
+    }
+
+    [Test]
     public async Task Disposing_UnlinksTheWatchFromEverythingItRead()
     {
         var gauge = new Gauge();

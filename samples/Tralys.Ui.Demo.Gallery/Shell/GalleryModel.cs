@@ -126,7 +126,7 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
 
     public UiView? View { get; set; }
 
-    public NodeRef Search { get; } = new();
+    public NodeRef Search { get; set; }
 
     [ObservableProperty]
     public partial int Shown { get; private set; }

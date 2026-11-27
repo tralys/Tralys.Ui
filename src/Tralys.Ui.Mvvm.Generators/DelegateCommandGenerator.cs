@@ -11,31 +11,31 @@ namespace Tralys.Ui.Mvvm.Generators;
 [Generator(LanguageNames.CSharp)]
 public sealed class DelegateCommandGenerator : IIncrementalGenerator
 {
-    static readonly DiagnosticDescriptor NotPartial = Descriptors.Error(
+    static readonly DiagnosticDescriptor NotPartial = Descriptors.Correctness(
         "TRL3101",
         "Command owner must be partial",
         "'{0}' must be declared partial for its commands to be generated"
     );
 
-    static readonly DiagnosticDescriptor BadReturnType = Descriptors.Error(
+    static readonly DiagnosticDescriptor BadReturnType = Descriptors.Correctness(
         "TRL3102",
         "Command method must return void or ValueTask",
         "'{0}' returns '{1}'; a [DelegateCommand] method returns void or ValueTask"
     );
 
-    static readonly DiagnosticDescriptor ExtraParameters = Descriptors.Error(
+    static readonly DiagnosticDescriptor ExtraParameters = Descriptors.Correctness(
         "TRL3103",
         "Command method takes more than one parameter",
         "'{0}' takes {1} parameters; a command passes only one"
     );
 
-    static readonly DiagnosticDescriptor NotInstance = Descriptors.Error(
+    static readonly DiagnosticDescriptor NotInstance = Descriptors.Correctness(
         "TRL3104",
         "Command method must be an instance method",
         "'{0}' is static; a [DelegateCommand] method is an instance method, since its command is a property of the instance"
     );
 
-    static readonly DiagnosticDescriptor Overloaded = Descriptors.Error(
+    static readonly DiagnosticDescriptor Overloaded = Descriptors.Correctness(
         "TRL3105",
         "Command method is overloaded",
         "'{0}' has another [DelegateCommand] overload, and {0}Command runs only one"

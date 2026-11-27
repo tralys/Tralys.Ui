@@ -425,7 +425,7 @@ internal sealed class SplitBoard
     public ResizeHandleVariant Variant;
     public int Commits;
     public readonly List<float> Committed = [];
-    State<float>? _state;
+    State<float> _state;
     readonly Callback<float> _change;
     readonly Callback<float> _commit;
 
@@ -435,9 +435,9 @@ internal sealed class SplitBoard
             this,
             static (b, v) =>
             {
-                if (b._state is not { } state)
+                if (b._state.IsNone)
                     throw new InvalidOperationException("The board changed before it rendered.");
-                state.Value = v;
+                b._state.Value = v;
             }
         );
         _commit = Callback<float>.Of(

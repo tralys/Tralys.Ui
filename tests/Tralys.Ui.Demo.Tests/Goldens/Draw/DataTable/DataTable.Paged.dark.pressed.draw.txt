@@ -4,7 +4,7 @@ RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/Box[0]
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]/TableHeaderCell[1]/Box[0]/Box[0]/Box[0]/Text[0]: glyphs 4 in -0.22,1.85 26.35x10.89 #9fa7b1
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]/TableHeaderCell[0]/Box[0]/Box[0]: clip 0,0 160x30
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/Box[0]/HeaderRow[0]/Box[0]/TableHeaderCell[0]/Box[0]/Box[0]/Box[0]/Text[0]: glyphs 4 in -0.22,1.85 35.06x10.89 #9fa7b1
-RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]: clip 0,0 320x132
+RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]: clip 0,0 304x132
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[0]/Row[0]/Box[0]: box 0,0 304x28 radius 3,3,3,3 fill #bfc7d21a
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[0]/Row[0]/Box[0]/Fragment[0]/Box[0]: clip 0,0 160x18
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[0]/Row[0]/Box[0]/Fragment[0]/Box[0]/Fragment[0]/Text[0]: glyphs 11 in -0.26,2.16 104.58x12.7 #bfc7d2

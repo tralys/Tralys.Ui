@@ -139,6 +139,48 @@ sealed class Forest : ITreeChildren<Branch>
         );
     }
 
+    /// <summary>This repository's docking sources as a solution explorer shows them, the split view's file
+    /// selected.</summary>
+    public static Forest Solution()
+    {
+        var b = new Builder();
+        var selected = b.Leaf("DockSplitView.cs");
+        return new(
+            [
+                b.Open(
+                    "Tralys.Ui.slnx",
+                    b.Open(
+                        "src",
+                        b.Open(
+                            "Tralys.Ui.Docking",
+                            b.Open(
+                                "Components",
+                                b.Leaf("Dock.cs"),
+                                b.Leaf("DockFloat.cs"),
+                                b.Leaf("DockModel.cs"),
+                                b.Leaf("DockOverlay.cs"),
+                                selected,
+                                b.Leaf("DockTabGroup.cs"),
+                                b.Leaf("DockWindows.cs")
+                            ),
+                            b.Shut(
+                                "Model",
+                                b.Leaf("DockManager.cs"),
+                                b.Leaf("DockNode.cs"),
+                                b.Leaf("LayoutSerializer.cs")
+                            ),
+                            b.Leaf("PublicAPI.Shipped.txt")
+                        ),
+                        b.Shut("Tralys.Ui", b.Leaf("Tralys.Ui.csproj")),
+                        b.Shut("Tralys.Ui.Engine", b.Leaf("Tralys.Ui.Engine.csproj"))
+                    ),
+                    b.Shut("tests", b.Leaf("Tralys.Ui.Docking.Tests"))
+                ),
+            ],
+            selected.Id
+        );
+    }
+
     public static Forest Levels()
     {
         var b = new Builder();

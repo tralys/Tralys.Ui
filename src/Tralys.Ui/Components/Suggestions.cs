@@ -8,10 +8,12 @@ public interface ISuggestionSource
 {
     /// <summary>Fills <paramref name="rows"/> for <paramref name="query"/>, now or once an answer lands.</summary>
     [FramePath]
+    [UserCode]
     void Suggest(ReadOnlySpan<char> query, SuggestionList rows);
 
     /// <summary>Drops an answer still on its way.</summary>
     [FramePath]
+    [UserCode]
     void Cancel();
 }
 
@@ -379,7 +381,7 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         if (_ticking)
             return;
         _ticking = true;
-        clock.Dispatcher.Post(this, static source => source.Tick());
+        clock.Dispatcher.Post(Callback.Of(this, static source => source.Tick()));
     }
 
     [FramePath]
@@ -426,7 +428,15 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
     [FramePath]
     void WriteLocal(ReadOnlySpan<char> query, SuggestionList rows)
     {
-        _local?.Invoke(query, rows);
+        if (_local is { } local)
+        {
+            try
+            {
+                UserCode.Count();
+                local(query, rows);
+            }
+            catch (Exception fault) when (UserCode.Claim(fault)) { }
+        }
         _serverStart = rows.Count;
     }
 

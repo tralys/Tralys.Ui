@@ -1,1 +1,3 @@
 #nullable enable
+Tralys.Ui.FramePathAttribute
+Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void

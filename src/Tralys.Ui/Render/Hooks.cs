@@ -4,9 +4,48 @@ using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui;
 
-/// <summary>A cell of local state: setting a different value re-renders its owner and every host that read it.</summary>
+/// <summary>A cell of local state, as <c>ui.State</c> returns it: setting a different value re-renders its owner and
+/// every host that read it. The default handle is none, and so is one whose owner has unmounted: it reads default and
+/// ignores writes.</summary>
 [FramePath]
-public sealed class State<T> : IObservable
+public readonly struct State<T> : IEquatable<State<T>>, IHandle
+{
+    [AllowNull]
+    static readonly T None = default;
+
+    readonly Held<StateCell<T>> _cell;
+
+    internal State(StateCell<T> cell) => _cell = new Held<StateCell<T>>(cell);
+
+    /// <summary>The value; reading it is tracked, and setting it writes only a different value.</summary>
+    public T Value
+    {
+        get => _cell.Item is { } cell ? cell.Value : None;
+        set => _cell.Item?.Set(value);
+    }
+
+    /// <summary>The value, untracked.</summary>
+    public T Peek => _cell.Item is { } cell ? cell.Peek : None;
+
+    /// <summary>A callback that sets the value.</summary>
+    public Callback<T> Setter => Callback<T>.Of(this, static (state, value) => state.Value = value);
+
+    /// <summary>Whether the handle is none: the default, or one whose owner has unmounted.</summary>
+    public bool IsNone => _cell.Item is null;
+
+    public bool Equals(State<T> other) => _cell.Equals(other._cell);
+
+    public override bool Equals(object? obj) => obj is State<T> other && Equals(other);
+
+    public override int GetHashCode() => _cell.GetHashCode();
+
+    public static bool operator ==(State<T> left, State<T> right) => left.Equals(right);
+
+    public static bool operator !=(State<T> left, State<T> right) => !left.Equals(right);
+}
+
+[FramePath]
+internal sealed class StateCell<T> : Pooled, IObservable
 {
     [AllowNull]
     T _value;
@@ -14,14 +53,9 @@ public sealed class State<T> : IObservable
     ObserverSet _observers;
     bool _byReference;
     internal ComponentHost? Owner;
-    readonly Callback<T> _setter;
-
-    internal State() =>
-        _setter = Callback<T>.Of(this, static (state, value) => state.Value = value);
 
     ref ObserverSet IObservable.Observers => ref _observers;
 
-    /// <summary>The value; reading it is tracked, and setting it writes only a different value.</summary>
     public T Value
     {
         get
@@ -29,28 +63,25 @@ public sealed class State<T> : IObservable
             Observation.Read(this, 0);
             return _value;
         }
-        set
-        {
-            if (
-                _byReference
-                    ? ReferenceEquals(
-                        Unsafe.As<T, object?>(ref _value),
-                        Unsafe.As<T, object?>(ref value)
-                    )
-                    : EqualityComparer<T>.Default.Equals(_value, value)
-            )
-                return;
-            _value = _held.Hold(value);
-            Owner?.Invalidate();
-            _observers.Notify(this, 0);
-        }
     }
 
-    /// <summary>The value, untracked.</summary>
     public T Peek => _value;
 
-    /// <summary>A callback that sets the value.</summary>
-    public Callback<T> Setter => _setter;
+    public void Set(T value)
+    {
+        if (
+            _byReference
+                ? ReferenceEquals(
+                    Unsafe.As<T, object?>(ref _value),
+                    Unsafe.As<T, object?>(ref value)
+                )
+                : EqualityComparer<T>.Default.Equals(_value, value)
+        )
+            return;
+        _value = _held.Hold(value);
+        Owner?.Invalidate();
+        _observers.Notify(this, 0);
+    }
 
     internal void Init(ComponentHost? owner, T value, bool byReference)
     {
@@ -64,7 +95,7 @@ public sealed class State<T> : IObservable
         _observers.Clear();
         Owner = null;
         _value = default;
-        Pool<State<T>>.Return(this);
+        Pool<StateCell<T>>.Return(this);
     }
 }
 
@@ -80,6 +111,7 @@ public static class StateExtensions
 public interface IResettable
 {
     [FramePath]
+    [UserCode]
     void Reset();
 }
 
@@ -98,9 +130,54 @@ public readonly ref struct EffectContext
     public Rect BoundsOf(NodeRef node) => node.Node?.ViewBounds ?? default;
 }
 
-/// <summary>A handle on the node a primitive was given as its <c>nodeRef</c>.</summary>
+/// <summary>A handle on the node a primitive was given as its <c>nodeRef</c>, as <c>ui.Ref</c> returns it. The default
+/// handle is none, and so is one whose owner has unmounted: it finds no node and reads empty bounds.</summary>
 [FramePath]
-public sealed class NodeRef : IObservable
+public readonly struct NodeRef : IEquatable<NodeRef>, IHandle
+{
+    readonly Held<NodeRefCell> _cell;
+
+    internal NodeRef(NodeRefCell cell) => _cell = new Held<NodeRefCell>(cell);
+
+    internal NodeRefCell? Cell => _cell.Item;
+
+    public Node? Node => Cell?.Node;
+
+    /// <summary>The node's bounds in view space, as of the last layout. Tracked; a change renders in the next update.</summary>
+    public Rect Bounds => Cell?.Bounds ?? default;
+
+    /// <summary>The node's size, as of the last layout; a collapsed node keeps its last size. Tracked.</summary>
+    public Size Size => Cell?.Bounds.Size ?? default;
+
+    /// <summary>Whether the handle is none: the default, or one whose owner has unmounted.</summary>
+    public bool IsNone => Cell is null;
+
+    /// <summary>Focuses the node from code.</summary>
+    /// <returns>False, leaving focus alone, when it can't take focus.</returns>
+    public bool Focus(bool visible = false) =>
+        Node is { View: { } view } node && view.Focus(node, FocusCause.Code, visible);
+
+    /// <summary>Scrolls every scroll container around the node, innermost first, as little as
+    /// <paramref name="align"/> allows to show it, at the next layout.</summary>
+    public void ScrollIntoView(ScrollAlign align = default)
+    {
+        if (Node is { View: { } view } node)
+            view.RequestReveal(node, align, animate: false);
+    }
+
+    public bool Equals(NodeRef other) => _cell.Equals(other._cell);
+
+    public override bool Equals(object? obj) => obj is NodeRef other && Equals(other);
+
+    public override int GetHashCode() => _cell.GetHashCode();
+
+    public static bool operator ==(NodeRef left, NodeRef right) => left.Equals(right);
+
+    public static bool operator !=(NodeRef left, NodeRef right) => !left.Equals(right);
+}
+
+[FramePath]
+internal sealed class NodeRefCell : Pooled, IObservable
 {
     ObserverSet _observers;
     internal Node? _node;
@@ -111,7 +188,6 @@ public sealed class NodeRef : IObservable
 
     public Node? Node => _node;
 
-    /// <summary>The node's bounds in view space, as of the last layout. Tracked; a change renders in the next update.</summary>
     public Rect Bounds
     {
         get
@@ -121,28 +197,7 @@ public sealed class NodeRef : IObservable
         }
     }
 
-    /// <summary>The node's size, as of the last layout; a collapsed node keeps its last size. Tracked.</summary>
-    public Size Size
-    {
-        get
-        {
-            Observation.Read(this, 0);
-            return _bounds.Size;
-        }
-    }
-
-    /// <summary>Focuses the node from code.</summary>
-    /// <returns>False, leaving focus alone, when it can't take focus.</returns>
-    public bool Focus(bool visible = false) =>
-        _node is { View: { } view } node && view.Focus(node, FocusCause.Code, visible);
-
-    /// <summary>Scrolls every scroll container around the node, innermost first, as little as
-    /// <paramref name="align"/> allows to show it, at the next layout.</summary>
-    public void ScrollIntoView(ScrollAlign align = default)
-    {
-        if (_node is { View: { } view } node)
-            view.RequestReveal(node, align, animate: false);
-    }
+    internal NodeRef Handle => new(this);
 
     internal void Bind(Node? node)
     {
@@ -174,12 +229,12 @@ public sealed class NodeRef : IObservable
         _observers.Clear();
         _bounds = default;
         _view = null;
-        Pool<NodeRef>.Return(this);
+        Pool<NodeRefCell>.Return(this);
     }
 }
 
 [FramePath]
-internal abstract class Hook
+internal abstract class Hook : Pooled
 {
     public string File = "";
     public int Line;
@@ -196,7 +251,7 @@ internal abstract class Hook
 [FramePath]
 internal sealed class StateHook<T> : Hook
 {
-    public State<T>? Cell;
+    public StateCell<T>? Cell;
 
     public override void Discard()
     {
@@ -213,13 +268,14 @@ internal sealed class RememberHook : Hook
 
     public override bool SurvivesRecycle => Value is IResettable;
 
-    public override void Recycled() => (Value as IResettable)?.Reset();
+    public override void Recycled() => Kept.Reset(Value);
 
     public override void Discard()
     {
-        (Value as IDisposable)?.Dispose();
+        var value = Value;
         Value = null;
         Pool<RememberHook>.Return(this);
+        Kept.Dispose(value);
     }
 }
 
@@ -232,21 +288,39 @@ internal sealed class RememberHook<TDep> : Hook
 
     public override bool SurvivesRecycle => Value is IResettable;
 
-    public override void Recycled() => (Value as IResettable)?.Reset();
+    public override void Recycled() => Kept.Reset(Value);
 
     public override void Discard()
     {
-        (Value as IDisposable)?.Dispose();
+        var value = Value;
         Value = null;
         Dep = default;
         Pool<RememberHook<TDep>>.Return(this);
+        Kept.Dispose(value);
+    }
+}
+
+/// <summary>What a remembered value's owner calls on it, through the user-code seam.</summary>
+[FramePath]
+internal static class Kept
+{
+    public static void Reset(object? value)
+    {
+        if (value is IResettable resettable)
+            UserCode.Run(resettable, static r => r.Reset());
+    }
+
+    public static void Dispose(object? value)
+    {
+        if (value is IDisposable disposable)
+            UserCode.Run(disposable, static d => d.Dispose());
     }
 }
 
 [FramePath]
 internal sealed class RefHook : Hook
 {
-    public NodeRef? Ref;
+    public NodeRefCell? Ref;
 
     public override void Discard()
     {
@@ -260,6 +334,7 @@ internal sealed class RefHook : Hook
 internal abstract class EffectHook : Hook
 {
     public bool Pending;
+    public bool Faulted;
     public ComponentHost? Host;
 
     public abstract void Run(UiView view);
@@ -267,7 +342,6 @@ internal abstract class EffectHook : Hook
 
 [FramePath]
 internal sealed class EffectHook<TState, TDep> : EffectHook
-    where TState : class
 {
     public TState? State;
     public TDep? Dep;
@@ -291,16 +365,27 @@ internal sealed class EffectHook<TState, TDep> : EffectHook
     public override void Run(UiView view)
     {
         Pending = false;
-        if (Live && Host is { IsMounted: true })
-            Fn(State, Dep, new EffectContext(view));
+        Faulted = false;
+        if (!Live || Host is not { IsMounted: true } || Fn is not { } fn)
+            return;
+        try
+        {
+            UserCode.CountRetried();
+            fn(State, Dep, new EffectContext(view));
+        }
+        catch (Exception fault) when (UserCode.Claim(fault))
+        {
+            Faulted = true;
+        }
     }
 
     public override void Discard()
     {
         _live = false;
         Pending = false;
+        Faulted = false;
         Host = null;
-        State = null;
+        State = default;
         Dep = default;
         Fn = null;
         Pool<EffectHook<TState, TDep>>.Return(this);
@@ -314,10 +399,21 @@ internal sealed class HookList
 
     public void DiscardFrom(int index)
     {
+        var held = default(HeldFault);
         for (var i = Items.Count - 1; i >= index; i--)
-            Items[i].Discard();
+        {
+            try
+            {
+                Items[i].Discard();
+            }
+            catch (Exception fault)
+            {
+                held.Hold(fault);
+            }
+        }
         Items.Truncate(index);
         Items.TrimExcess();
+        held.Rethrow();
     }
 
     public void Release()

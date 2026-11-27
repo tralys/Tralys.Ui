@@ -37,9 +37,10 @@ public sealed partial class TooltipTests
     [Test]
     public async Task A_tip_anchored_on_a_link_opens_over_it_while_the_link_is_hovered()
     {
-        var link = new NodeRef();
+        var link = default(NodeRef);
         using var driver = UiDriver.Render(ui =>
         {
+            link = ui.Ref();
             var hovered = ui.State(false);
             using (ui.Box(direction: Direction.Column, align: Align.Start, padding: 60))
             {

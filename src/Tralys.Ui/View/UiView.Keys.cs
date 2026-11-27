@@ -48,7 +48,7 @@ public sealed partial class UiView
         InvalidateEnv(_root, EnvReads.Device);
     }
 
-    internal Node? KeyReceiver() => (_windowInactive ? null : _focused) ?? ContentRoot();
+    internal Node? KeyReceiver() => (_windowInactive ? null : Focused) ?? ContentRoot();
 
     bool AfterKeyDown(Key k, ModifierKeys m, bool repeat)
     {
@@ -105,6 +105,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool Gamepad(GamepadButton b, bool down)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (!down)
             return GamepadUp(b);
@@ -179,6 +180,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool Stick(GamepadStick s, Vector2 value)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (value.LengthSquared() > StickDeadZone * StickDeadZone)
             UseDevice(InputDevice.Gamepad);
@@ -195,14 +197,7 @@ public sealed partial class UiView
         {
             if (node.Interaction is not { } interaction || interaction.Props.OnGamepad.IsEmpty)
                 continue;
-            try
-            {
-                interaction.Props.OnGamepad.Invoke(ref e);
-            }
-            catch (Exception fault) when (Context.OnFault is not null)
-            {
-                Context.OnFault(fault);
-            }
+            interaction.Props.OnGamepad.Invoke(ref e);
         }
     }
 

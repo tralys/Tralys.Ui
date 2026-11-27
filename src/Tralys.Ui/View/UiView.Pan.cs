@@ -30,7 +30,7 @@ public sealed partial class UiView
             new PanRecord
             {
                 Pointer = pointer,
-                Origin = origin,
+                Origin = new Held<Node>(origin),
                 Start = at,
                 Last = at,
                 Sampled = at,
@@ -42,7 +42,7 @@ public sealed partial class UiView
     void PanCaptured(Pointer pointer)
     {
         var at = PanOf(pointer);
-        if (at >= 0 && _pans[at].Claimed is null)
+        if (at >= 0 && _pans[at].Claimed.IsEmpty)
             _pans[at].Explicit = true;
     }
 
@@ -60,21 +60,22 @@ public sealed partial class UiView
             pan.Sampled = position;
             pan.SampledAt = time;
         }
-        if (pan.Claimed is null)
+        if (pan.Claimed.IsEmpty)
         {
             if (pan.Explicit || !DragThreshold.IsCrossed(state.Pointer.Kind, position - pan.Start))
                 return false;
             if (
-                Claimant(pan.Origin, state.Pointer.Kind, position - pan.Start, out var axes)
-                is not { } container
+                pan.Origin.Item is not { } origin
+                || Claimant(origin, state.Pointer.Kind, position - pan.Start, out var axes)
+                    is not { } container
             )
                 return false;
-            pan.Claimed = container;
+            pan.Claimed = new Held<Node>(container);
             pan.Axes = axes;
             pan.Last = pan.Start;
             Claim(state, container);
         }
-        else if (!pan.Claimed.IsMounted)
+        if (pan.Claimed.Item is not { IsMounted: true } claimed)
         {
             _pans.RemoveAtSwap(at);
             return false;
@@ -83,10 +84,10 @@ public sealed partial class UiView
         var delta = position - pan.Last;
         pan.Last = position;
         if (
-            PanBy(pan.Claimed, -delta, pan.Axes, chain: state.Pointer.Kind != PointerKind.Mouse) is
+            PanBy(claimed, -delta, pan.Axes, chain: state.Pointer.Kind != PointerKind.Mouse) is
             { } moved
         )
-            pan.Moved = moved;
+            pan.Moved = new Held<Node>(moved);
         return true;
     }
 
@@ -106,7 +107,7 @@ public sealed partial class UiView
             return false;
         var pan = _pans[at];
         _pans.RemoveAtSwap(at);
-        if (pan.Claimed is null)
+        if (pan.Claimed.IsEmpty)
             return false;
         var velocity = -pan.Velocity * pan.Axes;
         if (
@@ -114,7 +115,7 @@ public sealed partial class UiView
             && pointer.Kind != PointerKind.Mouse
             && time - pan.SampledAt <= StillAfter
             && velocity.LengthSquared() >= CoastFrom * CoastFrom
-            && pan.Moved is { IsMounted: true, Scroller: { } handle }
+            && pan.Moved.Item is { IsMounted: true, Scroller: { } handle }
         )
             Coast(handle, velocity);
         return true;
@@ -125,7 +126,7 @@ public sealed partial class UiView
     internal bool Pans(Pointer pointer, Node container)
     {
         var at = PanOf(pointer);
-        return at >= 0 && _pans[at].Claimed == container;
+        return at >= 0 && _pans[at].Claimed.Is(container);
     }
 
     internal bool TakePointer(Pointer pointer, Node node, out Vector2 position)
@@ -136,15 +137,15 @@ public sealed partial class UiView
             || (node._states & InputStates.Disabled) != 0
             || !Drawn(node)
             || DragDropDrives(state)
-            || state.Gesture.Dragging is not null
+            || !state.Gesture.Dragging.IsEmpty
         )
             return false;
         var captor = Live(state.Captor);
         var at = PanOf(pointer);
         var pressed = state.Pressing ? Live(state.Press.Target) : null;
         var held =
-            at >= 0 && _pans[at].Claimed is { } claimed
-                ? claimed != node
+            at >= 0 && !_pans[at].Claimed.IsEmpty
+                ? !_pans[at].Claimed.Is(node)
                 : (
                     captor is not null
                     && captor != node
@@ -174,7 +175,7 @@ public sealed partial class UiView
     bool PanClaimed(Pointer pointer)
     {
         var at = PanOf(pointer);
-        return at >= 0 && _pans[at].Claimed is not null;
+        return at >= 0 && !_pans[at].Claimed.IsEmpty;
     }
 
     int PanOf(Pointer pointer)
@@ -276,9 +277,9 @@ public sealed partial class UiView
     struct PanRecord
     {
         public Pointer Pointer;
-        public Node? Origin;
-        public Node? Claimed;
-        public Node? Moved;
+        public Held<Node> Origin;
+        public Held<Node> Claimed;
+        public Held<Node> Moved;
         public Vector2 Axes;
         public Vector2 Start;
         public Vector2 Last;

@@ -101,7 +101,7 @@ public static class ImagePrimitive
         Vector2? transformOrigin = null,
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
-        NodeRef? nodeRef = null,
+        NodeRef nodeRef = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0

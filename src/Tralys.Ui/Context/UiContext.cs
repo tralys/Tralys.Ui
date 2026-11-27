@@ -1,14 +1,21 @@
 using Tralys.Ui.Fonts;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
+using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui;
 
 /// <summary>What every view on one thread shares: the dispatcher, text services, textures, theme, skin, density and
 /// clock. Setting a value it already has does nothing.</summary>
-public sealed partial class UiContext : IDisposable
+public sealed partial class UiContext : IDisposable, IFaultSink
 {
     readonly List<UiView> _views = [];
+    HeldFault _held;
+    int _entered;
+    bool _injected;
+    Checks _checks;
+    bool _memosVerifiedOutside;
     Theme _theme;
     Density _density;
     bool _clockStarted;
@@ -39,7 +46,8 @@ public sealed partial class UiContext : IDisposable
     public ITextureProvider? Textures { get; }
 
     /// <summary>Reports a fault in a render, a handler, posted work or an effect, and lets what it interrupted carry
-    /// on; without one, the fault goes to the caller.</summary>
+    /// on; without one, the first fault goes to the caller once the update, input or other call it came from has
+    /// finished.</summary>
     public Action<Exception>? OnFault { get; set; }
 
     /// <summary>The theme; a change re-renders every mounted host that read it.</summary>
@@ -111,6 +119,7 @@ public sealed partial class UiContext : IDisposable
     [FramePath]
     public void Advance(TimeSpan now)
     {
+        using var entered = Enter();
         Dispatcher.VerifyAccess();
         if (_clockStarted && now < Now)
             throw Faults.OutOfRange(nameof(now), now, "The clock never goes back.");
@@ -129,16 +138,82 @@ public sealed partial class UiContext : IDisposable
         }
     }
 
+    internal Checks Checks
+    {
+        get => AllocationGate.IsMeasuring ? Checks.None : _checks;
+        set => _checks = value;
+    }
+
     internal void Attach(UiView view) => _views.Add(view);
 
     internal void Detach(UiView view) => _views.Remove(view);
 
-    internal void Report(Exception fault)
+    void IFaultSink.Fault(Exception fault)
     {
-        if (OnFault is { } onFault)
+        if (fault is InjectedFault)
+        {
+            _injected = true;
+            return;
+        }
+        if (OnFault is not { } onFault)
+        {
+            _held.Hold(fault);
+            return;
+        }
+        try
+        {
             onFault(fault);
-        else
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(fault);
+        }
+        catch (Exception failed)
+        {
+            _held.Hold(failed);
+        }
+    }
+
+    /// <summary>Makes this the thread's fault sink for one call into the framework; the outermost one to end throws
+    /// the first fault that had no <see cref="OnFault"/> to go to.</summary>
+    internal Entry Enter()
+    {
+        if (_entered++ == 0)
+        {
+            _memosVerifiedOutside = Memos.Verifies;
+            Memos.Verifies = (Checks & Checks.Memos) != 0;
+        }
+        return new Entry(this, UserCode.Enter(this));
+    }
+
+    void Left()
+    {
+        Memos.Verifies = _memosVerifiedOutside;
+        var held = _held;
+        _held = default;
+        // A fault injected in place of user code is claimed like a real one; the framework then has to have kept itself whole.
+        if (_injected || (Checks & Checks.Integrity) != 0)
+        {
+            _injected = false;
+            for (var i = 0; i < _views.Count; i++)
+                _views[i].CheckIntegrity();
+        }
+        held.Rethrow();
+    }
+
+    internal readonly ref struct Entry
+    {
+        readonly UiContext _context;
+        readonly UserCode.Entered _sink;
+
+        internal Entry(UiContext context, UserCode.Entered sink)
+        {
+            _context = context;
+            _sink = sink;
+        }
+
+        public void Dispose()
+        {
+            _sink.Dispose();
+            if (--_context._entered == 0)
+                _context.Left();
+        }
     }
 
     /// <summary>Disposes every view on the context.</summary>

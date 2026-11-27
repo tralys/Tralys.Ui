@@ -621,6 +621,6 @@ internal sealed class SliderModel
         if (_ticking || !_holding)
             return;
         _ticking = true;
-        view.Context.Dispatcher.Post(this, static m => m.OnTick());
+        view.Context.Dispatcher.Post(Callback.Of(this, static m => m.OnTick()));
     }
 }

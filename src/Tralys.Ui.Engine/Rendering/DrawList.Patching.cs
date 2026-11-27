@@ -11,6 +11,8 @@ public sealed partial class DrawList
     int _patchSpan = -1;
     int _patchRequest;
     bool _patchFailed;
+    Rect _patchContent;
+    bool _patchTracked;
     Cursors _frame;
 
     /// <summary>The vertices rewritten in place since the last <see cref="Begin"/> or <see cref="ClearPatchedRanges"/>,
@@ -96,6 +98,7 @@ public sealed partial class DrawList
         _patchSpan = span;
         _patchRequest = target.FirstRequest;
         _patchFailed = false;
+        _patchTracked = false;
         return true;
     }
 
@@ -123,7 +126,8 @@ public sealed partial class DrawList
             && _patchRequest == target.EndRequest
             && _layerCount == frame.Layers
             && _rampCount == frame.Ramps
-            && _stack.Count == frame.Depth;
+            && _stack.Count == frame.Depth
+            && KeepsLayerBounds(target);
         if (landed && target.EndVertex > target.FirstVertex)
             _patched.Add(
                 new VertexRange(target.FirstVertex, target.EndVertex - target.FirstVertex)
@@ -171,6 +175,31 @@ public sealed partial class DrawList
             _patchFailed = true;
     }
 
+    // A layer's bounds are the union of what it holds, so a span that drew one of its edges must draw it again.
+    bool KeepsLayerBounds(in SpanRecord span)
+    {
+        if (span.State.Layer < 0 || !span.Tracked)
+            return true;
+        var held = _layerRecords[span.State.Layer].Content;
+        var was = span.Content;
+        var now = _patchContent;
+        if (!_patchTracked)
+            return was.X > held.X
+                && was.Y > held.Y
+                && was.Right < held.Right - BoundsSlack
+                && was.Bottom < held.Bottom - BoundsSlack;
+        return (was.X > held.X || now.X == was.X)
+            && (was.Y > held.Y || now.Y == was.Y)
+            && (
+                was.Right < held.Right - BoundsSlack
+                || MathF.Abs(now.Right - was.Right) <= BoundsSlack
+            )
+            && (
+                was.Bottom < held.Bottom - BoundsSlack
+                || MathF.Abs(now.Bottom - was.Bottom) <= BoundsSlack
+            );
+    }
+
     // A patch uploads vertices only, so one that rewires them must fail.
     void ReplayIndex(ushort value)
     {
@@ -196,6 +225,8 @@ public sealed partial class DrawList
         public int Layers;
         public int Ramps;
         public bool Patchable;
+        public Rect Content;
+        public bool Tracked;
     }
 
     readonly record struct Cursors(

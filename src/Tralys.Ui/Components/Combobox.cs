@@ -310,12 +310,7 @@ internal sealed partial class ComboboxPopup<TItem> : Component<ComboboxPopupProp
                         row: p.Item,
                         rowHeight: p.RowHeight,
                         fixedRowHeight: true,
-                        padding: new Thickness(
-                            0f,
-                            0f,
-                            ListBarParts.Space(model.Scroll, ScrollbarVisibility.Auto),
-                            0f
-                        ),
+                        gutter: ListBarParts.Gutter,
                         scroll: model.Scroll,
                         tabIndex: -1,
                         grow: 1f

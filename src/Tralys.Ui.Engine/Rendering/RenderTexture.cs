@@ -2,6 +2,7 @@ namespace Tralys.Ui.Rendering;
 
 /// <summary>A texture a renderer samples. Each backend defines the subclasses that reach its GPU. Its size is known
 /// from the start, even while its pixels load; a backend draws a texture without pixels as nothing.</summary>
+[Trusted]
 public abstract class RenderTexture
 {
     [FramePath]

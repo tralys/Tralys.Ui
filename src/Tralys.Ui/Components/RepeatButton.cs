@@ -218,7 +218,7 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
             if (_ticking || (!_pointer && !_space))
                 return;
             _ticking = true;
-            view.Context.Dispatcher.Post(this, static m => m.OnTick());
+            view.Context.Dispatcher.Post(Callback.Of(this, static m => m.OnTick()));
         }
 
         static TimeSpan Seconds(float seconds) => TimeSpan.FromSeconds(seconds);

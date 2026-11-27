@@ -149,7 +149,7 @@ static class Program
         dock.Dock(tool, DockPosition.Left);
         var layout = dock.SaveLayout();
         dock.LoadLayout(layout);
-        return dock.SaveLayout() == layout && dock.LeftGroup.Elements.Count == 1;
+        return dock.SaveLayout() == layout && dock.ElementsAt(DockPosition.Left).Length == 1;
     }
 
     static Node? Find(Node node, string id)

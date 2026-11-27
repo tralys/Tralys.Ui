@@ -244,7 +244,8 @@ public sealed class CheckboxTests
 
         var checkedRows = new HashSet<Node>(driver.All<Checkbox<bool>>());
 
-        var handle = await Assert.That(scroll.Handle).IsNotNull();
+        var handle = scroll.Handle;
+        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollTo(null, 24f * 30f);
         driver.Settle();
         handle.ScrollToEnd();
@@ -280,7 +281,7 @@ public sealed class CheckboxTests
 
     sealed class ScrollHolder
     {
-        public ScrollHandle? Handle;
+        public ScrollHandle Handle;
     }
 
     [Test]

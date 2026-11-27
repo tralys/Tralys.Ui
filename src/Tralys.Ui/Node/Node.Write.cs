@@ -5,38 +5,18 @@ namespace Tralys.Ui;
 
 public sealed partial class Node
 {
-    // The record Equals copies both styles, hundreds of bytes each; Same compares them in place and must agree.
-    static bool Same(in LayoutStyle stored, in LayoutStyle written)
-    {
-        var same = stored.Same(written);
-        Debug.Assert(same == stored.Equals(written));
-        return same;
-    }
-
-    static bool Same(in VisualStyle stored, in VisualStyle written)
-    {
-        var same = stored.Same(written);
-        Debug.Assert(same == stored.Equals(written));
-        return same;
-    }
-
-    static bool Same(in InheritStyle stored, in InheritStyle written)
-    {
-        var same = stored.Same(written);
-        Debug.Assert(same == stored.Equals(written));
-        return same;
-    }
-
-    static bool Same(in Placement stored, in Placement written)
-    {
-        var same = stored.Same(written);
-        Debug.Assert(same == stored.Equals(written));
-        return same;
-    }
-
     internal bool WriteLayout(in LayoutStyle written)
     {
-        if (Same(Layout, written))
+        if (WriteNudge.Current is not { } nudge)
+            return WriteLayoutNow(written);
+        var nudged = written;
+        nudge.Nudge(this, ref nudged);
+        return WriteLayoutNow(nudged);
+    }
+
+    bool WriteLayoutNow(in LayoutStyle written)
+    {
+        if (Layout.Same(written))
             return false;
         var style = written;
         InRange(ref style, Layout);
@@ -52,7 +32,16 @@ public sealed partial class Node
 
     internal bool WriteVisual(in VisualStyle written)
     {
-        if (Same(Visual, written))
+        if (WriteNudge.Current is not { } nudge)
+            return WriteVisualNow(written);
+        var nudged = written;
+        nudge.Nudge(this, ref nudged);
+        return WriteVisualNow(nudged);
+    }
+
+    bool WriteVisualNow(in VisualStyle written)
+    {
+        if (Visual.Same(written))
             return false;
         var style = written;
         InRange(ref style, Visual);
@@ -74,7 +63,16 @@ public sealed partial class Node
 
     internal bool WriteInherit(in InheritStyle written)
     {
-        if (Same(Inherit, written))
+        if (WriteNudge.Current is not { } nudge)
+            return WriteInheritNow(written);
+        var nudged = written;
+        nudge.Nudge(this, ref nudged);
+        return WriteInheritNow(nudged);
+    }
+
+    bool WriteInheritNow(in InheritStyle written)
+    {
+        if (Inherit.Same(written))
             return false;
         var style = written;
         InRange(ref style, Inherit);
@@ -115,7 +113,16 @@ public sealed partial class Node
 
     internal bool WritePlacement(in Placement written)
     {
-        if (Same(Place, written))
+        if (WriteNudge.Current is not { } nudge)
+            return WritePlacementNow(written);
+        var nudged = written;
+        nudge.Nudge(this, ref nudged);
+        return WritePlacementNow(nudged);
+    }
+
+    bool WritePlacementNow(in Placement written)
+    {
+        if (Place.Same(written))
             return false;
         var place = written;
         InRange(ref place, Place);
@@ -177,12 +184,13 @@ public sealed partial class Node
         return true;
     }
 
-    internal bool WriteRef(NodeRef? nodeRef)
+    internal bool WriteRef(NodeRef nodeRef)
     {
-        if (Ref == nodeRef)
+        var cell = nodeRef.Cell;
+        if (Ref == cell)
             return false;
         Ref?.Bind(null);
-        nodeRef?.Bind(this);
+        cell?.Bind(this);
         return true;
     }
 }

@@ -400,8 +400,6 @@ Tralys.Ui.Fonts.TextTrimming.WordEllipsis = 2 -> Tralys.Ui.Fonts.TextTrimming
 Tralys.Ui.Fonts.TextWrapping
 Tralys.Ui.Fonts.TextWrapping.NoWrap = 0 -> Tralys.Ui.Fonts.TextWrapping
 Tralys.Ui.Fonts.TextWrapping.Wrap = 1 -> Tralys.Ui.Fonts.TextWrapping
-Tralys.Ui.FramePathAttribute
-Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void
 Tralys.Ui.GamepadButton
 Tralys.Ui.GamepadButton.Back = 4 -> Tralys.Ui.GamepadButton
 Tralys.Ui.GamepadButton.DPadDown = 14 -> Tralys.Ui.GamepadButton

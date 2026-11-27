@@ -59,7 +59,8 @@ public abstract class ObservableObject : INotifyPropertyChanged, IObservable
     protected void OnPropertyChanged(PropertyChangedEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        PropertyChanged?.Invoke(this, args);
+        if (PropertyChanged is { } changed)
+            UserCode.Run((this, changed, args), static c => c.changed(c.Item1, c.args));
     }
 
     protected void OnPropertyChanged([CallerMemberName] string propertyName = "") =>

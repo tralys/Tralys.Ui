@@ -327,7 +327,8 @@ public sealed class ListAllocationTests
         var state = new ListState();
         using var driver = Render(lines, state, new Size(200, 300));
         driver.Focus(driver.Get("line 1"));
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
         var kept = new Replacements(lines, new LinePool(64, 5000));
@@ -354,7 +355,8 @@ public sealed class ListAllocationTests
         var lines = Line.Many(1000);
         var state = new ListState();
         using var driver = Render(lines, state, new Size(300, 200));
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 2000);
         driver.Settle();
         var above = driver.Get("line 98").ViewBounds.Bottom;
@@ -396,7 +398,8 @@ public sealed class ListAllocationTests
             lines.Add(pool.Next());
         var state = new ListState();
         using var driver = Render(lines, state, new Size(300, 244));
-        var scroll = await Assert.That(state.Scroll).IsNotNull();
+        var scroll = state.Scroll;
+        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollToEnd();
         driver.Settle();
         var ring = new Ring(lines, pool, driver.Get("list"), scroll);
@@ -425,14 +428,14 @@ public sealed class ListAllocationTests
             items.Add(
                 i % 5 == 4 ? new Model { Count = 20 } : new Line { Id = i, Name = "line " + i }
             );
-        var scroll = new ScrollHandle();
+        var scroll = default(ScrollHandle);
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
                     items: items,
                     itemKey: ByReference,
                     row: LinesAndDividers,
-                    scroll: scroll,
+                    scroll: scroll = ui.ScrollHandle(),
                     height: 300,
                     id: "list"
                 ),

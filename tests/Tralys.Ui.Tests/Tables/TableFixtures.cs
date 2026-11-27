@@ -182,7 +182,7 @@ internal static class TableNodes
     {
         if (Root(Root(driver.Get<Table<Member>>())).Scroller is not { } sideways)
             throw new InvalidOperationException("The table scrolls no columns sideways.");
-        return sideways;
+        return sideways.Handle;
     }
 
     /// <summary>The text of <paramref name="row"/>'s cell showing <paramref name="text"/>.</summary>

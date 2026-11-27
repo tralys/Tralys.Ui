@@ -149,6 +149,8 @@ internal sealed class Builder
         out bool mounted
     )
     {
+        if (CurrentHost is not null)
+            UserCode.CountReentry();
         ref var frame = ref _frames[_frames.Count - 1];
 #if DEBUG
         if (frame.Mode == FrameMode.Outlet && CurrentHost is { } host)
@@ -464,6 +466,7 @@ internal sealed class Builder
         var tracking = Observation.Track(host);
         try
         {
+            UserCode.CountRetried();
             host.Invoke(new Ui(this));
             completed = true;
         }
@@ -471,9 +474,7 @@ internal sealed class Builder
         {
             faulted = true;
             view.Faulted(host);
-            if (view.Context.OnFault is { } onFault)
-                onFault(fault);
-            else
+            if (!UserCode.Claim(fault))
             {
                 Aborting = true;
                 throw;
@@ -534,6 +535,10 @@ internal sealed class Builder
         if (!fromCaller && host.Root != oldRoot && host.Node is { } node)
             OwnerOf(node)?.Invalidate();
 
+        for (var i = 0; i < host.PendingMounts.Count; i++)
+            host.PendingMounts[i].Item?.Mount();
+        host.PendingMounts.Clear();
+
         for (var i = 0; i < host.PendingEffects.Count; i++)
             View.QueueEffect(host.PendingEffects[i]);
         host.PendingEffects.Clear();
@@ -565,6 +570,8 @@ internal sealed class Builder
     internal THook UseHook<THook>(UiKey key, string file, int line, out bool created)
         where THook : Hook, new()
     {
+        if (CurrentHost is not null)
+            UserCode.CountReentry();
         ref var frame = ref _hookFrames[_hookFrames.Count - 1];
         var list = frame.Owner.Hooks ??= View.RentHookList();
         ref var items = ref list.Items;
@@ -678,6 +685,15 @@ internal sealed class Builder
 
 static class Faults
 {
+    [ColdPath]
+    public static CheckFailure Broken(Node node, string what) => new($"A {node.Kind} node {what}.");
+
+    [ColdPath]
+    public static CheckFailure FrameDiffers(string difference) =>
+        new(
+            $"The frame kept or patched differs from the frame drawn afresh: {difference}. What some node draws changed without marking it to paint again."
+        );
+
     [ColdPath]
     public static InvalidOperationException UnboundedList(
         bool horizontal,

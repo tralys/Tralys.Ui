@@ -105,7 +105,8 @@ internal sealed class TabsModel : IDisposable
 
     internal void Activate(TabEntry tab, bool select)
     {
-        if (tab.Ref is not { } target)
+        var target = tab.Ref;
+        if (target.IsNone)
             return;
         target.Focus(visible: true);
         target.ScrollIntoView();
@@ -352,7 +353,7 @@ internal sealed class TabsModel : IDisposable
 
     bool Eligible(TabEntry tab)
     {
-        if (tab.Ref?.Node is not { Parent: not null } node)
+        if (tab.Ref.Node is not { Parent: not null } node)
             return false;
         if ((node.States & InputStates.Disabled) != 0)
             return false;
@@ -367,7 +368,7 @@ internal sealed class TabsModel : IDisposable
     bool LaysOut(TabEntry tab, out Rect bounds)
     {
         bounds = default;
-        if (tab.Ref?.Node is not { Parent: not null } node)
+        if (tab.Ref.Node is not { Parent: not null } node)
             return false;
         for (var at = node; at is not null && !ReferenceEquals(at, Root.Node); at = at.Parent)
         {
@@ -403,14 +404,14 @@ internal sealed class TabsModel : IDisposable
     {
         for (var i = 0; i < _tabs.Count; i++)
         {
-            if (_tabs[i].Ref?.Node is not { Parent: not null })
+            if (_tabs[i].Ref.Node is not { Parent: not null })
                 return;
         }
         for (var i = 1; i < _tabs.Count; i++)
         {
             var tab = _tabs[i];
             var j = i - 1;
-            while (j >= 0 && TreeOrder.Before(tab.Ref?.Node, _tabs[j].Ref?.Node))
+            while (j >= 0 && TreeOrder.Before(tab.Ref.Node, _tabs[j].Ref.Node))
             {
                 _tabs[j + 1] = _tabs[j];
                 j--;
@@ -438,7 +439,7 @@ internal sealed class TabEntry : IDisposable
     internal readonly Callback<FocusChange> FocusChange;
     internal readonly Handler<DragEvent> Drag;
     internal UiKey Value;
-    internal NodeRef? Ref;
+    internal NodeRef Ref;
     internal Vector2 PressedAt;
     bool _selectedOnPress;
 

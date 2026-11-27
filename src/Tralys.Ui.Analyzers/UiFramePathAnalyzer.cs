@@ -13,7 +13,7 @@ public sealed class UiFramePathAnalyzer : DiagnosticAnalyzer
 {
     public const string Id = "TRL3005";
 
-    static readonly DiagnosticDescriptor Unmarked = Descriptors.Error(
+    static readonly DiagnosticDescriptor Unmarked = Descriptors.Correctness(
         Id,
         "A method that takes a Ui is not marked [FramePath]",
         "'{0}' takes a Ui, so it runs every frame; mark it [FramePath]"

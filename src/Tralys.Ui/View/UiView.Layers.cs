@@ -36,7 +36,7 @@ public sealed partial class UiView
         node.Payload = payload;
         payload.Scope.Init(this, node, payload);
         payload.PointerAt = _pointerAt;
-        if (_focused is { } focused)
+        if (Focused is { } focused)
         {
             payload.Scope.Opened(focused);
             payload.FocusWithinOwner =
@@ -295,7 +295,7 @@ public sealed partial class UiView
                 node = layer.LayoutParent;
                 break;
             default:
-                node = anchor.Node?.Node;
+                node = anchor.Node.Node;
                 break;
         }
 
@@ -369,7 +369,7 @@ public sealed partial class UiView
         if (payload.AnchorLostPosted)
             return;
         payload.AnchorLostPosted = true;
-        Context.Dispatcher.Post(payload, static p => p.Scope.View?.AnchorLost(p));
+        Context.Dispatcher.Post(Callback.Of(payload, static p => p.Scope.View?.AnchorLost(p)));
     }
 
     void AnchorLost(LayerPayload payload)
@@ -505,9 +505,9 @@ public sealed partial class UiView
     {
         if (hit is null)
             return false;
-        if (payload.Props.DismissExempt?.Node is { } exempt && exempt.IsAncestorOrSelfOf(hit))
+        if (payload.Props.DismissExempt.Node is { } exempt && exempt.IsAncestorOrSelfOf(hit))
             return true;
-        var content = payload.Props.Content?.Node ?? layer;
+        var content = payload.Props.Content.Node ?? layer;
         var nested = false;
         for (var n = hit; n is not null; n = n._parent)
         {
@@ -557,13 +557,6 @@ public sealed partial class UiView
         var onDismiss = payload.Props.OnDismiss;
         if (onDismiss.IsEmpty)
             return;
-        try
-        {
-            onDismiss.Invoke();
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        onDismiss.Invoke();
     }
 }

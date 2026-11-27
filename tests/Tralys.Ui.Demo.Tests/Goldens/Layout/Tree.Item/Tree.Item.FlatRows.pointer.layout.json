@@ -3,7 +3,7 @@
 {"path":"RootComponent[0]/Box[0]/Box[0]","x":0,"y":0,"width":525,"height":293},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Text[0]","x":16,"y":16,"width":493,"height":17,"text":"A thousand places as one virtualized list, each row indented by its depth"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]","x":16,"y":37,"width":240,"height":240},
-{"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]","x":16,"y":37,"width":224,"height":240},
+{"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]","x":16,"y":37,"width":240,"height":240},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]/VirtualListRow[0]/Item[0]/Box[0]","x":16,"y":37,"width":224,"height":32},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]/VirtualListRow[0]/Item[0]/Box[0]/Box[0]","x":28,"y":53,"width":0,"height":0},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Box[1]/VirtualList[0]/VirtualListRow[0]/Item[0]/Box[0]/TreeDisclosure[1]/Box[0]","x":28,"y":45,"width":16,"height":16},

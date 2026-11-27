@@ -129,7 +129,7 @@ public sealed partial class ListsAllocationTests
     public async Task Wheeling_a_thousand_card_grid_a_notch_every_frame_allocates_nothing()
     {
         var items = Ids(1000);
-        var scroll = new ScrollHandle();
+        var scroll = default(ScrollHandle);
         using var driver = UiDriver.Render(
             ui =>
                 ui.ListBox(
@@ -141,7 +141,7 @@ public sealed partial class ListsAllocationTests
                     itemWidth: 60,
                     itemHeight: 60,
                     fillWidth: true,
-                    scroll: scroll,
+                    scroll: scroll = ui.ScrollHandle(),
                     width: 400,
                     height: 300
                 ),

@@ -1,0 +1,107 @@
+using System.Reflection;
+using Tralys.Ui.Generators.Props;
+
+namespace Tralys.Ui.Generators.Tests;
+
+public sealed class ComparedGeneratorTests
+{
+    const string Attributes = """
+        using System;
+
+        namespace Tralys.Ui
+        {
+            [AttributeUsage(AttributeTargets.Struct)]
+            sealed class ComparedAttribute(params string[] readers) : Attribute;
+
+            [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+            sealed class ReadsAttribute(params string[] readers) : Attribute;
+        }
+
+        """;
+
+    [Test]
+    public async Task A_readers_comparer_reads_only_the_fields_tagged_with_it_and_Same_reads_every_field()
+    {
+        const string source =
+            Attributes
+            + """
+                namespace Sample
+                {
+                    [Tralys.Ui.Compared("DrawsLike")]
+                    public partial record struct Look
+                    {
+                        [Tralys.Ui.Reads("DrawsLike")]
+                        public int Color;
+
+                        [Tralys.Ui.Reads]
+                        public string? Id;
+                    }
+                }
+                """;
+
+        var look =
+            Harness.Load(new ComparedGenerator(), source).GetType("Sample.Look")
+            ?? throw new InvalidOperationException("No Look was compiled.");
+
+        await Assert.That(Compare(look, "DrawsLike", (1, "a"), (1, "b"))).IsTrue();
+        await Assert.That(Compare(look, "DrawsLike", (1, "a"), (2, "a"))).IsFalse();
+        await Assert.That(Compare(look, "Same", (1, "a"), (1, "b"))).IsFalse();
+        await Assert.That(Compare(look, "Same", (1, "a"), (1, "a"))).IsTrue();
+    }
+
+    [Test]
+    public async Task A_field_with_no_reader_or_an_undeclared_one_and_a_record_that_is_not_partial_fail_the_build()
+    {
+        const string source =
+            Attributes
+            + """
+                namespace Sample
+                {
+                    [Tralys.Ui.Compared("DrawsLike")]
+                    public partial record struct Look
+                    {
+                        public int Untagged;
+
+                        [Tralys.Ui.Reads("LaysOutLike")]
+                        public int Misnamed;
+                    }
+
+                    [Tralys.Ui.Compared]
+                    public record struct Whole
+                    {
+                        public int Value;
+                    }
+                }
+                """;
+
+        var reported = Harness.Diagnostics(new ComparedGenerator(), source).Select(d => d.Id);
+
+        await Assert.That(reported).Contains("TRL4201");
+        await Assert.That(reported).Contains("TRL4202");
+        await Assert.That(reported).Contains("TRL4203");
+    }
+
+    static bool Compare(
+        Type type,
+        string comparer,
+        (int Color, string Id) a,
+        (int Color, string Id) b
+    )
+    {
+        var method =
+            type.GetMethod(comparer, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"No {comparer} was written.");
+        return method.Invoke(Make(type, a), [Make(type, b)]) is true;
+    }
+
+    static object Make(Type type, (int Color, string Id) values)
+    {
+        var made = Activator.CreateInstance(type) ?? throw new InvalidOperationException();
+        Field(type, "Color").SetValue(made, values.Color);
+        Field(type, "Id").SetValue(made, values.Id);
+        return made;
+    }
+
+    static FieldInfo Field(Type type, string name) =>
+        type.GetField(name) ?? throw new InvalidOperationException($"No {name} field.");
+}

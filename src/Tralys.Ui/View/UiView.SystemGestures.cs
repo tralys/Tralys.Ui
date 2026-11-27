@@ -2,7 +2,7 @@ namespace Tralys.Ui;
 
 public sealed partial class UiView
 {
-    ValueList<NodeEntry> _gestureNodes;
+    ValueList<Held<Node>> _gestureNodes;
     ValueList<Rect> _gestureRects;
     ValueList<Rect> _sentGestureRects;
 
@@ -11,11 +11,8 @@ public sealed partial class UiView
         _gestureRects.Clear();
         for (var i = 0; i < _gestureNodes.Count; )
         {
-            var entry = _gestureNodes[i];
-            var node = entry.Node;
             if (
-                !node.IsMounted
-                || node.Generation != entry.Generation
+                _gestureNodes[i].Item is not { IsMounted: true } node
                 || node.Interaction?.Props.ExcludeSystemGestures != true
             )
             {

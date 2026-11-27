@@ -8,12 +8,13 @@ public sealed partial class UiView
     const DragEffect AnyEffect = DragEffect.Copy | DragEffect.Move | DragEffect.Link;
 
     readonly DragDropSession _dragDrop = new();
-    Node? _dropRaised;
+    Held<Node> _dropRaised;
 
     /// <summary>Ends a running drag-and-drop without a drop: its target hears it leave, and its source's
     /// <c>onDragEnd</c> gets <see cref="DragEffect.None"/>.</summary>
     public void CancelDrag()
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         CancelDragDrop();
     }
@@ -48,13 +49,12 @@ public sealed partial class UiView
         session.Active = true;
         session.Button = button;
         session.Pointer = state.Pointer;
-        session.Source = source;
-        session.SourceGeneration = source.Generation;
+        session.Source = new Held<Node>(source);
         session.OnDragEnd = onDragEnd;
         session.Data = data;
         session.Allowed = effects == DragEffect.None ? AnyEffect : effects;
         session.Preview = preview;
-        session.Target = null;
+        session.Target = default;
         session.Effect = DragEffect.None;
         session.Position = state.Position;
         session.Modifiers = state.Modifiers;
@@ -71,12 +71,11 @@ public sealed partial class UiView
         session.Position = state.Position;
         session.Modifiers = state.Modifiers;
         var target = DropTargetAt(state.Position);
-        if (target != session.Target)
+        if (target is null ? !session.Target.IsEmpty : !session.Target.Is(target))
         {
             if (LeaveDropTarget())
                 return;
-            session.Target = target;
-            session.TargetGeneration = target?.Generation ?? 0;
+            session.Target = new Held<Node>(target);
         }
         if (target is null)
             return;
@@ -92,16 +91,9 @@ public sealed partial class UiView
         };
         if (target.Interaction?.Props.OnDragOver is { IsEmpty: false } over)
         {
-            try
-            {
-                over.Invoke(ref e);
-            }
-            catch (Exception fault) when (Context.OnFault is not null)
-            {
-                Context.OnFault(fault);
-            }
+            over.Invoke(ref e);
         }
-        if (!session.Active || session.Target != target)
+        if (!session.Active || !session.Target.Is(target))
             return;
         session.Effect = e.Effect;
         Light(target, e.Effect != DragEffect.None);
@@ -125,14 +117,14 @@ public sealed partial class UiView
         var session = _dragDrop;
         if (!session.Active)
             return;
-        if (session.Target is not { } target || session.Effect == DragEffect.None)
+        if (session.Target.Item is not { } target || session.Effect == DragEffect.None)
         {
             if (LeaveDropTarget())
                 return;
             EndDragDrop(DragEffect.None);
             return;
         }
-        session.Target = null;
+        session.Target = default;
         Light(target, false);
         var e = new DropEvent(
             session.Data,
@@ -144,14 +136,7 @@ public sealed partial class UiView
         {
             Button = session.Button,
         };
-        try
-        {
-            target.Interaction?.Props.OnDrop.Invoke(ref e);
-        }
-        catch (Exception fault) when (Context.OnFault is not null)
-        {
-            Context.OnFault(fault);
-        }
+        target.Interaction?.Props.OnDrop.Invoke(ref e);
         if (session.Active)
             EndDragDrop(e.Effect);
     }
@@ -167,31 +152,32 @@ public sealed partial class UiView
     bool LeaveDropTarget()
     {
         var session = _dragDrop;
-        if (session.Target is not { } target)
+        if (session.Target.IsEmpty)
             return false;
-        session.Target = null;
+        var target = session.Target.Item;
+        session.Target = default;
         session.Effect = DragEffect.None;
-        Light(target, false);
-        if (target.IsMounted && target.Generation == session.TargetGeneration)
-            Invoke(target.Interaction?.Props.OnDragLeave ?? default);
+        if (target is not null)
+        {
+            Light(target, false);
+            if (target.IsMounted)
+                Invoke(target.Interaction?.Props.OnDragLeave ?? default);
+        }
         return !session.Active;
     }
 
     void EndDragDrop(DragEffect effect)
     {
         var session = _dragDrop;
-        var onDragEnd =
-            session.Source is { IsMounted: true } source
-            && source.Generation == session.SourceGeneration
-            && source.Interaction is { } interaction
-                ? interaction.Props.OnDragEnd
-                : session.OnDragEnd;
+        var onDragEnd = session.Source.Item is { IsMounted: true, Interaction: { } interaction }
+            ? interaction.Props.OnDragEnd
+            : session.OnDragEnd;
         session.Active = false;
-        session.Source = null;
+        session.Source = default;
         session.Data = null;
         session.Preview = default;
         session.OnDragEnd = default;
-        session.Target = null;
+        session.Target = default;
         session.Changed();
         Invoke(onDragEnd, effect);
     }
@@ -202,28 +188,28 @@ public sealed partial class UiView
             on ? target._states | InputStates.DropTarget : target._states & ~InputStates.DropTarget
         );
         var raised = on ? target.LayoutParent : null;
-        if (raised == _dropRaised)
+        if (raised is null ? _dropRaised.IsEmpty : _dropRaised.Is(raised))
             return;
-        _dropRaised = raised;
+        _dropRaised = new Held<Node>(raised);
         MarkComposite();
     }
 
-    int ZOf(Node node) => node == _dropRaised ? int.MaxValue : node.Place.ZIndex;
+    int ZOf(Node node) => _dropRaised.Is(node) ? int.MaxValue : node.Place.ZIndex;
 
     void DepartedDragDrop(Node node)
     {
         var session = _dragDrop;
-        if (session.Active && session.Target is { } target && node.IsAncestorOrSelfOf(target))
+        if (session.Active && session.Target.Item is { } target && node.IsAncestorOrSelfOf(target))
         {
-            session.Target = null;
+            session.Target = default;
             session.Effect = DragEffect.None;
             Light(target, false);
             if (target.Interaction?.Props.OnDragLeave.IsEmpty == false)
-                _notices.Add(new Notice(NoticeKind.DragLeft, target, target.Generation, default));
+                _notices.Add(new Notice(NoticeKind.DragLeft, new Held<Node>(target), default));
         }
-        if (_dropRaised is { } raised && node.IsAncestorOrSelfOf(raised))
+        if (_dropRaised.Item is { } raised && node.IsAncestorOrSelfOf(raised))
         {
-            _dropRaised = null;
+            _dropRaised = default;
             MarkComposite();
         }
     }
@@ -238,14 +224,12 @@ public sealed partial class UiView
 
         public bool Active;
         public Pointer Pointer;
-        public Node? Source;
-        public int SourceGeneration;
+        public Held<Node> Source;
         public Callback<DragEffect> OnDragEnd;
         public object? Data;
         public DragEffect Allowed;
         public Slot Preview;
-        public Node? Target;
-        public int TargetGeneration;
+        public Held<Node> Target;
         public DragEffect Effect;
         public Vector2 Position;
         public ModifierKeys Modifiers;

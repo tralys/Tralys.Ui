@@ -98,6 +98,7 @@ public sealed partial class UiView
     /// their real states, as the inspector does; <see cref="InputStates.None"/> releases them.</summary>
     public void ForceStates(Node node, InputStates states)
     {
+        using var entered = Context.Enter();
         ArgumentNullException.ThrowIfNull(node);
         VerifyAccess();
         var before = node.ForcedByView;
@@ -173,6 +174,8 @@ public sealed partial class UiView
     {
         if (node.Payload is SpanPayload span)
             span.StatesChanged(this, node, changed);
+        else if (node.Payload is EditorPayload editor)
+            editor.StatesChanged(this, node, changed);
         if (node.Host is { } own && (own.StateReads & changed) != 0)
             own.Invalidate();
         for (var p = node._parent; p is not null && p.IsTransparent; p = p._parent)

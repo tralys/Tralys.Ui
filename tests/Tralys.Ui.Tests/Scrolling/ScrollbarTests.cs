@@ -159,17 +159,7 @@ public sealed class ScrollbarTests
 internal sealed class BarOwner
 {
     public readonly List<ScrollbarChange> Log = [];
-    State<float>? _value;
-
-    public State<float> Value
-    {
-        get
-        {
-            if (_value is not { } value)
-                throw new InvalidOperationException("The owner has not rendered yet.");
-            return value;
-        }
-    }
+    public State<float> Value;
 
     public bool Applies = true;
     public float Min;
@@ -188,7 +178,7 @@ internal sealed class BarOwner
         Max = max;
         return UiDriver.Render(ui =>
         {
-            var state = _value = ui.State(value);
+            var state = Value = ui.State(value);
             Shortest = ui.Theme.Metrics(ComponentSize.Xs).Height;
             using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
             {

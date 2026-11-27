@@ -5,7 +5,7 @@ namespace Tralys.Ui.CodeGen;
 
 static class Output
 {
-    static readonly DiagnosticDescriptor DuplicateHintName = Descriptors.Error(
+    static readonly DiagnosticDescriptor DuplicateHintName = Descriptors.Correctness(
         "TRL0001",
         "Duplicate generated file name",
         "Two inputs both generate '{0}'; only the first was emitted"

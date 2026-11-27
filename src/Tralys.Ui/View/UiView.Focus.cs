@@ -10,7 +10,7 @@ public sealed partial class UiView
     bool _focusVisible;
     int _focusMoves;
     int _focusNotifying;
-    ValueList<NodeEntry> _autoFocus;
+    ValueList<Held<Node>> _autoFocus;
 
     internal bool FocusReturning;
 
@@ -19,6 +19,7 @@ public sealed partial class UiView
     /// <returns>False, leaving focus alone, when it can't take focus.</returns>
     public bool Focus(Node node, bool visible = false)
     {
+        using var entered = Context.Enter();
         ArgumentNullException.ThrowIfNull(node);
         return Focus(node, FocusCause.Code, visible);
     }
@@ -27,6 +28,7 @@ public sealed partial class UiView
     /// or a soft keyboard put away. The node that had focus is told with <see cref="FocusCause.Code"/>.</summary>
     public void ClearFocus()
     {
+        using var entered = Context.Enter();
         VerifyAccess();
         MoveFocus(null, FocusCause.Code, visible: false);
     }
@@ -40,7 +42,7 @@ public sealed partial class UiView
         return
             host.Root is { } root
             && (root._states & (InputStates.Focused | InputStates.FocusWithin)) != 0
-            ? _focused
+            ? Focused
             : null;
     }
 
@@ -57,7 +59,7 @@ public sealed partial class UiView
     internal void ClearFocusByPointer()
     {
         BeforeInput();
-        if (_focused is not null)
+        if (Focused is not null)
             MoveFocus(null, FocusCause.Pointer, visible: false);
     }
 
@@ -66,6 +68,7 @@ public sealed partial class UiView
     /// stops showing focused until the window comes back.</summary>
     public void WindowFocus(bool focused)
     {
+        using var entered = Context.Enter();
         BeforeInput();
         if (focused != _windowInactive)
             return;
@@ -73,20 +76,17 @@ public sealed partial class UiView
         {
             _windowInactive = false;
             ValidateFocus();
-            if (_focused is { } back && (back._states & InputStates.Focused) == 0)
+            if (Focused is { } back && (back._states & InputStates.Focused) == 0)
             {
                 ShowFocus(back, on: true, _focusVisible, keep: null);
-                if (back.Interaction?.Props.OnFocusChange is { IsEmpty: false } gained)
+                FocusReturning = true;
+                try
                 {
-                    FocusReturning = true;
-                    try
-                    {
-                        Invoke(gained, new FocusChange(true, FocusCause.Code));
-                    }
-                    finally
-                    {
-                        FocusReturning = false;
-                    }
+                    FocusChanged(back, new FocusChange(true, FocusCause.Code));
+                }
+                finally
+                {
+                    FocusReturning = false;
                 }
             }
             LayersWindowFocus(true);
@@ -108,7 +108,7 @@ public sealed partial class UiView
                 Cancel(state, captor);
                 if (Live(state.Captor) is { } still)
                     SetCapturing(still, false);
-                state.Captor = null;
+                state.Captor = default;
             }
             state.Buttons = 0;
             state.Gesture = default;
@@ -120,9 +120,9 @@ public sealed partial class UiView
             }
         }
         _dpadHeld = null;
-        if (_spacePressed is { } pressed)
+        if (_spacePressed.Item is { } pressed)
         {
-            _spacePressed = null;
+            _spacePressed = default;
             SetPressed(pressed, -1);
         }
         _heldKeys.Clear();
@@ -130,18 +130,17 @@ public sealed partial class UiView
         {
             var held = _keyTargets[_keyTargets.Count - 1];
             _keyTargets.Truncate(_keyTargets.Count - 1);
-            if (!held.Target.IsMounted)
+            if (held.Target.Item is not { IsMounted: true } target)
                 continue;
             var e = new KeyEvent(held.Key, ModifierKeys.None, false);
-            BubbleKey(held.Target, ref e, down: false);
+            BubbleKey(target, ref e, down: false);
         }
 
         _windowInactive = true;
-        if (_focused is { } lost)
+        if (Focused is { } lost)
         {
             ShowFocus(lost, on: false, visible: false, keep: null);
-            if (lost.Interaction?.Props.OnFocusChange is { IsEmpty: false } handler)
-                Invoke(handler, new FocusChange(false, FocusCause.Code));
+            FocusChanged(lost, new FocusChange(false, FocusCause.Code));
         }
     }
 
@@ -159,7 +158,7 @@ public sealed partial class UiView
     {
         if (
             Context.PressKeepsFocus
-            || _focused is not { } focused
+            || Focused is not { } focused
             || focused.Kind == NodeKind.EditableText
             || focused.Interaction?.Props.IsPressable != true
             || InFocusScope(focused)
@@ -172,10 +171,10 @@ public sealed partial class UiView
     {
         for (var i = 0; i < _autoFocus.Count; i++)
         {
-            if (_autoFocus[i].Node == node && _autoFocus[i].Generation == node.Generation)
+            if (_autoFocus[i].Is(node))
                 return;
         }
-        _autoFocus.Add(new NodeEntry(node, node.Generation));
+        _autoFocus.Add(new Held<Node>(node));
     }
 
     void RunAutoFocus()
@@ -183,10 +182,8 @@ public sealed partial class UiView
         var focusedOne = false;
         for (var i = 0; i < _autoFocus.Count; )
         {
-            var node = _autoFocus[i].Node;
             if (
-                !node.IsMounted
-                || node.Generation != _autoFocus[i].Generation
+                _autoFocus[i].Item is not { IsMounted: true } node
                 || node.Interaction?.Props.AutoFocus != true
                 || DensityAt(node) == Density.Touch
             )
@@ -200,7 +197,7 @@ public sealed partial class UiView
                 continue;
             }
             _autoFocus.RemoveAt(i);
-            if (focusedOne || _focused == node)
+            if (focusedOne || Focused == node)
                 continue;
             focusedOne = true;
             if (node.Payload is EditorPayload { Props.KeepSelectionOnFocus: true } editor)
@@ -241,18 +238,15 @@ public sealed partial class UiView
         }
     }
 
-    static void Register(ref ValueList<NodeEntry> list, Node node)
+    static void Register(ref ValueList<Held<Node>> list, Node node)
     {
         for (var i = list.Count - 1; i >= 0; i--)
         {
-            var entry = list[i];
-            if (entry.Node == node && entry.Generation == node.Generation)
+            if (list[i].Is(node))
                 return;
-            if (!entry.Node.IsMounted || entry.Node.Generation != entry.Generation)
+            if (list[i].Item is not { IsMounted: true })
                 list.RemoveAt(i);
         }
-        list.Add(new NodeEntry(node, node.Generation));
+        list.Add(new Held<Node>(node));
     }
-
-    readonly record struct NodeEntry(Node Node, int Generation);
 }
