@@ -134,8 +134,7 @@ public sealed partial class UiView
         position = default;
         if (
             FindState(pointer) is not { InContact: true } state
-            || (node._states & InputStates.Disabled) != 0
-            || !Drawn(node)
+            || !TakesInput(node)
             || DragDropDrives(state)
             || !state.Gesture.Dragging.IsEmpty
         )
@@ -156,10 +155,7 @@ public sealed partial class UiView
         if (at >= 0)
             _pans.RemoveAtSwap(at);
         position = state.Position;
-        SetCaptor(state, node);
-        if (captor is null && pressed is not null)
-            Cancel(state, pressed);
-        EndPress(state);
+        Claim(state, node);
         return true;
     }
 
@@ -188,12 +184,12 @@ public sealed partial class UiView
         return -1;
     }
 
-    Node? Claimant(Node? origin, PointerKind kind, Vector2 travel, out Vector2 axes)
+    Node? Claimant(Node origin, PointerKind kind, Vector2 travel, out Vector2 axes)
     {
         axes = Vector2.One;
         var horizontal = MathF.Abs(travel.X) > MathF.Abs(travel.Y);
-        var pressable = origin is null ? null : PressableOf(origin);
-        for (var node = origin; node is not null; node = node._parent)
+        var pressable = PressableOf(origin);
+        for (Node? node = origin; node is not null; node = node._parent)
         {
             if (node.ActiveScroller is { } cell)
             {

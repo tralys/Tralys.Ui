@@ -23,6 +23,7 @@ public sealed partial class UiView
     bool RunShortcuts(Chord chord, bool repeat)
     {
         var target = KeyReceiver();
+        var modal = NewestModal();
         ShortcutHook? best = null;
         var bestDistance = int.MaxValue;
         for (var i = 0; i < _shortcuts.Count; i++)
@@ -39,7 +40,7 @@ public sealed partial class UiView
             var distance = Distance(target, host.Node);
             if (shortcut.Scope == ShortcutScope.View)
             {
-                if (NewestModal() is { } modal && !modal.IsAncestorOrSelfOf(host.Node))
+                if (!Reached(modal, host.Node))
                     continue;
                 if (distance < 0)
                     distance = int.MaxValue - 1;
@@ -53,9 +54,11 @@ public sealed partial class UiView
         }
         if (best is null)
             return false;
-        Invoke(best.OnPress);
+        best.OnPress.Invoke();
         return true;
     }
+
+    static bool Reached(Node? modal, Node? node) => modal is null || modal.IsAncestorOrSelfOf(node);
 
     static int Distance(Node? from, Node ancestor)
     {
@@ -122,20 +125,20 @@ public sealed partial class UiView
     {
         using var entered = Context.Enter();
         VerifyAccess();
-        return action.Name is not null && RunActions(default, null, action);
+        return action.Name is not null && RunActions(default, action);
     }
 
-    bool RunActions(Chord key, GamepadButton? button, UiAction only = default)
+    bool RunActions(Chord chord, UiAction only = default)
     {
         var scope = NewestScope();
         var modal = NewestModal();
         var bindings = Context.Actions;
-        for (var i = 0; i < scope.Actions.Count && Reached(scope.Node); i++)
+        for (var i = 0; i < scope.Actions.Count && Reached(modal, scope.Node); i++)
         {
             var action = scope.Actions[i];
             if (!Matches(action.Action) || !CanRun(action.OnRun))
                 continue;
-            Invoke(action.OnRun);
+            action.OnRun.Invoke();
             return true;
         }
         for (var i = 0; i < _actionBoxes.Count; )
@@ -153,7 +156,7 @@ public sealed partial class UiView
                 (node._states & InputStates.Disabled) != 0
                 || ScopeOf(node) != scope
                 || !Matches(action)
-                || !Reached(node)
+                || !Reached(modal, node)
                 || !Drawn(node)
             )
                 continue;
@@ -163,18 +166,16 @@ public sealed partial class UiView
         return false;
 
         bool Matches(UiAction action) =>
-            only.Name is not null ? action == only : Bound(bindings[action], key, button);
-
-        bool Reached(Node? node) => modal is null || modal.IsAncestorOrSelfOf(node);
+            only.Name is not null ? action == only : Bound(bindings[action], chord);
     }
 
-    static bool Bound(ActionBinding binding, Chord key, GamepadButton? button) =>
-        button is { } pressed
+    static bool Bound(ActionBinding binding, Chord chord) =>
+        chord.Button is { } pressed
             ? binding.Button == pressed
             : binding.Key.Key != Key.None
                 && binding.Key.Button is null
-                && binding.Key.Key == key.Key
-                && binding.Key.Modifiers == key.Modifiers;
+                && binding.Key.Key == chord.Key
+                && binding.Key.Modifiers == chord.Modifiers;
 
     internal ReadOnlySpan<ActionInfo> ReadScopeActions()
     {
@@ -183,7 +184,7 @@ public sealed partial class UiView
         Observation.Read(bindings, 0);
         _actionInfos.Clear();
         var scope = NewestScope();
-        if (NewestModal() is { } modal && !modal.IsAncestorOrSelfOf(scope.Node))
+        if (!Reached(NewestModal(), scope.Node))
             return default;
         for (var i = 0; i < scope.Actions.Count; i++)
         {

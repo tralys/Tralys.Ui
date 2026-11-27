@@ -48,10 +48,7 @@ public sealed partial class UiView
     bool Navigable(Node node) =>
         node.IsMounted
         && node.View == this
-        && !node.Place.Hidden
-        && !node.Place.Collapsed
-        && !node.FaultHidden
-        && !node.LayoutHidden
+        && !node.Unshown
         && !node.Exiting
         && (node._states & InputStates.Disabled) == 0;
 

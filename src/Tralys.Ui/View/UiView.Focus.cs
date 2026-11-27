@@ -58,7 +58,7 @@ public sealed partial class UiView
 
     internal void ClearFocusByPointer()
     {
-        BeforeInput();
+        using var entered = BeginInput();
         if (Focused is not null)
             MoveFocus(null, FocusCause.Pointer, visible: false);
     }
@@ -68,8 +68,7 @@ public sealed partial class UiView
     /// stops showing focused until the window comes back.</summary>
     public void WindowFocus(bool focused)
     {
-        using var entered = Context.Enter();
-        BeforeInput();
+        using var entered = BeginInput();
         if (focused != _windowInactive)
             return;
         if (focused)
@@ -100,18 +99,7 @@ public sealed partial class UiView
         for (var i = _pointers.Count - 1; i >= 0; i--)
         {
             var state = _pointers[i];
-            CancelGestureDrag(state);
-            if (state.Pressing)
-                EndPress(state);
-            if (Live(state.Captor) is { } captor)
-            {
-                Cancel(state, captor);
-                if (Live(state.Captor) is { } still)
-                    SetCapturing(still, false);
-                state.Captor = default;
-            }
-            state.Buttons = 0;
-            state.Gesture = default;
+            LetGo(state, state.Buttons, lifted: false);
             if (state.Pointer.Kind != PointerKind.Mouse)
             {
                 state.InContact = false;
@@ -126,13 +114,11 @@ public sealed partial class UiView
             SetPressed(pressed, -1);
         }
         _heldKeys.Clear();
-        while (_keyTargets.Count > 0)
+        while (_keyTargets.TakeLast(out var key, out var target))
         {
-            var held = _keyTargets[_keyTargets.Count - 1];
-            _keyTargets.Truncate(_keyTargets.Count - 1);
-            if (held.Target.Item is not { IsMounted: true } target)
+            if (target is not { IsMounted: true })
                 continue;
-            var e = new KeyEvent(held.Key, ModifierKeys.None, false);
+            var e = new KeyEvent(key, ModifierKeys.None, false);
             BubbleKey(target, ref e, down: false);
         }
 
@@ -167,15 +153,7 @@ public sealed partial class UiView
         MoveFocus(null, FocusCause.Pointer, visible: false);
     }
 
-    internal void QueueAutoFocus(Node node)
-    {
-        for (var i = 0; i < _autoFocus.Count; i++)
-        {
-            if (_autoFocus[i].Is(node))
-                return;
-        }
-        _autoFocus.Add(new Held<Node>(node));
-    }
+    internal void QueueAutoFocus(Node node) => Register(ref _autoFocus, node);
 
     void RunAutoFocus()
     {

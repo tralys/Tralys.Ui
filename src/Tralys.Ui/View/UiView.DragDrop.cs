@@ -79,20 +79,8 @@ public sealed partial class UiView
         }
         if (target is null)
             return;
-        var e = new DropEvent(
-            session.Data,
-            session.Allowed,
-            session.Allowed,
-            LocalPosition(target, session.Position),
-            session.Modifiers
-        )
-        {
-            Button = session.Button,
-        };
-        if (target.Interaction?.Props.OnDragOver is { IsEmpty: false } over)
-        {
-            over.Invoke(ref e);
-        }
+        var e = DropEventAt(target, session.Allowed);
+        target.Interaction?.Props.OnDragOver.Invoke(ref e);
         if (!session.Active || !session.Target.Is(target))
             return;
         session.Effect = e.Effect;
@@ -126,19 +114,25 @@ public sealed partial class UiView
         }
         session.Target = default;
         Light(target, false);
-        var e = new DropEvent(
+        var e = DropEventAt(target, session.Effect);
+        target.Interaction?.Props.OnDrop.Invoke(ref e);
+        if (session.Active)
+            EndDragDrop(e.Effect);
+    }
+
+    DropEvent DropEventAt(Node target, DragEffect effect)
+    {
+        var session = _dragDrop;
+        return new DropEvent(
             session.Data,
             session.Allowed,
-            session.Effect,
+            effect,
             LocalPosition(target, session.Position),
             session.Modifiers
         )
         {
             Button = session.Button,
         };
-        target.Interaction?.Props.OnDrop.Invoke(ref e);
-        if (session.Active)
-            EndDragDrop(e.Effect);
     }
 
     void CancelDragDrop()
@@ -161,7 +155,7 @@ public sealed partial class UiView
         {
             Light(target, false);
             if (target.IsMounted)
-                Invoke(target.Interaction?.Props.OnDragLeave ?? default);
+                target.Interaction?.Props.OnDragLeave.Invoke();
         }
         return !session.Active;
     }
@@ -179,7 +173,7 @@ public sealed partial class UiView
         session.OnDragEnd = default;
         session.Target = default;
         session.Changed();
-        Invoke(onDragEnd, effect);
+        onDragEnd.Invoke(effect);
     }
 
     void Light(Node target, bool on)

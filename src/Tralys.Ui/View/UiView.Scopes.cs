@@ -106,7 +106,8 @@ public sealed partial class UiView
         return false;
     }
 
-    bool FocusInside(Node node) => Focused is { } focused && node.IsAncestorOrSelfOf(focused);
+    internal bool FocusInside(Node node) =>
+        Focused is { } focused && node.IsAncestorOrSelfOf(focused);
 
     internal Node? FirstStop(Node within) =>
         IsStop(within) && CanFocus(within) ? within : FirstIn(within, within);

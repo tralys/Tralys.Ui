@@ -129,13 +129,7 @@ public sealed partial class UiView
     {
         for (var n = node; n is not null; n = n._parent)
         {
-            if (
-                !n.IsMounted
-                || n.Place.Hidden
-                || n.Place.Collapsed
-                || n.FaultHidden
-                || n.LayoutHidden
-            )
+            if (!n.IsMounted || n.Unshown)
                 return false;
         }
         return true;
@@ -197,13 +191,7 @@ public sealed partial class UiView
     {
         for (var child = parent._first; child is not null; child = child._next)
         {
-            if (
-                child.Place.Collapsed
-                || child.Place.Hidden
-                || child.FaultHidden
-                || child.LayoutHidden
-                || child.Kind == NodeKind.Layer
-            )
+            if (child.Unshown || child.Kind == NodeKind.Layer)
                 continue;
             if (child.Kind == NodeKind.Span)
                 continue;

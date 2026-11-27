@@ -117,13 +117,9 @@ public sealed partial class UiView
             Reuse(child, caller);
     }
 
-    internal void Report<T>(Callback<T> callback, T value) => Invoke(callback, value);
-
     internal void HandFocus(Node node, bool visible)
     {
         if (CanFocus(node))
             MoveFocus(node, FocusCause.Code, visible);
     }
-
-    internal bool HoldsFocus(Node row) => Focused is { } focused && row.IsAncestorOrSelfOf(focused);
 }

@@ -125,6 +125,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   inside it instead of widening the tabs.
 - A multi-column `VirtualList` takes the whole of a bounded cross size. Under an unbounded one it is
   `columns × (columnWidth or its widest cell)`.
+- Gamepad East cancels a running drag-and-drop before any handler, shortcut, action or layer hears it, as Escape
+  does.
 
 ### Fixed
 
@@ -154,6 +156,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - TRL3001 and TRL3204 passed a prop or observable property of a nullable struct that isn't `IEquatable<T>`, which
   boxes when compared, and TRL3006 passed a component's field-like event.
 - An anchor scrolled under a scroller's bars counted as shown, and a layer a scroller bounds reached under its bars.
+- A gamepad button's release went to the row its press went to even once that row was recycled for another item.
+- A canvas `HitTest` that called the view's `HitTest` threw off where the rest of that hit test looked for the layers
+  a box holds.
 
 ## [0.2.0] - 2026-11-24
 

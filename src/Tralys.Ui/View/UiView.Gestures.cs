@@ -60,6 +60,19 @@ public sealed partial class UiView
     static bool InContact(PointerState state) =>
         state.Pointer.Kind == PointerKind.Mouse ? state.Buttons != 0 : state.InContact;
 
+    static PointerEvent EventOf(
+        PointerState state,
+        PointerPhase phase,
+        MouseButton button,
+        TimeSpan time,
+        int clicks
+    ) =>
+        new(phase, state.Pointer, button, state.Modifiers, time, state.Position, clicks)
+        {
+            Buttons = HeldButtons(state),
+            IsInContact = InContact(state),
+        };
+
     static InputDevice DeviceOf(Pointer pointer) =>
         pointer.Kind == PointerKind.Touch ? InputDevice.Touch : InputDevice.KeyboardMouse;
 
@@ -99,13 +112,6 @@ public sealed partial class UiView
                 return true;
         }
         return false;
-    }
-
-    void HideFocusRing()
-    {
-        if (Focused is { } shown && (shown._states & InputStates.FocusVisible) != 0)
-            shown.SetStates(shown._states & ~InputStates.FocusVisible);
-        _focusVisible = false;
     }
 
     // Only a press can start an onDrag, while any button can carry dragData.
@@ -148,12 +154,7 @@ public sealed partial class UiView
             return false;
         var draggable = g.Draggable.Item;
         g.Draggable = default;
-        if (
-            draggable is not { IsMounted: true } node
-            || (node._states & InputStates.Disabled) != 0
-            || !Drawn(node)
-            || DragRunning()
-        )
+        if (draggable is not { IsMounted: true } node || !TakesInput(node) || DragRunning())
             return false;
         var captor = Live(state.Captor);
         if (
@@ -176,13 +177,7 @@ public sealed partial class UiView
                 return false;
             if (state.Pressing)
                 EndPress(state);
-            if (Live(state.Captor) is { } held)
-            {
-                Cancel(state, held);
-                if (Live(state.Captor) is { } still)
-                    SetCapturing(still, false);
-                state.Captor = default;
-            }
+            DropCaptor(state);
             BeginDragDrop(state, node, g.Data, g.Effects, g.Preview, g.OnDragEnd, g.Button);
             return true;
         }
@@ -212,7 +207,7 @@ public sealed partial class UiView
             g.Dragging = default;
             return;
         }
-        if (!g.DraggingDeparted && (node._states & InputStates.Disabled) == 0 && Drawn(node))
+        if (!g.DraggingDeparted && TakesInput(node))
             return;
         g.Dragging = default;
         g.DraggingDeparted = false;
@@ -285,30 +280,35 @@ public sealed partial class UiView
     // The buttons in lost came up without a release the view heard: their press, drag or pan ends without a click.
     void LoseButtons(PointerState state, int lost)
     {
+        if (LetGo(state, lost, lifted: false))
+            LetGoOfPressFocus();
+    }
+
+    bool LetGo(PointerState state, int lost, bool lifted)
+    {
         state.Buttons &= ~lost;
-        if ((lost & (1 << (int)MouseButton.Left)) != 0)
-            DropPan(state.Pointer);
-        if (DragDropDrives(state) && state.Buttons == 0)
-            CancelDragDrop();
         ref var g = ref state.Gesture;
-        if (!g.Dragging.IsEmpty && (lost & (1 << (int)g.Button)) != 0)
-            CancelGestureDrag(state);
+        if (!lifted)
+        {
+            if ((lost & (1 << (int)MouseButton.Left)) != 0)
+                DropPan(state.Pointer);
+            if (DragDropDrives(state) && state.Buttons == 0)
+                CancelDragDrop();
+            if (!g.Dragging.IsEmpty && (lost & (1 << (int)g.Button)) != 0)
+                CancelGestureDrag(state);
+        }
         var pressed = state.Pressing && (lost & (1 << (int)state.Press.Button)) != 0;
         if (pressed)
             EndPress(state);
         if (state.Buttons == 0)
         {
             g = default;
-            if (Live(state.Captor) is { } captor)
-            {
-                Cancel(state, captor);
-                if (Live(state.Captor) is { } still)
-                    SetCapturing(still, false);
-                state.Captor = default;
-            }
+            if (lifted)
+                SetCaptor(state, null);
+            else
+                DropCaptor(state);
         }
-        if (pressed)
-            LetGoOfPressFocus();
+        return pressed;
     }
 
     void LoseContact(PointerState state)
@@ -337,7 +337,7 @@ public sealed partial class UiView
             && owner.Interaction?.Props.OnLongPress is { IsEmpty: false } longPress
         )
         {
-            Invoke(longPress);
+            longPress.Invoke();
             ran = true;
         }
         else
@@ -356,25 +356,10 @@ public sealed partial class UiView
         return true;
     }
 
-    bool ContextMenu(PointerState state, Node target) =>
-        BubbleContextMenu(state, target, MouseButton.Right);
-
     bool BubbleContextMenu(PointerState state, Node from, MouseButton button)
     {
         var ran = false;
-        var e = new PointerEvent(
-            PointerPhase.Up,
-            state.Pointer,
-            button,
-            state.Modifiers,
-            Context.Now,
-            state.Position,
-            0
-        )
-        {
-            Buttons = HeldButtons(state),
-            IsInContact = InContact(state),
-        };
+        var e = EventOf(state, PointerPhase.Up, button, Context.Now, 0);
         for (var node = from; node is not null && !e.Stopped; node = node._parent)
         {
             if (
@@ -404,15 +389,10 @@ public sealed partial class UiView
                 || interaction.Props.OnDoubleClick.IsEmpty
             )
                 return false;
-            Invoke(interaction.Props.OnDoubleClick);
+            interaction.Props.OnDoubleClick.Invoke();
             return true;
         }
         return false;
-    }
-
-    void Invoke(Callback callback)
-    {
-        callback.Invoke();
     }
 
     void DepartedGestures(Node node)
@@ -448,25 +428,10 @@ public sealed partial class UiView
                 && !DragDropDrives(state)
             )
             {
-                var e = new PointerEvent(
-                    PointerPhase.Still,
-                    state.Pointer,
-                    default,
-                    state.Modifiers,
-                    now,
-                    state.Position,
-                    0
-                )
-                {
-                    Buttons = HeldButtons(state),
-                    IsInContact = InContact(state),
-                };
+                var e = EventOf(state, PointerPhase.Still, default, now, 0);
                 Bubble(state, hovered, ref e, PointerPhase.Still);
             }
         }
         RepeatDPad(now);
-        RunAutoFocus();
-        EnterModals();
-        SendSystemGestures();
     }
 }

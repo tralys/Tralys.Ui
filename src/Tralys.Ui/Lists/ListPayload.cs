@@ -998,7 +998,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         for (var i = 0; i < _loose.Count; i++)
         {
             var row = _loose[i];
-            if (_kept is null && View.HoldsFocus(row))
+            if (_kept is null && View.FocusInside(row))
             {
                 var host = HostOf(row);
                 if (host.At < 0)
@@ -1254,7 +1254,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     void ReplaceRow(Node row, int at)
     {
         HostOf(row).Stale = true;
-        if (View.HoldsFocus(row))
+        if (View.FocusInside(row))
         {
             _focus.Pending = KeyAt(at);
             _focus.Handoff = true;
@@ -1350,8 +1350,8 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             return;
         }
         Pick(row.Site.Key, e.Modifiers);
-        if (e.ClickCount == 2 && !pressable && !_props.OnAction.IsEmpty)
-            View.Report(_props.OnAction, row.Site.Key);
+        if (e.ClickCount == 2 && !pressable)
+            _props.OnAction.Invoke(row.Site.Key);
     }
 
     void PointerUp(ref PointerEvent e)
@@ -1431,7 +1431,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             if (same)
                 return;
         }
-        View.Report(_props.OnSelectionChange, new SelectionChange(action, key, anchor));
+        _props.OnSelectionChange.Invoke(new SelectionChange(action, key, anchor));
     }
 
     void KeyDown(ref KeyEvent e)
@@ -1510,7 +1510,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
                     || FocusedPressablePresses(byKeyboardEnter: !e.FromGamepad)
                 )
                     return;
-                View.Report(_props.OnAction, KeyAt(current));
+                _props.OnAction.Invoke(KeyAt(current));
                 Take(ref e);
                 return;
             case Key.A when control && !other && _props.SelectionMode == SelectionMode.Multiple:

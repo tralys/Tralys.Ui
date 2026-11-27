@@ -229,9 +229,7 @@ public sealed partial class UiView
         // Before its first render ends, a host's caller placement sits on no node yet.
         for (var n = host.Node; n is not null; n = n._parent)
         {
-            if (n.Host is { Placement: { Hidden: true } or { Collapsed: true } })
-                return false;
-            if (n.Place.Hidden || n.Place.Collapsed || n.FaultHidden || n.LayoutHidden)
+            if (n.Host is { Placement: { Hidden: true } or { Collapsed: true } } || n.Unshown)
                 return false;
         }
         return true;
@@ -417,11 +415,11 @@ public sealed partial class UiView
 
     static float Finite(float seconds) => float.IsFinite(seconds) ? MathF.Max(0f, seconds) : 0f;
 
-    internal static bool Shown(Node? node)
+    internal static bool Shown(Node? node, Node? within = null)
     {
-        for (var n = node; n is not null; n = n._parent)
+        for (var n = node; n is not null && n != within; n = n._parent)
         {
-            if (n.Place.Hidden || n.Place.Collapsed || n.FaultHidden || n.LayoutHidden)
+            if (n.Unshown)
                 return false;
         }
         return true;

@@ -35,36 +35,27 @@ public sealed partial class UiView
             && (hit.Interaction?.Props.IsPressable == true || CanFocus(hit));
     }
 
-    Vector2 _hitAt;
+    internal Node? HitAt(Vector2 point) => HitLayers(point) ?? HitChildren(_root, point, point);
 
-    internal Node? HitAt(Vector2 point)
-    {
-        _hitAt = point;
-        return HitLayers(point) ?? HitChildren(_root, point);
-    }
+    internal Node? PickAt(Vector2 point) =>
+        HitLayers(point, pick: true) ?? HitChildren(_root, point, point, pick: true);
 
-    internal Node? PickAt(Vector2 point)
-    {
-        _hitAt = point;
-        return HitLayers(point, pick: true) ?? HitChildren(_root, point, pick: true);
-    }
-
-    Node? HitChildren(Node parent, Vector2 point, bool pick = false)
+    Node? HitChildren(Node parent, Vector2 point, Vector2 viewPoint, bool pick = false)
     {
         var start = _ordered.Count;
         Ordered(parent);
         Node? hit = null;
         for (var i = _ordered.Count - 1; i >= start && hit is null; i--)
-            hit = Hit(_ordered[i], point, pick);
+            hit = Hit(_ordered[i], point, viewPoint, pick);
         _ordered.Truncate(start);
         return hit;
     }
 
-    Node? Hit(Node node, Vector2 point, bool pick = false)
+    Node? Hit(Node node, Vector2 point, Vector2 viewPoint, bool pick = false)
     {
         if (ExitingAbove(node))
             return null;
-        if (HoldsLayers(node) && HitLayers(_hitAt, pick, node) is { } held)
+        if (HoldsLayers(node) && HitLayers(viewPoint, pick, node) is { } held)
             return held;
         if (!Matrix3x2.Invert(LocalTransform(node), out var toLocal))
             return null;
@@ -72,7 +63,7 @@ public sealed partial class UiView
         var size = FrameSize(node);
         if (node.Layout.Overflow == Overflow.Visible || InClip(node, size, local))
         {
-            if (HitChildren(node, local + node.ScrollApplied, pick) is { } inner)
+            if (HitChildren(node, local + node.ScrollApplied, viewPoint, pick) is { } inner)
                 return inner;
         }
         // A layer that isn't positioned spans the view, so its root is picked only where it would take a hit.

@@ -42,6 +42,8 @@ public sealed partial class Node : Pooled
 
     internal InputStates Forced => Inherit.ForcedInside | ForcedByView | ForcedByScope;
 
+    internal bool Unshown => Place.Hidden || Place.Collapsed || FaultHidden || LayoutHidden;
+
     internal override bool HandleLive => IsMounted;
 
     public NodeKind Kind { get; }

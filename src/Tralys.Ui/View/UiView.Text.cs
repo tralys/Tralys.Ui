@@ -17,8 +17,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool TextInput(ReadOnlySpan<char> text)
     {
-        using var entered = Context.Enter();
-        BeforeInput();
+        using var entered = BeginInput();
         if (text.IsEmpty || _textBlocked)
             return false;
         var target = KeyReceiver();
@@ -31,10 +30,6 @@ public sealed partial class UiView
         !_windowInactive
         && Focused is { Payload: EditorPayload { CaretShown: true } } focused
         && Drawn(focused);
-
-    internal void Raise<T>(Callback<T> callback, T value) => Invoke(callback, value);
-
-    internal void Raise(Callback callback) => Invoke(callback);
 
     internal void Write(ObservableText text, ReadOnlySpan<char> value)
     {

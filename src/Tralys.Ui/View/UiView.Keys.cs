@@ -12,7 +12,7 @@ public sealed partial class UiView
     GamepadStyle _gamepadStyle;
     GamepadButton? _dpadHeld;
     TimeSpan _dpadDue;
-    ValueList<ButtonTarget> _buttonTargets;
+    Routes<GamepadButton> _buttonTargets;
 
     /// <summary>What the player last used: a key down, a mouse or pen moving, pressing or turning the wheel, a touch
     /// landing, a gamepad button, or a stick past its dead zone. A view starts at
@@ -49,20 +49,36 @@ public sealed partial class UiView
 
     internal Node? KeyReceiver() => (_windowInactive ? null : Focused) ?? ContentRoot();
 
-    bool AfterKeyDown(Key k, ModifierKeys m, bool repeat)
+    bool CancelsDragDrop(Key key)
     {
-        if (k == Key.Escape && DismissTopmostLayer())
+        if (key != Key.Escape || !_dragDrop.Active)
+            return false;
+        CancelDragDrop();
+        return true;
+    }
+
+    bool AfterDown(Chord chord, bool repeat)
+    {
+        var pad = chord.Button is not null;
+        var back = pad ? chord.Button == GamepadButton.East : chord.Key == Key.Escape;
+        if (back && !pad && DismissTopmostLayer())
             return true;
-        var chord = Chord.Of(k, m);
         if (RunShortcuts(chord, repeat))
             return true;
-        if (!repeat && RunActions(chord, null))
+        if (!repeat && RunActions(chord))
             return true;
+        if (back && pad && DismissTopmostLayer())
+            return true;
+        if (chord.Button is { } button)
+            return ArrowOf(button) is { } step && Context.DPadNavigates && ArrowNavigate(step);
+        var m = chord.Modifiers;
         if ((m & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return false;
-        if (k == Key.Tab)
+        if (chord.Key == Key.Tab)
             return TabNavigate(backward: (m & ModifierKeys.Shift) != 0);
-        return ArrowOf(k) is { } direction && Context.ArrowKeysNavigate && ArrowNavigate(direction);
+        return ArrowOf(chord.Key) is { } direction
+            && Context.ArrowKeysNavigate
+            && ArrowNavigate(direction);
     }
 
     static NavDirection? ArrowOf(Key key) =>
@@ -97,15 +113,15 @@ public sealed partial class UiView
             _ => Key.None,
         };
 
-    /// <summary>A gamepad button going down or up. It bubbles from the focused node as a gamepad event, then as the
-    /// key it stands for (the D-pad as arrows, <see cref="GamepadButton.South"/> as Enter and
-    /// <see cref="GamepadButton.East"/> as Escape); then shortcuts and actions see the button itself, East dismisses
-    /// or cancels a drag-and-drop, and the D-pad navigates. A held D-pad repeats.</summary>
+    /// <summary>A gamepad button going down or up. <see cref="GamepadButton.East"/> going down cancels a running
+    /// drag-and-drop, as Escape does, before anything hears it. Else it bubbles from the focused node as a gamepad
+    /// event, then as the key it stands for (the D-pad as arrows, <see cref="GamepadButton.South"/> as Enter and East
+    /// as Escape); then shortcuts and actions see the button itself, East dismisses, and the D-pad navigates. A held
+    /// D-pad repeats.</summary>
     /// <returns>Whether the UI took it.</returns>
     public bool Gamepad(GamepadButton b, bool down)
     {
-        using var entered = Context.Enter();
-        BeforeInput();
+        using var entered = BeginInput();
         if (!down)
             return GamepadUp(b);
         UseDevice(InputDevice.Gamepad);
@@ -120,11 +136,13 @@ public sealed partial class UiView
 
     bool GamepadDown(GamepadButton b, bool repeat)
     {
+        if (CancelsDragDrop(KeyOf(b)))
+            return true;
         var target = KeyReceiver();
         if (target is null)
             return false;
         if (!repeat)
-            ButtonWentTo(b, target);
+            _buttonTargets.Went(b, target);
         var pad = new GamepadEvent(b, isDown: true, repeat);
         BubbleGamepad(target, ref pad);
         if (pad.Prevented)
@@ -138,30 +156,14 @@ public sealed partial class UiView
                 return true;
             taken |= e.Stopped;
         }
-        if (RunShortcuts(Chord.Of(b), repeat))
-            return true;
-        if (!repeat && RunActions(default, b))
-            return true;
-        if (b == GamepadButton.East)
-        {
-            if (DismissTopmostLayer())
-                return true;
-            if (_dragDrop.Active)
-            {
-                CancelDragDrop();
-                return true;
-            }
-        }
-        if (ArrowOf(b) is { } direction && Context.DPadNavigates && ArrowNavigate(direction))
-            return true;
-        return taken;
+        return AfterDown(Chord.Of(b), repeat) || taken;
     }
 
     bool GamepadUp(GamepadButton b)
     {
         if (_dpadHeld == b)
             _dpadHeld = null;
-        if (TakeButtonTarget(b) is not { IsMounted: true } target)
+        if (_buttonTargets.Take(b) is not { IsMounted: true } target)
             return false;
         var pad = new GamepadEvent(b, isDown: false, isRepeat: false);
         BubbleGamepad(target, ref pad);
@@ -179,8 +181,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool Stick(GamepadStick s, Vector2 value)
     {
-        using var entered = Context.Enter();
-        BeforeInput();
+        using var entered = BeginInput();
         if (value.LengthSquared() > StickDeadZone * StickDeadZone)
             UseDevice(InputDevice.Gamepad);
         if (KeyReceiver() is not { } target)
@@ -194,9 +195,8 @@ public sealed partial class UiView
     {
         for (var node = target; node is not null && !e.Stopped; node = node._parent)
         {
-            if (node.Interaction is not { } interaction || interaction.Props.OnGamepad.IsEmpty)
-                continue;
-            interaction.Props.OnGamepad.Invoke(ref e);
+            if (node.Interaction is { } interaction)
+                interaction.Props.OnGamepad.Invoke(ref e);
         }
     }
 
@@ -207,36 +207,55 @@ public sealed partial class UiView
         _dpadDue += DPadInterval;
         if (_dpadDue <= now)
             _dpadDue = now + DPadInterval;
-        DeliverNotices();
-        ValidateFocus();
+        Revalidate();
         GamepadDown(held, repeat: true);
     }
 
-    void ButtonWentTo(GamepadButton button, Node target)
+    struct Routes<TKey>
+        where TKey : struct, Enum
     {
-        for (var i = 0; i < _buttonTargets.Count; i++)
+        ValueList<Route> _routes;
+
+        public void Went(TKey key, Node target)
         {
-            if (_buttonTargets[i].Button == button)
+            for (var i = 0; i < _routes.Count; i++)
             {
-                _buttonTargets[i] = new ButtonTarget(button, target);
-                return;
+                if (EqualityComparer<TKey>.Default.Equals(_routes[i].Key, key))
+                {
+                    _routes[i] = new Route(key, new Held<Node>(target));
+                    return;
+                }
             }
+            _routes.Add(new Route(key, new Held<Node>(target)));
         }
-        _buttonTargets.Add(new ButtonTarget(button, target));
-    }
 
-    Node? TakeButtonTarget(GamepadButton button)
-    {
-        for (var i = 0; i < _buttonTargets.Count; i++)
+        public Node? Take(TKey key)
         {
-            if (_buttonTargets[i].Button != button)
-                continue;
-            var target = _buttonTargets[i].Target;
-            _buttonTargets.RemoveAtSwap(i);
-            return target;
+            for (var i = 0; i < _routes.Count; i++)
+            {
+                if (!EqualityComparer<TKey>.Default.Equals(_routes[i].Key, key))
+                    continue;
+                var target = _routes[i].Target.Item;
+                _routes.RemoveAtSwap(i);
+                return target;
+            }
+            return null;
         }
-        return null;
-    }
 
-    readonly record struct ButtonTarget(GamepadButton Button, Node Target);
+        public bool TakeLast(out TKey key, out Node? target)
+        {
+            if (_routes.Count == 0)
+            {
+                key = default;
+                target = null;
+                return false;
+            }
+            var route = _routes.Pop();
+            key = route.Key;
+            target = route.Target.Item;
+            return true;
+        }
+
+        readonly record struct Route(TKey Key, Held<Node> Target);
+    }
 }

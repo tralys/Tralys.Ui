@@ -359,7 +359,7 @@ public sealed partial class UiView
                 || (payload.Bounded && !payload.Area.Contains(point))
             )
                 continue;
-            if (Hit(layer, point, pick) is { } hit)
+            if (Hit(layer, point, point, pick) is { } hit)
                 return hit;
         }
         return null;
