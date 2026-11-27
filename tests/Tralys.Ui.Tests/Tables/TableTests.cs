@@ -278,8 +278,6 @@ public sealed class TableTests
         var held = driver.Hold(Header(driver, "Name"));
         held.MoveBy(new Vector2(role.X + role.Width * 0.75f - held.Position.X, 0f));
         var line = DropLine(driver);
-        var lineAt = line?.ViewBounds;
-        var lineColor = line?.Visual.Background;
         held.Release();
         var once = Headers(driver);
         var aliceAt =
@@ -299,8 +297,8 @@ public sealed class TableTests
             .That(once)
             .IsEquivalentTo(["Role", "Name", "Level"], CollectionOrdering.Matching);
         await Assert.That(aliceAt).IsEqualTo(6f);
-        await Assert.That(lineAt?.X + lineAt?.Width / 2f).IsEqualTo(role.Right);
-        await Assert.That(lineColor).IsEqualTo(Dark(ColorToken.BorderAccent));
+        await Assert.That(line?.X).IsEqualTo(role.Right);
+        await Assert.That(line?.Color).IsEqualTo(Drawn(Themes.Dark.Color(ColorToken.BorderAccent)));
         await Assert
             .That(toEnd)
             .IsEquivalentTo(["Name", "Level", "Role"], CollectionOrdering.Matching);

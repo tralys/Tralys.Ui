@@ -22,9 +22,6 @@ public sealed class ActionPrompt : Component<ActionPromptProps>
 {
     protected override void Render(Ui ui, in ActionPromptProps p)
     {
-        var prompt = ui.Remember(static () => new Prompt());
-        prompt.Action = p.Action;
-        ui.Effect(prompt, 0, static (m, _, cx) => m.View = cx.View);
         var runs = p.Action.Name is not null;
         using (
             ui.Box(
@@ -32,7 +29,9 @@ public sealed class ActionPrompt : Component<ActionPromptProps>
                 gap: 8f,
                 cursor: runs ? Cursors.Hand : null,
                 focusable: false,
-                onClick: runs ? prompt.Run : default
+                onClick: runs
+                    ? Callback.Of(ui.Self(p), static h => h.View?.RunAction(h.Props.Action))
+                    : default
             )
         )
         {
@@ -44,15 +43,5 @@ public sealed class ActionPrompt : Component<ActionPromptProps>
                 fontWeight: t.Weight(WeightToken.Interface)
             );
         }
-    }
-
-    [FramePath]
-    sealed class Prompt
-    {
-        internal readonly Callback Run;
-        internal UiAction Action;
-        internal UiView? View;
-
-        public Prompt() => Run = Callback.Of(this, static m => m.View?.RunAction(m.Action));
     }
 }

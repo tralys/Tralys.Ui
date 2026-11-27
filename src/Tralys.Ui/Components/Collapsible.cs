@@ -49,10 +49,8 @@ public sealed class Collapsible : Component<CollapsibleProps>
     protected override void Render(Ui ui, in CollapsibleProps p)
     {
         var t = ui.Theme;
-        var disclosure = ui.Remember(ui.State(p.DefaultOpen), static own => new Disclosure(own));
-        disclosure.Open = p.Open;
-        disclosure.OnOpenChange = p.OnOpenChange;
-        var open = p.Open ?? disclosure.Own.Value;
+        var disclosure = ui.Model<Disclosure>();
+        var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange);
         var shown = ui.Animate(
             open ? 1f : 0f,
             t.Motion(DurationToken.Disclosure, EasingToken.Settle)

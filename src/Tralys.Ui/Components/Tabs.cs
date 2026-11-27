@@ -78,8 +78,8 @@ public readonly record struct TabsProps
 
 public readonly record struct TabsListProps
 {
-    /// <summary>The handle the strip's sideways scroll is read and requested through, as a scroll area's; its own when
-    /// null.</summary>
+    /// <summary>The handle the strip's sideways scroll is read and requested through, as a scroll area's; its own while
+    /// it is none.</summary>
     public ScrollHandle Scroll { get; init; }
 
     public Callback<ScrollChange> OnScrollChange { get; init; }
@@ -158,29 +158,15 @@ public sealed class Tabs : Component<TabsProps>
     protected override void Render(Ui ui, in TabsProps p)
     {
         var t = ui.Theme;
-        var model = ui.Remember(
-            (
-                Own: ui.State(p.DefaultValue),
-                Version: ui.State(0),
-                Seam: ui.State<TabSeam>(default),
-                Root: ui.Ref(),
-                List: ui.Ref()
-            ),
-            static hooks => new TabsModel(
-                hooks.Own,
-                hooks.Version,
-                hooks.Seam,
-                hooks.Root,
-                hooks.List
-            )
-        );
-        model.Props = p;
+        var model = ui.Model<TabsModel>();
+        var own = ui.State(p.DefaultValue);
+        var seam = ui.State<TabSeam>(default);
+        model.Bind(p, own, ui.State(0), seam, ui.Ref(), ui.Ref());
         model.Join(p.DragGroup);
-        ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
-        ui.Effect(model, model.Losses, static (m, _, _) => m.ReportLost());
+        ui.Effect(model, model.Data.Losses, static (m, _, _) => m.ReportLost());
         var selected = p.Value is { IsKeyed: false }
             ? model.ResolveNone()
-            : model.Resolve(p.Value ?? model.Own.Value);
+            : model.Resolve(p.Value ?? own.Value);
         ui.Provide(
             Context,
             new TabsContext(
@@ -192,7 +178,7 @@ public sealed class Tabs : Component<TabsProps>
                 p.ActivationMode
             )
         );
-        var seam = model.Seam.Value;
+        var line = seam.Value;
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -208,9 +194,9 @@ public sealed class Tabs : Component<TabsProps>
         {
             using (ui.Box(direction: Direction.Column, grow: 1, minWidth: 0f, minHeight: 0f))
                 ui.Children();
-            if (seam.Shown)
+            if (line.Shown)
                 ui.Canvas(
-                    state: new SeamLook(seam, t.Color(ColorToken.BorderAccent)),
+                    state: new SeamLook(line, t.Color(ColorToken.BorderAccent)),
                     draw: SeamLook.Draw,
                     position: Position.Absolute,
                     left: 0f,
@@ -287,9 +273,8 @@ public sealed class Tabs : Component<TabsProps>
             var c = ui.Use(Context);
             var t = ui.Theme;
             var m = t.Metrics(c.Size);
-            var tab = ui.Remember(c.Model, static model => new TabEntry(model));
-            tab.Value = p.Value;
-            tab.Ref = ui.Ref();
+            var tab = ui.Model<TabsModel?, TabEntry>(c.Model);
+            tab.Bind(c.Model, p.Value, ui.Ref());
             var enclosed = c.Variant == TabsVariant.Enclosed;
             var selected = p.Value.IsKeyed && c.Selected == p.Value;
             var hovered = ui.IsHovered;

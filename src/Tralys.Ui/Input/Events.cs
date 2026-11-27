@@ -112,4 +112,12 @@ public ref struct KeyEvent
 
     /// <summary>Marks the key taken and skips its default action.</summary>
     public void PreventDefault() => Prevented = true;
+
+    /// <summary>Takes the key: it bubbles no further and skips its default action, as
+    /// <see cref="StopPropagation"/> and <see cref="PreventDefault"/> together.</summary>
+    public void Take()
+    {
+        Stopped = true;
+        Prevented = true;
+    }
 }

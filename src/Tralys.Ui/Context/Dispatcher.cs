@@ -142,3 +142,27 @@ public sealed class Dispatcher : IUiDispatcher
         public override void Run() => action(state);
     }
 }
+
+[FramePath]
+internal struct DueTick
+{
+    TimeSpan _at;
+    bool _posted;
+
+    public void Post(UiContext context, TimeSpan at, in Callback tick)
+    {
+        if (_posted && _at <= at)
+            return;
+        _posted = true;
+        _at = at;
+        context.Dispatcher.PostAt(at, tick);
+    }
+
+    public bool Take(UiContext context)
+    {
+        if (!_posted || context.Now < _at)
+            return false;
+        _posted = false;
+        return true;
+    }
+}

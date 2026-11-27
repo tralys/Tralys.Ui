@@ -363,8 +363,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
                 view.QueueReconcile(this);
         }
         ReportSelection();
-        if (!Props.OnEdit.IsEmpty)
-            view.Raise(Props.OnEdit);
+        Props.OnEdit.Invoke();
     }
 
     void TextChanged()
@@ -411,8 +410,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
             return;
         _shownCaret = Editor.Caret;
         _shownAnchor = Editor.Anchor;
-        if (!Props.OnSelectionChange.IsEmpty)
-            Live.Raise(Props.OnSelectionChange, new TextSelection(_shownAnchor, _shownCaret));
+        Props.OnSelectionChange.Invoke(new TextSelection(_shownAnchor, _shownCaret));
     }
 
     internal void Commit()
@@ -420,8 +418,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         if (!_commitPending)
             return;
         _commitPending = false;
-        if (!Props.OnCommit.IsEmpty)
-            Live.Raise(Props.OnCommit);
+        Props.OnCommit.Invoke();
     }
 
     void RestartBlink()
@@ -538,7 +535,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
             if (Props.OnEscape.IsEmpty)
                 return false;
             Commit();
-            Live.Raise(Props.OnEscape);
+            Props.OnEscape.Invoke();
             return true;
         }
         if (key == Key.Enter)
@@ -546,6 +543,8 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         if ((modifiers & (ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return false;
 
+        if (EditCommands.Of(key, modifiers, out var command))
+            return Perform(command);
         var control = (modifiers & ModifierKeys.Control) != 0;
         var shift = (modifiers & ModifierKeys.Shift) != 0;
         switch (key)
@@ -578,17 +577,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
                 return Perform(EditCommand.Copy);
             case Key.Insert when shift && !control:
                 return Perform(EditCommand.Paste);
-            case Key.X when control && !shift:
-                return Perform(EditCommand.Cut);
-            case Key.C when control && !shift:
-                return Perform(EditCommand.Copy);
-            case Key.V when control && !shift:
-                return Perform(EditCommand.Paste);
-            case Key.A when control && !shift:
-                return Perform(EditCommand.SelectAll);
-            case Key.Z when control:
-                return Perform(shift ? EditCommand.Redo : EditCommand.Undo);
-            case Key.Y when control && !shift:
+            case Key.Z when control && shift:
                 return Perform(EditCommand.Redo);
             default:
                 return false;
@@ -604,7 +593,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         Commit();
         if (!Props.OnSubmit.IsEmpty)
         {
-            Live.Raise(Props.OnSubmit);
+            Props.OnSubmit.Invoke();
             return true;
         }
         if (!Props.Multiline)

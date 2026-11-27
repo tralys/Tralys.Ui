@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
@@ -125,7 +124,7 @@ public readonly record struct TableProps<TItem>
     /// <summary>How each row draws where it differs from the rest: a band under it, a dimmed opacity.</summary>
     public Func<TItem, TableRowLook>? RowLook { get; init; }
 
-    /// <summary>The rows' scroll position; the table's own when null.</summary>
+    /// <summary>The rows' scroll position; the table's own while it is none.</summary>
     public ScrollHandle Scroll { get; init; }
 
     /// <summary>Builds every row, however many the viewport shows, as a short table sized to its rows does.</summary>
@@ -168,12 +167,7 @@ public readonly record struct TableRowProps<TItem>
     public bool Disabled { get; init; }
 }
 
-internal readonly record struct TableContext(
-    TableLayout? Layout,
-    int Version,
-    int Rows,
-    float Gutter
-);
+internal readonly record struct TableContext(TableLayout? Layout, int Version, float Gutter);
 
 /// <summary>A <see cref="Table{TItem}"/>'s context key and parts.</summary>
 public static partial class Table
@@ -196,10 +190,7 @@ public static partial class Table
             var c = ui.Use(Context);
             var layout = c.Layout;
             var t = ui.Theme;
-            var drop = ui.State<DropLine>(default);
-            if (layout is not null)
-                layout.Drop = drop;
-            var line = drop.Value;
+            var line = layout?.Data.Drop.Value ?? default;
             var disabled = ui.IsDisabled;
             using (
                 ui.Box(
@@ -213,7 +204,7 @@ public static partial class Table
                     fontWeight: t.Weight(WeightToken.Interface),
                     onDrag: layout?.HeaderDrag ?? default,
                     onWheel: layout?.HeaderWheel ?? default,
-                    nodeRef: layout?.HeaderRow ?? default
+                    nodeRef: layout?.Data.HeaderRow ?? default
                 )
             )
             {
@@ -222,7 +213,7 @@ public static partial class Table
                 {
                     var at = layout?.ColumnAt(shown) ?? shown;
                     var column = columns[at];
-                    var sorts = layout is { Sorts: true } && column.SortKey.IsKeyed;
+                    var sorts = layout is { Data.Sorts: true } && column.SortKey.IsKeyed;
                     var size = TableLayout.SizeOf(layout, at, column.Width, column.Fill);
                     ui.TableHeaderCell(
                         index: at,
@@ -245,17 +236,16 @@ public static partial class Table
                     );
                 }
                 if (line.Shown)
-                    using (
-                        ui.Box(
-                            width: DropLine.Width,
-                            background: t.Color(ColorToken.BorderAccent),
-                            pointerEvents: PointerEvents.None,
-                            position: Position.Absolute,
-                            left: line.X - DropLine.Width / 2f,
-                            top: 0f,
-                            bottom: 0f
-                        )
-                    ) { }
+                    ui.Canvas(
+                        state: new ReorderLineLook(line, t.Color(ColorToken.BorderAccent)),
+                        draw: ReorderLineLook.Draw,
+                        position: Position.Absolute,
+                        left: 0f,
+                        top: 0f,
+                        right: 0f,
+                        bottom: 0f,
+                        pointerEvents: PointerEvents.None
+                    );
             }
         }
     }
@@ -272,16 +262,15 @@ public static partial class Table
             var layout = c.Layout;
             var t = ui.Theme;
             var m = t.Metrics(p.Size ?? ComponentSize.Sm);
-            var selected = ui.IsSelected;
-            var lit = ui.Animate(
-                selected ? t.Color(ComponentColor.RowBgSelected)
-                : ui.IsHovered ? t.Color(ColorToken.StateHover)
-                : default
+            var paint = RowPaint.Of(
+                t,
+                ui.IsSelected,
+                filled: true,
+                pressed: false,
+                lit: ui.IsHovered,
+                disabled: ui.IsDisabled
             );
-            var color =
-                ui.IsDisabled ? t.Color(ColorToken.FgDisabled)
-                : selected ? t.Color(ColorToken.FgAccent)
-                : default(Paint);
+            var lit = ui.Animate(paint.Fill.Color);
             var full = p.IsFullRow is { } spans && spans(p.Item);
             using (
                 ui.Box(
@@ -290,7 +279,7 @@ public static partial class Table
                     radius: t.Radius(RadiusToken.Md),
                     background: lit.A > 0 || !p.Look.Background.IsVisible ? lit : p.Look.Background,
                     opacity: p.Look.Opacity,
-                    color: color,
+                    color: paint.Text,
                     fontSize: m.FontSize,
                     fontWeight: t.Weight(WeightToken.Interface)
                 )
@@ -400,11 +389,6 @@ internal readonly record struct TableRowShape<TItem>(
     Func<TItem, TableRowLook>? RowLook
 );
 
-internal readonly record struct DropLine(bool Shown, float X)
-{
-    public const float Width = 2f;
-}
-
 /// <summary>A scrolling table of <see cref="TableProps{TItem}.Items"/>, a row each, under a header row of its
 /// <see cref="TableProps{TItem}.Columns"/>. Given a height, or grown by its caller from <c>basis: 0</c>, it builds only
 /// the rows in view, reused as it scrolls; with neither it stands as tall as all its rows, and builds them all to
@@ -425,41 +409,48 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
         var columns = p.Columns ?? throw Missing(nameof(p.Columns));
         var t = ui.Theme;
-        var model = ui.Remember(
-            (
-                Emptied: ui.State(0),
-                Version: ui.State(0),
-                Own: ui.ScrollHandle(),
-                Sideways: ui.ScrollHandle(),
-                HeaderRow: ui.Ref()
-            ),
-            static hooks => new TableModel<TItem>(
-                hooks.Emptied,
-                new TableLayout(hooks.Version, hooks.Own, hooks.Sideways, hooks.HeaderRow)
+        var model = ui.Model<TableModel<TItem>>();
+        var layout = ui.Model<TableLayout>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Emptied = ui.State(0);
+        model.Listen(items);
+        var own = ui.ScrollHandle();
+        var rows = p.Scroll.IsNone ? own : p.Scroll;
+        var sideways = ui.ScrollHandle();
+        var scrollsSideways = p.ScrollsSideways ?? true;
+        var version = ui.State(0);
+        var headerRow = ui.Ref();
+        layout.Bind(
+            version,
+            ui.State<ReorderLine>(default),
+            rows,
+            sideways,
+            headerRow,
+            model.SortClicked,
+            sorts: !p.OnSortChange.IsEmpty,
+            reorderable: p.Reorderable ?? true,
+            resizable: p.Resizable,
+            scrollsSideways: scrollsSideways
+        );
+        layout.Sync(columns);
+        var sidewaysBar = scrollsSideways ? p.HorizontalScrollbar : ScrollbarVisibility.Disabled;
+        var bars = ListBars.Of(rows, p.VerticalScrollbar, sideways, sidewaysBar);
+        ui.Provide(Table.Context, new TableContext(layout, version.Value, bars.Beside));
+        ui.Provide(
+            TableModel<TItem>.Rows,
+            new TableRowShape<TItem>(
+                p.Columns,
+                p.Size,
+                p.FullRow,
+                p.IsFullRow,
+                p.FullRowInset,
+                p.IsRowDisabled,
+                p.RowLook
             )
         );
-        model.Host = ui.Self(p);
-        model.Listen(items);
-        model.Choose(p.Selectable ? p.Value : default);
-        var layout = model.Layout;
-        layout.Rows = p.Scroll.IsNone ? layout.Own : p.Scroll;
-        layout.Sync(columns);
-        layout.Sorts = !p.OnSortChange.IsEmpty;
-        layout.Reorderable = p.Reorderable ?? true;
-        layout.Resizable = p.Resizable;
-        layout.ScrollsSideways = p.ScrollsSideways ?? true;
-        layout.OnSort = model.SortClicked;
-        var rows = layout.Rows;
-        var sideways = p.ScrollsSideways ?? true;
-        var sidewaysBar = sideways ? p.HorizontalScrollbar : ScrollbarVisibility.Disabled;
-        var bar = ListBarParts.Space(rows, p.VerticalScrollbar);
-        var under = ListBarParts.SidewaysSpace(layout.Sideways, sidewaysBar);
-        ui.Provide(
-            Table.Context,
-            new TableContext(layout, layout.Version.Value, model.RowsVersion(p), bar)
-        );
         var m = t.Metrics(p.Size ?? ComponentSize.Sm);
-        var across = sideways ? Length.Auto : Length.Full;
+        var across = scrollsSideways ? Length.Auto : Length.Full;
         using (ui.Box(direction: Direction.Column, width: p.Width, height: p.Height))
         {
             using (
@@ -467,7 +458,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                     direction: Direction.Column,
                     grow: 1f,
                     overflow: Overflow.ScrollX,
-                    scroll: layout.Sideways,
+                    scroll: sideways,
                     gutter: ListBarParts.SidewaysGutterFor(sidewaysBar),
                     panning: Panning.HorizontalOnly
                 )
@@ -476,7 +467,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                 using (
                     ui.Box(
                         direction: Direction.Column,
-                        overflow: sideways ? Overflow.Visible : Overflow.Clip,
+                        overflow: scrollsSideways ? Overflow.Visible : Overflow.Clip,
                         width: across,
                         minWidth: Length.Full
                     )
@@ -488,9 +479,9 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                     row: model.Row,
                     rowHeight: m.Height,
                     realizeAll: p.RealizeAll,
-                    scroll: layout.Rows,
+                    scroll: rows,
                     selectionMode: p.Selectable ? SelectionMode.Single : SelectionMode.None,
-                    selection: model,
+                    selection: model.Selection.Of(p.Selectable ? p.Value : default),
                     onSelectionChange: model.Selected,
                     onAction: p.OnRowActivate,
                     gutter: ListBarParts.GutterFor(p.VerticalScrollbar),
@@ -502,10 +493,10 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
             ui.ListBar(
                 scroll: rows,
                 visibility: p.VerticalScrollbar,
-                top: layout.HeaderRow.Size.Height,
-                bottom: under
+                top: headerRow.Size.Height,
+                bottom: bars.Under
             );
-            ui.SidewaysListBar(scroll: layout.Sideways, visibility: sidewaysBar, right: bar);
+            ui.SidewaysListBar(scroll: sideways, visibility: sidewaysBar, right: bars.Beside);
             if (items.Count == 0 && !p.EmptyText.IsNull)
                 using (
                     ui.Box(
@@ -527,131 +518,64 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
 }
 
 [FramePath]
-internal sealed class TableModel<TItem> : ISelection, IObservable, IItemsSourceListener, IDisposable
+internal sealed class TableModel<TItem> : UiModel<TableModel<TItem>.Values>, IItemsSourceListener
 {
-    internal readonly TableLayout Layout;
-    internal readonly Slot<TItem> Row;
-    internal readonly Callback<SelectionChange> Selected;
-    internal readonly Callback<UiKey> SortClicked;
-    internal Host<TableProps<TItem>> Host;
-    internal readonly State<int> Emptied;
-    IItemsSource<TItem>? _items;
-    bool _empty;
-    UiKey _value;
-    int _version;
-    ObserverSet _observers;
-    TableRowShape<TItem> _rowShape;
-    int _rowsVersion;
+    internal static readonly ContextKey<TableRowShape<TItem>> Rows = new("Table.Rows", default);
 
-    public TableModel(State<int> emptied, TableLayout layout)
-    {
-        Emptied = emptied;
-        Layout = layout;
-        Row = Slot<TItem>.Of(
+    internal readonly ShownKey Selection = new();
+
+    internal Slot<TItem> Row =>
+        Slot<TItem>.Of(
             this,
-            static (ui, m, item, index) =>
+            static (ui, _, item, index) =>
             {
-                // The list renders a row again only for its own item; this read also renders it as the table's columns change.
-                _ = ui.Use(Table.Context);
-                ref readonly var p = ref m.Host.Props;
+                var shape = ui.Use(Rows);
                 ui.TableRow(
                     item: item,
                     index: index,
-                    columns: p.Columns,
-                    size: p.Size,
-                    fullRow: p.FullRow,
-                    isFullRow: p.IsFullRow,
-                    fullRowInset: p.FullRowInset,
-                    look: p.RowLook is { } look ? look(item) : default,
-                    disabled: p.IsRowDisabled is { } disabled && disabled(item)
+                    columns: shape.Columns,
+                    size: shape.Size,
+                    fullRow: shape.FullRow,
+                    isFullRow: shape.IsFullRow,
+                    fullRowInset: shape.FullRowInset,
+                    look: shape.RowLook is { } look ? look(item) : default,
+                    disabled: shape.IsRowDisabled is { } disabled && disabled(item)
                 );
             }
         );
-        Selected = Callback<SelectionChange>.Of(this, static (m, change) => m.Select(change));
-        SortClicked = Callback<UiKey>.Of(this, static (m, key) => m.SortBy(key));
-    }
 
-    public ref ObserverSet Observers => ref _observers;
+    internal Callback<SelectionChange> Selected =>
+        Callback<SelectionChange>.Of(this, static (m, change) => m.Select(change));
 
-    public int Version
-    {
-        get
-        {
-            Observation.Read(this, 0);
-            return _version;
-        }
-    }
-
-    public bool Contains(UiKey key)
-    {
-        Observation.Read(this, 0);
-        return _value.IsKeyed && key == _value;
-    }
-
-    /// <summary>Moves on whenever what every row renders from changes, since the list re-renders a row only for its
-    /// own item.</summary>
-    internal int RowsVersion(in TableProps<TItem> p)
-    {
-        var shape = new TableRowShape<TItem>(
-            p.Columns,
-            p.Size,
-            p.FullRow,
-            p.IsFullRow,
-            p.FullRowInset,
-            p.IsRowDisabled,
-            p.RowLook
-        );
-        if (shape != _rowShape)
-        {
-            _rowShape = shape;
-            _rowsVersion++;
-        }
-        return _rowsVersion;
-    }
-
-    internal void Choose(UiKey value)
-    {
-        if (value == _value)
-            return;
-        _value = value;
-        _version++;
-        _observers.Notify(this, 0);
-    }
+    internal Callback<UiKey> SortClicked =>
+        Callback<UiKey>.Of(this, static (m, key) => m.SortBy(key));
 
     internal void Listen(IItemsSource<TItem> items)
     {
-        if (ReferenceEquals(items, _items))
-            return;
-        _items?.RemoveListener(this);
-        _items = items;
-        _empty = items.Count == 0;
-        items.AddListener(this);
+        ref var d = ref Data;
+        if (d.Items.Switch(items, this))
+            d.Empty = items.Count == 0;
     }
 
     void IItemsSourceListener.OnItemsChanged(IItemsSource source, in ItemsChange change)
     {
-        if (!ReferenceEquals(source, _items) || (source.Count == 0) == _empty)
+        ref var d = ref Data;
+        if (!ReferenceEquals(source, d.Items.Source) || (source.Count == 0) == d.Empty)
             return;
-        _empty = !_empty;
-        Emptied.Value = Emptied.Peek + 1;
+        d.Empty = !d.Empty;
+        d.Emptied.Value = d.Emptied.Peek + 1;
     }
 
-    void Select(SelectionChange change)
+    void Select(in SelectionChange change)
     {
-        ref readonly var p = ref Host.Props;
-        var key = change.Action switch
-        {
-            SelectionAction.Replace or SelectionAction.Toggle or SelectionAction.Range =>
-                change.Key,
-            _ => default,
-        };
-        if (key != p.Value)
-            p.OnValueChange.Invoke(key);
+        ref readonly var p = ref Data.Host.Props;
+        if (ListPicks.Picks(change, p.Value))
+            p.OnValueChange.Invoke(change.Key);
     }
 
     void SortBy(UiKey key)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Data.Host.Props;
         var direction = p.Sort.Key == key ? p.Sort.Direction : SortDirection.None;
         direction = direction switch
         {
@@ -662,9 +586,13 @@ internal sealed class TableModel<TItem> : ISelection, IObservable, IItemsSourceL
         p.OnSortChange.Invoke(new TableSort(key, direction));
     }
 
-    public void Dispose()
+    protected override void Reset() => Data.Items.Switch(null, this);
+
+    internal struct Values
     {
-        _items?.RemoveListener(this);
-        _items = null;
+        public Host<TableProps<TItem>> Host;
+        public State<int> Emptied;
+        public ItemsSubscription Items;
+        public bool Empty;
     }
 }

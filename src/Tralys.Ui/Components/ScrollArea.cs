@@ -21,7 +21,7 @@ public enum ScrollbarVisibility : byte
 
 public readonly record struct ScrollAreaProps
 {
-    /// <summary>The handle its offset is read and requested through; its own when null.</summary>
+    /// <summary>The handle its offset is read and requested through; its own while it is none.</summary>
     public ScrollHandle Scroll { get; init; }
 
     public ScrollbarVisibility Horizontal { get; init; }
@@ -75,7 +75,6 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
     protected override void Render(Ui ui, in ScrollAreaProps p)
     {
         var handle = p.Scroll.IsNone ? ui.ScrollHandle() : p.Scroll;
-        var shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing;
         var acrossX = p.Horizontal != ScrollbarVisibility.Disabled;
         var acrossY = p.Vertical != ScrollbarVisibility.Disabled;
         var overflow =
@@ -83,8 +82,7 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
             : acrossX ? Overflow.ScrollX
             : acrossY ? Overflow.ScrollY
             : Overflow.Clip;
-        var beside = ScrollAreaBar.Shows(handle, p.Vertical, vertical: true);
-        var under = ScrollAreaBar.Shows(handle, p.Horizontal, vertical: false);
+        var bars = ListBars.Of(handle, p.Vertical, handle, p.Horizontal);
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -104,11 +102,7 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
                     direction: Direction.Column,
                     overflow: overflow,
                     scroll: handle,
-                    gutter: new ScrollGutter(
-                        ScrollAreaBar.Space,
-                        ScrollAreaBar.Kept(p.Vertical),
-                        ScrollAreaBar.Kept(p.Horizontal)
-                    ),
+                    gutter: ScrollAreaBar.Gutter(p.Vertical, p.Horizontal),
                     panning: p.Panning,
                     dragToPan: p.DragToPan,
                     followScroll: p.FollowScroll,
@@ -119,49 +113,17 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
                 )
             )
                 ui.Children();
-            ui.ScrollAreaBar(
-                handle: handle,
-                vertical: true,
-                visibility: p.Vertical,
-                shown: shown,
-                position: Position.Absolute,
-                top: 0f,
-                right: 0f,
-                bottom: under ? ScrollAreaBar.Space : 0f
-            );
-            ui.ScrollAreaBar(
-                handle: handle,
-                vertical: false,
-                visibility: p.Horizontal,
-                shown: shown,
-                position: Position.Absolute,
-                left: 0f,
-                right: beside ? ScrollAreaBar.Space : 0f,
-                bottom: 0f
-            );
+            ui.ListBar(scroll: handle, visibility: p.Vertical, bottom: bars.Under);
+            ui.SidewaysListBar(scroll: handle, visibility: p.Horizontal, right: bars.Beside);
         }
     }
 
     static void Turned(ScrollHandle handle, ref WheelEvent e)
     {
-        if (handle.Cell?.Node is not { } scroller)
-            return;
-        var notches = e.Notches;
-        var offset = handle.Offset;
-        var extent = handle.Extent;
-        var viewport = handle.Viewport;
-        var takes =
-            (
-                scroller.ScrollsX
-                && notches.X != 0f
-                && (notches.X > 0f ? offset.X < extent.Width - viewport.Width : offset.X > 0f)
-            )
-            || (
-                scroller.ScrollsY
-                && notches.Y != 0f
-                && (notches.Y < 0f ? offset.Y < extent.Height - viewport.Height : offset.Y > 0f)
-            );
-        if (takes)
+        if (
+            handle.Cell?.Node is { View: { } view } scroller
+            && view.CanWheelScroll(scroller, e.Notches)
+        )
             e.StopPropagation();
     }
 }
@@ -188,7 +150,6 @@ public readonly record struct ScrollAreaBarProps
 public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
 {
     const float Idle = 0.35f;
-    const float LineStep = 16f;
 
     /// <summary>The room the bar takes beside its viewport, its gap included, which a scroller showing it keeps its
     /// content clear of.</summary>
@@ -205,7 +166,36 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
             && handle.Cell is { } cell
             && cell.AutoBarShows(vertical);
 
-    internal static GutterMode Kept(ScrollbarVisibility visibility) =>
+    /// <summary>The room a scroller keeps for bars laid over its edges as a <see cref="ScrollArea"/> lays its own:
+    /// for a bar of <paramref name="vertical"/> down its right edge and one of <paramref name="horizontal"/> along its
+    /// bottom.</summary>
+    public static ScrollGutter Gutter(
+        ScrollbarVisibility vertical,
+        ScrollbarVisibility horizontal = ScrollbarVisibility.Hidden
+    ) => new(Space, Kept(vertical), Kept(horizontal));
+
+    /// <summary>Where a bar lies over its scroller's edge, as a <see cref="ScrollArea"/>'s do, written beside the
+    /// scroller in a box it fills: a <paramref name="vertical"/> bar down the right edge, another along the bottom,
+    /// each <paramref name="start"/> past its near end and <paramref name="end"/> short of its far one, as for the
+    /// other bar's corner.</summary>
+    public static Placement Edge(bool vertical, float start = 0f, float end = 0f) =>
+        vertical
+            ? new Placement
+            {
+                Position = Position.Absolute,
+                Top = start,
+                Right = 0f,
+                Bottom = end,
+            }
+            : new Placement
+            {
+                Position = Position.Absolute,
+                Left = start,
+                Right = end,
+                Bottom = 0f,
+            };
+
+    static GutterMode Kept(ScrollbarVisibility visibility) =>
         visibility switch
         {
             ScrollbarVisibility.Auto => GutterMode.Auto,
@@ -249,21 +239,17 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
                     ),
                 max: MathF.Max(0f, length - shows),
                 viewportSize: shows,
-                lineStep: LineStep,
-                pageStep: shows,
                 orientation: p.Vertical ? Orientation.Vertical : Orientation.Horizontal
             );
     }
 
     static void Move(ScrollHandle handle, bool vertical, ScrollbarChange change)
     {
-        if (handle.IsNone)
-            return;
         var page = vertical ? handle.Viewport.Height : handle.Viewport.Width;
         var by = change.Step switch
         {
-            ScrollbarStep.LineDecrease => -LineStep,
-            ScrollbarStep.LineIncrease => LineStep,
+            ScrollbarStep.LineDecrease => -Scrollbar.LineStep,
+            ScrollbarStep.LineIncrease => Scrollbar.LineStep,
             ScrollbarStep.PageDecrease => -page,
             ScrollbarStep.PageIncrease => page,
             _ => float.NaN,

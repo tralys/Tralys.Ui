@@ -5,9 +5,9 @@ namespace Tralys.Ui.Components;
 
 public readonly record struct MultiSelectProps<TItem>
 {
-    public IItemsSource<TItem>? Items { get; init; }
+    public required IItemsSource<TItem> Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public required KeyOf<TItem> ItemKey { get; init; }
 
     /// <summary>What a row and the closed field show of an item while <see cref="Item"/> is empty.</summary>
     public TextOf<TItem>? ItemText { get; init; }
@@ -62,22 +62,22 @@ public readonly record struct MultiSelectProps<TItem>
 /// <see cref="MultiSelectProps{TItem}.OnValueChange"/>; the field never writes either.</remarks>
 public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TItem>>
 {
-    const float MaxPopupHeight = 400f;
-
     protected override void Render(Ui ui, in MultiSelectProps<TItem> p)
     {
-        var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var items = p.Items;
+        var itemKey = p.ItemKey;
         var size = p.Size ?? ComponentSize.Md;
-        var model = ui.Remember(
-            (Own: ui.State(p.DefaultOpen), Changes: ui.State(0)),
-            static hooks => new MultiSelectModel<TItem>(hooks.Own, hooks.Changes)
-        );
-        model.Host = ui.Self(p);
-        model.Listen(items);
-        _ = model.Changes.Value;
-        ui.Effect(model, ui.IsDisabled, MultiSelectModel<TItem>.ShutWhenDisabled);
-        var open = (p.Open ?? model.Own.Value) && !ui.IsDisabled;
+        var disabled = ui.IsDisabled;
+        var disclosure = ui.Model<Disclosure>();
+        var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
+        ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
+        var model = ui.Model<MultiSelectModel<TItem>>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Open = disclosure;
+        d.Changes = ui.State(0);
+        d.Items.Switch(items, model);
+        _ = d.Changes.Value;
         var first = -1;
         var ticked = 0;
         if (p.Value is { } value)
@@ -91,8 +91,8 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
                 ticked++;
             }
         }
-        model.First = first;
-        model.Ticked = ticked;
+        d.First = first;
+        d.Ticked = ticked;
         var field = ui.Ref();
         ui.PickerBox(
             open: open,
@@ -103,7 +103,7 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
             variant: p.Variant,
             size: size,
             width: p.Width,
-            onClick: model.Toggle,
+            onClick: disclosure.Toggle,
             field: field,
             value: first >= 0 ? model.Summary : default,
             onKeyDown: model.FieldKey
@@ -112,28 +112,16 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         if (!open)
             return;
         using (
-            ui.Positioner(
-                anchor: field,
-                matchAnchorWidth: true,
-                restoreFocus: true,
-                dismissOn: Dismiss.Escape | Dismiss.OutsidePress | Dismiss.FocusOutside,
-                dismissExempt: field,
-                direction: Direction.Column,
-                minWidth: p.PopupMinWidth,
-                onDismiss: model.Close
-            )
+            ui.PickerDropdown(field: field, minWidth: p.PopupMinWidth, onDismiss: disclosure.Close)
         )
             ui.MultiSelectPopup<TItem>(
                 model: model,
                 value: p.Value,
                 items: items,
                 itemKey: itemKey,
-                size: size,
-                maxHeight: MaxPopupHeight
+                size: size
             );
     }
-
-    static ArgumentException Missing(string prop) => new($"A multi-select needs its {prop}.", prop);
 }
 
 internal readonly record struct MultiSelectPopupProps<TItem>
@@ -147,31 +135,28 @@ internal readonly record struct MultiSelectPopupProps<TItem>
     public required KeyOf<TItem> ItemKey { get; init; }
 
     public ComponentSize Size { get; init; }
-
-    public float MaxHeight { get; init; }
 }
 
 internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPopupProps<TItem>>
 {
-    const float Inset = 4f;
-
     protected override void Render(Ui ui, in MultiSelectPopupProps<TItem> p)
     {
         var model = p.Model;
         var items = p.Items;
         var t = ui.Theme;
         var scroll = ui.ScrollHandle();
-        var props = model.Host.Props;
-        model.FirstEnabled = -1;
-        for (var i = 0; i < items.Count && model.FirstEnabled < 0; i++)
+        ref var d = ref model.Data;
+        var props = d.Host.Props;
+        d.FirstEnabled = -1;
+        for (var i = 0; i < items.Count && d.FirstEnabled < 0; i++)
         {
             if (props.ItemDisabled is not { } off || !off(items.ItemAt(i)))
-                model.FirstEnabled = i;
+                d.FirstEnabled = i;
         }
         var shown = ui.State(false);
-        model.Opening = !shown.Peek;
+        d.Opening = !shown.Peek;
         ui.Effect(shown, 0, static (s, _, _) => s.Value = true);
-        var most = MathF.Max(0f, p.MaxHeight - 2f * Inset - 2f);
+        var most = PickerParts.MaxDropdownHeight - Overlay.Frame.ListChrome;
         var extent = scroll.Extent.Height;
         var height = MathF.Min(extent > 0f ? extent : items.Count * t.Metrics(p.Size).Height, most);
         using (
@@ -204,7 +189,9 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
 }
 
 [FramePath]
-internal sealed class MultiSelectModel<TItem> : IItemsSourceListener, IDisposable
+internal sealed class MultiSelectModel<TItem>
+    : UiModel<MultiSelectModel<TItem>.Values>,
+        IItemsSourceListener
 {
     internal static readonly Handler<KeyEvent> PopupKey = Handler<KeyEvent>.Of(
         static (ref KeyEvent e) =>
@@ -219,45 +206,25 @@ internal sealed class MultiSelectModel<TItem> : IItemsSourceListener, IDisposabl
                     or Key.PageDown
                     or Key.Tab
             )
-            {
-                e.PreventDefault();
-                e.StopPropagation();
-            }
+                e.Take();
         }
     );
 
-    internal readonly Slot<TItem> Row;
-    internal readonly Slot Summary;
     internal readonly ShownSelection Ticks = new();
-    internal readonly Callback Toggle;
-    internal readonly Callback Close;
-    internal readonly Callback<SelectionChange> Picked;
-    internal readonly Callback<UiKey> Activate;
-    internal readonly Handler<KeyEvent> FieldKey;
-    internal Host<MultiSelectProps<TItem>> Host;
-    internal readonly State<bool> Own;
-    internal readonly State<int> Changes;
-    internal int FirstEnabled = -1;
-    internal int First;
-    internal int Ticked;
-    internal bool Opening;
-    IItemsSource<TItem>? _items;
 
-    public MultiSelectModel(State<bool> own, State<int> changes)
-    {
-        Own = own;
-        Changes = changes;
-        Row = Slot<TItem>.Of(
+    internal Slot<TItem> Row =>
+        Slot<TItem>.Of(
             this,
             static (ui, m, item, index) =>
             {
-                ref readonly var p = ref m.Host.Props;
+                ref readonly var d = ref m.Data;
+                ref readonly var p = ref d.Host.Props;
                 using (
                     ui.ListBoxRow(
                         size: ui.Use(Overlay.Frame.Context).Size,
                         light: RowLight.Focus,
                         minHeight: 0f,
-                        autoFocus: m.Opening && index == m.FirstEnabled,
+                        autoFocus: d.Opening && index == d.FirstEnabled,
                         disabled: p.ItemDisabled is { } off && off(item)
                     )
                 )
@@ -280,24 +247,27 @@ internal sealed class MultiSelectModel<TItem> : IItemsSourceListener, IDisposabl
                 }
             }
         );
-        Summary = Slot.Of(
+
+    internal Slot Summary =>
+        Slot.Of(
             this,
             static (ui, m) =>
             {
-                ref readonly var p = ref m.Host.Props;
+                ref readonly var d = ref m.Data;
+                ref readonly var p = ref d.Host.Props;
                 if (p.Items is not { } items)
                     return;
-                var item = items.ItemAt(m.First);
+                var item = items.ItemAt(d.First);
                 using (ui.Box(align: Align.Center, grow: 1f))
                 {
                     if (!p.Item.IsEmpty)
-                        p.Item.Render(ui, item, m.First);
+                        p.Item.Render(ui, item, d.First);
                     else if (p.ItemText is { } text)
                         ui.Text(text(item), trimming: TextTrimming.CharacterEllipsis);
                 }
-                if (m.Ticked > 1)
+                if (d.Ticked > 1)
                     ui.Text(
-                        ui.Format($"+{m.Ticked - 1}"),
+                        ui.Format($"+{d.Ticked - 1}"),
                         color: ui.Theme.Color(
                             ui.IsDisabled ? ColorToken.FgDisabled : ColorToken.FgMuted
                         ),
@@ -306,51 +276,31 @@ internal sealed class MultiSelectModel<TItem> : IItemsSourceListener, IDisposabl
                     );
             }
         );
-        Toggle = Callback.Of(this, static m => m.SetOpen(!m.IsOpen));
-        Close = Callback.Of(this, static m => m.SetOpen(false));
-        Picked = Callback<SelectionChange>.Of(this, static (m, change) => m.Pick(change));
-        Activate = Callback<UiKey>.Of(this, static (m, key) => m.Tick(key));
-        FieldKey = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Field(ref e));
-    }
 
-    ref readonly MultiSelectProps<TItem> Props => ref Host.Props;
+    internal Callback<SelectionChange> Picked =>
+        Callback<SelectionChange>.Of(this, static (m, change) => m.Pick(change));
 
-    bool IsOpen => Props.Open ?? Own.Peek;
+    internal Callback<UiKey> Activate => Callback<UiKey>.Of(this, static (m, key) => m.Tick(key));
 
-    internal static readonly EffectFn<MultiSelectModel<TItem>, bool> ShutWhenDisabled = static (
-        m,
-        disabled,
-        _
-    ) =>
-    {
-        if (disabled)
-            m.SetOpen(false);
-    };
+    internal Handler<KeyEvent> FieldKey =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.Field(ref e));
 
-    void SetOpen(bool open)
-    {
-        if (IsOpen == open)
-            return;
-        if (Props.Open is null)
-            Own.Value = open;
-        Props.OnOpenChange.Invoke(open);
-    }
+    ref readonly MultiSelectProps<TItem> Props => ref Data.Host.Props;
 
     void Field(ref KeyEvent e)
     {
-        if (e.Modifiers != ModifierKeys.None)
+        if (e.Modifiers != ModifierKeys.None || Data.Open is not { } disclosure)
             return;
-        var open = IsOpen;
+        var open = disclosure.IsOpen;
         if (!open && e.Key == Key.Down)
-            SetOpen(true);
+            disclosure.Set(true);
         else if (
             !open
             || e.Key
                 is not (Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown)
         )
             return;
-        e.PreventDefault();
-        e.StopPropagation();
+        e.Take();
     }
 
     void Pick(in SelectionChange change)
@@ -369,20 +319,23 @@ internal sealed class MultiSelectModel<TItem> : IItemsSourceListener, IDisposabl
     void Tick(UiKey key) =>
         Props.OnValueChange.Invoke(new SelectionChange(SelectionAction.Toggle, key, key));
 
-    internal void Listen(IItemsSource<TItem> items)
+    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Data.Changes.Value++;
+
+    protected override void Reset()
     {
-        if (ReferenceEquals(items, _items))
-            return;
-        _items?.RemoveListener(this);
-        items.AddListener(this);
-        _items = items;
+        Data.Items.Switch(null, this);
+        Ticks.Clear();
     }
 
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Changes.Value++;
-
-    public void Dispose()
+    internal struct Values
     {
-        _items?.RemoveListener(this);
-        _items = null;
+        public Host<MultiSelectProps<TItem>> Host;
+        public Disclosure? Open;
+        public State<int> Changes;
+        public ItemsSubscription Items;
+        public int FirstEnabled;
+        public int First;
+        public int Ticked;
+        public bool Opening;
     }
 }

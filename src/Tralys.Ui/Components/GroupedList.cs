@@ -71,19 +71,18 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
         var groupKey = p.GroupKey ?? throw Missing(nameof(p.GroupKey));
         var groupItems = p.GroupItems ?? throw Missing(nameof(p.GroupItems));
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
-        var model = ui.Remember(
-            ui.State(-1L),
-            static picked => new GroupedListModel<TGroup, TItem>(picked)
-        );
-        model.Host = ui.Self(p);
+        var model = ui.Model<GroupedListModel<TGroup, TItem>>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Picked = ui.State(-1L);
         var folds = p.CollapsedGroups ?? model.OwnFolds;
         var rows = model.Rows;
         rows.Bind(ui.Builder.View, groups, groupKey, groupItems, itemKey, folds, folds.Version);
-        rows.Select(p.Value, model.Picked.Value);
+        rows.Select(p.Value, d.Picked.Value);
         var scroll = ui.ScrollHandle();
-        if (p.Value != model.Revealed && rows.SelectedIndex >= 0)
+        if (p.Value != d.Revealed && rows.SelectedIndex >= 0)
         {
-            model.Revealed = p.Value;
+            d.Revealed = p.Value;
             scroll.ScrollToIndex(rows.SelectedIndex);
         }
         ui.Provide(
@@ -134,7 +133,8 @@ internal readonly record struct GroupedRowsContext<TGroup, TItem>(
 );
 
 [FramePath]
-internal sealed class GroupedListModel<TGroup, TItem> : IDisposable
+internal sealed class GroupedListModel<TGroup, TItem>
+    : UiModel<GroupedListModel<TGroup, TItem>.Values>
 {
     internal static readonly ContextKey<GroupedRowsContext<TGroup, TItem>> Context = new(
         "GroupedList",
@@ -146,20 +146,16 @@ internal sealed class GroupedListModel<TGroup, TItem> : IDisposable
     readonly SelectedRow<TGroup, TItem> _one;
     readonly SelectedRow<TGroup, TItem> _other;
     SelectedRow<TGroup, TItem> _shown;
-    internal readonly Slot<GroupedEntry<TGroup, TItem>> Row;
-    internal readonly Callback<SelectionChange> Pick;
-    internal readonly Callback<UiKey> Activate;
-    internal Host<GroupedListProps<TGroup, TItem>> Host;
-    internal readonly State<long> Picked;
-    internal UiKey Revealed;
 
-    public GroupedListModel(State<long> picked)
+    public GroupedListModel()
     {
-        Picked = picked;
         _one = new SelectedRow<TGroup, TItem>(Rows);
         _other = new SelectedRow<TGroup, TItem>(Rows);
         _shown = _one;
-        Row = Slot<GroupedEntry<TGroup, TItem>>.Of(
+    }
+
+    internal Slot<GroupedEntry<TGroup, TItem>> Row =>
+        Slot<GroupedEntry<TGroup, TItem>>.Of(
             this,
             static (ui, m, entry, _) =>
             {
@@ -211,11 +207,14 @@ internal sealed class GroupedListModel<TGroup, TItem> : IDisposable
                 }
             }
         );
-        Pick = Callback<SelectionChange>.Of(this, static (m, change) => m.Picking(change));
-        Activate = Callback<UiKey>.Of(this, static (m, key) => m.Activating(key));
-    }
 
-    ref readonly GroupedListProps<TGroup, TItem> Props => ref Host.Props;
+    internal Callback<SelectionChange> Pick =>
+        Callback<SelectionChange>.Of(this, static (m, change) => m.Picking(change));
+
+    internal Callback<UiKey> Activate =>
+        Callback<UiKey>.Of(this, static (m, key) => m.Activating(key));
+
+    ref readonly GroupedListProps<TGroup, TItem> Props => ref Data.Host.Props;
 
     /// <summary>The selected row, live through rebuilds, and a new selection whenever it changes, so the list re-reads
     /// which rows are selected.</summary>
@@ -236,7 +235,7 @@ internal sealed class GroupedListModel<TGroup, TItem> : IDisposable
             || Rows.Find(change.Key) is not { IsHeader: false } entry
         )
             return;
-        Picked.Value = entry.Id;
+        Data.Picked.Value = entry.Id;
         if (entry.ItemKey != Props.Value)
             Props.OnValueChange.Invoke(entry.ItemKey);
     }
@@ -272,11 +271,24 @@ internal sealed class GroupedListModel<TGroup, TItem> : IDisposable
             default:
                 return;
         }
-        e.PreventDefault();
-        e.StopPropagation();
+        e.Take();
     }
 
-    public void Dispose() => Rows.Dispose();
+    protected override void Reset()
+    {
+        Rows.Unbind();
+        OwnFolds.Clear();
+        _one.Id = -1;
+        _other.Id = -1;
+        _shown = _one;
+    }
+
+    internal struct Values
+    {
+        public Host<GroupedListProps<TGroup, TItem>> Host;
+        public State<long> Picked;
+        public UiKey Revealed;
+    }
 }
 
 [FramePath]
@@ -316,8 +328,7 @@ internal sealed class GroupedEntry<TGroup, TItem>
 [FramePath]
 internal sealed class GroupedRows<TGroup, TItem>
     : IItemsSource<GroupedEntry<TGroup, TItem>>,
-        IItemsSourceListener,
-        IDisposable
+        IItemsSourceListener
 {
     internal static readonly KeyOf<GroupedEntry<TGroup, TItem>> ById = static entry => entry.Id;
 
@@ -549,12 +560,35 @@ internal sealed class GroupedRows<TGroup, TItem>
             Rebuild();
     }
 
-    public void Dispose()
+    public void Unbind()
     {
         _groups?.RemoveListener(this);
         _groups = null;
         for (var i = 0; i < _held.Count; i++)
             _held[i].RemoveListener(this);
+        _groupKey = null;
+        _groupItems = null;
+        _itemKey = null;
+        _folds = null;
+        _foldVersion = 0;
+        _view = null;
+        _value = default;
+        _picked = -1;
+        SelectedId = -1;
+        SelectedIndex = -1;
+        _rows.Clear();
+        _rows.TrimExcess();
+        _entries.Clear();
+        _entries.TrimExcess();
+        _byId.Clear();
+        _byId.TrimExcess();
+        _dropped.Clear();
+        _dropped.TrimExcess();
+        _free.Clear();
+        _free.TrimExcess();
         _held.Clear();
+        _held.TrimExcess();
+        _holding.Clear();
+        _holding.TrimExcess();
     }
 }

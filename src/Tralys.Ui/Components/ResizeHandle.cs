@@ -136,11 +136,10 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
     protected override void Render(Ui ui, in ResizeHandleProps p)
     {
         var t = ui.Theme;
-        var model = ui.Remember(
-            ui.State(default(PreviewShade)),
-            static shade => new Resizer(shade)
-        );
-        model.Host = ui.Self(p);
+        var model = ui.Model<Resizer>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Shade = ui.State(default(PreviewShade));
         var root = ui.Ref();
         var sizes = !p.OnValueChange.IsEmpty;
         var dragged = ui.IsCapturing;
@@ -195,7 +194,7 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
                     );
             }
         }
-        if (model.Shade.Value is { Shown: true } shade)
+        if (d.Shade.Value is { Shown: true } shade)
         {
             var size = root.Bounds;
             var across = p.Edge is ResizeEdge.Left or ResizeEdge.Right;
@@ -269,50 +268,42 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
     readonly record struct PreviewShade(bool Shown, float Offset);
 
     [FramePath]
-    sealed class Resizer
+    sealed class Resizer : UiModel<Resizer.Values>
     {
-        internal readonly Handler<DragEvent> Drag;
-        internal readonly Handler<KeyEvent> KeyDown;
-        internal readonly Callback<FocusChange> FocusChange;
-        internal Host<ResizeHandleProps> Host;
-        internal readonly State<PreviewShade> Shade;
-        bool _active;
-        float _start;
-        float _at;
+        internal Handler<DragEvent> Drag =>
+            Handler<DragEvent>.Of(this, static (m, ref e) => m.Dragged(ref e));
 
-        public Resizer(State<PreviewShade> shade)
-        {
-            Shade = shade;
-            Drag = Handler<DragEvent>.Of(this, static (m, ref e) => m.Dragged(ref e));
-            KeyDown = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
-            FocusChange = Callback<FocusChange>.Of(
+        internal Handler<KeyEvent> KeyDown =>
+            Handler<KeyEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
+
+        internal Callback<FocusChange> FocusChange =>
+            Callback<FocusChange>.Of(
                 this,
                 static (m, change) =>
                 {
-                    if (!change.Focused && m._active)
-                        m.Cancel(in m.Host.Props);
+                    if (!change.Focused && m.Data.Active)
+                        m.Cancel(in m.Data.Host.Props);
                 }
             );
-        }
 
         void Dragged(ref DragEvent e)
         {
-            ref readonly var p = ref Host.Props;
+            ref readonly var p = ref Data.Host.Props;
             if (!p.OnValueChange.IsEmpty)
             {
                 switch (e.Phase)
                 {
                     case DragPhase.Start:
-                        _active = Growth(p.Edge) != Vector2.Zero;
-                        _start = _at = p.Value;
+                        Data.Active = Growth(p.Edge) != Vector2.Zero;
+                        Data.Start = Data.At = p.Value;
                         break;
-                    case DragPhase.Move when _active:
+                    case DragPhase.Move when Data.Active:
                         Follow(in p, e.Offset);
                         break;
-                    case DragPhase.End when _active:
+                    case DragPhase.End when Data.Active:
                         Finish(in p);
                         break;
-                    case DragPhase.Cancel when _active:
+                    case DragPhase.Cancel when Data.Active:
                         Cancel(in p);
                         break;
                 }
@@ -323,19 +314,19 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
 
         void Follow(in ResizeHandleProps p, Vector2 offset)
         {
-            var raw = _start + Vector2.Dot(Growth(p.Edge), offset);
+            var raw = Data.Start + Vector2.Dot(Growth(p.Edge), offset);
             var step = p.DragStep ?? 0f;
             var next = Clamp(
                 in p,
                 step > 0f ? MathF.Round(raw / step, MidpointRounding.AwayFromZero) * step : raw
             );
-            if (next == _at)
+            if (next == Data.At)
                 return;
-            _at = next;
+            Data.At = next;
             if (p.Preview)
-                Shade.Value = new PreviewShade(
+                Data.Shade.Value = new PreviewShade(
                     true,
-                    (next - _start) * (Growth(p.Edge).X + Growth(p.Edge).Y)
+                    (next - Data.Start) * (Growth(p.Edge).X + Growth(p.Edge).Y)
                 );
             else
                 p.OnValueChange.Invoke(next);
@@ -343,34 +334,34 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
 
         void Finish(in ResizeHandleProps p)
         {
-            _active = false;
+            Data.Active = false;
             if (p.Preview)
             {
-                Shade.Value = default;
-                if (_at != _start)
-                    p.OnValueChange.Invoke(_at);
+                Data.Shade.Value = default;
+                if (Data.At != Data.Start)
+                    p.OnValueChange.Invoke(Data.At);
             }
-            if (_at != _start)
-                p.OnValueCommit.Invoke(_at);
+            if (Data.At != Data.Start)
+                p.OnValueCommit.Invoke(Data.At);
         }
 
         void Cancel(in ResizeHandleProps p)
         {
-            _active = false;
+            Data.Active = false;
             if (p.Preview)
-                Shade.Value = default;
-            else if (_at != _start)
-                p.OnValueChange.Invoke(_start);
+                Data.Shade.Value = default;
+            else if (Data.At != Data.Start)
+                p.OnValueChange.Invoke(Data.Start);
         }
 
         void Pressed(ref KeyEvent e)
         {
-            ref readonly var p = ref Host.Props;
+            ref readonly var p = ref Data.Host.Props;
             if (e.Modifiers != ModifierKeys.None)
                 return;
             if (e.Key == Key.Escape)
             {
-                if (!_active)
+                if (!Data.Active)
                     return;
                 Cancel(in p);
                 e.PreventDefault();
@@ -388,7 +379,7 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
             if (toward == 0f)
                 return;
             e.PreventDefault();
-            if (_active)
+            if (Data.Active)
                 return;
             var next = Clamp(in p, p.Value + toward * (p.Step ?? DefaultStep));
             if (next == p.Value)
@@ -399,6 +390,15 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
 
         static float Clamp(in ResizeHandleProps p, float value) =>
             MathF.Max(p.Min, MathF.Min(value, p.Max ?? float.PositiveInfinity));
+
+        internal struct Values
+        {
+            public Host<ResizeHandleProps> Host;
+            public State<PreviewShade> Shade;
+            public bool Active;
+            public float Start;
+            public float At;
+        }
     }
 }
 

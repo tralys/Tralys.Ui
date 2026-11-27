@@ -146,7 +146,7 @@
 {"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[0]","x":309,"y":323,"width":23,"height":15,"text":"Box"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[1]","x":338,"y":323,"width":36,"height":15,"text":"#save"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]","x":309,"y":342,"width":327,"height":15},
-{"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]/Text[0]","x":309,"y":342,"width":327,"height":15,"text":"Button.cs:138"},
+{"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]/Text[0]","x":309,"y":342,"width":327,"height":15,"text":"Button.cs:137"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[2]","x":309,"y":361,"width":327,"height":15,"text":"at 96, 80  58 \u00D7 44"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[3]","x":309,"y":380,"width":327,"height":15,"text":"margin 0 \u00B7 border 1 \u00B7 padding 11,0,11,0"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]","x":309,"y":399,"width":327,"height":23},

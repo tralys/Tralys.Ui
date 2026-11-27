@@ -54,11 +54,10 @@ public sealed class PickerField : Component<PickerFieldProps>
 {
     protected override void Render(Ui ui, in PickerFieldProps p)
     {
-        var disclosure = ui.Remember(ui.State(p.DefaultOpen), static own => new Disclosure(own));
-        disclosure.Open = p.Open;
-        disclosure.OnOpenChange = p.OnOpenChange;
+        var disclosure = ui.Model<Disclosure>();
+        var open =
+            disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !ui.IsDisabled;
         ui.Effect(disclosure, ui.IsDisabled, Disclosure.ShutWhenDisabled);
-        var open = (p.Open ?? disclosure.Own.Value) && !ui.IsDisabled;
         var field = ui.Ref();
         ui.PickerBox(
             open: open,
@@ -94,6 +93,31 @@ public sealed class PickerField : Component<PickerFieldProps>
 [FramePath]
 internal static class PickerParts
 {
+    public const float MaxDropdownHeight = 400f;
+
+    public static Scope PickerDropdown(
+        this Ui ui,
+        NodeRef field,
+        float minWidth,
+        Callback onDismiss,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    ) =>
+        ui.Positioner(
+            anchor: field,
+            matchAnchorWidth: true,
+            restoreFocus: true,
+            dismissOn: Dismiss.Escape | Dismiss.OutsidePress | Dismiss.FocusOutside,
+            dismissExempt: field,
+            direction: Direction.Column,
+            minWidth: minWidth,
+            onDismiss: onDismiss,
+            key: key,
+            file: file,
+            line: line
+        );
+
     /// <summary>The closed box a picker opens from: a muted sublabel, the value in the strong foreground (its text, or
     /// what <paramref name="value"/> draws) or the placeholder, the sublabel and placeholder at the body size whatever
     /// the field's, and a chevron turned while open, on an input's fill and

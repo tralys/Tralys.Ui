@@ -59,8 +59,10 @@ public sealed class SliderField : Component<SliderFieldProps>
     {
         var t = ui.Theme;
         var draft = ui.State<float?>(null);
-        var model = ui.Remember(draft, static d => new SliderFieldModel(d));
-        model.Host = ui.Self(p);
+        var model = ui.Model<SliderFieldModel>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Draft = draft;
         var max = p.Max ?? 100.0;
         var step = (float)(p.Step ?? 1.0);
         using (ui.Field(label: p.Label, labelWidth: p.LabelWidth))
@@ -111,42 +113,36 @@ public sealed class SliderField : Component<SliderFieldProps>
 }
 
 [FramePath]
-internal sealed class SliderFieldModel
+internal sealed class SliderFieldModel : UiModel<SliderFieldModel.Values>
 {
-    internal readonly Callback<float> Slid;
-    internal readonly Callback Started;
-    internal readonly Callback<bool> Ended;
-    internal Host<SliderFieldProps> Host;
-    internal readonly State<float?> Draft;
-    bool _dragging;
+    internal Callback<float> Slid => Callback<float>.Of(this, static (m, value) => m.Moved(value));
 
-    public SliderFieldModel(State<float?> draft)
-    {
-        Draft = draft;
-        Slid = Callback<float>.Of(this, static (m, value) => m.Moved(value));
-        Started = Callback.Of(this, static m => m._dragging = true);
-        Ended = Callback<bool>.Of(this, static (m, cancelled) => m.Let(cancelled));
-    }
+    internal Callback Started => Callback.Of(this, static m => m.Data.Dragging = true);
+
+    internal Callback<bool> Ended =>
+        Callback<bool>.Of(this, static (m, cancelled) => m.Let(cancelled));
 
     void Moved(float value)
     {
-        if (_dragging && Host.Props.CommitOnRelease)
-            Draft.Value = value;
+        ref readonly var d = ref Data;
+        if (d.Dragging && d.Host.Props.CommitOnRelease)
+            d.Draft.Value = value;
         else
             Report(value);
     }
 
     void Let(bool cancelled)
     {
-        _dragging = false;
-        if (Draft.Peek is { } held && !cancelled)
+        ref var d = ref Data;
+        d.Dragging = false;
+        if (d.Draft.Peek is { } held && !cancelled)
             Report(held);
-        Draft.Value = null;
+        d.Draft.Value = null;
     }
 
     void Report(float shown)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Data.Host.Props;
         var step = p.Step ?? 1.0;
         double value = shown;
         if (step > 0.0)
@@ -155,5 +151,12 @@ internal sealed class SliderFieldModel
             value = Math.Round(value);
         if (value != p.Value)
             p.OnValueChange.Invoke(value);
+    }
+
+    internal struct Values
+    {
+        public Host<SliderFieldProps> Host;
+        public State<float?> Draft;
+        public bool Dragging;
     }
 }

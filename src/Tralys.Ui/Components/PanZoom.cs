@@ -27,7 +27,7 @@ public readonly record struct PanZoomProps
     public Thickness BoundaryMargin { get; init; }
 
     /// <summary>The handle its pan is read and requested through, as a scroll area's: its offset runs from the outer
-    /// edge of <see cref="BoundaryMargin"/> around the zoomed children; its own when null.</summary>
+    /// edge of <see cref="BoundaryMargin"/> around the zoomed children; its own while it is none.</summary>
     public ScrollHandle Scroll { get; init; }
 
     public Length Width { get; init; }
@@ -60,17 +60,17 @@ public sealed class PanZoom : Component<PanZoomProps>
     {
         var own = ui.State(Valid(p.DefaultZoom) ?? 1f);
         var ownScroll = ui.ScrollHandle();
-        var model = ui.Remember(
-            (Own: own, Scroll: ownScroll, Root: ui.Ref(), Content: ui.Ref()),
-            static hooks => new PanZoomModel(hooks.Own, hooks.Scroll, hooks.Root, hooks.Content)
-        );
-        model.Host = ui.Self(p);
-        model.Handle = p.Scroll.IsNone ? ownScroll : p.Scroll;
-        ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
+        var model = ui.Model<PanZoomModel>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Own = own;
+        d.Handle = p.Scroll.IsNone ? ownScroll : p.Scroll;
+        d.Root = ui.Ref();
+        d.Content = ui.Ref();
         var (min, max) = Range(p);
         var zoom = Math.Clamp(Valid(p.Zoom) ?? own.Value, min, max);
         model.Shown(zoom, p.BoundaryMargin, p.ZoomAbout);
-        var size = model.Content.Size;
+        var size = d.Content.Size;
         var known = size.Width > 0f || size.Height > 0f;
         using (
             ui.Box(
@@ -79,16 +79,16 @@ public sealed class PanZoom : Component<PanZoomProps>
                 height: p.Height,
                 padding: p.BoundaryMargin,
                 overflow: Overflow.Scroll,
-                scroll: model.Handle,
+                scroll: d.Handle,
                 dragToPan: true,
                 onPointerDown: model.Down,
                 onPointerMove: model.Move,
                 onPointerUp: model.Up,
                 onPointerCancel: model.Cancel,
                 onWheel: model.Wheel,
-                onKeyDown: model.Key,
+                onKeyDown: model.KeyDown,
                 onGamepad: model.Gamepad,
-                nodeRef: model.Root
+                nodeRef: d.Root
             )
         )
         {
@@ -108,7 +108,7 @@ public sealed class PanZoom : Component<PanZoomProps>
                     shrink: 0f,
                     transform: Transform.Scale(zoom),
                     transformOrigin: Vector2.Zero,
-                    nodeRef: model.Content
+                    nodeRef: d.Content
                 )
             )
                 ui.Children();
@@ -125,86 +125,49 @@ public sealed class PanZoom : Component<PanZoomProps>
 }
 
 [FramePath]
-internal sealed class PanZoomModel
+internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
 {
     const float WheelStep = 1.1f;
     const float CommandStep = 1.25f;
     const float StickSpeed = 600f;
     const float StickDeadZone = 0.25f;
     const float CoastFrom = 40f;
-    const float CoastSlowing = 1000f;
     static readonly TimeSpan StillAfter = TimeSpan.FromSeconds(0.1);
 
-    internal readonly Handler<PointerEvent> Down;
-    internal readonly Handler<PointerEvent> Move;
-    internal readonly Handler<PointerEvent> Up;
-    internal readonly Handler<PointerEvent> Cancel;
-    internal readonly Handler<WheelEvent> Wheel;
-    internal readonly Handler<KeyEvent> Key;
-    internal readonly Handler<GamepadEvent> Gamepad;
-    internal Host<PanZoomProps> Host;
-    internal readonly State<float> Own;
-    internal ScrollHandle Handle;
-    internal readonly NodeRef Root;
-    internal readonly NodeRef Content;
-    internal UiView? View;
+    internal Handler<PointerEvent> Down =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
-    float _zoom;
-    float _asked;
-    Thickness _margin;
-    bool _anchored;
-    Vector2 _anchorContent;
-    Vector2 _anchorAt;
+    internal Handler<PointerEvent> Move =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
 
-    Pointer _pointer;
-    bool _armed;
-    bool _panning;
-    Vector2 _start;
-    Vector2 _at;
-    Vector2 _origin;
-    Vector2 _sampled;
-    TimeSpan _sampledAt;
-    Vector2 _velocity;
+    internal Handler<PointerEvent> Up =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e));
 
-    bool _pinching;
-    Pointer _second;
-    Vector2 _secondAt;
-    float _pinchDistance;
-    float _pinchZoom;
-    Vector2 _pinchContent;
+    internal Handler<PointerEvent> Cancel =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lost(e.Pointer));
 
-    bool _taking;
-    bool _handing;
-    bool _coasting;
-    Vector2 _coast;
-    TimeSpan _coastTime;
-    Vector2 _stick;
-    TimeSpan _stickTime;
-    bool _ticking;
+    internal Handler<WheelEvent> Wheel =>
+        Handler<WheelEvent>.Of(this, static (m, ref e) => m.Turned(ref e));
 
-    public PanZoomModel(State<float> own, ScrollHandle handle, NodeRef root, NodeRef content)
-    {
-        Own = own;
-        Handle = handle;
-        Root = root;
-        Content = content;
-        Down = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
-        Move = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
-        Up = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e));
-        Cancel = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lost(e.Pointer));
-        Wheel = Handler<WheelEvent>.Of(this, static (m, ref e) => m.Turned(ref e));
-        Key = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Keyed(ref e));
-        Gamepad = Handler<GamepadEvent>.Of(this, static (m, ref e) => m.Padded(ref e));
-    }
+    internal Handler<KeyEvent> KeyDown =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.Keyed(ref e));
+
+    internal Handler<GamepadEvent> Gamepad =>
+        Handler<GamepadEvent>.Of(this, static (m, ref e) => m.Padded(ref e));
+
+    ScrollHandle Handle => Data.Handle;
+
+    UiView? View => Data.Host.View;
 
     internal void Shown(float zoom, Thickness margin, Vector2? about)
     {
-        var was = _zoom;
-        var anchored = _anchored;
-        var before = _margin;
-        _margin = margin;
-        _zoom = _asked = zoom;
-        _anchored = false;
+        ref var d = ref Data;
+        var was = d.Zoom;
+        var anchored = d.Anchored;
+        var before = d.Margin;
+        d.Margin = margin;
+        d.Zoom = d.Asked = zoom;
+        d.Anchored = false;
         if (was == 0f)
         {
             if (Handle.Cell is not { HasRequest: true })
@@ -215,8 +178,8 @@ internal sealed class PanZoomModel
             Handle.ScrollBy(new Vector2(margin.Left - before.Left, margin.Top - before.Top));
         if (was == zoom)
             return;
-        var at = anchored ? _anchorAt : about ?? Middle;
-        Place((anchored ? _anchorContent : ContentAt(at, was)) * zoom - at, zoom);
+        var at = anchored ? d.AnchorAt : about ?? Middle;
+        Place((anchored ? d.AnchorContent : ContentAt(at, was)) * zoom - at, zoom);
     }
 
     Vector2 Middle
@@ -230,18 +193,20 @@ internal sealed class PanZoomModel
 
     Vector2 ChildStart(float zoom)
     {
+        ref readonly var d = ref Data;
         var viewport = Handle.Viewport;
-        var size = Content.Size;
+        var size = d.Content.Size;
+        var margin = d.Margin;
         return new Vector2(
-            _margin.Left
+            margin.Left
                 + MathF.Max(
                     0f,
-                    (viewport.Width - _margin.Left - _margin.Right - size.Width * zoom) / 2f
+                    (viewport.Width - margin.Left - margin.Right - size.Width * zoom) / 2f
                 ),
-            _margin.Top
+            margin.Top
                 + MathF.Max(
                     0f,
-                    (viewport.Height - _margin.Top - _margin.Bottom - size.Height * zoom) / 2f
+                    (viewport.Height - margin.Top - margin.Bottom - size.Height * zoom) / 2f
                 )
         );
     }
@@ -256,40 +221,41 @@ internal sealed class PanZoomModel
 
     void ZoomTo(float zoom, Vector2 at, Vector2 content)
     {
-        ref readonly var p = ref Host.Props;
+        ref var d = ref Data;
+        ref readonly var p = ref d.Host.Props;
         var (min, max) = PanZoom.Range(p);
         var to = Math.Clamp(zoom, min, max);
-        if (to == _asked)
+        if (to == d.Asked)
         {
-            if (to == _zoom)
-                Place(content * _zoom - at, _zoom);
+            if (to == d.Zoom)
+                Place(content * d.Zoom - at, d.Zoom);
             return;
         }
-        _asked = to;
-        _anchored = true;
-        _anchorAt = at;
-        _anchorContent = content;
+        d.Asked = to;
+        d.Anchored = true;
+        d.AnchorAt = at;
+        d.AnchorContent = content;
         if (p.Zoom is null)
-            Own.Value = to;
+            d.Own.Value = to;
         p.OnZoomChange.Invoke(to);
     }
 
-    void ZoomBy(float factor) => ZoomTo(_asked * factor, Middle, ContentAt(Middle, _zoom));
+    void ZoomBy(float factor) => ZoomTo(Data.Asked * factor, Middle, ContentAt(Middle, Data.Zoom));
 
     void Pressed(ref PointerEvent e)
     {
+        ref var d = ref Data;
         var mouse = e.Pointer.Kind == PointerKind.Mouse;
         if (mouse && e.Button != MouseButton.Left)
             return;
-        _coasting = false;
-        _taking = false;
+        d.Taking = false;
         if (mouse)
             return;
-        if (_armed && e.Pointer != _pointer)
+        if (d.Armed && e.Pointer != d.Pointer)
         {
-            if (!_pinching && Joins())
+            if (!d.Pinching && Joins())
                 BeginPinch(ref e);
-            else if (!_panning)
+            else if (!d.Panning)
                 Arm(ref e);
             return;
         }
@@ -298,33 +264,35 @@ internal sealed class PanZoomModel
 
     bool Joins()
     {
-        if (_panning)
+        ref var d = ref Data;
+        if (d.Panning)
             return true;
-        if (Root.Node is not { } root || View is not { } view)
+        if (d.Root.Node is not { } root || View is not { } view)
             return false;
-        _handing = true;
-        var taken = view.TakePointer(_pointer, root, out var at);
-        _handing = false;
+        d.Handing = true;
+        var taken = view.TakePointer(d.Pointer, root, out var at);
+        d.Handing = false;
         if (taken)
-            _at = at;
+            d.At = at;
         return taken;
     }
 
     void Arm(ref PointerEvent e)
     {
-        _pointer = e.Pointer;
-        _armed = true;
-        _panning = false;
-        _pinching = false;
-        _start = _at = e.ViewPosition;
-        _sampled = e.ViewPosition;
-        _sampledAt = e.Time;
-        _velocity = default;
+        ref var d = ref Data;
+        d.Pointer = e.Pointer;
+        d.Armed = true;
+        d.Panning = false;
+        d.Pinching = false;
+        d.Start = d.At = e.ViewPosition;
+        d.Sampled = e.ViewPosition;
+        d.SampledAt = e.Time;
+        d.Velocity = default;
     }
 
     void Take(ref PointerEvent e)
     {
-        _taking = true;
+        Data.Taking = true;
         e.Capture();
     }
 
@@ -332,134 +300,136 @@ internal sealed class PanZoomModel
     {
         Take(ref e);
         e.StopPropagation();
-        _second = e.Pointer;
-        _secondAt = e.ViewPosition;
-        _pinching = true;
-        _pinchDistance = MathF.Max(Vector2.Distance(_at, _secondAt), 1f);
-        _pinchZoom = _zoom;
-        _pinchContent = ContentAt(Local((_at + _secondAt) / 2f), _zoom);
+        ref var d = ref Data;
+        d.Second = e.Pointer;
+        d.SecondAt = e.ViewPosition;
+        d.Pinching = true;
+        d.PinchDistance = MathF.Max(Vector2.Distance(d.At, d.SecondAt), 1f);
+        d.PinchZoom = d.Zoom;
+        d.PinchContent = ContentAt(Local((d.At + d.SecondAt) / 2f), d.Zoom);
     }
 
     void Moved(ref PointerEvent e)
     {
-        if (!_armed || e.Phase != PointerPhase.Move)
+        ref var d = ref Data;
+        if (!d.Armed || e.Phase != PointerPhase.Move)
             return;
-        _taking = false;
-        if (_pinching && e.Pointer == _second)
+        d.Taking = false;
+        if (d.Pinching && e.Pointer == d.Second)
         {
-            _secondAt = e.ViewPosition;
+            d.SecondAt = e.ViewPosition;
             e.StopPropagation();
             Pinch();
             return;
         }
-        if (e.Pointer != _pointer)
+        if (e.Pointer != d.Pointer)
             return;
-        _at = e.ViewPosition;
-        if (_pinching)
+        d.At = e.ViewPosition;
+        if (d.Pinching)
         {
             Take(ref e);
             e.StopPropagation();
             Pinch();
             return;
         }
-        if (!_panning)
+        if (!d.Panning)
             return;
         e.StopPropagation();
         Sample(e.ViewPosition, e.Time);
-        var to = _origin - (_at - _start);
+        var to = d.Origin - (d.At - d.Start);
         Handle.ScrollTo(to.X, to.Y);
     }
 
     void Sample(Vector2 at, TimeSpan time)
     {
-        var seconds = (float)(time - _sampledAt).TotalSeconds;
+        ref var d = ref Data;
+        var seconds = (float)(time - d.SampledAt).TotalSeconds;
         if (!(seconds > 0f))
             return;
-        _velocity = (at - _sampled) / seconds;
-        _sampled = at;
-        _sampledAt = time;
+        d.Velocity = (at - d.Sampled) / seconds;
+        d.Sampled = at;
+        d.SampledAt = time;
     }
 
     void Pinch()
     {
-        var zoom = _pinchZoom * Vector2.Distance(_at, _secondAt) / _pinchDistance;
-        ZoomTo(zoom, Local((_at + _secondAt) / 2f), _pinchContent);
+        ref readonly var d = ref Data;
+        var zoom = d.PinchZoom * Vector2.Distance(d.At, d.SecondAt) / d.PinchDistance;
+        ZoomTo(zoom, Local((d.At + d.SecondAt) / 2f), d.PinchContent);
     }
 
     void Released(ref PointerEvent e)
     {
-        _taking = false;
-        if (!_armed)
+        ref var d = ref Data;
+        d.Taking = false;
+        if (!d.Armed)
             return;
-        if (_pinching && (e.Pointer == _pointer || e.Pointer == _second))
+        if (d.Pinching && (e.Pointer == d.Pointer || e.Pointer == d.Second))
         {
             e.StopPropagation();
-            if (e.Pointer == _pointer)
+            if (e.Pointer == d.Pointer)
             {
-                _pointer = _second;
-                _at = _secondAt;
+                d.Pointer = d.Second;
+                d.At = d.SecondAt;
             }
-            _pinching = false;
-            _panning = true;
-            _start = _at;
-            _origin = Handle.Offset;
-            _sampled = _at;
-            _sampledAt = e.Time;
-            _velocity = default;
+            d.Pinching = false;
+            d.Panning = true;
+            d.Start = d.At;
+            d.Origin = Handle.Offset;
+            d.Sampled = d.At;
+            d.SampledAt = e.Time;
+            d.Velocity = default;
             return;
         }
-        if (e.Pointer != _pointer)
+        if (e.Pointer != d.Pointer)
             return;
-        var panned = _panning;
-        _armed = _panning = false;
+        var panned = d.Panning;
+        d.Armed = d.Panning = false;
         if (!panned)
             return;
         e.PreventDefault();
         if (
-            e.Time - _sampledAt <= StillAfter
-            && _velocity.LengthSquared() >= CoastFrom * CoastFrom
+            e.Time - d.SampledAt <= StillAfter
+            && d.Velocity.LengthSquared() >= CoastFrom * CoastFrom
             && View is { } view
+            && Handle.Cell is { } cell
         )
-        {
-            _coast = -_velocity;
-            _coastTime = view.Context.Now;
-            _coasting = true;
-            Tick(view);
-        }
+            view.Coast(cell, -d.Velocity);
     }
 
     void Lost(Pointer pointer)
     {
-        if (_taking)
+        ref var d = ref Data;
+        if (d.Taking)
         {
-            _taking = false;
+            d.Taking = false;
             return;
         }
-        if (_handing || (Root.Node is { } root && View?.Pans(pointer, root) == true))
+        if (d.Handing || (d.Root.Node is { } root && View?.Pans(pointer, root) == true))
             return;
-        if (_pinching && pointer == _second)
+        if (d.Pinching && pointer == d.Second)
         {
-            _pinching = false;
+            d.Pinching = false;
             return;
         }
-        if (_armed && pointer == _pointer)
-            _armed = _panning = _pinching = false;
+        if (d.Armed && pointer == d.Pointer)
+            d.Armed = d.Panning = d.Pinching = false;
     }
 
     void Turned(ref WheelEvent e)
     {
         e.PreventDefault();
         var at = e.Position;
-        ZoomTo(_asked * MathF.Pow(WheelStep, e.Notches.Y), at, ContentAt(at, _zoom));
+        ZoomTo(Data.Asked * MathF.Pow(WheelStep, e.Notches.Y), at, ContentAt(at, Data.Zoom));
     }
 
     void Keyed(ref KeyEvent e)
     {
         if (e.Modifiers != ModifierKeys.Control)
             return;
-        if (e.Key is Tralys.Ui.Key.OemPlus or Tralys.Ui.Key.Add)
+        if (e.Key is Key.OemPlus or Key.Add)
             ZoomBy(CommandStep);
-        else if (e.Key is Tralys.Ui.Key.OemMinus or Tralys.Ui.Key.Subtract)
+        else if (e.Key is Key.OemMinus or Key.Subtract)
             ZoomBy(1f / CommandStep);
         else
             return;
@@ -478,91 +448,93 @@ internal sealed class PanZoomModel
         if (e.Stick != GamepadStick.Left)
             return;
         e.PreventDefault();
-        var was = _stick;
-        _stick = e.Value.LengthSquared() > StickDeadZone * StickDeadZone ? e.Value : default;
-        if (was == default && _stick != default && View is { } view)
+        ref var d = ref Data;
+        var was = d.Stick;
+        d.Stick = e.Value.LengthSquared() > StickDeadZone * StickDeadZone ? e.Value : default;
+        if (was == default && d.Stick != default && View is { } view)
         {
-            _stickTime = view.Context.Now;
+            d.StickTime = view.Context.Now;
             Tick(view);
         }
     }
 
     Vector2 Local(Vector2 viewPoint) =>
-        Root.Node is { } root
+        Data.Root.Node is { } root
             ? viewPoint - new Vector2(root.ViewBounds.X, root.ViewBounds.Y)
             : viewPoint;
 
     void OnTick()
     {
-        _ticking = false;
-        if (!Host.IsMounted || View is not { } view)
+        ref var d = ref Data;
+        d.Ticking = false;
+        if (View is not { } view)
         {
-            _coasting = false;
-            _stick = default;
+            d.Stick = default;
             return;
         }
-        var now = view.Context.Now;
-        if (_coasting)
-            CoastStep(now);
-        if (_stick != default)
-            StickStep(now);
+        if (d.Stick != default)
+            StickStep(view.Context.Now);
         Tick(view);
-    }
-
-    void CoastStep(TimeSpan now)
-    {
-        var seconds = (float)(now - _coastTime).TotalSeconds;
-        _coastTime = now;
-        if (!(seconds > 0f))
-            return;
-        var max = MaxOffset();
-        var from = Handle.Offset;
-        var moved = from + _coast * seconds;
-        var to = Vector2.Clamp(moved, Vector2.Zero, max);
-        if (to.X != moved.X)
-            _coast.X = 0f;
-        if (to.Y != moved.Y)
-            _coast.Y = 0f;
-        Handle.ScrollTo(to.X, to.Y);
-        var speed = _coast.Length();
-        var slowed = speed - CoastSlowing * seconds;
-        if (!(slowed > 0f))
-            _coasting = false;
-        else
-            _coast *= slowed / speed;
     }
 
     void StickStep(TimeSpan now)
     {
+        ref var d = ref Data;
         if (
-            Root.Node is not { } root
+            d.Root.Node is not { } root
             || (root.States & (InputStates.Focused | InputStates.FocusWithin)) == 0
         )
         {
-            _stick = default;
+            d.Stick = default;
             return;
         }
-        var seconds = (float)(now - _stickTime).TotalSeconds;
-        _stickTime = now;
+        var seconds = (float)(now - d.StickTime).TotalSeconds;
+        d.StickTime = now;
         if (seconds > 0f)
-            Handle.ScrollBy(_stick * StickSpeed * seconds);
-    }
-
-    Vector2 MaxOffset()
-    {
-        var extent = Handle.Extent;
-        var viewport = Handle.Viewport;
-        return new Vector2(
-            MathF.Max(0f, extent.Width - viewport.Width),
-            MathF.Max(0f, extent.Height - viewport.Height)
-        );
+            Handle.ScrollBy(d.Stick * StickSpeed * seconds);
     }
 
     void Tick(UiView view)
     {
-        if (_ticking || (!_coasting && _stick == default))
+        ref var d = ref Data;
+        if (d.Ticking || d.Stick == default)
             return;
-        _ticking = true;
+        d.Ticking = true;
         view.Context.Dispatcher.Post(Callback.Of(this, static m => m.OnTick()));
+    }
+
+    internal struct Values
+    {
+        public Host<PanZoomProps> Host;
+        public State<float> Own;
+        public ScrollHandle Handle;
+        public NodeRef Root;
+        public NodeRef Content;
+        public float Zoom;
+        public float Asked;
+        public Thickness Margin;
+        public bool Anchored;
+        public Vector2 AnchorContent;
+        public Vector2 AnchorAt;
+        public Pointer Pointer;
+        public bool Armed;
+        public bool Panning;
+        public Vector2 Start;
+        public Vector2 At;
+        public Vector2 Origin;
+        public Vector2 Sampled;
+        public TimeSpan SampledAt;
+        public Vector2 Velocity;
+        public bool Pinching;
+        public Pointer Second;
+        public Vector2 SecondAt;
+        public float PinchDistance;
+        public float PinchZoom;
+        public Vector2 PinchContent;
+        public bool Taking;
+        public bool Handing;
+        public Vector2 Stick;
+        public TimeSpan StickTime;
+        public bool Ticking;
     }
 }

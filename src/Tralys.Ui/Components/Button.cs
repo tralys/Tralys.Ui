@@ -131,27 +131,19 @@ public sealed class Button : Component<ButtonProps>
             scheme == ColorScheme.Primary && variant == ComponentVariant.Filled
                 ? t.Skin(SkinPart.ButtonPrimary)
                 : null;
-        var radius = t.Radius(RadiusToken.Md);
         var spreads =
             p.Justify is Justify.SpaceBetween or Justify.SpaceAround or Justify.SpaceEvenly;
         using (
-            ui.Box(
-                align: Align.Center,
+            ui.ButtonFace(
+                m: m,
+                background: art is null ? look.Background : default(Paint),
+                border: art is null ? new Border(1f, outline) : default,
+                padding: p.Padding
+                    ?? (art is null ? ButtonParts.Inside(m.PaddingX, 1f) : m.PaddingX),
                 justify: spreads ? Justify.Start : p.Justify ?? Justify.Center,
-                gap: m.Gap,
                 width: p.Width,
                 height: p.Height,
                 minWidth: p.MinWidth,
-                minHeight: m.Height,
-                padding: p.Padding
-                    ?? (art is null ? ButtonParts.Inside(m.PaddingX, 1f) : m.PaddingX),
-                background: art is null ? look.Background : default(Paint),
-                border: art is null ? new Border(1f, outline) : default,
-                radius: radius,
-                fontSize: m.FontSize,
-                fontWeight: t.Weight(WeightToken.Interface),
-                opacity: ui.IsDisabled ? 0.5f : null,
-                cursor: Cursors.Hand,
                 onClick: click,
                 action: p.Action
             )
@@ -174,8 +166,7 @@ public sealed class Button : Component<ButtonProps>
                 justify: spreads && p.Justify is { } spread ? spread : Justify.Start,
                 grow: spreads ? 1f : 0f
             );
-            if (ui.IsFocusVisible)
-                ui.FocusRing(radius: radius);
+            ui.ButtonFaceRing();
         }
     }
 

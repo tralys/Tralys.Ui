@@ -16,9 +16,9 @@ public readonly record struct SelectProps<TItem>
 
     public Callback<bool> OnOpenChange { get; init; }
 
-    public IItemsSource<TItem>? Items { get; init; }
+    public required IItemsSource<TItem> Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public required KeyOf<TItem> ItemKey { get; init; }
 
     /// <summary>What a row and the closed box show of an item while <see cref="Item"/> is empty, and the text typing
     /// and the search find it by; without it, they find no item.</summary>
@@ -132,7 +132,7 @@ public static partial class Select
                     disabled: row.Disabled,
                     onPointerMove: Handler<PointerEvent>.Of(
                         root,
-                        static (r, ref e) => Moved(r, ref e)
+                        static (r, ref e) => ListBox.Row.Moved(r, ref e)
                     ),
                     onClick: Callback.Of(
                         self,
@@ -162,18 +162,6 @@ public static partial class Select
                     ui.Text(p.Text, grow: 1f, trimming: TextTrimming.CharacterEllipsis);
             }
         }
-
-        // A row the list scrolls under a resting pointer isn't the pointer moving, so only a move focuses it.
-        [FramePath]
-        static void Moved(NodeRef root, ref PointerEvent e)
-        {
-            if (
-                e.Phase == PointerPhase.Move
-                && root.Node is { } node
-                && (node.States & InputStates.Focused) == 0
-            )
-                root.Focus();
-        }
     }
 }
 
@@ -195,30 +183,29 @@ public static partial class Select
 /// on the shared floating frame, as wide as the box.</remarks>
 public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
 {
-    internal const float MaxPopupHeight = 400f;
-
     protected override void Render(Ui ui, in SelectProps<TItem> p)
     {
-        var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var items = p.Items;
         if (p.ItemText is null && p.Item.IsEmpty)
-            throw Missing(nameof(p.ItemText));
+            throw new ArgumentException("A select needs its ItemText.", nameof(p.ItemText));
         var size = p.Size ?? ComponentSize.Md;
-        var model = ui.Remember(
-            (OpenState: ui.State(p.DefaultOpen), Moves: ui.State(0), Scroll: ui.ScrollHandle()),
-            static hooks => new SelectModel<TItem>(hooks.OpenState, hooks.Moves, hooks.Scroll)
-        );
-        model.Host = ui.Self(p);
+        var disabled = ui.IsDisabled;
+        var disclosure = ui.Model<Disclosure>();
+        var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
+        ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
+        var model = ui.Model<SelectModel<TItem>>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Open = disclosure;
+        d.Moves = ui.State(0);
+        d.Scroll = ui.ScrollHandle();
         model.Shown.Bind(items, p.ItemText ?? SelectModel<TItem>.NoText);
-        ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
-        _ = model.Moves.Value;
-        ui.Effect(model, ui.IsDisabled, SelectModel<TItem>.ShutWhenDisabled);
-        var open = (p.Open ?? model.OpenState.Value) && !ui.IsDisabled;
+        _ = d.Moves.Value;
         model.Follow(open);
         var selected = model.SelectedIndex();
         ui.Provide(
             Select.Context,
-            new SelectContext(p.Value, model.Target, model.Pick, model.Focused, size)
+            new SelectContext(p.Value, d.Target, model.Pick, model.Focused, size)
         );
         ui.Provide(Select.RowContext, new SelectRowContext(Disabled: false, Face: true));
         ui.Provide(
@@ -238,7 +225,7 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
             variant: p.Variant,
             size: size,
             width: p.Width,
-            onClick: model.Toggle,
+            onClick: disclosure.Toggle,
             field: field,
             onKeyDown: model.BoxKey,
             value: face ? model.Face : default,
@@ -247,28 +234,18 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         if (!open)
             return;
         using (
-            ui.Positioner(
-                anchor: field,
-                matchAnchorWidth: true,
-                restoreFocus: true,
-                dismissOn: Dismiss.Escape | Dismiss.OutsidePress | Dismiss.FocusOutside,
-                direction: Direction.Column,
-                minWidth: p.PopupMinWidth,
-                onDismiss: model.Close
-            )
+            ui.PickerDropdown(field: field, minWidth: p.PopupMinWidth, onDismiss: disclosure.Close)
         )
             ui.SelectPopup<TItem>(
                 model: model,
                 items: p.Searchable ? model.Shown : items,
-                itemKey: itemKey,
+                itemKey: p.ItemKey,
                 size: size,
                 searchable: p.Searchable,
                 realizeAll: p.RealizeAll,
                 columns: Math.Max(1, p.Columns)
             );
     }
-
-    static ArgumentException Missing(string prop) => new($"A select needs its {prop}.", prop);
 }
 
 internal readonly record struct SelectPopupProps<TItem>
@@ -290,17 +267,19 @@ internal readonly record struct SelectPopupProps<TItem>
 
 internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TItem>>
 {
-    const float Frame = 10f;
-
     protected override void Render(Ui ui, in SelectPopupProps<TItem> p)
     {
         var model = p.Model;
         var m = ui.Theme.Metrics(p.Size);
         var searchText = ui.Ref();
-        model.SearchText = searchText;
+        model.Data.SearchText = searchText;
+        var scroll = model.Data.Scroll;
         var count = p.Searchable ? model.Shown.ShownCount : p.Items.Count;
-        var extent = model.Scroll.Extent.Height;
-        var most = Select<TItem>.MaxPopupHeight - Frame - (p.Searchable ? m.Height : 0f);
+        var extent = scroll.Extent.Height;
+        var most =
+            PickerParts.MaxDropdownHeight
+            - Overlay.Frame.ListChrome
+            - (p.Searchable ? m.Height : 0f);
         var rows = (count + p.Columns - 1) / p.Columns;
         var height = MathF.Min(extent > 0f ? extent : rows * m.Height, most);
         using (
@@ -315,7 +294,7 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
                     ui.SearchInput(
                         text: model.Query,
                         onEdit: model.Typed,
-                        onClear: model.Cleared,
+                        onClear: model.Typed,
                         placeholder: "Search…",
                         variant: FieldVariant.Flush,
                         size: p.Size,
@@ -334,18 +313,18 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
                         row: SelectModel<TItem>.Row,
                         columns: p.Columns,
                         gutter: ListBarParts.Gutter,
-                        scroll: model.Scroll,
+                        scroll: scroll,
                         realizeAll: p.RealizeAll,
                         grow: 1f
                     );
-                    ui.ListBar(scroll: model.Scroll, visibility: ScrollbarVisibility.Auto);
+                    ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
                 }
         }
     }
 }
 
 [FramePath]
-internal sealed class SelectModel<TItem> : IDisposable
+internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
 {
     const int NotTyped = -2;
     const int MaxTyped = 32;
@@ -369,41 +348,9 @@ internal sealed class SelectModel<TItem> : IDisposable
     );
 
     internal readonly TextMatches<TItem> Shown = new();
-    internal readonly Callback Toggle;
-    internal readonly Callback Close;
-    internal readonly Callback<UiKey> Pick;
-    internal readonly Callback<UiKey> Focused;
-    internal readonly Callback Typed;
-    internal readonly Callback Cleared;
-    internal readonly Handler<KeyEvent> BoxKey;
-    internal readonly Handler<KeyEvent> PopupKey;
-    internal readonly Handler<KeyEvent> SearchKey;
-    internal readonly Slot<TItem> DefaultItem;
-    internal readonly Slot Face;
-    internal Host<SelectProps<TItem>> Host;
-    internal readonly State<bool> OpenState;
-    internal readonly State<int> Moves;
-    internal readonly ScrollHandle Scroll;
-    internal NodeRef SearchText;
-    internal readonly ObservableText Query = new();
-    internal UiView? View;
-    internal UiKey Target;
-    UiKey _lit;
-    int _litAt = -1;
-    int _selected = -1;
-    bool _wasOpen;
-    readonly char[] _typed = new char[MaxTyped];
-    int _typedLength;
-    TimeSpan _typedAt;
 
-    public SelectModel(State<bool> openState, State<int> moves, ScrollHandle scroll)
-    {
-        OpenState = openState;
-        Moves = moves;
-        Scroll = scroll;
-        Toggle = Callback.Of(this, static m => m.SetOpen(!m.IsOpen));
-        Close = Callback.Of(this, static m => m.SetOpen(false));
-        Pick = Callback<UiKey>.Of(
+    internal Callback<UiKey> Pick =>
+        Callback<UiKey>.Of(
             this,
             static (m, key) =>
             {
@@ -411,78 +358,82 @@ internal sealed class SelectModel<TItem> : IDisposable
                 m.SetOpen(false);
             }
         );
-        Focused = Callback<UiKey>.Of(this, static (m, key) => m.Arrived(key));
-        Typed = Callback.Of(this, static m => m.Shown.Match(m.Query.Span));
-        Cleared = Callback.Of(this, static m => m.Shown.Match(""));
-        BoxKey = Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnBox(ref e));
-        PopupKey = Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnPopup(ref e));
-        SearchKey = Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnSearch(ref e));
-        DefaultItem = Slot<TItem>.Of(
+
+    internal Callback<UiKey> Focused => Callback<UiKey>.Of(this, static (m, key) => m.Arrived(key));
+
+    internal Callback Typed => Callback.Of(this, static m => m.Shown.Match(m.Query.Span));
+
+    internal Handler<KeyEvent> BoxKey =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnBox(ref e));
+
+    internal Handler<KeyEvent> PopupKey =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnPopup(ref e));
+
+    internal Handler<KeyEvent> SearchKey =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnSearch(ref e));
+
+    internal Slot<TItem> DefaultItem =>
+        Slot<TItem>.Of(
             this,
             static (ui, m, item, _) =>
             {
                 ref readonly var p = ref m.Props;
-                if (p.ItemKey is { } itemKey && p.ItemText is { } itemText)
-                    ui.SelectItem(value: itemKey(item), text: itemText(item));
+                if (p.ItemText is { } itemText)
+                    ui.SelectItem(value: p.ItemKey(item), text: itemText(item));
             }
         );
-        Face = Slot.Of(this, static (ui, m) => m.RenderFace(ui));
-    }
 
-    ref readonly SelectProps<TItem> Props => ref Host.Props;
+    internal Slot Face => Slot.Of(this, static (ui, m) => m.RenderFace(ui));
 
-    bool IsOpen => Props.Open ?? OpenState.Peek;
+    internal readonly ObservableText Query = new();
+    readonly char[] _typed = new char[MaxTyped];
+    int _typedLength;
+    TimeSpan _typedAt;
+
+    ref readonly SelectProps<TItem> Props => ref Data.Host.Props;
+
+    UiView? View => Data.Host.View;
+
+    bool IsOpen => Data.Open?.IsOpen ?? false;
 
     IItemsSource<TItem>? Listed => Props.Searchable ? Shown : Props.Items;
 
     internal void Follow(bool open)
     {
-        if (open == _wasOpen)
+        ref var d = ref Data;
+        if (open == d.WasOpen)
             return;
-        _wasOpen = open;
+        d.WasOpen = open;
         _typedLength = 0;
-        _lit = default;
-        Target = default;
+        d.Lit = default;
+        d.Target = default;
         if (!open)
             return;
         Shown.Match("");
-        if (Props.Searchable || Listed is not { } listed || Props.ItemKey is not { } itemKey)
+        if (Props.Searchable || Listed is not { } listed)
             return;
         var at = IndexOf(listed, Props.Value, -1);
         if (at < 0 || !Enabled(listed.ItemAt(at)))
             at = Navigable(listed, 0, 1);
         if (at < 0)
             return;
-        Target = itemKey(listed.ItemAt(at));
-        Scroll.ScrollToIndex(at);
+        d.Target = Props.ItemKey(listed.ItemAt(at));
+        d.Scroll.ScrollToIndex(at);
     }
 
     internal int SelectedIndex() =>
-        _selected = Props.Items is { } items ? IndexOf(items, Props.Value, _selected) : -1;
+        Data.Selected = Props.Items is { } items ? IndexOf(items, Props.Value, Data.Selected) : -1;
 
-    int IndexOf(IItemsSource<TItem> source, UiKey key, int hint)
-    {
-        if (!key.IsKeyed)
-            return -1;
-        if (hint >= 0 && hint < source.Count && Is(source.ItemAt(hint), key))
-            return hint;
-        for (var i = 0; i < source.Count; i++)
-        {
-            if (Is(source.ItemAt(i), key))
-                return i;
-        }
-        return -1;
-    }
-
-    bool Is(TItem item, UiKey key) =>
-        item is not null && Props.ItemKey is { } itemKey && itemKey(item) == key;
+    int IndexOf(IItemsSource<TItem> source, UiKey key, int hint) =>
+        source.IndexOfKey(key, Props.ItemKey, hint);
 
     void RenderFace(Ui ui)
     {
         ref readonly var p = ref Props;
         var slot = p.ValueContent.IsEmpty ? p.Item : p.ValueContent;
+        var selected = Data.Selected;
         if (p.Items is { } items)
-            slot.Render(ui, items.ItemAt(_selected), _selected);
+            slot.Render(ui, items.ItemAt(selected), selected);
     }
 
     void OnBox(ref KeyEvent e)
@@ -496,7 +447,7 @@ internal sealed class SelectModel<TItem> : IDisposable
                 PickLit();
             else
                 SetOpen(true);
-            Take(ref e);
+            e.Take();
             return;
         }
         if ((modifiers & ModifierKeys.Alt) != 0)
@@ -514,9 +465,9 @@ internal sealed class SelectModel<TItem> : IDisposable
             to = Typeahead(e.Key, items, from);
         if (to == NotTyped)
             return;
-        if (to >= 0 && to != from && Props.ItemKey is { } itemKey)
-            Choose(itemKey(items.ItemAt(to)));
-        Take(ref e);
+        if (to >= 0 && to != from)
+            Choose(Props.ItemKey(items.ItemAt(to)));
+        e.Take();
     }
 
     void OnPopup(ref KeyEvent e)
@@ -527,7 +478,7 @@ internal sealed class SelectModel<TItem> : IDisposable
         if (Toggles(e.Key, modifiers))
         {
             PickLit();
-            Take(ref e);
+            e.Take();
             return;
         }
         if ((modifiers & ModifierKeys.Alt) == 0)
@@ -549,7 +500,7 @@ internal sealed class SelectModel<TItem> : IDisposable
                 if (next >= 0)
                     Light(next);
                 else if (back && Props.Searchable)
-                    SearchText.Focus(visible: true);
+                    Data.SearchText.Focus(visible: true);
                 break;
             case Key.Down or Key.Up or Key.Home or Key.End or Key.PageDown or Key.PageUp:
                 if (lit < 0)
@@ -583,7 +534,7 @@ internal sealed class SelectModel<TItem> : IDisposable
                     Light(found);
                 break;
         }
-        Take(ref e);
+        e.Take();
     }
 
     void OnSearch(ref KeyEvent e)
@@ -600,14 +551,14 @@ internal sealed class SelectModel<TItem> : IDisposable
                     var first = Navigable(Shown, 0, 1);
                     if (first >= 0)
                         Light(first);
-                    Take(ref e);
+                    e.Take();
                     return;
                 case Key.Tab or Key.Up or Key.PageUp or Key.PageDown:
-                    Take(ref e);
+                    e.Take();
                     return;
                 case Key.Enter:
                     Submit();
-                    Take(ref e);
+                    e.Take();
                     return;
             }
         }
@@ -622,21 +573,15 @@ internal sealed class SelectModel<TItem> : IDisposable
             return;
         }
         var only = Navigable(Shown, 0, 1);
-        if (only >= 0 && Navigable(Shown, only + 1, 1) < 0 && Props.ItemKey is { } itemKey)
+        if (only >= 0 && Navigable(Shown, only + 1, 1) < 0)
         {
-            Choose(itemKey(Shown.ItemAt(only)));
+            Choose(Props.ItemKey(Shown.ItemAt(only)));
             SetOpen(false);
         }
     }
 
     static bool Toggles(Key key, ModifierKeys modifiers) =>
         (modifiers & ModifierKeys.Alt) != 0 ? key is Key.Up or Key.Down : key == Key.F4;
-
-    static void Take(ref KeyEvent e)
-    {
-        e.StopPropagation();
-        e.PreventDefault();
-    }
 
     int Step(Key key, IItemsSource<TItem> source, int from) =>
         key switch
@@ -702,34 +647,37 @@ internal sealed class SelectModel<TItem> : IDisposable
         return -1;
     }
 
-    int LitIndex() => _litAt = Listed is { } listed ? IndexOf(listed, _lit, _litAt) : -1;
+    int LitIndex() =>
+        Data.LitAt = Listed is { } listed ? IndexOf(listed, Data.Lit, Data.LitAt) : -1;
 
     void Light(int index)
     {
-        if (Listed is not { } listed || Props.ItemKey is not { } itemKey)
+        if (Listed is not { } listed)
             return;
-        Scroll.ScrollToIndex(index, ScrollAlign.Nearest);
-        var key = itemKey(listed.ItemAt(index));
-        if (key == _lit)
+        ref var d = ref Data;
+        d.Scroll.ScrollToIndex(index, ScrollAlign.Nearest);
+        var key = Props.ItemKey(listed.ItemAt(index));
+        if (key == d.Lit)
             return;
-        Target = key;
-        _litAt = index;
-        Moves.Value++;
+        d.Target = key;
+        d.LitAt = index;
+        d.Moves.Value++;
     }
 
     void Arrived(UiKey key)
     {
-        _lit = key;
-        if (!key.IsKeyed || key != Target)
+        ref var d = ref Data;
+        d.Lit = key;
+        if (!key.IsKeyed || key != d.Target)
             return;
-        Target = default;
-        Moves.Value++;
+        d.Target = default;
+        d.Moves.Value++;
     }
 
     void PickLit()
     {
-        if (_lit.IsKeyed)
-            Choose(_lit);
+        if (Data.Lit.IsKeyed)
+            Choose(Data.Lit);
         SetOpen(false);
     }
 
@@ -739,24 +687,26 @@ internal sealed class SelectModel<TItem> : IDisposable
             Props.OnValueChange.Invoke(key);
     }
 
-    internal static readonly EffectFn<SelectModel<TItem>, bool> ShutWhenDisabled = static (
-        m,
-        disabled,
-        _
-    ) =>
-    {
-        if (disabled)
-            m.SetOpen(false);
-    };
+    void SetOpen(bool open) => Data.Open?.Set(open);
 
-    void SetOpen(bool open)
+    protected override void Reset()
     {
-        if (IsOpen == open)
-            return;
-        if (Props.Open is null)
-            OpenState.Value = open;
-        Props.OnOpenChange.Invoke(open);
+        Shown.Release();
+        _typedLength = 0;
+        _typedAt = default;
     }
 
-    public void Dispose() => Shown.Dispose();
+    internal struct Values
+    {
+        public Host<SelectProps<TItem>> Host;
+        public Disclosure? Open;
+        public State<int> Moves;
+        public ScrollHandle Scroll;
+        public NodeRef SearchText;
+        public UiKey Target;
+        public UiKey Lit;
+        public int LitAt;
+        public int Selected;
+        public bool WasOpen;
+    }
 }

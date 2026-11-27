@@ -98,7 +98,7 @@ public sealed class Menu : Component<MenuProps>
     {
         if (!p.Open)
             return;
-        var self = ui.Self(p);
+        var close = Callback.Of(ui.Self(p), static h => h.Props.OnOpenChange.Invoke(false));
         using (
             ui.Positioner(
                 anchor: p.Anchor,
@@ -107,12 +107,12 @@ public sealed class Menu : Component<MenuProps>
                 restoreFocus: true,
                 autoFocus: true,
                 dismissOn: Dismiss.Escape | Dismiss.OutsidePress,
-                onDismiss: Callback.Of(self, static h => h.Props.OnOpenChange.Invoke(false)),
+                onDismiss: close,
                 direction: Direction.Column
             )
         )
             ui.MenuPanel(
-                onClose: Callback.Of(self, static h => h.Props.OnOpenChange.Invoke(false)),
+                onClose: close,
                 size: p.Size ?? ComponentSize.Md,
                 caption: p.Header,
                 content: p.Content,
@@ -395,11 +395,9 @@ public sealed class ContextMenu : Component<ContextMenuProps>
 {
     protected override void Render(Ui ui, in ContextMenuProps p)
     {
-        var menu = ui.Remember(ui.State(p.DefaultOpen), static own => new Disclosure(own));
-        menu.Open = p.Open;
-        menu.OnOpenChange = p.OnOpenChange;
-        menu.Offered = !p.Menu.IsEmpty;
-        var open = (p.Open ?? menu.Own.Value) && !p.Menu.IsEmpty;
+        var menu = ui.Model<Disclosure>();
+        var open = menu.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !p.Menu.IsEmpty;
+        menu.Data.Offered = !p.Menu.IsEmpty;
         using (ui.Box(direction: Direction.Column, onContextMenu: menu.Requested))
             ui.Children();
         ui.Menu(
@@ -450,7 +448,7 @@ internal sealed class MenuPanel : Component<MenuPanelProps>
         d.FocusFirst = p.FocusFirst;
         d.TakesFocus = p.TakesFocus;
         var scroll = ui.ScrollHandle();
-        ui.Effect(level, 0, static (l, _, cx) => l.Shown(cx.View));
+        ui.Effect(level, 0, static (l, _, _) => l.Shown());
         ui.Provide(
             Menu.Context,
             new MenuContext(level, p.Size, reserve.Value, InBar: false, p.MaxHeight)
@@ -461,7 +459,7 @@ internal sealed class MenuPanel : Component<MenuPanelProps>
                 minWidth: MenuLook.MinWidth,
                 focusable: true,
                 onKeyDown: level.KeyDown,
-                onPointerDown: MenuLook.StopPress,
+                onPointerDown: ButtonParts.KeepPress,
                 nodeRef: panel
             )
         )
@@ -495,10 +493,6 @@ internal static class MenuLook
     public const float MinWidth = 160f;
     public const float MaxRowsHeight = 400f;
 
-    public static readonly Handler<PointerEvent> StopPress = Handler<PointerEvent>.Of(
-        static (ref PointerEvent e) => e.StopPropagation()
-    );
-
     public static TextValue Shortcut(Ui ui, Callback onClick)
     {
         if (!onClick.IsGated)
@@ -506,20 +500,8 @@ internal static class MenuLook
         for (var edit = EditCommand.Cut; edit <= EditCommand.Delete; edit++)
         {
             if (onClick == ui.Command(edit))
-                return KeyLabels.Of(ui, GestureOf(edit));
+                return KeyLabels.Of(ui, EditCommands.Gesture(edit));
         }
         return default;
     }
-
-    static Chord GestureOf(EditCommand command) =>
-        command switch
-        {
-            EditCommand.Cut => Chord.Of(Key.X, ModifierKeys.Control),
-            EditCommand.Copy => Chord.Of(Key.C, ModifierKeys.Control),
-            EditCommand.Paste => Chord.Of(Key.V, ModifierKeys.Control),
-            EditCommand.Undo => Chord.Of(Key.Z, ModifierKeys.Control),
-            EditCommand.Redo => Chord.Of(Key.Y, ModifierKeys.Control),
-            EditCommand.SelectAll => Chord.Of(Key.A, ModifierKeys.Control),
-            _ => Chord.Of(Key.Delete, ModifierKeys.None),
-        };
 }

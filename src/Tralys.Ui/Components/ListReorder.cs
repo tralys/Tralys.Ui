@@ -32,8 +32,6 @@ internal readonly record struct ReorderLineLook(ReorderLine Line, Color Color)
         );
 }
 
-/// <summary>A list whose rows drag to new places: the rows are the drag's sources and targets, their list the drag's
-/// data, so only its own rows land on it.</summary>
 /// <summary>A list whose rows drag to new places, as its rows reach it.</summary>
 internal interface IRowReorder
 {
@@ -53,40 +51,13 @@ internal interface IRowReorder
     void Dropped(RowSpot spot, ref DropEvent e);
 }
 
-internal struct ReorderValues
-{
-    public NodeRef Frame;
-    public State<ReorderLine> Line;
-    public bool Sideways;
-    public UiKey Carried;
-    public bool Carrying;
-}
-
-internal struct Reordered<TData>
-    where TData : struct
-{
-    public ReorderValues Reorder;
-    public TData Own;
-}
-
-[FramePath]
-internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReorder
-    where TData : struct
+/// <summary>A list whose rows drag to new places: the rows are the drag's sources and targets, their list the drag's
+/// data, so only its own rows land on it.</summary>
+internal sealed partial class ListBoxModel<TItem> : IRowReorder
 {
     public Callback Leave => Callback.Of(this, static r => r.Hide());
 
     public Callback<DragEffect> End => Callback<DragEffect>.Of(this, static (r, _) => r.Ended());
-
-    internal ref ReorderValues Reorder => ref Data.Reorder;
-
-    internal ref TData Own => ref Data.Own;
-
-    internal abstract bool CanMove(in ListReorder move);
-
-    internal abstract int IndexOf(UiKey key);
-
-    /// <summary>Reports the move and the moved item as the selection.</summary>
-    internal abstract void Moved(in ListReorder move);
 
     public void Dragged(RowSpot spot, ref DragEvent e)
     {
@@ -100,17 +71,19 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
             e.PreventDefault();
             return;
         }
-        Reorder.Carried = spot.Key;
-        Reorder.Carrying = true;
+        ref var d = ref Data;
+        d.Carried = spot.Key;
+        d.Carrying = true;
     }
 
     public void Over(RowSpot spot, ref DropEvent e)
     {
+        ref readonly var d = ref Data;
         if (
             !Carries(e.Data)
             || spot.Root.Node is not { } row
-            || Reorder.Frame.Node is not { } frame
-            || Reorder.Line.IsNone
+            || d.Frame.Node is not { } frame
+            || d.Line.IsNone
         )
         {
             e.Effect = DragEffect.None;
@@ -120,10 +93,10 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
         e.Effect = DragEffect.Move;
         var box = frame.ViewBounds;
         var at = row.ViewBounds;
-        if (Reorder.Sideways)
+        if (d.Sideways)
         {
             var x = After(row, e.Position) ? at.Right : at.X;
-            Reorder.Line.Value = new ReorderLine(
+            d.Line.Value = new ReorderLine(
                 true,
                 Math.Clamp(x - box.X, 0f, box.Width),
                 at.Y - box.Y,
@@ -133,7 +106,7 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
             return;
         }
         var y = After(row, e.Position) ? at.Bottom : at.Y;
-        Reorder.Line.Value = new ReorderLine(
+        d.Line.Value = new ReorderLine(
             true,
             at.X - box.X,
             Math.Clamp(y - box.Y, 0f, box.Height),
@@ -144,7 +117,8 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
     public void Dropped(RowSpot spot, ref DropEvent e)
     {
         Hide();
-        var from = Carries(e.Data) ? IndexOf(Reorder.Carried) : -1;
+        var carried = Data.Carried;
+        var from = Carries(e.Data) ? IndexOf(carried) : -1;
         if (from < 0 || spot.Root.Node is not { } row)
         {
             e.Effect = DragEffect.None;
@@ -153,7 +127,7 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
         var to = After(row, e.Position) ? spot.Index + 1 : spot.Index;
         if (from < to)
             to--;
-        var move = new ListReorder(Reorder.Carried, from, to);
+        var move = new ListReorder(carried, from, to);
         if (to == from || !CanMove(move))
         {
             e.Effect = DragEffect.None;
@@ -162,22 +136,45 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
         Moved(move);
     }
 
+    bool CanMove(in ListReorder move) => Data.Host.Props.CanReorder is not { } can || can(move);
+
+    int IndexOf(UiKey key)
+    {
+        ref readonly var p = ref Data.Host.Props;
+        return p.Items is { } items && p.ItemKey is { } keyOf ? items.IndexOfKey(key, keyOf) : -1;
+    }
+
+    /// <summary>Reports the move and the moved item as the selection.</summary>
+    void Moved(in ListReorder move)
+    {
+        ref readonly var p = ref Data.Host.Props;
+        p.OnReorder.Invoke(move);
+        var picked = new SelectionChange(SelectionAction.Replace, move.Value, move.Value);
+        switch (p.SelectionMode ?? SelectionMode.Single)
+        {
+            case SelectionMode.Single:
+                Pick(picked);
+                break;
+            case SelectionMode.Multiple:
+                p.OnSelectionChange.Invoke(picked);
+                break;
+        }
+    }
+
     void Ended()
     {
-        Reorder.Carrying = false;
-        Reorder.Carried = default;
+        ref var d = ref Data;
+        d.Carrying = false;
+        d.Carried = default;
         Hide();
     }
 
-    void Hide()
-    {
-        Reorder.Line.Value = default;
-    }
+    void Hide() => Data.Line.Value = default;
 
-    bool Carries(object? data) => Reorder.Carrying && ReferenceEquals(data, this);
+    bool Carries(object? data) => Data.Carrying && ReferenceEquals(data, this);
 
     bool After(Node row, Vector2 position) =>
-        Reorder.Sideways ? position.X > row.Bounds.Width / 2f : position.Y > row.Bounds.Height / 2f;
+        Data.Sideways ? position.X > row.Bounds.Width / 2f : position.Y > row.Bounds.Height / 2f;
 }
 
 /// <summary>A row of an <see cref="IRowReorder"/>: its item's key and index, and the handlers its root drags and takes

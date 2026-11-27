@@ -54,32 +54,21 @@ public sealed class MenuButton : Component<MenuButtonProps>
     {
         var t = ui.Theme;
         var m = t.Metrics(p.Size ?? ComponentSize.Md);
-        var menu = ui.Remember(ui.State(p.DefaultOpen), static own => new Disclosure(own));
-        menu.Open = p.Open;
-        menu.OnOpenChange = p.OnOpenChange;
+        var menu = ui.Model<Disclosure>();
+        var open = menu.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !ui.IsDisabled;
         ui.Effect(menu, ui.IsDisabled, Disclosure.ShutWhenDisabled);
-        var open = (p.Open ?? menu.Own.Value) && !ui.IsDisabled;
         var anchor = ui.Ref();
         var look = ui.Animated(
             t.Palette(p.Scheme ?? ColorScheme.Primary, p.Variant, ui.ComponentState)
         );
-        var radius = t.Radius(RadiusToken.Md);
         var iconOnly = p.Text.IsNull && p.Content.IsEmpty && !p.Chevron && !p.IconLeft.IsEmpty;
         using (
-            ui.Box(
-                align: Align.Center,
-                justify: Justify.Center,
-                gap: m.Gap,
-                width: iconOnly ? m.Height : Length.Auto,
-                minHeight: m.Height,
-                padding: iconOnly ? default(Thickness) : ButtonParts.Inside(m.PaddingX, 1f),
+            ui.ButtonFace(
+                m: m,
                 background: look.Background,
                 border: new Border(1f, look.Border),
-                radius: radius,
-                fontSize: m.FontSize,
-                fontWeight: t.Weight(WeightToken.Interface),
-                opacity: ui.IsDisabled ? 0.5f : null,
-                cursor: Cursors.Hand,
+                padding: iconOnly ? default(Thickness) : ButtonParts.Inside(m.PaddingX, 1f),
+                width: iconOnly ? m.Height : Length.Auto,
                 onClick: menu.Toggle,
                 onKeyDown: menu.OpenOnDown,
                 nodeRef: anchor
@@ -99,8 +88,7 @@ public sealed class MenuButton : Component<MenuButtonProps>
                 if (p.Chevron)
                     ui.Chevron(color: look.Foreground, size: m.FontSize, open: open);
             }
-            if (ui.IsFocusVisible)
-                ui.FocusRing(radius: radius);
+            ui.ButtonFaceRing();
         }
         ui.Menu(
             open: open,
@@ -115,52 +103,51 @@ public sealed class MenuButton : Component<MenuButtonProps>
 }
 
 [FramePath]
-internal sealed class Disclosure
+internal sealed class Disclosure : UiModel<Disclosure.Values>
 {
-    internal readonly Callback Toggle;
-    internal readonly Callback Close;
-    internal readonly Callback<bool> SetOpen;
-    internal readonly Handler<KeyEvent> OpenOnDown;
-    internal readonly Handler<PointerEvent> Requested;
-    internal bool? Open;
-    internal Callback<bool> OnOpenChange;
-    internal readonly State<bool> Own;
-    internal bool Offered;
+    internal static EffectFn<Disclosure, bool> ShutWhenDisabled =>
+        static (d, disabled, _) =>
+        {
+            if (disabled)
+                d.Set(false);
+        };
 
-    public Disclosure(State<bool> own)
+    internal Callback Toggle => Callback.Of(this, static d => d.Set(!d.IsOpen));
+
+    internal Callback Close => Callback.Of(this, static d => d.Set(false));
+
+    internal Callback<bool> SetOpen => Callback<bool>.Of(this, static (d, open) => d.Set(open));
+
+    internal Handler<KeyEvent> OpenOnDown =>
+        Handler<KeyEvent>.Of(this, static (d, ref e) => d.Down(ref e));
+
+    internal Handler<PointerEvent> Requested =>
+        Handler<PointerEvent>.Of(this, static (d, ref e) => d.Request(ref e));
+
+    internal bool IsOpen => Data.Open ?? Data.Own.Peek;
+
+    internal bool Bind(State<bool> own, bool? open, Callback<bool> onOpenChange)
     {
-        Own = own;
-        Toggle = Callback.Of(this, static d => d.Set(!d.IsOpen));
-        Close = Callback.Of(this, static d => d.Set(false));
-        SetOpen = Callback<bool>.Of(this, static (d, open) => d.Set(open));
-        OpenOnDown = Handler<KeyEvent>.Of(this, static (d, ref e) => d.Down(ref e));
-        Requested = Handler<PointerEvent>.Of(this, static (d, ref e) => d.Request(ref e));
+        ref var d = ref Data;
+        d.Own = own;
+        d.Open = open;
+        d.OnOpenChange = onOpenChange;
+        return open ?? own.Value;
     }
-
-    internal static readonly EffectFn<Disclosure, bool> ShutWhenDisabled = static (
-        d,
-        disabled,
-        _
-    ) =>
-    {
-        if (disabled)
-            d.Set(false);
-    };
-
-    internal bool IsOpen => Open ?? Own.Peek;
 
     internal void Set(bool open)
     {
         if (IsOpen == open)
             return;
-        if (Open is null)
-            Own.Value = open;
-        OnOpenChange.Invoke(open);
+        ref readonly var d = ref Data;
+        if (d.Open is null)
+            d.Own.Value = open;
+        d.OnOpenChange.Invoke(open);
     }
 
     void Request(ref PointerEvent e)
     {
-        if (!Offered)
+        if (!Data.Offered)
             return;
         e.StopPropagation();
         Set(true);
@@ -172,5 +159,13 @@ internal sealed class Disclosure
             return;
         Set(true);
         e.PreventDefault();
+    }
+
+    internal struct Values
+    {
+        public State<bool> Own;
+        public bool? Open;
+        public Callback<bool> OnOpenChange;
+        public bool Offered;
     }
 }

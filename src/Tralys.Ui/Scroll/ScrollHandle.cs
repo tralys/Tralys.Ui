@@ -90,6 +90,18 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
     public void ScrollToIndex(int index, ScrollAlign align = default, bool animate = false) =>
         Cell?.ScrollToIndex(index, align, animate);
 
+    internal bool CanScroll(Vector2 delta)
+    {
+        var offset = Offset;
+        var extent = Extent;
+        var viewport = Viewport;
+        return Moves(delta.X, offset.X, extent.Width - viewport.Width)
+            || Moves(delta.Y, offset.Y, extent.Height - viewport.Height);
+    }
+
+    static bool Moves(float delta, float offset, float max) =>
+        delta != 0f && (delta > 0f ? offset < max : offset > 0f);
+
     public bool Equals(ScrollHandle other) => _cell.Equals(other._cell);
 
     public override bool Equals(object? obj) => obj is ScrollHandle other && Equals(other);

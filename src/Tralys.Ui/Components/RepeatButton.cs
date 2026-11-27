@@ -56,37 +56,28 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
         var t = ui.Theme;
         var m = t.Metrics(p.Size ?? ComponentSize.Md);
         ui.CanRun(p.OnClick);
-        var model = ui.Remember(ui.Ref(), static root => new Repeater(root));
-        model.Host = ui.Self(p);
-        ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
+        var model = ui.Model<Repeater>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Root = ui.Ref();
         var look = ui.Animated(
             t.Palette(p.Scheme ?? ColorScheme.Primary, p.Variant, ui.ComponentState)
         );
-        var radius = t.Radius(RadiusToken.Md);
         using (
-            ui.Box(
-                align: Align.Center,
-                justify: Justify.Center,
-                gap: m.Gap,
-                width: p.Width,
-                minHeight: m.Height,
-                padding: p.Padding ?? ButtonParts.Inside(m.PaddingX, 1f),
+            ui.ButtonFace(
+                m: m,
                 background: look.Background,
                 border: new Border(1f, look.Border),
-                radius: radius,
-                fontSize: m.FontSize,
-                fontWeight: t.Weight(WeightToken.Interface),
-                opacity: ui.IsDisabled ? 0.5f : null,
-                cursor: Cursors.Hand,
+                padding: p.Padding ?? ButtonParts.Inside(m.PaddingX, 1f),
+                width: p.Width,
                 onClick: model.Click,
                 pressMode: PressMode.Press,
                 onPointerDown: model.PointerDown,
                 onPointerUp: model.PointerUp,
-                onPointerCancel: model.PointerUp,
                 onKeyDown: model.KeyDown,
                 onKeyUp: model.KeyUp,
                 onFocusChange: model.FocusChange,
-                nodeRef: model.Root
+                nodeRef: d.Root
             )
         )
         {
@@ -99,8 +90,7 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
                 gap: m.Gap,
                 color: look.Foreground
             );
-            if (ui.IsFocusVisible)
-                ui.FocusRing(radius: radius);
+            ui.ButtonFaceRing();
         }
     }
 
@@ -108,43 +98,35 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
         new(prop, value, message);
 
     [FramePath]
-    sealed class Repeater
+    internal sealed class Repeater : UiModel<Repeater.Values>
     {
-        internal readonly Callback Click;
-        internal readonly Handler<PointerEvent> PointerDown;
-        internal readonly Handler<PointerEvent> PointerUp;
-        internal readonly Handler<KeyEvent> KeyDown;
-        internal readonly Handler<KeyEvent> KeyUp;
-        internal readonly Callback<FocusChange> FocusChange;
-        internal Host<RepeatButtonProps> Host;
-        internal readonly NodeRef Root;
-        internal UiView? View;
-        TimeSpan _next;
-        bool _pointer;
-        bool _space;
-        bool _ticking;
+        internal Callback Click => Callback.Of(this, static m => m.Run());
 
-        public Repeater(NodeRef root)
-        {
-            Root = root;
-            Click = Callback.Of(this, static m => m.Run());
-            PointerDown = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
-            PointerUp = Handler<PointerEvent>.Of(this, static (m, ref e) => m._pointer = false);
-            KeyDown = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Down(ref e));
-            KeyUp = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Up(ref e));
-            FocusChange = Callback<FocusChange>.Of(
+        internal Handler<PointerEvent> PointerDown =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
+
+        internal Handler<PointerEvent> PointerUp =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Data.Pointer = false);
+
+        internal Handler<KeyEvent> KeyDown =>
+            Handler<KeyEvent>.Of(this, static (m, ref e) => m.Down(ref e));
+
+        internal Handler<KeyEvent> KeyUp =>
+            Handler<KeyEvent>.Of(this, static (m, ref e) => m.Up(ref e));
+
+        internal Callback<FocusChange> FocusChange =>
+            Callback<FocusChange>.Of(
                 this,
                 static (m, change) =>
                 {
                     if (!change.Focused)
-                        m._space = false;
+                        m.Data.Space = false;
                 }
             );
-        }
 
         void Run()
         {
-            ref readonly var p = ref Host.Props;
+            ref readonly var p = ref Data.Host.Props;
             p.OnClick.Invoke();
         }
 
@@ -153,26 +135,28 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
             if (e.Button != MouseButton.Left && e.Pointer.Kind == PointerKind.Mouse)
                 return;
             e.Capture();
-            var repeating = _pointer || _space;
-            _pointer = true;
+            ref var d = ref Data;
+            var repeating = d.Pointer || d.Space;
+            d.Pointer = true;
             if (!repeating)
                 Start();
         }
 
         void Down(ref KeyEvent e)
         {
+            ref var d = ref Data;
             if (e.Key != Key.Space)
             {
-                _space = false;
+                d.Space = false;
                 return;
             }
             if (e.Modifiers != ModifierKeys.None)
                 return;
             e.PreventDefault();
-            if (e.IsRepeat || _space)
+            if (e.IsRepeat || d.Space)
                 return;
-            var repeating = _pointer;
-            _space = true;
+            var repeating = d.Pointer;
+            d.Space = true;
             Run();
             if (!repeating)
                 Start();
@@ -181,46 +165,78 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
         void Up(ref KeyEvent e)
         {
             if (e.Key == Key.Space)
-                _space = false;
+                Data.Space = false;
         }
+
+        Callback Tick => Callback.Of(this, static m => m.OnTick());
 
         void Start()
         {
-            if (View is not { } view)
-                return;
-            _next = view.Context.Now + Seconds(Host.Props.Delay ?? DefaultDelay);
-            Tick(view);
+            ref var d = ref Data;
+            if (d.Host.View is { } view)
+                d.Repeat.Start(view.Context, Seconds(d.Host.Props.Delay ?? DefaultDelay), Tick);
         }
 
         void OnTick()
         {
-            _ticking = false;
-            if (!Host.IsMounted || View is not { } view || Root.Node is not { } root)
-            {
-                _pointer = _space = false;
-                return;
-            }
-            if ((root.States & InputStates.Disabled) != 0)
-                _pointer = _space = false;
-            if (!_pointer && !_space)
-                return;
-            var now = view.Context.Now;
-            if ((_space || (root.States & InputStates.Pressed) != 0) && now >= _next)
-            {
-                _next = now + Seconds(Host.Props.Interval ?? DefaultInterval);
+            ref var d = ref Data;
+            var root = d.Root.Node;
+            if (root is null || (root.States & InputStates.Disabled) != 0)
+                d.Pointer = d.Space = false;
+            if (!d.Pointer && !d.Space)
+                d.Repeat.Stop();
+            if (
+                d.Host.View is { } view
+                && d.Repeat.Due(
+                    view.Context,
+                    d.Space || (root is not null && (root.States & InputStates.Pressed) != 0),
+                    Seconds(d.Host.Props.Interval ?? DefaultInterval),
+                    Tick
+                )
+            )
                 Run();
-            }
-            Tick(view);
-        }
-
-        void Tick(UiView view)
-        {
-            if (_ticking || (!_pointer && !_space))
-                return;
-            _ticking = true;
-            view.Context.Dispatcher.Post(Callback.Of(this, static m => m.OnTick()));
         }
 
         static TimeSpan Seconds(float seconds) => TimeSpan.FromSeconds(seconds);
+
+        internal struct Values
+        {
+            public Host<RepeatButtonProps> Host;
+            public NodeRef Root;
+            public HoldRepeat Repeat;
+            public bool Pointer;
+            public bool Space;
+        }
+    }
+}
+
+[FramePath]
+internal struct HoldRepeat
+{
+    DueTick _tick;
+    TimeSpan _due;
+    bool _held;
+
+    public readonly bool Held => _held;
+
+    public void Start(UiContext context, TimeSpan delay, in Callback tick)
+    {
+        _held = true;
+        _due = context.Now + delay;
+        _tick.Post(context, _due, tick);
+    }
+
+    public void Stop() => _held = false;
+
+    public bool Due(UiContext context, bool pressed, TimeSpan interval, in Callback tick)
+    {
+        if (!_tick.Take(context) || !_held)
+            return false;
+        var now = context.Now;
+        var due = pressed && now >= _due;
+        if (due)
+            _due = now + interval;
+        _tick.Post(context, _due > now ? _due : now + interval, tick);
+        return due;
     }
 }

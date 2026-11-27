@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
 
@@ -18,13 +19,8 @@ public enum NumberMode : byte
 /// <summary>What a number field tells its steppers: whether each can step.</summary>
 internal readonly record struct NumberSteppers(bool CanDown, bool CanUp);
 
-/// <summary>The text, keys, pad and settling a <see cref="NumberInput"/> and a <see cref="MoneyInput"/> share. Each
-/// edit is read from the field's text as it stands and the number it reads reported, the text standing as typed or
-/// regrouped with the caret counted from its end, and the value echoing it leaves the text alone; the field settles as
-/// the focus leaves, on Enter or on a step: then the text is read once more, the value it settles to is reported, and
-/// the field shows that value again. Nothing is built as a string.</summary>
 [FramePath]
-internal abstract class NumberFieldModel
+internal static class NumberFieldParts
 {
     internal const int MaxChars = 128;
 
@@ -33,37 +29,113 @@ internal abstract class NumberFieldModel
         new NumberSteppers(true, true)
     );
 
-    internal readonly Handler<KeyEvent> Keys;
-    internal readonly Callback<NumberPadKeyKind> PadKey;
-    internal readonly Callback Edit;
-    internal NodeRef Text;
-    internal readonly NodeRef Field;
-    internal readonly State<int> Rewrites;
-    internal readonly ObservableText Draft = new();
-    char[] _buffer = new char[MaxChars];
-    int _shown;
-    char[] _synced = new char[MaxChars];
-    int _syncedLength = -1;
-    bool _take;
-    Index? _takeCaret;
-    bool _echoing;
-    bool _focused;
-    long _typed;
-    bool _hasTyped;
-
-    protected NumberFieldModel(NodeRef text, NodeRef field, State<int> rewrites)
+    public static void NumberField<T, TProps>(
+        this Ui ui,
+        NumberFieldModel<T, TProps> model,
+        in InputProps input,
+        Length width,
+        bool pad,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+        where T : struct, INumber<T>
+        where TProps : struct, IEquatable<TProps>
     {
-        Text = text;
-        Field = field;
-        Rewrites = rewrites;
-        Keys = Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
-        PadKey = Callback<NumberPadKeyKind>.Of(this, static (m, key) => m.Pad(key));
-        Edit = Callback.Of(this, static m => m.Typed());
+        ref readonly var d = ref model.Data;
+        using (
+            ui.Box(
+                direction: Direction.Column,
+                width: width,
+                onKeyDown: model.Keys,
+                nodeRef: d.Field,
+                key: key,
+                file: file,
+                line: line
+            )
+        )
+            ui.Input(
+                input with
+                {
+                    Text = model.Sync(ui),
+                    OnEdit = model.Edit,
+                    Kind = pad ? TextInputKind.None : TextInputKind.Number,
+                    NodeRef = d.Text,
+                }
+            );
     }
+
+    public static void NumberFieldPad<T, TProps>(
+        this Ui ui,
+        NumberFieldModel<T, TProps> model,
+        bool scales,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+        where T : struct, INumber<T>
+        where TProps : struct, IEquatable<TProps>
+    {
+        using (
+            ui.Positioner(
+                anchor: model.Data.Field,
+                placement: PlacementMode.Right,
+                key: key,
+                file: file,
+                line: line
+            )
+        )
+            ui.NumberPad(
+                hasScales: scales,
+                hasStep: model.PadStep > 0,
+                hasMax: model.PadMax < long.MaxValue,
+                onKey: model.PadKey
+            );
+    }
+}
+
+/// <summary>The text, keys, pad and settling a <see cref="NumberInput"/> and a <see cref="MoneyInput"/> share. Each
+/// edit is read from the field's text as it stands and the number it reads reported, the text standing as typed or
+/// regrouped with the caret counted from its end, and the value echoing it leaves the text alone; the field settles as
+/// the focus leaves, on Enter or on a step: then the text is read once more, the value it settles to is reported, and
+/// the field shows that value again. Nothing is built as a string.</summary>
+[FramePath]
+internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T, TProps>.Values>
+    where T : struct, INumber<T>
+    where TProps : struct, IEquatable<TProps>
+{
+    internal readonly ObservableText Draft = new();
+    char[]? _buffer;
+    char[]? _synced;
+
+    internal Handler<KeyEvent> Keys =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
+
+    internal Callback<NumberPadKeyKind> PadKey =>
+        Callback<NumberPadKeyKind>.Of(this, static (m, key) => m.Pad(key));
+
+    internal Callback Edit => Callback.Of(this, static m => m.Typed());
 
     protected static CultureInfo Culture => CultureInfo.CurrentCulture;
 
+    protected ref readonly TProps Props => ref Data.Host.Props;
+
+    internal void Bind(Host<TProps> host, NodeRef text, NodeRef field, State<int> rewrites)
+    {
+        ref var d = ref Data;
+        d.Host = host;
+        d.Text = text;
+        d.Field = field;
+        d.Rewrites = rewrites;
+    }
+
     protected abstract bool ReadOnly { get; }
+
+    protected abstract T Value { get; }
+
+    protected abstract Callback<T> OnValueChange { get; }
+
+    protected abstract Callback<T> OnSubmit { get; }
 
     /// <summary>The value the pad types, read saturated to a whole number.</summary>
     protected abstract long PadValue { get; }
@@ -85,10 +157,6 @@ internal abstract class NumberFieldModel
     /// settles the value as it is.</summary>
     protected abstract void Settle(ReadOnlySpan<char> text, bool edited);
 
-    /// <summary>Runs the field's submit handler with its settled value; false when it has none, so Enter goes
-    /// on.</summary>
-    protected abstract bool Submit();
-
     /// <summary>Steps the value from <paramref name="text"/> when <paramref name="edited"/> and it reads, else from the
     /// value; false when the field doesn't step.</summary>
     protected virtual bool Step(
@@ -101,12 +169,13 @@ internal abstract class NumberFieldModel
     /// <summary>Called by an effect as the focus comes into the field or leaves it.</summary>
     internal void FocusMoved(bool focused)
     {
-        if (_focused == focused)
+        ref var d = ref Data;
+        if (d.Focused == focused)
             return;
-        _focused = focused;
+        d.Focused = focused;
         if (focused)
         {
-            _hasTyped = false;
+            d.HasTyped = false;
             FocusArrived();
             return;
         }
@@ -127,30 +196,46 @@ internal abstract class NumberFieldModel
         Take(caretToEnd ? Index.End : null);
     }
 
+    protected void Live(T value)
+    {
+        Data.Echo = value;
+        if (value != Value)
+            OnValueChange.Invoke(value);
+    }
+
+    protected void Settled(T value)
+    {
+        Data.Settled = value;
+        if (value != Value)
+            OnValueChange.Invoke(value);
+    }
+
     void Typed()
     {
         var text = Draft.Span;
-        Read(text, text.Length - Text.EditedSelection().Caret);
+        Read(text, text.Length - Data.Text.EditedSelection().Caret);
     }
 
     internal ObservableText Sync(Ui ui)
     {
+        ref var d = ref Data;
         var shown = Shown(ui).Span;
-        var changed = _syncedLength < 0 || !shown.SequenceEqual(_synced.AsSpan(0, _syncedLength));
+        var changed = !d.Synced || !shown.SequenceEqual(_synced.AsSpan(0, d.SyncedLength));
         if (changed)
         {
-            ValueList.EnsureCapacity(ref _synced, shown.Length);
+            SharedArrays<char>.Grow(ref _synced, shown.Length, 0);
             shown.CopyTo(_synced);
-            _syncedLength = shown.Length;
+            d.SyncedLength = shown.Length;
+            d.Synced = true;
         }
-        if (_take)
+        if (d.Take)
         {
-            _take = false;
-            if (_takeCaret is { } caret)
+            d.Take = false;
+            if (d.TakeCaret is { } caret)
                 Draft.Set(shown, caret);
             else
                 Draft.Set(shown);
-            _takeCaret = null;
+            d.TakeCaret = null;
         }
         else if (changed)
             Draft.Set(shown);
@@ -159,56 +244,52 @@ internal abstract class NumberFieldModel
 
     protected void Take(Index? caret)
     {
-        _take = true;
-        _takeCaret = caret;
-        Rewrites.Value++;
+        ref var d = ref Data;
+        d.Take = true;
+        d.TakeCaret = caret;
+        d.Rewrites.Value++;
     }
 
     protected bool Edited(ReadOnlySpan<char> text) =>
-        !text.SequenceEqual(_buffer.AsSpan(0, _shown));
+        !text.SequenceEqual(_buffer.AsSpan(0, Data.Shown));
 
     TextValue Shown(Ui ui)
     {
+        ref var d = ref Data;
         // Tracked, so a rewrite or a settle renders the field again.
-        _ = Rewrites.Value;
-        if (_echoing && Echoed)
-            return ui.Format($"{_buffer.AsSpan(0, _shown)}");
-        _echoing = false;
+        _ = d.Rewrites.Value;
+        if (d.Echoing && Value == d.Echo)
+            return ui.Format($"{_buffer.AsSpan(0, d.Shown)}");
+        d.Echoing = false;
         return Show(ui);
     }
-
-    protected abstract bool Echoed { get; }
 
     protected abstract TextValue Show(Ui ui);
 
     protected void Echo(ReadOnlySpan<char> typed)
     {
-        _echoing = true;
-        if (_buffer.Length < typed.Length)
-            _buffer = new char[Math.Max(typed.Length, _buffer.Length * 2)];
+        ref var d = ref Data;
+        d.Echoing = true;
+        SharedArrays<char>.Grow(ref _buffer, typed.Length, 0);
         typed.CopyTo(_buffer);
-        _shown = typed.Length;
+        d.Shown = typed.Length;
     }
 
     protected void StopEcho()
     {
-        if (!_echoing)
+        ref var d = ref Data;
+        if (!d.Echoing)
             return;
-        _echoing = false;
-        Rewrites.Value++;
+        d.Echoing = false;
+        d.Rewrites.Value++;
     }
 
-    protected void EchoGrouped<T>(
-        T value,
-        ReadOnlySpan<char> typed,
-        int trailing,
-        bool blank = false
-    )
-        where T : ISpanFormattable
+    protected void EchoGrouped(T value, ReadOnlySpan<char> typed, int trailing, bool blank = false)
     {
-        _echoing = true;
-        _shown = blank ? 0 : Format(value, NumberText.Grouped);
-        if (typed.SequenceEqual(_buffer.AsSpan(0, _shown)))
+        ref var d = ref Data;
+        d.Echoing = true;
+        d.Shown = blank ? 0 : Format(value, NumberText.Grouped);
+        if (typed.SequenceEqual(_buffer.AsSpan(0, d.Shown)))
             return;
         // The take reads what the field shows, which holds the regrouped text only once it renders again.
         Take(^trailing);
@@ -216,25 +297,24 @@ internal abstract class NumberFieldModel
 
     protected TextValue Empty()
     {
-        _shown = 0;
+        Data.Shown = 0;
         return "";
     }
 
     /// <summary>The field's text for <paramref name="value"/> in <paramref name="format"/>, through a buffer that grows
     /// to hold it.</summary>
-    protected TextValue Write<T>(Ui ui, T value, scoped ReadOnlySpan<char> format)
-        where T : ISpanFormattable
+    protected TextValue Write(Ui ui, T value, scoped ReadOnlySpan<char> format)
     {
-        _shown = Format(value, format);
-        return ui.Format($"{_buffer.AsSpan(0, _shown)}");
+        var shown = Data.Shown = Format(value, format);
+        return ui.Format($"{_buffer.AsSpan(0, shown)}");
     }
 
-    int Format<T>(T value, scoped ReadOnlySpan<char> format)
-        where T : ISpanFormattable
+    int Format(T value, scoped ReadOnlySpan<char> format)
     {
+        SharedArrays<char>.Grow(ref _buffer, NumberFieldParts.MaxChars, 0);
         int written;
         while (!value.TryFormat(_buffer, out written, format, Culture))
-            _buffer = new char[_buffer.Length * 2];
+            SharedArrays<char>.Grow(ref _buffer, _buffer.Length * 2, 0);
         return written;
     }
 
@@ -249,7 +329,7 @@ internal abstract class NumberFieldModel
         {
             SettleText(caretToEnd: true);
             if (Submit())
-                Take(ref e);
+                e.Take();
             return;
         }
         if (e.Key is not (Key.Up or Key.Down))
@@ -260,37 +340,67 @@ internal abstract class NumberFieldModel
         if (Step(text, Edited(text), e.Key == Key.Up ? 1 : -1, tenfold))
         {
             Take(Index.End);
-            Take(ref e);
+            e.Take();
         }
     }
 
-    static void Take(ref KeyEvent e)
+    bool Submit()
     {
-        e.PreventDefault();
-        e.StopPropagation();
+        var submit = OnSubmit;
+        if (submit.IsEmpty)
+            return false;
+        submit.Invoke(Data.Settled);
+        return true;
     }
 
     void Pad(NumberPadKeyKind key)
     {
         if (key == NumberPadKeyKind.Done)
         {
-            Text.Node?.View?.ClearFocus();
+            Data.Text.Node?.View?.ClearFocus();
             return;
         }
         if (ReadOnly)
             return;
         StopEcho();
+        ref var d = ref Data;
         var from =
-            key is NumberPadKeyKind.Down or NumberPadKeyKind.Up || !_hasTyped ? PadValue : _typed;
-        _typed = NumberPad.Apply(key, from, PadMax, Math.Max(1, PadStep));
-        _hasTyped = true;
-        ReportPad(_typed);
+            key is NumberPadKeyKind.Down or NumberPadKeyKind.Up || !d.HasTyped ? PadValue : d.Typed;
+        d.Typed = NumberPad.Apply(key, from, PadMax, Math.Max(1, PadStep));
+        d.HasTyped = true;
+        ReportPad(d.Typed);
         Take(Index.End);
     }
 
+    protected override void Reset()
+    {
+        SharedArrays<char>.Release(ref _buffer);
+        SharedArrays<char>.Release(ref _synced);
+    }
+
     [FramePath]
-    internal static T Clamp<T>(T value, T min, T max)
-        where T : INumber<T> => T.Max(min, T.Min(value, max));
+    internal static T Clamp(T value, T min, T max) => T.Max(min, T.Min(value, max));
+
+    internal struct Values
+    {
+        public Host<TProps> Host;
+        public NodeRef Text;
+        public NodeRef Field;
+        public State<int> Rewrites;
+        public int Shown;
+        public int SyncedLength;
+        public bool Synced;
+        public bool Take;
+        public Index? TakeCaret;
+        public bool Echoing;
+        public bool Focused;
+        public long Typed;
+        public bool HasTyped;
+        public T Settled;
+        public T Echo;
+        public T? Committed;
+        public bool Shift;
+    }
 }
 
 internal readonly record struct NumberStepperProps
@@ -360,7 +470,7 @@ internal static class NumberText
                 : NumberStyles.Number;
             return double.TryParse(text, style, culture, out result) && double.IsFinite(result);
         }
-        Span<char> sample = stackalloc char[NumberFieldModel.MaxChars];
+        Span<char> sample = stackalloc char[NumberFieldParts.MaxChars];
         if (1.0.TryFormat(sample, out var written, format, culture))
             text = WithoutAffixes(text, sample[..written]);
         if (

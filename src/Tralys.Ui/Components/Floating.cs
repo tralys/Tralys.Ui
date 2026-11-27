@@ -83,11 +83,8 @@ public sealed class Floating : Component<FloatingProps>
     protected override void Render(Ui ui, in FloatingProps p)
     {
         var t = ui.Theme;
-        var model = ui.Remember(
-            (Area: ui.Ref(), Surface: ui.Ref()),
-            static refs => new Floater(refs.Area, refs.Surface)
-        );
-        model.Host = ui.Self(p);
+        var model = ui.Model<Floater>();
+        model.Bind(ui.Self(p), ui.Ref(), ui.Ref());
         ui.Provide(Context, new FloatingContext(model));
         var b = p.Bounds;
         using (
@@ -126,13 +123,11 @@ public sealed class Floating : Component<FloatingProps>
     [Children]
     public sealed class Handle : Component<FloatingHandleProps>
     {
-        static readonly Func<Floater, HandleLease> Lease = static m => new HandleLease(m);
-
         protected override void Render(Ui ui, in FloatingHandleProps p)
         {
             var model = ui.Use(Context).Model;
             if (model is not null)
-                ui.Remember(model, Lease);
+                ui.Model<Floater, HandleLease>(model).Data.Model = model;
             using (
                 ui.Box(
                     direction: Direction.Column,
@@ -177,7 +172,7 @@ public sealed class Floating : Component<FloatingProps>
                 band: p.Band,
                 lightsInward: p.LightsInward,
                 ridges: p.Ridges,
-                onDrag: model is null ? default : model.Grips[(int)p.Edge],
+                onDrag: model is null ? default : model.Grip(p.Edge),
                 width: p.Width,
                 height: p.Height
             );
@@ -218,60 +213,62 @@ public readonly record struct FloatingGripProps
 internal readonly record struct FloatingContext(Floater? Model);
 
 [FramePath]
-internal sealed class HandleLease(Floater model) : IDisposable
+internal sealed class HandleLease : UiModel<HandleLease.Values>
 {
-    public void Dispose() => model.HandleLeft();
+    protected override void Reset() => Data.Model?.HandleLeft();
+
+    internal struct Values
+    {
+        public Floater? Model;
+    }
 }
 
 [FramePath]
-internal sealed class Floater
+internal sealed class Floater : UiModel<Floater.Values>
 {
     const float DefaultMinWidth = 120f;
     const float DefaultMinHeight = 80f;
 
-    internal readonly Handler<DragEvent>[] Grips = new Handler<DragEvent>[8];
-    internal Host<FloatingProps> Host;
-    internal readonly NodeRef Area;
-    internal readonly NodeRef Surface;
-    Vector2 _origin;
-    Vector2 _extent;
-    Rect _at;
-    ResizeEdge _edge;
-    bool _moving;
-    bool _resizing;
-    bool _changed;
+    internal NodeRef Area => Data.Area;
 
-    public Floater(NodeRef area, NodeRef surface)
+    internal NodeRef Surface => Data.Surface;
+
+    internal Handler<DragEvent> Grip(ResizeEdge edge) =>
+        Handler<DragEvent>.Of(
+            this,
+            Edges.Of[(int)edge],
+            static (m, edge, ref e) => m.Resize(edge.Edge, ref e)
+        );
+
+    ref readonly FloatingProps Props => ref Data.Host.Props;
+
+    internal void Bind(Host<FloatingProps> host, NodeRef area, NodeRef surface)
     {
-        Area = area;
-        Surface = surface;
-        for (var i = 0; i < Grips.Length; i++)
-            Grips[i] = Handler<DragEvent>.Of(
-                this,
-                Edges.Of[i],
-                static (m, edge, ref e) => m.Resize(edge.Edge, ref e)
-            );
+        ref var d = ref Data;
+        d.Host = host;
+        d.Area = area;
+        d.Surface = surface;
     }
 
     internal void Move(ref DragEvent e)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         switch (e.Phase)
         {
             case DragPhase.Start:
-                if (p.Pinned || _resizing)
+                if (p.Pinned || Data.Resizing)
                 {
                     e.PreventDefault();
                     return;
                 }
                 Begin(in p);
-                _moving = true;
+                Data.Moving = true;
                 break;
-            case DragPhase.Move when _moving:
+            case DragPhase.Move when Data.Moving:
                 Place(in p, e.Offset);
                 break;
-            case DragPhase.End or DragPhase.Cancel when _moving:
-                _moving = false;
+            case DragPhase.End or DragPhase.Cancel when Data.Moving:
+                Data.Moving = false;
                 Commit(in p);
                 break;
         }
@@ -279,32 +276,32 @@ internal sealed class Floater
 
     internal void HandleLeft()
     {
-        if (!_moving)
+        if (!Data.Moving)
             return;
-        _moving = false;
-        Commit(in Host.Props);
+        Data.Moving = false;
+        Commit(in Props);
     }
 
     void Resize(ResizeEdge edge, ref DragEvent e)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         switch (e.Phase)
         {
             case DragPhase.Start:
-                if (_moving)
+                if (Data.Moving)
                 {
                     e.PreventDefault();
                     return;
                 }
                 Begin(in p);
-                _edge = edge;
-                _resizing = true;
+                Data.Edge = edge;
+                Data.Resizing = true;
                 break;
-            case DragPhase.Move when _resizing:
+            case DragPhase.Move when Data.Resizing:
                 SizeTo(in p, e.Offset);
                 break;
-            case DragPhase.End or DragPhase.Cancel when _resizing:
-                _resizing = false;
+            case DragPhase.End or DragPhase.Cancel when Data.Resizing:
+                Data.Resizing = false;
                 Commit(in p);
                 break;
         }
@@ -314,19 +311,19 @@ internal sealed class Floater
     {
         var b = p.Bounds;
         var measured = Surface.Size;
-        _origin = new Vector2(b.X, b.Y);
-        _extent = new Vector2(
+        Data.Origin = new Vector2(b.X, b.Y);
+        Data.Extent = new Vector2(
             b.Width > 0f ? b.Width : measured.Width,
             b.Height > 0f ? b.Height : measured.Height
         );
-        _at = b;
-        _changed = false;
+        Data.At = b;
+        Data.Changed = false;
     }
 
     void Place(in FloatingProps p, Vector2 offset)
     {
         var bound = Area.Size;
-        var at = Clamp(_origin + offset, bound);
+        var at = Clamp(Data.Origin + offset, bound);
         var snap = p.MoveSnap ?? p.Snap;
         if (snap > 0f)
             at = Clamp(new Vector2(Snapped(at.X, snap), Snapped(at.Y, snap)), bound);
@@ -336,34 +333,37 @@ internal sealed class Floater
     void SizeTo(in FloatingProps p, Vector2 travel)
     {
         var bound = Area.Size;
-        var horizontal = _edge is not (ResizeEdge.Top or ResizeEdge.Bottom);
-        var vertical = _edge is not (ResizeEdge.Left or ResizeEdge.Right);
-        var left = _edge is ResizeEdge.Left or ResizeEdge.TopLeft or ResizeEdge.BottomLeft;
-        var top = _edge is ResizeEdge.Top or ResizeEdge.TopLeft or ResizeEdge.TopRight;
+        var horizontal = Data.Edge is not (ResizeEdge.Top or ResizeEdge.Bottom);
+        var vertical = Data.Edge is not (ResizeEdge.Left or ResizeEdge.Right);
+        var left = Data.Edge is ResizeEdge.Left or ResizeEdge.TopLeft or ResizeEdge.BottomLeft;
+        var top = Data.Edge is ResizeEdge.Top or ResizeEdge.TopLeft or ResizeEdge.TopRight;
 
         var width = horizontal
             ? FitWidth(
                 in p,
-                Snapped(left ? _extent.X - travel.X : _extent.X + travel.X, p.Snap),
+                Snapped(left ? Data.Extent.X - travel.X : Data.Extent.X + travel.X, p.Snap),
                 left,
                 bound
             )
-            : _extent.X;
+            : Data.Extent.X;
         var height = vertical
             ? FitHeight(
                 in p,
-                Snapped(top ? _extent.Y - travel.Y : _extent.Y + travel.Y, p.Snap),
+                Snapped(top ? Data.Extent.Y - travel.Y : Data.Extent.Y + travel.Y, p.Snap),
                 top,
                 bound
             )
-            : _extent.Y;
+            : Data.Extent.Y;
 
         var linked = p.AspectRatio > 0f;
         if (linked)
         {
             if (
                 !vertical
-                || (horizontal && MathF.Abs(width - _extent.X) >= MathF.Abs(height - _extent.Y))
+                || (
+                    horizontal
+                    && MathF.Abs(width - Data.Extent.X) >= MathF.Abs(height - Data.Extent.Y)
+                )
             )
             {
                 height = FitHeight(in p, HeightFor(in p, width), top, bound);
@@ -386,47 +386,52 @@ internal sealed class Floater
         if (horizontal || linked)
         {
             w = width;
-            x = left ? _origin.X + (_extent.X - width) : _origin.X;
+            x = left ? Data.Origin.X + (Data.Extent.X - width) : Data.Origin.X;
         }
         if (vertical || linked)
         {
             h = height;
-            y = top ? _origin.Y + (_extent.Y - height) : _origin.Y;
+            y = top ? Data.Origin.Y + (Data.Extent.Y - height) : Data.Origin.Y;
         }
         Report(in p, new Rect(x, y, w, h));
     }
 
     void Report(in FloatingProps p, Rect bounds)
     {
-        if (bounds == _at)
+        if (bounds == Data.At)
             return;
-        _at = bounds;
-        _changed = true;
+        Data.At = bounds;
+        Data.Changed = true;
         p.OnBoundsChange.Invoke(bounds);
     }
 
     void Commit(in FloatingProps p)
     {
-        if (_changed)
-            p.OnBoundsCommit.Invoke(_at);
-        _changed = false;
+        if (Data.Changed)
+            p.OnBoundsCommit.Invoke(Data.At);
+        Data.Changed = false;
     }
 
     Vector2 Clamp(Vector2 origin, Size bound) =>
-        new(Origin(origin.X, _extent.X, bound.Width), Origin(origin.Y, _extent.Y, bound.Height));
+        new(
+            Origin(origin.X, Data.Extent.X, bound.Width),
+            Origin(origin.Y, Data.Extent.Y, bound.Height)
+        );
 
     float FitWidth(in FloatingProps p, float width, bool leading, Size bound) =>
         MathF.Min(
             Extent(width, p.MinWidth ?? DefaultMinWidth, p.MaxWidth),
-            leading ? Leading(_origin.X, _extent.X, bound.Width) : Trailing(_origin.X, bound.Width)
+            leading
+                ? Leading(Data.Origin.X, Data.Extent.X, bound.Width)
+                : Trailing(Data.Origin.X, bound.Width)
         );
 
     float FitHeight(in FloatingProps p, float height, bool leading, Size bound) =>
         MathF.Min(
             Extent(height, p.MinHeight ?? DefaultMinHeight, p.MaxHeight),
             leading
-                ? Leading(_origin.Y, _extent.Y, bound.Height)
-                : Trailing(_origin.Y, bound.Height)
+                ? Leading(Data.Origin.Y, Data.Extent.Y, bound.Height)
+                : Trailing(Data.Origin.Y, bound.Height)
         );
 
     static float HeightFor(in FloatingProps p, float width) =>
@@ -449,6 +454,20 @@ internal sealed class Floater
 
     static float Snapped(float value, float snap) =>
         snap > 0f ? MathF.Round(value / snap, MidpointRounding.AwayFromZero) * snap : value;
+
+    internal struct Values
+    {
+        public Host<FloatingProps> Host;
+        public NodeRef Area;
+        public NodeRef Surface;
+        public Vector2 Origin;
+        public Vector2 Extent;
+        public Rect At;
+        public ResizeEdge Edge;
+        public bool Moving;
+        public bool Resizing;
+        public bool Changed;
+    }
 
     sealed class Edges(ResizeEdge edge)
     {
@@ -492,7 +511,7 @@ internal static class FloatingParts
                 ui.ResizeHandle(
                     edge: ResizeEdge.Left,
                     variant: ResizeHandleVariant.Edge,
-                    onDrag: model.Grips[(int)ResizeEdge.Left],
+                    onDrag: model.Grip(ResizeEdge.Left),
                     width: band,
                     position: Position.Absolute,
                     left: 0f,
@@ -503,7 +522,7 @@ internal static class FloatingParts
                 ui.ResizeHandle(
                     edge: ResizeEdge.Top,
                     variant: ResizeHandleVariant.Edge,
-                    onDrag: model.Grips[(int)ResizeEdge.Top],
+                    onDrag: model.Grip(ResizeEdge.Top),
                     height: band,
                     position: Position.Absolute,
                     left: 0f,
@@ -514,7 +533,7 @@ internal static class FloatingParts
                 ui.ResizeHandle(
                     edge: ResizeEdge.Right,
                     variant: ResizeHandleVariant.Edge,
-                    onDrag: model.Grips[(int)ResizeEdge.Right],
+                    onDrag: model.Grip(ResizeEdge.Right),
                     width: band,
                     position: Position.Absolute,
                     top: 0f,
@@ -525,7 +544,7 @@ internal static class FloatingParts
                 ui.ResizeHandle(
                     edge: ResizeEdge.Bottom,
                     variant: ResizeHandleVariant.Edge,
-                    onDrag: model.Grips[(int)ResizeEdge.Bottom],
+                    onDrag: model.Grip(ResizeEdge.Bottom),
                     height: band,
                     position: Position.Absolute,
                     left: 0f,
@@ -537,7 +556,7 @@ internal static class FloatingParts
                     edge: ResizeEdge.TopLeft,
                     variant: ResizeHandleVariant.Edge,
                     band: band,
-                    onDrag: model.Grips[(int)ResizeEdge.TopLeft],
+                    onDrag: model.Grip(ResizeEdge.TopLeft),
                     width: corner,
                     height: corner,
                     position: Position.Absolute,
@@ -549,7 +568,7 @@ internal static class FloatingParts
                     edge: ResizeEdge.TopRight,
                     variant: ResizeHandleVariant.Edge,
                     band: band,
-                    onDrag: model.Grips[(int)ResizeEdge.TopRight],
+                    onDrag: model.Grip(ResizeEdge.TopRight),
                     width: corner,
                     height: corner,
                     position: Position.Absolute,
@@ -561,7 +580,7 @@ internal static class FloatingParts
                     edge: ResizeEdge.BottomLeft,
                     variant: ResizeHandleVariant.Edge,
                     band: band,
-                    onDrag: model.Grips[(int)ResizeEdge.BottomLeft],
+                    onDrag: model.Grip(ResizeEdge.BottomLeft),
                     width: corner,
                     height: corner,
                     position: Position.Absolute,
@@ -573,7 +592,7 @@ internal static class FloatingParts
                     edge: ResizeEdge.BottomRight,
                     variant: ResizeHandleVariant.Edge,
                     band: band,
-                    onDrag: model.Grips[(int)ResizeEdge.BottomRight],
+                    onDrag: model.Grip(ResizeEdge.BottomRight),
                     width: corner,
                     height: corner,
                     position: Position.Absolute,

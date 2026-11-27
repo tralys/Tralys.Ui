@@ -86,13 +86,13 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
         var items = p.Items ?? throw Missing(nameof(p.Items));
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
         var columns = p.Columns ?? throw Missing(nameof(p.Columns));
-        var model = ui.Remember(
-            (Changed: ui.State(0), Scroll: ui.ScrollHandle()),
-            static hooks => new DataTableModel<TItem>(hooks.Changed, hooks.Scroll)
-        );
-        model.Host = ui.Self(p);
+        var model = ui.Model<DataTableModel<TItem>>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Changed = ui.State(0);
+        d.Scroll = ui.ScrollHandle();
         var holds = p.TotalItems is null;
-        model.Listen(holds ? items : null);
+        d.Listening.Switch(holds ? items : null, model);
         var total =
             p.TotalItems ?? model.Rows.Query(items, columns, p.SearchText, p.Filter, p.Sort);
         var pages = DataTableModel<TItem>.PagesFor(total, p.PageSize);
@@ -130,7 +130,7 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
                     resizable: p.Resizable,
                     reorderable: p.Reorderable,
                     size: p.Size,
-                    scroll: model.Scroll,
+                    scroll: d.Scroll,
                     grow: 1f,
                     basis: 0f
                 );
@@ -174,91 +174,89 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
 internal readonly record struct DataTablePage(int Query, int Page, int PageSize, bool Holds);
 
 [FramePath]
-internal sealed class DataTableModel<TItem> : IItemsSourceListener, IDisposable
+internal sealed class DataTableModel<TItem>
+    : UiModel<DataTableModel<TItem>.Values>,
+        IItemsSourceListener
 {
     internal readonly DataTableRows<TItem> Rows = new();
-    internal Host<DataTableProps<TItem>> Host;
-    internal readonly State<int> Changed;
-    internal readonly ScrollHandle Scroll;
-    IItemsSource<TItem>? _listening;
-    object? _items;
-    object? _filter;
-    TableSort _sort;
     char[] _search = [];
-    int _searchLength = -1;
-    int _query;
-    DataTablePage _settled = new(-1, 0, 0, false);
-
-    internal DataTableModel(State<int> changed, ScrollHandle scroll)
-    {
-        Changed = changed;
-        Scroll = scroll;
-    }
 
     internal static int PagesFor(int total, int perPage) =>
         perPage <= 0 ? 1 : Math.Max(1, (total + perPage - 1) / perPage);
 
-    internal void Listen(IItemsSource<TItem>? items)
-    {
-        if (ReferenceEquals(items, _listening))
-            return;
-        _listening?.RemoveListener(this);
-        _listening = items;
-        items?.AddListener(this);
-    }
-
     void IItemsSourceListener.OnItemsChanged(IItemsSource source, in ItemsChange change)
     {
-        if (!ReferenceEquals(source, _listening))
+        ref readonly var d = ref Data;
+        if (!ReferenceEquals(source, d.Listening.Source))
             return;
         Rows.Stale();
-        Changed.Value = Changed.Peek + 1;
+        d.Changed.Value = d.Changed.Peek + 1;
     }
 
     /// <summary>The query's number, which moves on whenever what the rows are drawn from, or how, changes.</summary>
     internal int Query(object items, TextValue search, object? filter, TableSort sort)
     {
+        ref var d = ref Data;
         var text = search.Span;
         var searched = search.IsNull ? -1 : text.Length;
         if (
-            ReferenceEquals(items, _items)
-            && ReferenceEquals(filter, _filter)
-            && sort == _sort
-            && searched == _searchLength
+            ReferenceEquals(items, d.Items)
+            && ReferenceEquals(filter, d.Filter)
+            && sort == d.Sort
+            && searched == d.SearchLength
             && text.SequenceEqual(_search.AsSpan(0, Math.Max(0, searched)))
         )
-            return _query;
-        if (_items is not null)
-            _query++;
-        _items = items;
-        _filter = filter;
-        _sort = sort;
-        _searchLength = searched;
-        if (_search.Length < text.Length)
-            _search = new char[Math.Max(text.Length, _search.Length * 2)];
+            return d.Query;
+        if (d.Items is not null)
+            d.Query++;
+        d.Items = items;
+        d.Filter = filter;
+        d.Sort = sort;
+        d.SearchLength = searched;
+        SharedArrays<char>.Reserve(ref _search, text.Length);
         text.CopyTo(_search);
-        return _query;
+        return d.Query;
     }
 
     internal void Settle(DataTablePage now)
     {
-        var before = _settled;
-        _settled = now;
-        if (before.Query < 0)
+        ref var d = ref Data;
+        var before = d.Settled;
+        var first = !d.HasSettled;
+        d.Settled = now;
+        d.HasSettled = true;
+        if (first)
             return;
         var requeried = now.Query != before.Query;
         if (requeried || now.Page != before.Page || now.PageSize != before.PageSize)
-            Scroll.ScrollTo(null, 0f);
+            d.Scroll.ScrollTo(null, 0f);
         var want = requeried && now.Holds ? 1 : now.Page;
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref d.Host.Props;
         if (want != Math.Max(1, p.Page))
             p.OnPageChange.Invoke(want);
     }
 
-    public void Dispose()
+    protected override void Reset()
     {
-        _listening?.RemoveListener(this);
-        _listening = null;
+        Data.Listening.Switch(null, this);
+        Rows.Release();
+        SharedArrays<char>.Return(_search);
+        _search = [];
+    }
+
+    internal struct Values
+    {
+        public Host<DataTableProps<TItem>> Host;
+        public State<int> Changed;
+        public ScrollHandle Scroll;
+        public ItemsSubscription Listening;
+        public object? Items;
+        public object? Filter;
+        public TableSort Sort;
+        public int SearchLength;
+        public int Query;
+        public DataTablePage Settled;
+        public bool HasSettled;
     }
 }
 
@@ -305,6 +303,24 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
 
     internal void Stale() => _stale = true;
 
+    internal void Release()
+    {
+        _source = null;
+        _matched = 0;
+        _start = 0;
+        _count = 0;
+        _stale = true;
+        Return(ref _order);
+        Return(ref _merged);
+        Return(ref _window);
+    }
+
+    static void Return(ref int[] array)
+    {
+        SharedArrays<int>.Return(array);
+        array = [];
+    }
+
     /// <returns>How many rows match.</returns>
     internal int Query(
         IItemsSource<TItem> source,
@@ -318,8 +334,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
             _stale = true;
         _source = source;
         var count = source.Count;
-        if (_order.Length < count)
-            _order = new int[Math.Max(count, _order.Length * 2)];
+        SharedArrays<int>.Reserve(ref _order, count);
         var text = search.Span;
         _matched = 0;
         for (var i = 0; i < count; i++)
@@ -349,8 +364,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         _stale = false;
         _start = start;
         _count = count;
-        if (_window.Length < count)
-            _window = new int[Math.Max(count, _window.Length * 2)];
+        SharedArrays<int>.Reserve(ref _window, count);
         if (count > 0)
             _order.AsSpan(start, count).CopyTo(_window);
         _listeners.Raise(this, ItemsChange.Reset);
@@ -383,8 +397,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
     void Sort(in Ordering by)
     {
         var count = _matched;
-        if (_merged.Length < _order.Length)
-            _merged = new int[_order.Length];
+        SharedArrays<int>.Reserve(ref _merged, _order.Length);
         var from = _order;
         var to = _merged;
         for (var width = 1; width < count; width *= 2)

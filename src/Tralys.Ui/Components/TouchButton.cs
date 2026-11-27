@@ -42,9 +42,8 @@ public sealed class TouchButton : Component<TouchButtonProps>
     protected override void Render(Ui ui, in TouchButtonProps p)
     {
         ui.CanRun(p.OnClick);
-        var model = ui.Remember(static () => new Presser());
-        model.Host = ui.Self(p);
-        ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
+        var model = ui.Model<Presser>();
+        model.Data.Host = ui.Self(p);
         ui.Effect(model, ui.IsCapturing, static (m, capturing, _) => m.Captured(capturing));
         using (
             ui.Grid(
@@ -61,82 +60,77 @@ public sealed class TouchButton : Component<TouchButtonProps>
     }
 
     [FramePath]
-    sealed class Presser
+    internal sealed class Presser : UiModel<Presser.Values>
     {
-        internal readonly Handler<PointerEvent> Down;
-        internal readonly Handler<PointerEvent> Move;
-        internal readonly Handler<PointerEvent> Up;
-        internal readonly Handler<PointerEvent> Cancel;
-        internal Host<TouchButtonProps> Host;
-        internal UiView? View;
-        Pointer _pointer;
-        Vector2 _downAt;
-        Vector2 _downInView;
-        bool _held;
-        bool _aiming;
+        internal Handler<PointerEvent> Down =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
-        public Presser()
-        {
-            Down = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
-            Move = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
-            Up = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lifted(ref e));
-            Cancel = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Cancelled(ref e));
-        }
+        internal Handler<PointerEvent> Move =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
+
+        internal Handler<PointerEvent> Up =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lifted(ref e));
+
+        internal Handler<PointerEvent> Cancel =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Cancelled(ref e));
 
         void Pressed(ref PointerEvent e)
         {
             e.PreventDefault();
-            if (_held || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
+            ref var d = ref Data;
+            if (d.Held || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
                 return;
             e.Capture();
-            _held = true;
-            _aiming = false;
-            _pointer = e.Pointer;
-            _downAt = e.Position;
-            _downInView = e.ViewPosition;
+            d.Held = true;
+            d.Aiming = false;
+            d.Pointer = e.Pointer;
+            d.DownAt = e.Position;
+            d.DownInView = e.ViewPosition;
         }
 
         void Moved(ref PointerEvent e)
         {
-            if (!_held || e.Pointer != _pointer)
+            ref var d = ref Data;
+            if (!d.Held || e.Pointer != d.Pointer)
                 return;
             e.StopPropagation();
-            if (!_aiming)
+            if (!d.Aiming)
             {
                 if (
-                    Host.Props.OnAim.IsEmpty
-                    || Vector2.DistanceSquared(e.Position, _downAt)
+                    d.Host.Props.OnAim.IsEmpty
+                    || Vector2.DistanceSquared(e.Position, d.DownAt)
                         <= GestureSlop.Tap * GestureSlop.Tap
                 )
                     return;
-                _aiming = true;
+                d.Aiming = true;
             }
             Aim(TouchAimPhase.Move, e.ViewPosition, Over(e.Position, e.Size));
         }
 
         void Lifted(ref PointerEvent e)
         {
+            ref var d = ref Data;
             if (
-                !_held
-                || e.Pointer != _pointer
+                !d.Held
+                || e.Pointer != d.Pointer
                 || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             )
                 return;
             e.StopPropagation();
-            _held = false;
-            if (_aiming)
+            d.Held = false;
+            if (d.Aiming)
             {
-                _aiming = false;
+                d.Aiming = false;
                 Aim(TouchAimPhase.Release, e.ViewPosition, Over(e.Position, e.Size));
                 return;
             }
             if (Over(e.Position, e.Size))
-                Host.Props.OnClick.Invoke();
+                d.Host.Props.OnClick.Invoke();
         }
 
         void Cancelled(ref PointerEvent e)
         {
-            if (e.Pointer == _pointer)
+            if (e.Pointer == Data.Pointer)
                 Drop();
         }
 
@@ -148,22 +142,35 @@ public sealed class TouchButton : Component<TouchButtonProps>
 
         void Drop()
         {
-            if (!_held)
+            ref var d = ref Data;
+            if (!d.Held)
                 return;
-            _held = false;
-            if (!_aiming)
+            d.Held = false;
+            if (!d.Aiming)
                 return;
-            _aiming = false;
-            Aim(TouchAimPhase.Release, _downInView, over: true);
+            d.Aiming = false;
+            Aim(TouchAimPhase.Release, d.DownInView, over: true);
         }
 
         void Aim(TouchAimPhase phase, Vector2 inView, bool over)
         {
-            ref readonly var p = ref Host.Props;
-            p.OnAim.Invoke(new TouchAim(phase, inView * (View?.Scale ?? 1f), over));
+            ref readonly var d = ref Data;
+            d.Host.Props.OnAim.Invoke(
+                new TouchAim(phase, inView * (d.Host.View?.Scale ?? 1f), over)
+            );
         }
 
         static bool Over(Vector2 at, Size size) =>
             at.X >= 0f && at.Y >= 0f && at.X < size.Width && at.Y < size.Height;
+
+        internal struct Values
+        {
+            public Host<TouchButtonProps> Host;
+            public Pointer Pointer;
+            public Vector2 DownAt;
+            public Vector2 DownInView;
+            public bool Held;
+            public bool Aiming;
+        }
     }
 }

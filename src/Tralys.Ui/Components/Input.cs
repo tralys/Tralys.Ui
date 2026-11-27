@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
@@ -94,6 +95,10 @@ public readonly record struct InputProps
 
     /// <summary>Runs on Escape, after committing the text, taking the key before a popup or the game.</summary>
     public Callback OnEscape { get; init; }
+
+    internal TextValue Sublabel { get; init; }
+
+    internal Slot Suffix { get; init; }
 }
 
 /// <summary>A text field over <c>ui.EditableText</c>, editing <see cref="InputProps.Text"/> in place: Enter reports
@@ -162,13 +167,22 @@ public sealed class Input : Component<InputProps>
                         align: Align.Center,
                         shrink: 0f,
                         margin: new Thickness(-border.Left, 0f, 0f, 0f),
-                        onPointerDown: InputClear.KeepPress
+                        onPointerDown: ButtonParts.KeepPress
                     )
                 )
                     p.Leading.Render(ui);
 
             using (ui.Box(align: lines ? Align.Start : Align.Center, grow: 1f, padding: padding))
             {
+                if (!p.Sublabel.IsNull)
+                    ui.Text(
+                        p.Sublabel,
+                        color: t.Color(ColorToken.FgMuted),
+                        fontSize: m.FontSize,
+                        fontWeight: t.Weight(WeightToken.Interface),
+                        shrink: 0f,
+                        margin: new Thickness(0f, 0f, 4f, 0f)
+                    );
                 if (!p.LeadingIcon.IsEmpty)
                     ui.Icon(
                         glyph: p.LeadingIcon,
@@ -223,6 +237,7 @@ public sealed class Input : Component<InputProps>
                         bottom: sm.PadY
                     );
                 }
+                p.Suffix.Render(ui);
             }
 
             if (count && !lines)
@@ -250,7 +265,7 @@ public sealed class Input : Component<InputProps>
                         align: Align.Center,
                         shrink: 0f,
                         margin: new Thickness(0f, 0f, -border.Right, 0f),
-                        onPointerDown: InputClear.KeepPress
+                        onPointerDown: ButtonParts.KeepPress
                     )
                 )
                     p.Trailing.Render(ui);
@@ -266,6 +281,18 @@ public sealed class Input : Component<InputProps>
     }
 }
 
+[FramePath]
+internal static class InputParts
+{
+    public static void Input(
+        this Ui ui,
+        in InputProps props,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    ) => ui.Component<Input, InputProps>(props, default, key, file, line);
+}
+
 internal readonly record struct InputClearProps
 {
     public Callback OnClick { get; init; }
@@ -275,11 +302,6 @@ internal readonly record struct InputClearProps
 /// rung that never takes the focus, so the focus stays in the field.</summary>
 internal sealed class InputClear : Component<InputClearProps>
 {
-    /// <summary>Keeps a press on a part of a field from reaching the field, which would take it for its text.</summary>
-    internal static readonly Handler<PointerEvent> KeepPress = Handler<PointerEvent>.Of(
-        static (ref e) => e.StopPropagation()
-    );
-
     protected override void Render(Ui ui, in InputClearProps p)
     {
         var t = ui.Theme;
@@ -299,7 +321,7 @@ internal sealed class InputClear : Component<InputClearProps>
                 cursor: Cursors.Hand,
                 focusable: false,
                 onClick: p.OnClick,
-                onPointerDown: KeepPress
+                onPointerDown: ButtonParts.KeepPress
             )
         )
             ui.Icon(glyph: IconGlyph.Of(IconRole.X), size: m.IconSize, color: look.Foreground);

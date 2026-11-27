@@ -3,25 +3,25 @@ using System.Numerics;
 namespace Tralys.Ui.Components;
 
 [FramePath]
-internal sealed class TabsModel : IDisposable
+internal sealed class TabsModel : UiModel<TabsModel.Values>
 {
-    readonly List<TabEntry> _tabs = [];
-    internal readonly Handler<KeyEvent> KeyDown;
-    internal TabsProps Props;
-    internal readonly State<UiKey> Own;
-    internal readonly State<int> Version;
-    internal readonly State<TabSeam> Seam;
-    internal readonly NodeRef Root;
-    internal readonly NodeRef List;
-    internal UiView? View;
-    internal int Losses;
-    UiKey _selected;
-    UiKey _lost;
-    TabDragGroup? _group;
-    TabEntry? _dragged;
-    int _reorderedFrom = -1;
+    RovingList<TabEntry> _tabs;
 
-    public TabsModel(
+    internal Handler<KeyEvent> KeyDown =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
+
+    internal ref readonly TabsProps Props => ref Data.Props;
+
+    internal NodeRef Root => Data.Root;
+
+    internal NodeRef List => Data.List;
+
+    internal TabActivation Activation => Props.ActivationMode;
+
+    UiView? View => Data.Root.Node?.View;
+
+    internal void Bind(
+        in TabsProps props,
         State<UiKey> own,
         State<int> version,
         State<TabSeam> seam,
@@ -29,77 +29,83 @@ internal sealed class TabsModel : IDisposable
         NodeRef list
     )
     {
-        Own = own;
-        Version = version;
-        Seam = seam;
-        Root = root;
-        List = list;
-        KeyDown = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
+        ref var d = ref Data;
+        d.Props = props;
+        d.Own = own;
+        d.Version = version;
+        d.Seam = seam;
+        d.Root = root;
+        d.List = list;
     }
-
-    internal TabActivation Activation => Props.ActivationMode;
 
     internal void Register(TabEntry tab)
     {
         _tabs.Add(tab);
-        Version.Value++;
+        Data.Version.Value++;
     }
 
     internal void Unregister(TabEntry tab)
     {
-        var at = IndexOf(tab);
+        ref var d = ref Data;
+        var at = _tabs.Remove(tab);
         if (at < 0)
             return;
-        _tabs.RemoveAt(at);
-        if (ReferenceEquals(_dragged, tab))
+        if (ReferenceEquals(d.Dragged, tab))
             DragEnded(tab);
-        if (tab.Value.IsKeyed && (tab.Value == _selected || tab.Value == _lost))
+        if (tab.Value.IsKeyed && (tab.Value == d.Selected || tab.Value == d.Lost))
         {
             var next = _tabs.Count > 0 ? Step(Math.Min(at, _tabs.Count - 1), -1, wraps: true) : -1;
-            _lost = next >= 0 ? _tabs[next].Value : default;
-            Losses++;
+            d.Lost = next >= 0 ? _tabs[next].Value : default;
+            d.Losses++;
         }
-        Version.Value++;
+        d.Version.Value++;
     }
 
     internal UiKey ResolveNone()
     {
-        Order();
-        _lost = default;
-        return _selected = default;
+        _tabs.Order();
+        ref var d = ref Data;
+        d.Lost = default;
+        return d.Selected = default;
     }
 
     internal UiKey Resolve(UiKey value)
     {
-        Order();
+        _tabs.Order();
+        ref var d = ref Data;
         if (value.IsKeyed && IndexOf(value) >= 0)
         {
-            _lost = default;
-            return _selected = value;
+            d.Lost = default;
+            return d.Selected = value;
         }
-        if (_lost.IsKeyed && IndexOf(_lost) is >= 0 and var lost && Eligible(_tabs[lost]))
-            return _selected = _lost;
+        if (
+            d.Lost.IsKeyed
+            && IndexOf(d.Lost) is >= 0 and var lost
+            && RovingList<TabEntry>.Eligible(_tabs[lost], Data.Root.Node)
+        )
+            return d.Selected = d.Lost;
         var first = Step(0, 1, wraps: false);
-        return _selected = first >= 0 ? _tabs[first].Value : value;
+        return d.Selected = first >= 0 ? _tabs[first].Value : value;
     }
 
     internal void ReportLost()
     {
-        var current = Props.Value ?? Own.Peek;
-        if (_lost.IsKeyed && !(current.IsKeyed && IndexOf(current) >= 0))
-            Report(_lost);
+        ref readonly var d = ref Data;
+        var current = Props.Value ?? d.Own.Peek;
+        if (d.Lost.IsKeyed && !(current.IsKeyed && IndexOf(current) >= 0))
+            Report(d.Lost);
     }
 
     internal void Select(UiKey value)
     {
-        if (value.IsKeyed && value != _selected)
+        if (value.IsKeyed && value != Data.Selected)
             Report(value);
     }
 
     void Report(UiKey value)
     {
         if (Props.Value is null)
-            Own.Value = value;
+            Data.Own.Value = value;
         Props.OnValueChange.Invoke(value);
     }
 
@@ -118,8 +124,8 @@ internal sealed class TabsModel : IDisposable
     {
         if ((e.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return;
-        Order();
-        var at = IndexOf(tab);
+        _tabs.Order();
+        var at = _tabs.IndexOf(tab);
         var next = e.Key switch
         {
             Key.Left or Key.Up => Step(at - 1, -1, wraps: true),
@@ -130,8 +136,7 @@ internal sealed class TabsModel : IDisposable
         };
         if (next == -2)
             return;
-        e.PreventDefault();
-        e.StopPropagation();
+        e.Take();
         if (next >= 0)
             Activate(_tabs[next], Activation == TabActivation.Automatic);
     }
@@ -141,19 +146,18 @@ internal sealed class TabsModel : IDisposable
         var modifiers = e.Modifiers;
         if ((modifiers & (ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return;
-        Order();
+        _tabs.Order();
         int next;
         if (e.Key == Key.Tab && (modifiers & ModifierKeys.Control) != 0)
         {
             var back = (modifiers & ModifierKeys.Shift) != 0;
             var step = back ? -1 : 1;
-            var at = IndexOf(_selected);
+            var at = IndexOf(Data.Selected);
             next =
                 at >= 0
                     ? Step(at + step, step, wraps: true)
                     : Step(back ? _tabs.Count - 1 : 0, step, wraps: true);
-            e.PreventDefault();
-            e.StopPropagation();
+            e.Take();
             if (next >= 0)
                 Activate(_tabs[next], select: true);
             return;
@@ -162,14 +166,14 @@ internal sealed class TabsModel : IDisposable
             return;
         next =
             e.Key == Key.Home ? Step(0, 1, wraps: false) : Step(_tabs.Count - 1, -1, wraps: false);
-        e.PreventDefault();
-        e.StopPropagation();
+        e.Take();
         if (next >= 0)
             Select(_tabs[next].Value);
     }
 
     internal void Dragged(TabEntry tab, ref DragEvent e)
     {
+        ref var d = ref Data;
         switch (e.Phase)
         {
             case DragPhase.Start:
@@ -177,17 +181,17 @@ internal sealed class TabsModel : IDisposable
                     e.PreventDefault();
                 else
                 {
-                    _dragged = tab;
-                    _reorderedFrom = -1;
+                    d.Dragged = tab;
+                    d.ReorderedFrom = -1;
                 }
                 return;
-            case DragPhase.Move when ReferenceEquals(_dragged, tab):
+            case DragPhase.Move when ReferenceEquals(d.Dragged, tab):
                 DragTo(tab, tab.PressedAt + e.Offset);
                 return;
-            case DragPhase.End when ReferenceEquals(_dragged, tab):
+            case DragPhase.End when ReferenceEquals(d.Dragged, tab):
                 Drop(tab, tab.PressedAt + e.Offset);
                 return;
-            case DragPhase.Cancel when ReferenceEquals(_dragged, tab):
+            case DragPhase.Cancel when ReferenceEquals(d.Dragged, tab):
                 DragEnded(tab);
                 return;
         }
@@ -195,8 +199,9 @@ internal sealed class TabsModel : IDisposable
 
     void DragEnded(TabEntry tab)
     {
-        _dragged = null;
-        _group?.Land(null, 0);
+        ref var d = ref Data;
+        d.Dragged = null;
+        d.Group?.Land(null, 0);
         Props.OnTabDragEnd.Invoke(tab.Value);
     }
 
@@ -205,20 +210,20 @@ internal sealed class TabsModel : IDisposable
         var target = Target(point, out var gap);
         if (ReferenceEquals(target, this))
         {
-            _group?.Land(null, 0);
+            Data.Group?.Land(null, 0);
             if (Props.Reorderable)
                 ReorderTo(tab, gap);
         }
         else
-            _group?.Land(target, gap);
+            Data.Group?.Land(target, gap);
         Props.OnTabDrag.Invoke(new TabDrag(tab.Value, point, target?.Props.GroupKey));
     }
 
     void Drop(TabEntry tab, Vector2 point)
     {
         var target = Target(point, out var gap);
-        _dragged = null;
-        _group?.Land(null, 0);
+        Data.Dragged = null;
+        Data.Group?.Land(null, 0);
         if (target is null)
             Props.OnTabTearOff.Invoke(new TabTearOff(tab.Value, point));
         else if (!ReferenceEquals(target, this))
@@ -229,21 +234,22 @@ internal sealed class TabsModel : IDisposable
     // A reorder waits for the app to move the tab, so moves before that layout don't reorder against stale places.
     void ReorderTo(TabEntry tab, int gap)
     {
-        Order();
-        var from = IndexOf(tab);
-        if (from < 0 || from == _reorderedFrom)
+        _tabs.Order();
+        ref var d = ref Data;
+        var from = _tabs.IndexOf(tab);
+        if (from < 0 || from == d.ReorderedFrom)
             return;
-        _reorderedFrom = -1;
+        d.ReorderedFrom = -1;
         var to = gap > from ? gap - 1 : gap;
         if (to == from)
             return;
-        _reorderedFrom = from;
+        d.ReorderedFrom = from;
         Props.OnReorder.Invoke(new TabReorder(tab.Value, from, to));
     }
 
     TabsModel? Target(Vector2 point, out int gap)
     {
-        if (_group is { } group && View is { } view)
+        if (Data.Group is { } group && View is { } view)
             return group.Find(view, point, null, out gap);
         var covers = Covers(point);
         gap = covers ? GapAt(point.X) : 0;
@@ -263,7 +269,7 @@ internal sealed class TabsModel : IDisposable
 
     internal int GapAt(float x)
     {
-        Order();
+        _tabs.Order();
         var gap = 0;
         for (var i = 0; i < _tabs.Count; i++)
         {
@@ -284,10 +290,10 @@ internal sealed class TabsModel : IDisposable
         if (List.Node is not { ViewBounds.Height: > 0f } list)
         {
             var start = List.Node?.ViewBounds.X ?? origin.X;
-            Seam.Value = new TabSeam(true, start - origin.X, 0f, origin.Height);
+            Data.Seam.Value = new TabSeam(true, start - origin.X, 0f, origin.Height);
             return;
         }
-        Order();
+        _tabs.Order();
         var x = float.NaN;
         for (var i = Math.Max(gap, 0); i < _tabs.Count && float.IsNaN(x); i++)
         {
@@ -305,65 +311,28 @@ internal sealed class TabsModel : IDisposable
             return;
         }
         var row = list.ViewBounds;
-        Seam.Value = new TabSeam(true, x - origin.X, row.Y - origin.Y, row.Height);
+        Data.Seam.Value = new TabSeam(true, x - origin.X, row.Y - origin.Y, row.Height);
     }
 
-    internal void HideSeam() => Seam.Value = default;
+    internal void HideSeam() => Data.Seam.Value = default;
 
     internal void Join(TabDragGroup? group)
     {
-        if (ReferenceEquals(group, _group))
+        ref var d = ref Data;
+        if (ReferenceEquals(group, d.Group))
             return;
-        _group?.Leave(this);
-        _group = group;
+        d.Group?.Leave(this);
+        d.Group = group;
         group?.Join(this);
     }
 
-    internal bool IsShownIn(UiView view)
-    {
-        if (!ReferenceEquals(View, view) || Root.Node is not { } root)
-            return false;
-        for (var node = root; node is not null; node = node.Parent)
-        {
-            if (node.Placement.Hidden || node.Placement.Collapsed)
-                return false;
-            if (ReferenceEquals(node, view.Root))
-                return true;
-        }
-        return false;
-    }
+    internal bool IsShownIn(UiView view) =>
+        Root.Node is { } root
+        && ReferenceEquals(root.View, view)
+        && view.Root.IsAncestorOrSelfOf(root)
+        && UiView.Shown(root);
 
-    int Step(int from, int step, bool wraps)
-    {
-        var count = _tabs.Count;
-        var at = from;
-        for (var n = 0; n < count; n++, at += step)
-        {
-            if ((uint)at >= (uint)count)
-            {
-                if (!wraps)
-                    return -1;
-                at = (at % count + count) % count;
-            }
-            if (Eligible(_tabs[at]))
-                return at;
-        }
-        return -1;
-    }
-
-    bool Eligible(TabEntry tab)
-    {
-        if (tab.Ref.Node is not { Parent: not null } node)
-            return false;
-        if ((node.States & InputStates.Disabled) != 0)
-            return false;
-        for (var at = node; at is not null && !ReferenceEquals(at, Root.Node); at = at.Parent)
-        {
-            if (at.Placement.Hidden || at.Placement.Collapsed)
-                return false;
-        }
-        return true;
-    }
+    int Step(int from, int step, bool wraps) => _tabs.Step(from, step, wraps, Data.Root.Node);
 
     bool LaysOut(TabEntry tab, out Rect bounds)
     {
@@ -379,16 +348,6 @@ internal sealed class TabsModel : IDisposable
         return true;
     }
 
-    int IndexOf(TabEntry tab)
-    {
-        for (var i = 0; i < _tabs.Count; i++)
-        {
-            if (ReferenceEquals(_tabs[i], tab))
-                return i;
-        }
-        return -1;
-    }
-
     int IndexOf(UiKey value)
     {
         for (var i = 0; i < _tabs.Count; i++)
@@ -399,88 +358,97 @@ internal sealed class TabsModel : IDisposable
         return -1;
     }
 
-    // Insertion sort by tree order: the tabs are in order but for the few that moved or mounted since.
-    void Order()
+    protected override void Reset()
     {
-        for (var i = 0; i < _tabs.Count; i++)
-        {
-            if (_tabs[i].Ref.Node is not { Parent: not null })
-                return;
-        }
-        for (var i = 1; i < _tabs.Count; i++)
-        {
-            var tab = _tabs[i];
-            var j = i - 1;
-            while (j >= 0 && TreeOrder.Before(tab.Ref.Node, _tabs[j].Ref.Node))
-            {
-                _tabs[j + 1] = _tabs[j];
-                j--;
-            }
-            _tabs[j + 1] = tab;
-        }
-    }
-
-    public void Dispose()
-    {
-        if (_dragged is { } dragged)
+        if (Data.Dragged is { } dragged)
             DragEnded(dragged);
         Join(null);
-        _tabs.Clear();
+        _tabs.Release();
+    }
+
+    internal struct Values
+    {
+        public TabsProps Props;
+        public State<UiKey> Own;
+        public State<int> Version;
+        public State<TabSeam> Seam;
+        public NodeRef Root;
+        public NodeRef List;
+        public int Losses;
+        public UiKey Selected;
+        public UiKey Lost;
+        public TabDragGroup? Group;
+        public TabEntry? Dragged;
+        public int ReorderedFrom;
     }
 }
 
 [FramePath]
-internal sealed class TabEntry : IDisposable
+internal sealed class TabEntry : UiModel<TabEntry.Values>, IRoving
 {
-    readonly TabsModel? _model;
-    internal readonly Callback Click;
-    internal readonly Handler<PointerEvent> PointerDown;
-    internal readonly Handler<KeyEvent> KeyDown;
-    internal readonly Callback<FocusChange> FocusChange;
-    internal readonly Handler<DragEvent> Drag;
-    internal UiKey Value;
-    internal NodeRef Ref;
-    internal Vector2 PressedAt;
-    bool _selectedOnPress;
+    internal Callback Click => Callback.Of(this, static t => t.Clicked());
 
-    public TabEntry(TabsModel? model)
+    internal Handler<PointerEvent> PointerDown =>
+        Handler<PointerEvent>.Of(this, static (t, ref e) => t.Pressed(ref e));
+
+    internal Handler<KeyEvent> KeyDown =>
+        Handler<KeyEvent>.Of(this, static (t, ref e) => t.Keyed(ref e));
+
+    internal Callback<FocusChange> FocusChange =>
+        Callback<FocusChange>.Of(this, static (t, f) => t.Focused(f));
+
+    internal Handler<DragEvent> Drag =>
+        Handler<DragEvent>.Of(this, static (t, ref e) => t.Data.Model?.Dragged(t, ref e));
+
+    internal UiKey Value => Data.Value;
+
+    internal NodeRef Ref => Data.Ref;
+
+    NodeRef IRoving.Ref => Data.Ref;
+
+    internal Vector2 PressedAt => Data.PressedAt;
+
+    internal void Bind(TabsModel? model, UiKey value, NodeRef node)
     {
-        _model = model;
-        Click = Callback.Of(this, static t => t.Clicked());
-        PointerDown = Handler<PointerEvent>.Of(this, static (t, ref e) => t.Pressed(ref e));
-        KeyDown = Handler<KeyEvent>.Of(this, static (t, ref e) => t.Keyed(ref e));
-        FocusChange = Callback<FocusChange>.Of(this, static (t, f) => t.Focused(f));
-        Drag = Handler<DragEvent>.Of(this, static (t, ref e) => t._model?.Dragged(t, ref e));
+        ref var d = ref Data;
+        d.Value = value;
+        d.Ref = node;
+        if (d.Bound)
+            return;
+        d.Bound = true;
+        d.Model = model;
         model?.Register(this);
     }
 
     // A left press selects as it lands, so the click its release makes selects nothing more.
     void Clicked()
     {
-        if (_selectedOnPress)
+        ref var d = ref Data;
+        if (d.SelectedOnPress)
         {
-            _selectedOnPress = false;
+            d.SelectedOnPress = false;
             return;
         }
-        _model?.Select(Value);
+        d.Model?.Select(d.Value);
     }
 
     void Pressed(ref PointerEvent e)
     {
-        _selectedOnPress = false;
+        ref var d = ref Data;
+        d.SelectedOnPress = false;
         if (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             return;
-        PressedAt = e.ViewPosition;
+        d.PressedAt = e.ViewPosition;
         if (e.Pointer.Kind != PointerKind.Mouse)
             return;
-        _selectedOnPress = true;
-        _model?.Select(Value);
+        d.SelectedOnPress = true;
+        d.Model?.Select(d.Value);
     }
 
     void Keyed(ref KeyEvent e)
     {
-        _selectedOnPress = false;
-        _model?.TabKey(this, ref e);
+        Data.SelectedOnPress = false;
+        Data.Model?.TabKey(this, ref e);
     }
 
     void Focused(FocusChange change)
@@ -488,55 +456,20 @@ internal sealed class TabEntry : IDisposable
         if (
             change.Focused
             && change.Cause is FocusCause.Tab or FocusCause.Arrow
-            && _model is { Activation: TabActivation.Automatic } model
+            && Data.Model is { Activation: TabActivation.Automatic } model
         )
-            model.Select(Value);
+            model.Select(Data.Value);
     }
 
-    public void Dispose() => _model?.Unregister(this);
-}
+    protected override void Reset() => Data.Model?.Unregister(this);
 
-[FramePath]
-internal static class TreeOrder
-{
-    public static bool Before(Node? a, Node? b)
+    internal struct Values
     {
-        if (a is null || b is null)
-            return false;
-        var depthA = Depth(a);
-        var depthB = Depth(b);
-        var x = a;
-        var y = b;
-        for (; depthA > depthB && x.Parent is { } up; depthA--)
-            x = up;
-        for (; depthB > depthA && y.Parent is { } up; depthB--)
-            y = up;
-        if (ReferenceEquals(x, y))
-            return ReferenceEquals(a, x) && !ReferenceEquals(a, b);
-        while (!ReferenceEquals(x.Parent, y.Parent))
-        {
-            if (x.Parent is null || y.Parent is null)
-                return false;
-            x = x.Parent;
-            y = y.Parent;
-        }
-        if (x.Parent is not { } parent)
-            return false;
-        foreach (var child in parent.Children)
-        {
-            if (ReferenceEquals(child, x))
-                return true;
-            if (ReferenceEquals(child, y))
-                return false;
-        }
-        return false;
-    }
-
-    static int Depth(Node node)
-    {
-        var depth = 0;
-        for (var at = node.Parent; at is not null; at = at.Parent)
-            depth++;
-        return depth;
+        public TabsModel? Model;
+        public UiKey Value;
+        public NodeRef Ref;
+        public Vector2 PressedAt;
+        public bool SelectedOnPress;
+        public bool Bound;
     }
 }

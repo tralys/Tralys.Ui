@@ -38,10 +38,8 @@ public sealed class Thumb : Component<ThumbProps>
 {
     protected override void Render(Ui ui, in ThumbProps p)
     {
-        var drag = ui.Remember(static () => new ThumbDrag());
-        drag.Started = p.OnDragStart;
-        drag.Moved = p.OnDragDelta;
-        drag.Ended = p.OnDragEnd;
+        var drag = ui.Model<ThumbDrag>();
+        drag.Bind(p.OnDragStart, p.OnDragDelta, p.OnDragEnd);
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -61,68 +59,70 @@ public sealed class Thumb : Component<ThumbProps>
 }
 
 [FramePath]
-internal sealed class ThumbDrag
+internal sealed class ThumbDrag : UiModel<ThumbDrag.Values>
 {
-    internal readonly Handler<PointerEvent> Down;
-    internal readonly Handler<PointerEvent> Move;
-    internal readonly Handler<PointerEvent> Up;
-    internal readonly Handler<PointerEvent> Cancel;
-    internal Callback Started;
-    internal Callback<Vector2> Moved;
-    internal Callback<bool> Ended;
-    Pointer _pointer;
-    Vector2 _origin;
-    Vector2 _last;
+    internal Handler<PointerEvent> Down =>
+        Handler<PointerEvent>.Of(this, static (d, ref e) => d.Pressed(ref e));
 
-    public ThumbDrag()
-    {
-        Down = Handler<PointerEvent>.Of(this, static (d, ref e) => d.Pressed(ref e));
-        Move = Handler<PointerEvent>.Of(this, static (d, ref e) => d.Moving(ref e));
-        Up = Handler<PointerEvent>.Of(this, static (d, ref e) => d.Released(ref e));
-        Cancel = Handler<PointerEvent>.Of(
+    internal Handler<PointerEvent> Move =>
+        Handler<PointerEvent>.Of(this, static (d, ref e) => d.Moving(ref e));
+
+    internal Handler<PointerEvent> Up =>
+        Handler<PointerEvent>.Of(this, static (d, ref e) => d.Released(ref e));
+
+    internal Handler<PointerEvent> Cancel =>
+        Handler<PointerEvent>.Of(
             this,
             static (d, ref e) =>
             {
-                if (d.Dragging && e.Pointer == d._pointer)
+                if (d.Data.Dragging && e.Pointer == d.Data.Pointer)
                     d.Finish(cancelled: true);
             }
         );
+
+    internal bool Dragging => Data.Dragging;
+
+    internal void Bind(Callback started, Callback<Vector2> moved, Callback<bool> ended)
+    {
+        ref var d = ref Data;
+        d.Started = started;
+        d.Moved = moved;
+        d.Ended = ended;
     }
-
-    internal bool Dragging { get; private set; }
-
-    internal void Reset() => Dragging = false;
 
     void Pressed(ref PointerEvent e)
     {
-        if (Dragging || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
+        ref var d = ref Data;
+        if (d.Dragging || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
             return;
         e.Capture();
         e.PreventDefault();
         e.StopPropagation();
-        _pointer = e.Pointer;
-        _origin = e.Position;
-        _last = e.ViewPosition;
-        Dragging = true;
-        Started.Invoke();
+        d.Pointer = e.Pointer;
+        d.Origin = e.Position;
+        d.Last = e.ViewPosition;
+        d.Dragging = true;
+        d.Started.Invoke();
     }
 
     void Moving(ref PointerEvent e)
     {
-        if (!Dragging || e.Pointer != _pointer || e.Phase != PointerPhase.Move)
+        ref var d = ref Data;
+        if (!d.Dragging || e.Pointer != d.Pointer || e.Phase != PointerPhase.Move)
             return;
         e.StopPropagation();
-        if (e.ViewPosition == _last)
+        if (e.ViewPosition == d.Last)
             return;
-        _last = e.ViewPosition;
-        Moved.Invoke(e.Position - _origin);
+        d.Last = e.ViewPosition;
+        d.Moved.Invoke(e.Position - d.Origin);
     }
 
     void Released(ref PointerEvent e)
     {
+        ref readonly var d = ref Data;
         if (
-            !Dragging
-            || e.Pointer != _pointer
+            !d.Dragging
+            || e.Pointer != d.Pointer
             || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
         )
             return;
@@ -132,7 +132,18 @@ internal sealed class ThumbDrag
 
     void Finish(bool cancelled)
     {
-        Dragging = false;
-        Ended.Invoke(cancelled);
+        Data.Dragging = false;
+        Data.Ended.Invoke(cancelled);
+    }
+
+    internal struct Values
+    {
+        public Callback Started;
+        public Callback<Vector2> Moved;
+        public Callback<bool> Ended;
+        public Pointer Pointer;
+        public Vector2 Origin;
+        public Vector2 Last;
+        public bool Dragging;
     }
 }

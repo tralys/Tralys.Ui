@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Mvvm;
+using Tralys.Ui.Rendering;
+using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Components;
 
@@ -27,8 +29,7 @@ internal static class ListEnds
                     )
                 )
                     return;
-                e.PreventDefault();
-                e.StopPropagation();
+                e.Take();
             }
         );
 
@@ -41,16 +42,10 @@ internal static class ListBarParts
     public static readonly ScrollGutter Gutter = GutterFor(ScrollbarVisibility.Auto);
 
     public static ScrollGutter GutterFor(ScrollbarVisibility vertical) =>
-        new(ScrollAreaBar.Space, ScrollAreaBar.Kept(vertical), GutterMode.None);
+        ScrollAreaBar.Gutter(vertical, ScrollbarVisibility.Hidden);
 
     public static ScrollGutter SidewaysGutterFor(ScrollbarVisibility horizontal) =>
-        new(ScrollAreaBar.Space, GutterMode.None, ScrollAreaBar.Kept(horizontal));
-
-    public static float Space(ScrollHandle scroll, ScrollbarVisibility visibility) =>
-        ScrollAreaBar.Shows(scroll, visibility, vertical: true) ? ScrollAreaBar.Space : 0f;
-
-    public static float SidewaysSpace(ScrollHandle scroll, ScrollbarVisibility visibility) =>
-        ScrollAreaBar.Shows(scroll, visibility, vertical: false) ? ScrollAreaBar.Space : 0f;
+        ScrollAreaBar.Gutter(ScrollbarVisibility.Hidden, horizontal);
 
     public static void ListBar(
         this Ui ui,
@@ -62,18 +57,18 @@ internal static class ListBarParts
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     ) =>
-        ui.ScrollAreaBar(
-            handle: scroll,
-            vertical: true,
-            visibility: visibility,
-            shown: ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
-            position: Position.Absolute,
-            top: top,
-            right: 0f,
-            bottom: bottom,
-            key: key,
-            file: file,
-            line: line
+        ui.Component<ScrollAreaBar, ScrollAreaBarProps>(
+            new ScrollAreaBarProps
+            {
+                Handle = scroll,
+                Vertical = true,
+                Visibility = visibility,
+                Shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
+            },
+            ScrollAreaBar.Edge(vertical: true, start: top, end: bottom),
+            key,
+            file,
+            line
         );
 
     public static void SidewaysListBar(
@@ -85,19 +80,386 @@ internal static class ListBarParts
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     ) =>
-        ui.ScrollAreaBar(
-            handle: scroll,
-            vertical: false,
-            visibility: visibility,
-            shown: ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
-            position: Position.Absolute,
-            left: 0f,
-            right: right,
-            bottom: 0f,
-            key: key,
-            file: file,
-            line: line
+        ui.Component<ScrollAreaBar, ScrollAreaBarProps>(
+            new ScrollAreaBarProps
+            {
+                Handle = scroll,
+                Vertical = false,
+                Visibility = visibility,
+                Shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
+            },
+            ScrollAreaBar.Edge(vertical: false, end: right),
+            key,
+            file,
+            line
         );
+}
+
+internal interface IRoving
+{
+    NodeRef Ref { get; }
+}
+
+[FramePath]
+internal struct RovingList<T>
+    where T : class, IRoving
+{
+    SharedList<T> _items;
+
+    public readonly int Count => _items.Count;
+
+    public readonly T this[int index] => _items[index];
+
+    public void Add(T item) => _items.Add(item);
+
+    public int Remove(T item)
+    {
+        var at = IndexOf(item);
+        if (at >= 0)
+            _items.RemoveAt(at);
+        return at;
+    }
+
+    public readonly int IndexOf(T? item)
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (ReferenceEquals(_items[i], item))
+                return i;
+        }
+        return -1;
+    }
+
+    public readonly T? Focused()
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            if (_items[i].Ref.Node is { } node && (node.States & InputStates.Focused) != 0)
+                return _items[i];
+        }
+        return null;
+    }
+
+    public static bool Eligible(T item, Node? within)
+    {
+        if (
+            item.Ref.Node is not { Parent: not null } node
+            || (node.States & InputStates.Disabled) != 0
+        )
+            return false;
+        for (var at = node; at is not null && !ReferenceEquals(at, within); at = at.Parent)
+        {
+            if (at.Place.Hidden || at.Place.Collapsed || at.FaultHidden || at.LayoutHidden)
+                return false;
+        }
+        return true;
+    }
+
+    public readonly int Step(int from, int step, bool wraps, Node? within)
+    {
+        var count = _items.Count;
+        var at = from;
+        for (var n = 0; n < count; n++, at += step)
+        {
+            if ((uint)at >= (uint)count)
+            {
+                if (!wraps)
+                    return -1;
+                at = (at % count + count) % count;
+            }
+            if (Eligible(_items[at], within))
+                return at;
+        }
+        return -1;
+    }
+
+    // Insertion sort by tree order: the rows are in order but for the few that moved or mounted since.
+    public readonly void Order()
+    {
+        var items = _items.AsSpan();
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (items[i].Ref.Node is not { Parent: not null })
+                return;
+        }
+        for (var i = 1; i < items.Length; i++)
+        {
+            var row = items[i];
+            var j = i - 1;
+            while (j >= 0 && TreeOrder.Before(row.Ref.Node, items[j].Ref.Node))
+            {
+                items[j + 1] = items[j];
+                j--;
+            }
+            items[j + 1] = row;
+        }
+    }
+
+    public void Release() => _items.Release();
+}
+
+[FramePath]
+internal static class TreeOrder
+{
+    public static bool Before(Node? a, Node? b)
+    {
+        if (a is null || b is null)
+            return false;
+        var depthA = Depth(a);
+        var depthB = Depth(b);
+        var x = a;
+        var y = b;
+        for (; depthA > depthB && x.Parent is { } up; depthA--)
+            x = up;
+        for (; depthB > depthA && y.Parent is { } up; depthB--)
+            y = up;
+        if (ReferenceEquals(x, y))
+            return ReferenceEquals(a, x) && !ReferenceEquals(a, b);
+        while (!ReferenceEquals(x.Parent, y.Parent))
+        {
+            if (x.Parent is null || y.Parent is null)
+                return false;
+            x = x.Parent;
+            y = y.Parent;
+        }
+        if (x.Parent is not { } parent)
+            return false;
+        foreach (var child in parent.Children)
+        {
+            if (ReferenceEquals(child, x))
+                return true;
+            if (ReferenceEquals(child, y))
+                return false;
+        }
+        return false;
+    }
+
+    static int Depth(Node node)
+    {
+        var depth = 0;
+        for (var at = node.Parent; at is not null; at = at.Parent)
+            depth++;
+        return depth;
+    }
+}
+
+[FramePath]
+internal static class ListPicks
+{
+    public static bool Picks(in SelectionChange change, UiKey value) =>
+        change.Action == SelectionAction.Replace && change.Key != value;
+}
+
+[FramePath]
+internal readonly record struct RowPaint(Paint Fill, Paint Text)
+{
+    public static RowPaint Of(
+        UiTheme t,
+        bool selected,
+        bool filled,
+        bool pressed,
+        bool lit,
+        bool disabled
+    ) =>
+        new(
+            selected && filled ? t.Color(ComponentColor.RowBgSelected)
+                : pressed ? t.Color(ColorToken.StatePressed)
+                : lit ? t.Color(ColorToken.StateHover)
+                : default(Paint),
+            disabled ? t.Color(ColorToken.FgDisabled)
+                : selected ? t.Color(ColorToken.FgAccent)
+                : default(Paint)
+        );
+}
+
+[FramePath]
+internal readonly record struct ListBars(float Beside, float Under)
+{
+    public static ListBars Of(
+        ScrollHandle rows,
+        ScrollbarVisibility vertical,
+        ScrollHandle sideways,
+        ScrollbarVisibility horizontal
+    ) =>
+        new(
+            ScrollAreaBar.Shows(rows, vertical, vertical: true) ? ScrollAreaBar.Space : 0f,
+            ScrollAreaBar.Shows(sideways, horizontal, vertical: false) ? ScrollAreaBar.Space : 0f
+        );
+}
+
+[FramePath]
+internal struct ItemsSubscription
+{
+    IItemsSource? _source;
+
+    public readonly IItemsSource? Source => _source;
+
+    public bool Switch(IItemsSource? source, IItemsSourceListener listener)
+    {
+        if (ReferenceEquals(source, _source))
+            return false;
+        _source?.RemoveListener(listener);
+        _source = source;
+        source?.AddListener(listener);
+        return true;
+    }
+}
+
+[FramePath]
+internal static class ItemKeys
+{
+    public static int IndexOfKey<TItem>(
+        this IItemsSource<TItem> source,
+        UiKey key,
+        KeyOf<TItem> itemKey,
+        int hint = -1
+    )
+    {
+        if (!key.IsKeyed)
+            return -1;
+        var count = source.Count;
+        if (hint >= 0 && hint < count && Is(source.ItemAt(hint), key, itemKey))
+            return hint;
+        for (var i = 0; i < count; i++)
+        {
+            if (Is(source.ItemAt(i), key, itemKey))
+                return i;
+        }
+        return -1;
+    }
+
+    static bool Is<TItem>(TItem item, UiKey key, KeyOf<TItem> itemKey) =>
+        item is not null && itemKey(item) == key;
+}
+
+/// <summary>The items of a source whose text contains a query, ignoring case, in the source's order; every item for an
+/// empty one. A null item is never shown. It tells its listeners a reset whenever it matches again, and a render that read
+/// <see cref="ShownCount"/> or <see cref="Query"/> renders again.</summary>
+[FramePath]
+internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceListener, IObservable
+{
+    IItemsSource<TItem>? _source;
+    TextOf<TItem>? _text;
+    char[]? _query;
+    int _queryLength;
+    int[]? _map;
+    int _count;
+    ItemsSourceListeners _listeners;
+    ObserverSet _observers;
+
+    public ref ObserverSet Observers => ref _observers;
+
+    public int Count => _count;
+
+    public int ShownCount
+    {
+        get
+        {
+            Observation.Read(this, 0);
+            return _count;
+        }
+    }
+
+    public ReadOnlySpan<char> Query
+    {
+        get
+        {
+            Observation.Read(this, 0);
+            return _query.AsSpan(0, _queryLength);
+        }
+    }
+
+    public object? this[int index] =>
+        _source is { } source && _map is { } map
+            ? source[map[index]]
+            : throw new ArgumentOutOfRangeException(nameof(index));
+
+    public TItem ItemAt(int index) =>
+        _source is { } source && _map is { } map
+            ? source.ItemAt(map[index])
+            : throw new ArgumentOutOfRangeException(nameof(index));
+
+    public int IndexOf(object? item)
+    {
+        if (_source is not { } source || _map is not { } map)
+            return -1;
+        var at = source.IndexOf(item);
+        if (at < 0)
+            return -1;
+        var shown = Array.BinarySearch(map, 0, _count, at);
+        return shown >= 0 ? shown : -1;
+    }
+
+    public void Bind(IItemsSource<TItem> source, TextOf<TItem> text)
+    {
+        if (ReferenceEquals(source, _source) && ReferenceEquals(text, _text))
+            return;
+        if (!ReferenceEquals(source, _source))
+        {
+            _source?.RemoveListener(this);
+            source.AddListener(this);
+            _source = source;
+        }
+        _text = text;
+        Refilter();
+    }
+
+    public void Match(ReadOnlySpan<char> query)
+    {
+        if (query.SequenceEqual(_query.AsSpan(0, _queryLength)))
+            return;
+        SharedArrays<char>.Grow(ref _query, query.Length, 0);
+        query.CopyTo(_query);
+        _queryLength = query.Length;
+        Refilter();
+    }
+
+    void Refilter()
+    {
+        var source = _source;
+        var text = _text;
+        var count = source?.Count ?? 0;
+        SharedArrays<int>.Grow(ref _map, count, 0);
+        var shown = 0;
+        var query = _query.AsSpan(0, _queryLength);
+        if (source is not null)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var item = source.ItemAt(i);
+                if (
+                    item is not null
+                    && (
+                        query.IsEmpty
+                        || text is not null
+                            && text(item).Span.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                    _map[shown++] = i;
+            }
+        }
+        _count = shown;
+        _listeners.Raise(this, ItemsChange.Reset);
+        _observers.Notify(this, 0);
+    }
+
+    public void AddListener(IItemsSourceListener listener) => _listeners.Add(listener);
+
+    public void RemoveListener(IItemsSourceListener listener) => _listeners.Remove(listener);
+
+    void IItemsSourceListener.OnItemsChanged(IItemsSource source, in ItemsChange change) =>
+        Refilter();
+
+    public void Release()
+    {
+        _source?.RemoveListener(this);
+        _source = null;
+        _text = null;
+        _count = 0;
+        _queryLength = 0;
+        SharedArrays<char>.Release(ref _query);
+        SharedArrays<int>.Release(ref _map);
+    }
 }
 
 /// <summary>The keys a list shows selected: one key, or none.</summary>
@@ -143,6 +505,12 @@ internal sealed class ShownSelection
     View _shown;
 
     public ShownSelection() => _shown = _one;
+
+    public void Clear()
+    {
+        _one.Inner = null;
+        _other.Inner = null;
+    }
 
     public ISelection Of(ISelection? selection)
     {

@@ -30,7 +30,8 @@ public sealed class Toaster : Component<ToasterProps>
         if (p.Duration is { } duration && !(duration > 0f && float.IsFinite(duration)))
             throw Refused(duration);
         var placement = p.Placement ?? PlacementMode.Top;
-        var timer = ui.Remember(static () => new ToastTimer());
+        var timer = ui.Model<ToastTimer>();
+        timer.Data.Host = ui.Self(p);
         ui.Provide(Context, new ToasterContext(timer, p.Duration ?? DefaultDuration));
         using (
             ui.Layer(
@@ -89,85 +90,102 @@ public sealed class Toaster : Component<ToasterProps>
 internal readonly record struct ToasterContext(ToastTimer? Timer, float Duration);
 
 /// <summary>The toasts a <see cref="Toaster"/> times, each from the update it first shows in, on one dispatcher tick
-/// an update while any is still due to report.</summary>
+/// posted for when the first still to report is due.</summary>
 [FramePath]
-internal sealed class ToastTimer
+internal sealed class ToastTimer : UiModel<ToastTimer.Values>
 {
-    readonly List<Entry> _entries = [];
-    readonly Stack<Entry> _spare = new();
-    UiView? _view;
-    bool _ticking;
+    SharedList<Held<ToastEntry>> _entries;
 
-    public Entry Join()
+    Callback Tick => Callback.Of(this, static t => t.OnTick());
+
+    internal void Join(ToastEntry entry) => _entries.Add(new Held<ToastEntry>(entry));
+
+    internal void Leave(ToastEntry entry)
     {
-        var entry = _spare.Count > 0 ? _spare.Pop() : new Entry(this);
-        _entries.Add(entry);
-        return entry;
+        for (var i = 0; i < _entries.Count; i++)
+        {
+            if (_entries[i].Is(entry))
+            {
+                _entries.RemoveAt(i);
+                return;
+            }
+        }
     }
 
-    void Leave(Entry entry)
-    {
-        _entries.Remove(entry);
-        entry.Clear();
-        _spare.Push(entry);
-    }
-
-    void Tick(UiView view)
-    {
-        _view = view;
-        if (_ticking)
-            return;
-        _ticking = true;
-        view.Context.Dispatcher.Post(Callback.Of(this, static t => t.OnTick()));
-    }
+    internal void Schedule(UiView view, TimeSpan at) => Data.Tick.Post(view.Context, at, Tick);
 
     void OnTick()
     {
-        _ticking = false;
-        if (_view is not { } view)
+        ref var d = ref Data;
+        if (d.Host.View is not { } view || !d.Tick.Take(view.Context))
             return;
         var now = view.Context.Now;
-        var due = false;
+        var next = TimeSpan.MaxValue;
         for (var i = 0; i < _entries.Count; i++)
         {
-            var entry = _entries[i];
-            if (entry.Reported || entry.Leaving || entry.Shown is not { } shown)
+            if (_entries[i].Item is not { } entry || entry.Report(now) is not { } due)
                 continue;
-            if ((now - shown).TotalSeconds < entry.Life - Toast.LeaveSeconds)
-            {
-                due = true;
-                continue;
-            }
-            entry.Reported = true;
-            entry.Host.Props.OnDismiss.Invoke();
+            if (due < next)
+                next = due;
         }
-        if (due)
-            Tick(view);
+        if (next != TimeSpan.MaxValue)
+            Schedule(view, next);
     }
 
-    [FramePath]
-    internal sealed class Entry(ToastTimer timer) : IDisposable
+    protected override void Reset() => _entries.Release();
+
+    internal struct Values
     {
-        internal Host<ToastProps> Host;
-        internal float Life;
-        internal bool Leaving;
-        internal bool Reported;
-        internal TimeSpan? Shown;
+        public Host<ToasterProps> Host;
+        public DueTick Tick;
+    }
+}
 
-        public void Show(UiView view)
+[FramePath]
+internal sealed class ToastEntry : UiModel<ToastEntry.Values>
+{
+    internal void Bind(ToastTimer timer, Host<ToastProps> host, float life, bool leaving)
+    {
+        ref var d = ref Data;
+        if (d.Timer is null)
         {
-            Shown ??= view.Context.Now;
-            timer.Tick(view);
+            d.Timer = timer;
+            timer.Join(this);
         }
+        d.Host = host;
+        d.Life = life;
+        d.Leaving = leaving;
+    }
 
-        public void Clear()
-        {
-            Host = default;
-            Life = 0f;
-            Leaving = Reported = false;
-            Shown = null;
-        }
+    internal void Show(UiView view)
+    {
+        ref var d = ref Data;
+        var shown = d.Shown ??= view.Context.Now;
+        d.Timer?.Schedule(view, shown + TimeSpan.FromSeconds(d.Life - Toast.LeaveSeconds));
+    }
 
-        public void Dispose() => timer.Leave(this);
+    internal TimeSpan? Report(TimeSpan now)
+    {
+        ref var d = ref Data;
+        if (d.Reported || d.Leaving || d.Shown is not { } shown)
+            return null;
+        var life = d.Life - Toast.LeaveSeconds;
+        if ((now - shown).TotalSeconds < life)
+            return shown + TimeSpan.FromSeconds(life);
+        d.Reported = true;
+        d.Host.Props.OnDismiss.Invoke();
+        return null;
+    }
+
+    protected override void Reset() => Data.Timer?.Leave(this);
+
+    internal struct Values
+    {
+        public ToastTimer? Timer;
+        public Host<ToastProps> Host;
+        public float Life;
+        public bool Leaving;
+        public bool Reported;
+        public TimeSpan? Shown;
     }
 }

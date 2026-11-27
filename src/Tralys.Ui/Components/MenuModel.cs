@@ -7,7 +7,7 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
 {
     static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(400);
 
-    readonly List<MenuEntry> _rows = [];
+    RovingList<MenuEntry> _rows;
 
     internal Handler<KeyEvent> KeyDown =>
         Handler<KeyEvent>.Of(this, static (l, ref e) => l.Pressed(ref e));
@@ -116,9 +116,8 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
             Data.OnClose.Invoke();
     }
 
-    internal void Shown(UiView view)
+    internal void Shown()
     {
-        Data.View = view;
         if (Data.FocusFirst)
             FocusFirstRow();
         else if (Data.TakesFocus)
@@ -144,8 +143,8 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
 
     internal void FocusFirstRow()
     {
-        Order();
-        Focus(Step(-1, 1));
+        _rows.Order();
+        Focus(Step(0, 1));
     }
 
     static void Focus(MenuEntry? entry)
@@ -165,32 +164,29 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
             return;
         }
         entry.Ref.Focus();
-        if (Data.View is not { } view)
+        ref var d = ref Data;
+        if (d.Panel.Node?.View is not { } view)
             return;
-        Data.Hovered = entry;
-        Data.Due = view.Context.Now + HoverDelay;
-        Tick(view);
+        d.Hovered = entry;
+        d.Due = view.Context.Now + HoverDelay;
+        d.Tick.Post(view.Context, d.Due, Tick);
     }
 
-    void Tick(UiView view)
-    {
-        if (Data.Ticking)
-            return;
-        Data.Ticking = true;
-        view.Context.Dispatcher.Post(Callback.Of(this, static l => l.Ticked()));
-    }
+    Callback Tick => Callback.Of(this, static l => l.Ticked());
 
     void Ticked()
     {
-        Data.Ticking = false;
-        if (Data.Hovered is not { } entry || Data.View is not { } view)
+        ref var d = ref Data;
+        if (d.Panel.Node?.View is not { } view || !d.Tick.Take(view.Context))
             return;
-        if (view.Context.Now < Data.Due)
+        if (d.Hovered is not { } entry)
+            return;
+        if (view.Context.Now < d.Due)
         {
-            Tick(view);
+            d.Tick.Post(view.Context, d.Due, Tick);
             return;
         }
-        Data.Hovered = null;
+        d.Hovered = null;
         if (
             entry.Ref.Node is not { } node
             || (node.States & InputStates.Hovered) == 0
@@ -218,21 +214,14 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
             CloseTo(entry, visible: keys);
             return;
         }
-        if (IsOpenNow(entry))
-        {
-            if (focusFirst)
-                entry.Child?.FocusFirstRow();
-            return;
-        }
-        entry.FocusFirstOnOpen = focusFirst;
-        SetOpen(entry);
+        Open(entry, focusFirst);
     }
 
     void Move(MenuEntry? from, int step)
     {
-        Order();
-        var at = IndexOf(from);
-        if (Step(at, step) is not { } target)
+        _rows.Order();
+        var at = _rows.IndexOf(from);
+        if (Step(at + step, step) is not { } target)
             return;
         if (Data.OpenRow.Peek is not null)
             Switch(target, focusFirst: true, keys: true);
@@ -244,12 +233,12 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
     {
         if ((e.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return;
-        Order();
-        var focused = FocusedRow();
+        _rows.Order();
+        var focused = _rows.Focused();
         if (IsBar)
         {
             if (focused is not null && BarKey(focused, e.Key))
-                Take(ref e);
+                e.Take();
             return;
         }
         if (focused is null && !PanelFocused())
@@ -257,12 +246,12 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
             if (e.Key == Key.Right && InDropdown)
             {
                 Parent.Move(Header, 1);
-                Take(ref e);
+                e.Take();
             }
             return;
         }
         if (MenuKey(focused, e.Key))
-            Take(ref e);
+            e.Take();
     }
 
     bool BarKey(MenuEntry focused, Key key)
@@ -272,7 +261,10 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
             case Key.Right or Key.Left:
                 Move(focused, key == Key.Right ? 1 : -1);
                 return true;
-            case Key.Down or Key.Enter or Key.Space when focused.HasItems && Eligible(focused):
+            case Key.Down
+            or Key.Enter
+            or Key.Space
+                when focused.HasItems && RovingList<MenuEntry>.Eligible(focused, Data.Panel.Node):
                 Switch(focused, focusFirst: true, keys: true);
                 return true;
             case Key.Down:
@@ -284,24 +276,26 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
 
     bool MenuKey(MenuEntry? focused, Key key)
     {
-        var at = focused is null ? -1 : IndexOf(focused);
+        var at = focused is null ? -1 : _rows.IndexOf(focused);
         switch (key)
         {
             case Key.Down:
-                Focus(Step(at, 1));
+                Focus(Step(at + 1, 1));
                 return true;
             case Key.Up:
-                Focus(Step(at < 0 ? _rows.Count : at, -1));
+                Focus(Step((at < 0 ? _rows.Count : at) - 1, -1));
                 return true;
             case Key.Home:
-                Focus(Step(-1, 1));
+                Focus(Step(0, 1));
                 return true;
             case Key.End:
-                Focus(Step(_rows.Count, -1));
+                Focus(Step(_rows.Count - 1, -1));
                 return true;
             case Key.Right
             or Key.Enter
-            or Key.Space when focused is { HasItems: true } && Eligible(focused):
+            or Key.Space
+                when focused is { HasItems: true }
+                    && RovingList<MenuEntry>.Eligible(focused, Data.Panel.Node):
                 Open(focused, focusFirst: true);
                 return true;
             case Key.Right when InDropdown:
@@ -327,86 +321,17 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
         }
     }
 
-    static void Take(ref KeyEvent e)
-    {
-        e.PreventDefault();
-        e.StopPropagation();
-    }
-
-    MenuEntry? FocusedRow()
-    {
-        for (var i = 0; i < _rows.Count; i++)
-        {
-            if (_rows[i].Ref.Node is { } node && (node.States & InputStates.Focused) != 0)
-                return _rows[i];
-        }
-        return null;
-    }
-
     bool PanelFocused() =>
         Data.Panel.Node is { } panel && (panel.States & InputStates.Focused) != 0;
 
-    MenuEntry? Step(int from, int step)
-    {
-        var count = _rows.Count;
-        for (var n = 1; n <= count; n++)
-        {
-            var i = ((from + step * n) % count + count) % count;
-            if (Eligible(_rows[i]))
-                return _rows[i];
-        }
-        return null;
-    }
-
-    bool Eligible(MenuEntry entry)
-    {
-        if (entry.Ref.Node is not { Parent: not null } node)
-            return false;
-        if ((node.States & InputStates.Disabled) != 0)
-            return false;
-        for (var at = node; at is not null && !ReferenceEquals(at, Data.Panel.Node); at = at.Parent)
-        {
-            if (at.Placement.Hidden || at.Placement.Collapsed)
-                return false;
-        }
-        return true;
-    }
-
-    int IndexOf(MenuEntry? entry)
-    {
-        for (var i = 0; i < _rows.Count; i++)
-        {
-            if (ReferenceEquals(_rows[i], entry))
-                return i;
-        }
-        return -1;
-    }
-
-    void Order()
-    {
-        for (var i = 0; i < _rows.Count; i++)
-        {
-            if (_rows[i].Ref.Node is not { Parent: not null })
-                return;
-        }
-        for (var i = 1; i < _rows.Count; i++)
-        {
-            var row = _rows[i];
-            var j = i - 1;
-            while (j >= 0 && TreeOrder.Before(row.Ref.Node, _rows[j].Ref.Node))
-            {
-                _rows[j + 1] = _rows[j];
-                j--;
-            }
-            _rows[j + 1] = row;
-        }
-    }
+    MenuEntry? Step(int from, int step) =>
+        _rows.Step(from, step, wraps: true, Data.Panel.Node) is >= 0 and var at ? _rows[at] : null;
 
     protected override void Reset()
     {
         if (Data.Header is { } header && ReferenceEquals(header.Child, this))
             header.Child = null;
-        _rows.Clear();
+        _rows.Release();
     }
 
     internal struct Values
@@ -418,7 +343,6 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
         public State<MenuEntry?> OpenRow;
         public State<bool> Reserve;
         public NodeRef Panel;
-        public UiView? View;
         public bool FocusFirst;
         public bool TakesFocus;
         public State<int> Closed;
@@ -426,12 +350,12 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
         public MenuEntry? PendingHeader;
         public bool PendingVisible;
         public TimeSpan Due;
-        public bool Ticking;
+        public DueTick Tick;
     }
 }
 
 [FramePath]
-internal sealed class MenuEntry : UiModel<MenuEntry.Values>
+internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving
 {
     internal Callback Click => Callback.Of(this, static m => m.Clicked());
 
@@ -462,6 +386,8 @@ internal sealed class MenuEntry : UiModel<MenuEntry.Values>
         Handler<PointerEvent>.Of(this, static (m, ref e) => m.HeaderPressed(ref e));
 
     internal NodeRef Ref => Data.Ref;
+
+    NodeRef IRoving.Ref => Data.Ref;
 
     internal Host<MenuItemProps> Host => Data.Host;
 

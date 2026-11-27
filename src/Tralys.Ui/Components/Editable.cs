@@ -45,11 +45,8 @@ public sealed class Editable : Component<EditableProps>
         var t = ui.Theme;
         var size = p.Size ?? ComponentSize.Md;
         var m = t.Metrics(size);
-        var model = ui.Remember(
-            (Own: ui.State(p.DefaultEditing), Root: ui.Ref(), Text: ui.Ref()),
-            static hooks => new EditableModel(hooks.Own, hooks.Root, hooks.Text)
-        );
-        model.Host = ui.Self(p);
+        var model = ui.Model<EditableModel>();
+        model.Bind(ui.Self(p), ui.State(p.DefaultEditing), ui.Ref(), ui.Ref());
         var disabled = ui.IsDisabled;
         var editing = model.IsEditing && !disabled;
         if (!model.IsOpen)
@@ -119,30 +116,33 @@ public sealed class Editable : Component<EditableProps>
 }
 
 [FramePath]
-internal sealed class EditableModel
+internal sealed class EditableModel : UiModel<EditableModel.Values>
 {
-    internal readonly Callback Begin;
-    internal readonly Handler<KeyEvent> Keys;
     internal readonly ObservableText Draft = new();
-    internal Host<EditableProps> Host;
-    internal readonly State<bool> Own;
-    internal readonly NodeRef Root;
-    internal readonly NodeRef Text;
-    bool _open;
-    bool _within;
 
-    public EditableModel(State<bool> own, NodeRef root, NodeRef text)
+    internal Callback Begin => Callback.Of(this, static m => m.Start());
+
+    internal Handler<KeyEvent> Keys =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
+
+    internal NodeRef Root => Data.Root;
+
+    internal NodeRef Text => Data.Text;
+
+    internal bool IsEditing => Props.Editing ?? Data.Own.Peek;
+
+    internal bool IsOpen => Data.Open;
+
+    ref readonly EditableProps Props => ref Data.Host.Props;
+
+    internal void Bind(Host<EditableProps> host, State<bool> own, NodeRef root, NodeRef text)
     {
-        Own = own;
-        Root = root;
-        Text = text;
-        Begin = Callback.Of(this, static m => m.Start());
-        Keys = Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
+        ref var d = ref Data;
+        d.Host = host;
+        d.Own = own;
+        d.Root = root;
+        d.Text = text;
     }
-
-    internal bool IsEditing => Host.Props.Editing ?? Own.Peek;
-
-    internal bool IsOpen => _open;
 
     void Start()
     {
@@ -154,7 +154,7 @@ internal sealed class EditableModel
     {
         if (e.Modifiers != ModifierKeys.None)
             return;
-        if (_open)
+        if (Data.Open)
         {
             if (e.Key is not (Key.Enter or Key.Escape))
                 return;
@@ -170,35 +170,47 @@ internal sealed class EditableModel
 
     internal void Opened(bool editing)
     {
-        _open = editing;
+        Data.Open = editing;
         if (editing)
-            Text.Focus();
+            Data.Text.Focus();
     }
 
     internal void FocusWithin(bool within)
     {
-        var left = _within && !within;
-        _within = within;
+        ref var d = ref Data;
+        var left = d.Within && !within;
+        d.Within = within;
         if (left)
             End(keep: true, refocus: false);
     }
 
     void End(bool keep, bool refocus)
     {
-        if (!_open)
+        ref var d = ref Data;
+        if (!d.Open)
             return;
-        _open = false;
+        d.Open = false;
         Set(false);
-        if (keep && !Draft.Span.SequenceEqual(Host.Props.Value.Span))
-            Host.Props.OnValueChange.Invoke(Draft.ToString());
+        if (keep && !Draft.Span.SequenceEqual(Props.Value.Span))
+            Props.OnValueChange.Invoke(Draft.ToString());
         if (refocus)
-            Root.Focus();
+            d.Root.Focus();
     }
 
     void Set(bool editing)
     {
-        if (Host.Props.Editing is null)
-            Own.Value = editing;
-        Host.Props.OnEditingChange.Invoke(editing);
+        if (Props.Editing is null)
+            Data.Own.Value = editing;
+        Props.OnEditingChange.Invoke(editing);
+    }
+
+    internal struct Values
+    {
+        public Host<EditableProps> Host;
+        public State<bool> Own;
+        public NodeRef Root;
+        public NodeRef Text;
+        public bool Open;
+        public bool Within;
     }
 }

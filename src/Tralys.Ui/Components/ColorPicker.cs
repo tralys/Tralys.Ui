@@ -146,7 +146,6 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
         d.Swatched = ui.Use(Swatched);
         var changes = ui.State(0);
         d.Changes = changes;
-        _ = changes.Value;
         model.Follow(p.Value);
         var hsv = d.Hsv;
         var knob = m.IconSize;
@@ -417,17 +416,13 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
             var t = ui.Theme;
             var side = t.Metrics(p.Size ?? ComponentSize.Xxs).Height;
             var radius = t.Radius(RadiusToken.Lg);
-            var disclosure = ui.Remember(
-                ui.State(p.DefaultOpen),
-                static own => new Disclosure(own)
-            );
-            disclosure.Open = p.Open;
-            disclosure.OnOpenChange = p.OnOpenChange;
+            var disclosure = ui.Model<Disclosure>();
+            var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange);
             var disabled = ui.IsDisabled;
             ui.Provide(SelectContext, new ColorPickerSelectContext(p, disclosure.Close));
             using (
                 ui.Popover(
-                    open: (p.Open ?? disclosure.Own.Value) && !disabled,
+                    open: open && !disabled,
                     onOpenChange: disclosure.SetOpen,
                     content: Body,
                     placement: PlacementMode.Bottom
@@ -522,12 +517,17 @@ internal sealed class ColorPickerHex : Component<ColorPickerHexProps>
     protected override void Render(Ui ui, in ColorPickerHexProps p)
     {
         var model = p.Model;
-        if (!ui.IsFocusWithin)
-            model.Data.Drafting = false;
         if (!model.Data.Drafting)
             model.HexDraft.Set(ColorPicker.Hex(ui, p.Value, p.Alpha).Span);
-        using (ui.Box(align: Align.Center, onKeyDown: model.HexKey))
-            ui.Input(text: model.HexDraft, onEdit: model.HexTyped, size: p.Size, grow: 1f);
+        using (ui.Box(align: Align.Center))
+            ui.Input(
+                text: model.HexDraft,
+                onEdit: model.HexTyped,
+                onSubmit: model.HexCommitted,
+                onCommit: model.HexCommitted,
+                size: p.Size,
+                grow: 1f
+            );
     }
 }
 
@@ -671,15 +671,7 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
 
     internal Callback HexTyped => Callback.Of(this, static m => m.Typed());
 
-    internal Handler<KeyEvent> HexKey =>
-        Handler<KeyEvent>.Of(
-            this,
-            static (m, ref e) =>
-            {
-                if (e.Key == Key.Enter)
-                    m.Committed();
-            }
-        );
+    internal Callback HexCommitted => Callback.Of(this, static m => m.Committed());
 
     ref readonly ColorPickerProps Props => ref Data.Host.Props;
 

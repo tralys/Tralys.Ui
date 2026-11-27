@@ -1,3 +1,4 @@
+using System.Globalization;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
@@ -165,17 +166,32 @@ internal static class TableNodes
                 .Select(n => n.Props<TableRowProps<Member>>().Item.Name),
         ];
 
-    /// <summary>The line marking where a dragged header would drop, or null while none shows.</summary>
-    public static Node? DropLine(UiDriver driver)
+    /// <summary>The line drawn where a dragged header would drop, as its x in view space and its colour as the draw
+    /// list writes it, or null while none shows.</summary>
+    public static (float X, string Color)? DropLine(UiDriver driver)
     {
-        var row = Root(driver.Get<Table.HeaderRow<Member>>());
-        foreach (var child in row.Children)
+        var row = Root(driver.Get<Table.HeaderRow<Member>>()).ViewBounds;
+        foreach (var line in driver.Draw().Lines)
         {
-            if (child.Kind == NodeKind.Box && child.Place.Position == Position.Absolute)
-                return child;
+            var at = line.IndexOf(": line ", StringComparison.Ordinal);
+            if (at < 0 || !line.Contains("/HeaderRow[", StringComparison.Ordinal))
+                continue;
+            var from = at + ": line ".Length;
+            var x = float.Parse(
+                line.AsSpan(from, line.IndexOf(',', from) - from),
+                CultureInfo.InvariantCulture
+            );
+            return (row.X + x, line[(line.LastIndexOf(' ') + 1)..]);
         }
         return null;
     }
+
+    /// <summary>A colour as the draw list writes it.</summary>
+    public static string Drawn(Color color) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"#{color.R:x2}{color.G:x2}{color.B:x2}{(color.A == 255 ? "" : color.A.ToString("x2", CultureInfo.InvariantCulture))}"
+        );
 
     /// <summary>The box scrolling a table's columns sideways.</summary>
     public static ScrollHandle Sideways(UiDriver driver)

@@ -297,7 +297,7 @@ public sealed partial class UiView
             cell.ReportedViewport = cell.ViewportSize;
             cell.Notify();
             if (cell.Node is { IsMounted: true } node)
-                Invoke(node.ScrollProps.OnScrollChange, change);
+                node.ScrollProps.OnScrollChange.Invoke(change);
         }
         _scrollNotices.Clear();
     }
@@ -459,8 +459,7 @@ public sealed partial class UiView
     /// <returns>Whether the UI took it.</returns>
     public bool Wheel(Vector2 at, Vector2 notches, ModifierKeys m)
     {
-        using var entered = Context.Enter();
-        BeforeInput();
+        using var entered = BeginInput();
         UseDevice(InputDevice.KeyboardMouse);
         var position = at / _scale;
         var target =
@@ -529,6 +528,16 @@ public sealed partial class UiView
 
     static bool CanMove(bool scrolls, float delta, float from, float max) =>
         scrolls && delta != 0f && (delta > 0f ? from < max : from > 0f);
+
+    internal bool CanWheelScroll(Node scroller, Vector2 notches)
+    {
+        if (scroller.Scroller is not { } cell)
+            return false;
+        var max = MaxOffset(scroller, cell);
+        var from = cell.Motion == ScrollMotion.Glide ? cell.GlideTo : cell.Current;
+        return CanMove(scroller.ScrollsX, notches.X, from.X, max.X)
+            || CanMove(scroller.ScrollsY, -notches.Y, from.Y, max.Y);
+    }
 
     void Scrolled(Node node, ScrollCell cell)
     {

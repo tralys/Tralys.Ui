@@ -7,6 +7,80 @@ namespace Tralys.Ui.Components;
 [FramePath]
 internal static class ButtonParts
 {
+    /// <summary>Keeps a press from reaching what holds it: a field, which would take it for its text, or what a menu
+    /// floats over.</summary>
+    internal static readonly Handler<PointerEvent> KeepPress = Handler<PointerEvent>.Of(
+        static (ref e) => e.StopPropagation()
+    );
+
+    public static Scope ButtonFace(
+        this Ui ui,
+        ComponentMetrics m,
+        Paint background,
+        Border border,
+        Thickness padding,
+        Justify justify = Justify.Center,
+        Length width = default,
+        Length height = default,
+        Length minWidth = default,
+        Callback onClick = default,
+        PressMode pressMode = PressMode.Release,
+        UiAction action = default,
+        Handler<PointerEvent> onPointerDown = default,
+        Handler<PointerEvent> onPointerUp = default,
+        Handler<KeyEvent> onKeyDown = default,
+        Handler<KeyEvent> onKeyUp = default,
+        Callback<FocusChange> onFocusChange = default,
+        NodeRef nodeRef = default,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        var t = ui.Theme;
+        return ui.Box(
+            align: Align.Center,
+            justify: justify,
+            gap: m.Gap,
+            width: width,
+            height: height,
+            minWidth: minWidth,
+            minHeight: m.Height,
+            padding: padding,
+            background: background,
+            border: border,
+            radius: t.Radius(RadiusToken.Md),
+            fontSize: m.FontSize,
+            fontWeight: t.Weight(WeightToken.Interface),
+            opacity: ui.IsDisabled ? 0.5f : null,
+            cursor: Cursors.Hand,
+            onClick: onClick,
+            pressMode: pressMode,
+            onPointerDown: onPointerDown,
+            onPointerUp: onPointerUp,
+            onPointerCancel: onPointerUp,
+            onKeyDown: onKeyDown,
+            onKeyUp: onKeyUp,
+            onFocusChange: onFocusChange,
+            action: action,
+            nodeRef: nodeRef,
+            key: key,
+            file: file,
+            line: line
+        );
+    }
+
+    public static void ButtonFaceRing(
+        this Ui ui,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        if (ui.IsFocusVisible)
+            ui.FocusRing(radius: ui.Theme.Radius(RadiusToken.Md), key: key, file: file, line: line);
+    }
+
     public static ComponentPalette Animated(
         this Ui ui,
         ComponentPalette look,

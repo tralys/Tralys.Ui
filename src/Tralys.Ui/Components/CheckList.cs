@@ -96,10 +96,11 @@ public sealed partial class CheckList<TItem> : Component<CheckListProps<TItem>>
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
-        var model = ui.Remember(ui.State(0), static changes => new CheckListModel<TItem>(changes));
-        model.Host = ui.Self(p);
-        model.Listen(items);
-        _ = model.Changes.Value;
+        var model = ui.Model<CheckListModel<TItem>>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Changes = ui.State(0);
+        d.Items.Switch(items, model);
         ui.Provide(
             CheckList.Context,
             new CheckListContext(model.Toggle, p.Size ?? ComponentSize.Md)
@@ -152,40 +153,28 @@ public sealed partial class CheckList<TItem> : Component<CheckListProps<TItem>>
 }
 
 [FramePath]
-internal sealed class CheckListModel<TItem> : IItemsSourceListener, IDisposable
+internal sealed class CheckListModel<TItem>
+    : UiModel<CheckListModel<TItem>.Values>,
+        IItemsSourceListener
 {
-    internal readonly Callback<UiKey> Toggle;
-    internal Host<CheckListProps<TItem>> Host;
-    internal readonly State<int> Changes;
-    IItemsSource<TItem>? _items;
-
-    public CheckListModel(State<int> changes)
-    {
-        Changes = changes;
-        Toggle = Callback<UiKey>.Of(
+    internal Callback<UiKey> Toggle =>
+        Callback<UiKey>.Of(
             this,
             static (m, key) =>
-                m.Host.Props.OnValueChange.Invoke(
+                m.Data.Host.Props.OnValueChange.Invoke(
                     new SelectionChange(SelectionAction.Toggle, key, key)
                 )
         );
-    }
 
-    internal void Listen(IItemsSource<TItem> items)
+    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Data.Changes.Value++;
+
+    protected override void Reset() => Data.Items.Switch(null, this);
+
+    internal struct Values
     {
-        if (ReferenceEquals(items, _items))
-            return;
-        _items?.RemoveListener(this);
-        items.AddListener(this);
-        _items = items;
-    }
-
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Changes.Value++;
-
-    public void Dispose()
-    {
-        _items?.RemoveListener(this);
-        _items = null;
+        public Host<CheckListProps<TItem>> Host;
+        public State<int> Changes;
+        public ItemsSubscription Items;
     }
 }
 

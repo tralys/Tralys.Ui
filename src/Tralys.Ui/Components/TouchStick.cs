@@ -45,10 +45,12 @@ public sealed class TouchStick : Component<TouchStickProps>
     protected override void Render(Ui ui, in TouchStickProps p)
     {
         var t = ui.Theme;
-        var model = ui.Remember(ui.State(Vector2.Zero), static knob => new Steering(knob));
-        model.Host = ui.Self(p);
+        var model = ui.Model<Steering>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Knob = ui.State(Vector2.Zero);
         ui.Effect(model, ui.IsCapturing, static (m, capturing, _) => m.Captured(capturing));
-        var knob = model.Knob.Value;
+        var knob = d.Knob.Value;
         var muted = t.Color(ColorToken.FgMuted);
         using (
             ui.Grid(
@@ -126,43 +128,36 @@ public sealed class TouchStick : Component<TouchStickProps>
     }
 
     [FramePath]
-    sealed class Steering
+    internal sealed class Steering : UiModel<Steering.Values>
     {
         const float DeadZoneShare = 0.25f;
 
-        internal readonly Handler<PointerEvent> Down;
-        internal readonly Handler<PointerEvent> Move;
-        internal readonly Handler<PointerEvent> Up;
-        internal readonly Handler<PointerEvent> Cancel;
-        internal Host<TouchStickProps> Host;
-        internal readonly State<Vector2> Knob;
-        Pointer _pointer;
-        bool _held;
-        StickStep _step;
+        internal Handler<PointerEvent> Down =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
-        public Steering(State<Vector2> knob)
-        {
-            Knob = knob;
-            Down = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
-            Move = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
-            Up = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lifted(ref e));
-            Cancel = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Cancelled(ref e));
-        }
+        internal Handler<PointerEvent> Move =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
+
+        internal Handler<PointerEvent> Up =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lifted(ref e));
+
+        internal Handler<PointerEvent> Cancel =>
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Cancelled(ref e));
 
         void Pressed(ref PointerEvent e)
         {
             e.PreventDefault();
-            if (_held || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
+            if (Data.Held || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
                 return;
             e.Capture();
-            _held = true;
-            _pointer = e.Pointer;
+            Data.Held = true;
+            Data.Pointer = e.Pointer;
             Follow(e.Position, e.Size);
         }
 
         void Moved(ref PointerEvent e)
         {
-            if (!_held || e.Pointer != _pointer)
+            if (!Data.Held || e.Pointer != Data.Pointer)
                 return;
             e.StopPropagation();
             Follow(e.Position, e.Size);
@@ -171,8 +166,8 @@ public sealed class TouchStick : Component<TouchStickProps>
         void Lifted(ref PointerEvent e)
         {
             if (
-                !_held
-                || e.Pointer != _pointer
+                !Data.Held
+                || e.Pointer != Data.Pointer
                 || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             )
                 return;
@@ -182,7 +177,7 @@ public sealed class TouchStick : Component<TouchStickProps>
 
         void Cancelled(ref PointerEvent e)
         {
-            if (_held && e.Pointer == _pointer)
+            if (Data.Held && e.Pointer == Data.Pointer)
                 Centre();
         }
 
@@ -191,29 +186,38 @@ public sealed class TouchStick : Component<TouchStickProps>
             var radius = MathF.Min(size.Width, size.Height) / 2f;
             var offset = at - new Vector2(size.Width / 2f, size.Height / 2f);
             var length = offset.Length();
-            Knob.Value = length > radius && length > 0f ? offset * (radius / length) : offset;
+            Data.Knob.Value = length > radius && length > 0f ? offset * (radius / length) : offset;
             Report(StepOf(offset, radius * DeadZoneShare));
         }
 
         internal void Captured(bool capturing)
         {
-            if (!capturing && _held)
+            if (!capturing && Data.Held)
                 Centre();
         }
 
         void Centre()
         {
-            _held = false;
-            Knob.Value = Vector2.Zero;
+            Data.Held = false;
+            Data.Knob.Value = Vector2.Zero;
             Report(StickStep.None);
         }
 
         void Report(StickStep step)
         {
-            if (step == _step)
+            if (step == Data.Step)
                 return;
-            _step = step;
-            Host.Props.OnStepChange.Invoke(step);
+            Data.Step = step;
+            Data.Host.Props.OnStepChange.Invoke(step);
+        }
+
+        internal struct Values
+        {
+            public Host<TouchStickProps> Host;
+            public State<Vector2> Knob;
+            public Pointer Pointer;
+            public bool Held;
+            public StickStep Step;
         }
     }
 }

@@ -78,12 +78,15 @@ public sealed class Dialog : Component<DialogProps>
 
     protected override void Render(Ui ui, in DialogProps p)
     {
-        var modal = ui.Remember(ui.Ref(), static panel => new Modal(panel));
-        modal.OnOpenChange = p.OnOpenChange;
-        modal.ClosesOnEscape = false;
-        modal.ClosesOnScrim = false;
-        modal.OnSubmit = p.OnSubmit;
-        modal.SubmitDisabled = p.SubmitDisabled;
+        var modal = ui.Model<Modal>();
+        modal.Bind(
+            ui.Ref(),
+            p.OnOpenChange,
+            closesOnEscape: false,
+            closesOnScrim: false,
+            p.OnSubmit,
+            p.SubmitDisabled
+        );
         if (!p.Open)
             return;
         var t = ui.Theme;

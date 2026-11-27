@@ -22,8 +22,7 @@ public sealed class Marquee : Component<MarqueeProps>
 
     protected override void Render(Ui ui, in MarqueeProps p)
     {
-        var scroller = ui.Remember(static () => new Scroller());
-        ui.Effect(scroller, 0, static (s, _, cx) => s.View = cx.View);
+        var scroller = ui.Model<Scroller>();
         var frame = ui.Ref();
         var content = ui.Ref();
         var width = frame.Size.Width;
@@ -34,7 +33,7 @@ public sealed class Marquee : Component<MarqueeProps>
             var travel = overflow / Speed;
             var at = ui.Loop(2f * (Hold + travel), key: BitConverter.SingleToInt32Bits(overflow));
             offset = Along(at * 2f * (Hold + travel), travel) * overflow;
-            var scale = scroller.View?.Scale ?? 1f;
+            var scale = ui.Self(p).View?.Scale ?? 1f;
             offset = MathF.Round(offset * scale) / scale;
         }
         using (
@@ -62,22 +61,20 @@ public sealed class Marquee : Component<MarqueeProps>
         : MathF.Max(0f, 1f - (time - 2f * Hold - travel) / travel);
 
     [FramePath]
-    sealed class Scroller
+    internal sealed class Scroller : UiModel<Scroller.Values>
     {
         static readonly Color Clear = Color.FromArgb(0, 255, 255, 255);
         static readonly Color Opaque = Color.FromRgb(255, 255, 255);
 
-        internal UiView? View;
-        float _fadeWidth = float.NaN;
-        Paint _fade;
-
         public Paint Fade(float width)
         {
-            if (width == _fadeWidth)
-                return _fade;
-            _fadeWidth = width;
+            ref var d = ref Data;
+            if (d.Faded && width == d.FadeWidth)
+                return d.Fade;
+            d.Faded = true;
+            d.FadeWidth = width;
             var share = MathF.Min(EdgeFade / width, 0.5f);
-            _fade = Paint.Linear(
+            d.Fade = Paint.Linear(
                 new GradientStops([
                     new ColorStop(0f, Clear),
                     new ColorStop(share, Opaque),
@@ -87,7 +84,14 @@ public sealed class Marquee : Component<MarqueeProps>
                 Vector2.Zero,
                 Vector2.UnitX
             );
-            return _fade;
+            return d.Fade;
+        }
+
+        internal struct Values
+        {
+            public bool Faded;
+            public float FadeWidth;
+            public Paint Fade;
         }
     }
 }

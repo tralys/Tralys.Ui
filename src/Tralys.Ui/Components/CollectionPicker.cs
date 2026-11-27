@@ -75,34 +75,25 @@ public readonly record struct CollectionPickerProps<TItem>
 /// and closes. Escape and a press outside close it, and closing forgets the search.</remarks>
 public sealed partial class CollectionPicker<TItem> : Component<CollectionPickerProps<TItem>>
 {
-    internal const float MaxPopupHeight = 400f;
-
     protected override void Render(Ui ui, in CollectionPickerProps<TItem> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
         var itemText = p.ItemText ?? throw Missing(nameof(p.ItemText));
-        var model = ui.Remember(
-            (
-                Own: ui.State(p.DefaultOpen),
-                OwnLayout: ui.State(p.DefaultLayout ?? ListLayout.Grid),
-                Scroll: ui.ScrollHandle(),
-                List: ui.Ref(),
-                Search: ui.Ref()
-            ),
-            static hooks => new CollectionPickerModel<TItem>(
-                hooks.Own,
-                hooks.OwnLayout,
-                hooks.Scroll,
-                hooks.List,
-                hooks.Search
-            )
-        );
-        model.Host = ui.Self(p);
+        var disabled = ui.IsDisabled;
+        var disclosure = ui.Model<Disclosure>();
+        var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
+        var model = ui.Model<CollectionPickerModel<TItem>>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Open = disclosure;
+        d.OwnLayout = ui.State(p.DefaultLayout ?? ListLayout.Grid);
+        d.Scroll = ui.ScrollHandle();
+        d.List = ui.Ref();
+        d.Search = ui.Ref();
         model.Shown.Bind(items, itemText);
         var size = p.Size ?? ComponentSize.Md;
-        ui.Effect(model, ui.IsDisabled, CollectionPickerModel<TItem>.ShutWhenDisabled);
-        var open = (p.Open ?? model.Own.Value) && !ui.IsDisabled;
+        ui.Effect(model, disabled, CollectionPickerModel<TItem>.ShutWhenDisabled);
         var field = ui.Ref();
         ui.PickerBox(
             open: open,
@@ -132,7 +123,7 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
             ui.CollectionPickerPopup<TItem>(
                 model: model,
                 itemKey: itemKey,
-                layout: p.Layout ?? model.OwnLayout.Value,
+                layout: p.Layout ?? d.OwnLayout.Value,
                 size: size
             );
     }
@@ -158,12 +149,13 @@ internal sealed partial class CollectionPickerPopup<TItem>
     protected override void Render(Ui ui, in CollectionPickerPopupProps<TItem> p)
     {
         var model = p.Model;
-        var props = model.Host.Props;
+        ref readonly var d = ref model.Data;
+        var props = d.Host.Props;
         var t = ui.Theme;
         var m = t.Metrics(p.Size);
         var grid = p.Layout == ListLayout.Grid;
-        var extent = model.Scroll.Extent.Height;
-        var most = CollectionPicker<TItem>.MaxPopupHeight - m.Height - 10f;
+        var extent = d.Scroll.Extent.Height;
+        var most = PickerParts.MaxDropdownHeight - m.Height - Overlay.Frame.ListChrome;
         var height = Math.Clamp(extent > 0f ? extent : most, 80f, most);
         using (ui.OverlayFrame(size: p.Size))
         {
@@ -175,12 +167,12 @@ internal sealed partial class CollectionPickerPopup<TItem>
                     ui.SearchInput(
                         text: model.Query,
                         onEdit: model.Typed,
-                        onClear: model.Cleared,
+                        onClear: model.Typed,
                         placeholder: "Search…",
                         variant: FieldVariant.Flush,
                         size: p.Size,
                         autoFocus: true,
-                        nodeRef: model.Search
+                        nodeRef: d.Search
                     );
                 }
                 using (
@@ -212,8 +204,8 @@ internal sealed partial class CollectionPickerPopup<TItem>
                 itemWidth: props.ItemWidth > 0f ? props.ItemWidth : 80f,
                 itemHeight: props.ItemHeight > 0f ? props.ItemHeight : 96f,
                 emptyText: "No results",
-                scroll: model.Scroll,
-                nodeRef: model.List,
+                scroll: d.Scroll,
+                nodeRef: d.List,
                 size: p.Size,
                 height: height
             );
@@ -239,7 +231,7 @@ internal sealed partial class CollectionPickerEntry<TItem>
 {
     protected override void Render(Ui ui, in CollectionPickerEntryProps<TItem> p)
     {
-        var props = p.Model.Host.Props;
+        var props = p.Model.Data.Host.Props;
         var slot = p.Tile && !props.Card.IsEmpty ? props.Card : props.Item;
         using (
             ui.Box(
@@ -265,51 +257,38 @@ internal sealed partial class CollectionPickerEntry<TItem>
 }
 
 [FramePath]
-internal sealed class CollectionPickerModel<TItem> : IDisposable
+internal sealed class CollectionPickerModel<TItem> : UiModel<CollectionPickerModel<TItem>.Values>
 {
     internal readonly TextMatches<TItem> Shown = new();
-    internal readonly Callback Toggle;
-    internal readonly Callback Close;
-    internal readonly Callback Typed;
-    internal readonly Callback Cleared;
-    internal readonly Callback<bool> LayoutToggled;
-    internal readonly Callback<UiKey> Activated;
-    internal readonly Handler<KeyEvent> SearchKey;
-    internal readonly Slot<TItem> Row;
-    internal readonly Slot<TItem> Tile;
-    internal Host<CollectionPickerProps<TItem>> Host;
-    internal readonly State<bool> Own;
-    internal readonly State<ListLayout> OwnLayout;
-    internal readonly ScrollHandle Scroll;
-    internal readonly NodeRef List;
-    internal readonly NodeRef Search;
     internal readonly ObservableText Query = new();
-    int _picked = -1;
 
-    public CollectionPickerModel(
-        State<bool> own,
-        State<ListLayout> ownLayout,
-        ScrollHandle scroll,
-        NodeRef list,
-        NodeRef search
-    )
-    {
-        Own = own;
-        OwnLayout = ownLayout;
-        Scroll = scroll;
-        List = list;
-        Search = search;
-        Toggle = Callback.Of(this, static m => m.SetOpen(!m.IsOpen));
-        Close = Callback.Of(this, static m => m.SetOpen(false));
-        Typed = Callback.Of(this, static m => m.Shown.Match(m.Query.Span));
-        Cleared = Callback.Of(this, static m => m.Shown.Match(""));
-        LayoutToggled = Callback<bool>.Of(
+    internal static EffectFn<CollectionPickerModel<TItem>, bool> ShutWhenDisabled =>
+        static (m, disabled, _) =>
+        {
+            if (disabled)
+                m.SetOpen(false);
+        };
+
+    internal Callback Toggle => Callback.Of(this, static m => m.SetOpen(!m.IsOpen));
+
+    internal Callback Close => Callback.Of(this, static m => m.SetOpen(false));
+
+    internal Callback Typed => Callback.Of(this, static m => m.Shown.Match(m.Query.Span));
+
+    internal Callback<bool> LayoutToggled =>
+        Callback<bool>.Of(
             this,
             static (m, grid) => m.SetLayout(grid ? ListLayout.Grid : ListLayout.Rows)
         );
-        Activated = Callback<UiKey>.Of(this, static (m, _) => m.SetOpen(false));
-        SearchKey = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Searched(ref e));
-        Row = Slot<TItem>.Of(
+
+    internal Callback<UiKey> Activated =>
+        Callback<UiKey>.Of(this, static (m, _) => m.SetOpen(false));
+
+    internal Handler<KeyEvent> SearchKey =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.Searched(ref e));
+
+    internal Slot<TItem> Row =>
+        Slot<TItem>.Of(
             this,
             static (ui, m, item, index) =>
                 ui.CollectionPickerEntry<TItem>(
@@ -320,7 +299,9 @@ internal sealed class CollectionPickerModel<TItem> : IDisposable
                     grow: 1f
                 )
         );
-        Tile = Slot<TItem>.Of(
+
+    internal Slot<TItem> Tile =>
+        Slot<TItem>.Of(
             this,
             static (ui, m, item, index) =>
                 ui.CollectionPickerEntry<TItem>(
@@ -331,33 +312,19 @@ internal sealed class CollectionPickerModel<TItem> : IDisposable
                     grow: 1f
                 )
         );
-    }
 
-    ref readonly CollectionPickerProps<TItem> Props => ref Host.Props;
+    ref readonly CollectionPickerProps<TItem> Props => ref Data.Host.Props;
 
-    bool IsOpen => Props.Open ?? Own.Peek;
+    bool IsOpen => Data.Open?.IsOpen ?? false;
 
     internal TextValue PickedText()
     {
         ref readonly var p = ref Props;
-        if (
-            !p.Value.IsKeyed
-            || p.Items is not { } items
-            || p.ItemKey is not { } key
-            || p.ItemText is not { } text
-        )
+        ref var d = ref Data;
+        if (p.Items is not { } items || p.ItemKey is not { } key || p.ItemText is not { } text)
             return default;
-        if (_picked >= 0 && _picked < items.Count && key(items.ItemAt(_picked)) == p.Value)
-            return text(items.ItemAt(_picked));
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (key(items.ItemAt(i)) != p.Value)
-                continue;
-            _picked = i;
-            return text(items.ItemAt(i));
-        }
-        _picked = -1;
-        return default;
+        d.Picked = items.IndexOfKey(p.Value, key, d.Picked);
+        return d.Picked >= 0 ? text(items.ItemAt(d.Picked)) : default;
     }
 
     internal void Pick(TItem item)
@@ -378,7 +345,7 @@ internal sealed class CollectionPickerModel<TItem> : IDisposable
         switch (e.Key)
         {
             case Key.Down:
-                List.Focus(visible: true);
+                Data.List.Focus(visible: true);
                 break;
             case Key.Enter when Shown.Count == 1:
                 Pick(Shown.ItemAt(0));
@@ -386,36 +353,36 @@ internal sealed class CollectionPickerModel<TItem> : IDisposable
             default:
                 return;
         }
-        e.PreventDefault();
-        e.StopPropagation();
+        e.Take();
     }
 
     void SetLayout(ListLayout layout)
     {
-        if ((Props.Layout ?? OwnLayout.Peek) == layout)
+        ref readonly var d = ref Data;
+        if ((Props.Layout ?? d.OwnLayout.Peek) == layout)
             return;
         if (Props.Layout is null)
-            OwnLayout.Value = layout;
+            d.OwnLayout.Value = layout;
         Props.OnLayoutChange.Invoke(layout);
     }
-
-    internal static readonly EffectFn<CollectionPickerModel<TItem>, bool> ShutWhenDisabled =
-        static (m, disabled, _) =>
-        {
-            if (disabled)
-                m.SetOpen(false);
-        };
 
     void SetOpen(bool open)
     {
         if (!open)
             Shown.Match("");
-        if (IsOpen == open)
-            return;
-        if (Props.Open is null)
-            Own.Value = open;
-        Props.OnOpenChange.Invoke(open);
+        Data.Open?.Set(open);
     }
 
-    public void Dispose() => Shown.Dispose();
+    protected override void Reset() => Shown.Release();
+
+    internal struct Values
+    {
+        public Host<CollectionPickerProps<TItem>> Host;
+        public Disclosure? Open;
+        public State<ListLayout> OwnLayout;
+        public ScrollHandle Scroll;
+        public NodeRef List;
+        public NodeRef Search;
+        public int Picked;
+    }
 }

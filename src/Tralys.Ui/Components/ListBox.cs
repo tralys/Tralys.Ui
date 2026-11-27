@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Media;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Components;
@@ -200,10 +199,10 @@ public static partial class ListBox
         [CallerLineNumber] int line = 0
     ) => ui.ComponentWithChildren<Row, ListBoxRowProps>(props, default, key, file, line);
 
-    /// <summary>The look every list, dropdown and table row shares: lit, pressed and selected on a rounded fill at the
-    /// size ramp's height and padding, its text in the accent while selected and greyed while disabled, under a hand
-    /// cursor while it can be pressed. It reads selection from the list that hosts it, and tells what it holds through
-    /// <see cref="RowContext"/>.</summary>
+    /// <summary>The look the rows of a list box, a grouped list and the pickers' dropdowns share: lit, pressed and
+    /// selected on a rounded fill at the size ramp's height and padding, its text in the accent while selected and greyed
+    /// while disabled, under a hand cursor while it can be pressed. It reads selection from the list that hosts it, and
+    /// tells what it holds through <see cref="RowContext"/>.</summary>
     [Children]
     public sealed class Row : Component<ListBoxRowProps>
     {
@@ -217,15 +216,14 @@ public static partial class ListBox
             var lit = p.Lit ?? (p.Light == RowLight.Focus ? ui.IsFocused : ui.IsHovered);
             var spot = p.Reorder;
             var list = spot?.List;
-            var fill =
-                selected && (p.FillsSelection ?? true) ? t.Color(ComponentColor.RowBgSelected)
-                : ui.IsPressed && p.Light == RowLight.Hover ? t.Color(ColorToken.StatePressed)
-                : lit ? t.Color(ColorToken.StateHover)
-                : default(Paint);
-            var color =
-                disabled ? t.Color(ColorToken.FgDisabled)
-                : selected ? t.Color(ColorToken.FgAccent)
-                : default(Paint);
+            var paint = RowPaint.Of(
+                t,
+                selected,
+                filled: p.FillsSelection ?? true,
+                pressed: ui.IsPressed && p.Light == RowLight.Hover,
+                lit: lit,
+                disabled: disabled
+            );
             var ringed = ui.IsFocusVisible && p.Light == RowLight.Hover;
             ui.Provide(RowContext, new ListBoxRowContext(selected, lit));
             var root = ui.Ref();
@@ -238,12 +236,12 @@ public static partial class ListBox
                     padding: ringed
                         ? ButtonParts.Inside(m.Padding, FocusRingCalls.Width)
                         : m.Padding,
-                    background: fill,
+                    background: paint.Fill,
                     border: ringed
                         ? new Border(FocusRingCalls.Width, t.Color(ColorToken.BorderFocus))
                         : default,
                     radius: radius,
-                    color: color,
+                    color: paint.Text,
                     fontSize: m.FontSize,
                     fontWeight: t.Weight(WeightToken.Interface),
                     cursor: disabled ? null : Cursors.Hand,
@@ -268,7 +266,7 @@ public static partial class ListBox
 
         // A row the list scrolls under a resting pointer isn't the pointer moving, so only a move focuses it.
         [FramePath]
-        static void Moved(NodeRef root, ref PointerEvent e)
+        internal static void Moved(NodeRef root, ref PointerEvent e)
         {
             if (
                 e.Phase == PointerPhase.Move
@@ -301,7 +299,8 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         var t = ui.Theme;
         var size = p.Size ?? ComponentSize.Md;
         var model = ui.Model<ListBoxModel<TItem>>();
-        model.Own.Host = ui.Self(p);
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
         var scroll = p.Scroll.IsNone ? ui.ScrollHandle() : p.Scroll;
         var mode = p.SelectionMode ?? SelectionMode.Single;
         var grid = p.Layout == ListLayout.Grid;
@@ -314,14 +313,13 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                     p.VerticalScrollbar == ScrollbarVisibility.Auto
                     && ListBoxModel<TItem>.Overflows(full, items.Count, scroll.Viewport.Height)
                 )
-            : !sideways && ScrollAreaBar.Shows(scroll, p.VerticalScrollbar, vertical: true);
+            : false;
         var bar = shows ? ScrollAreaBar.Space : 0f;
         var fit = shows && grid ? ListBoxModel<TItem>.Fit(p, scroll.Viewport.Width - bar) : full;
         var reorders = p.Reorderable && !grid;
-        ref var reorder = ref model.Reorder;
-        reorder.Frame = reorders ? ui.Ref() : default;
-        reorder.Sideways = sideways;
-        reorder.Line = reorders ? ui.State<ReorderLine>(default) : default;
+        d.Frame = reorders ? ui.Ref() : default;
+        d.Sideways = sideways;
+        d.Line = reorders ? ui.State<ReorderLine>(default) : default;
         ui.Provide(
             ListBoxModel<TItem>.Rows,
             new ListBoxRows<TItem>(
@@ -358,7 +356,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                 onKeyDown: grid ? ListEnds.Arrows
                     : sideways ? ListEnds.LeftRight
                     : ListEnds.UpDown,
-                nodeRef: reorders ? reorder.Frame : default
+                nodeRef: reorders ? d.Frame : default
             )
         )
         {
@@ -399,7 +397,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                             : ScrollbarVisibility.Hidden
                         : p.VerticalScrollbar
                 );
-            if (reorder.Line.Value is { Shown: true } line)
+            if (d.Line.Value is { Shown: true } line)
                 ui.Canvas(
                     state: new ReorderLineLook(line, t.Color(ColorToken.BorderAccent)),
                     draw: ReorderLineLook.Draw,
@@ -444,7 +442,7 @@ internal readonly record struct ListBoxRows<TItem>(
 internal readonly record struct GridFit(int Columns, float SlotWidth, float SlotHeight);
 
 [FramePath]
-internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Values>
+internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.Values>
 {
     internal static readonly ContextKey<ListBoxRows<TItem>> Rows = new("ListBox", default);
 
@@ -505,7 +503,7 @@ internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Value
             this,
             static (ui, m) =>
             {
-                ref readonly var p = ref m.Own.Host.Props;
+                ref readonly var p = ref m.Data.Host.Props;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -522,48 +520,16 @@ internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Value
 
     void Pick(in SelectionChange change)
     {
-        ref readonly var p = ref Own.Host.Props;
-        if (change.Action == SelectionAction.Replace && change.Key != p.Value)
+        ref readonly var p = ref Data.Host.Props;
+        if (ListPicks.Picks(change, p.Value))
             p.OnValueChange.Invoke(change.Key);
-    }
-
-    internal override bool CanMove(in ListReorder move) =>
-        Own.Host.Props.CanReorder is not { } can || can(move);
-
-    internal override int IndexOf(UiKey key)
-    {
-        ref readonly var p = ref Own.Host.Props;
-        if (p.Items is not { } items || p.ItemKey is not { } keyOf)
-            return -1;
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (keyOf(items.ItemAt(i)) == key)
-                return i;
-        }
-        return -1;
-    }
-
-    internal override void Moved(in ListReorder move)
-    {
-        ref readonly var p = ref Own.Host.Props;
-        p.OnReorder.Invoke(move);
-        var picked = new SelectionChange(SelectionAction.Replace, move.Value, move.Value);
-        switch (p.SelectionMode ?? SelectionMode.Single)
-        {
-            case SelectionMode.Single:
-                Pick(picked);
-                break;
-            case SelectionMode.Multiple:
-                p.OnSelectionChange.Invoke(picked);
-                break;
-        }
     }
 
     /// <summary>Keeps the item first in view in the first row shown as the columns or the row height change, while
     /// a row height says which item that is.</summary>
     internal void KeepFirst(ScrollHandle scroll, int columns, float rowHeight)
     {
-        ref var d = ref Own;
+        ref var d = ref Data;
         if (
             (columns != d.Columns || rowHeight != d.RowHeight)
             && d.RowHeight > 0f
@@ -576,7 +542,7 @@ internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Value
 
     internal void Report(ItemRange range)
     {
-        ref var d = ref Own;
+        ref var d = ref Data;
         if (range == (d.HasReported ? d.Reported : new ItemRange(0, -1)))
             return;
         d.HasReported = true;
@@ -614,5 +580,10 @@ internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Value
         public bool HasReported;
         public int Columns;
         public float RowHeight;
+        public NodeRef Frame;
+        public State<ReorderLine> Line;
+        public bool Sideways;
+        public UiKey Carried;
+        public bool Carrying;
     }
 }

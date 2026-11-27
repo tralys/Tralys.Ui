@@ -55,15 +55,15 @@ public sealed class SplitButton : Component<SplitButtonProps>
         var size = p.Size ?? ComponentSize.Md;
         var m = t.Metrics(size);
         var scheme = p.Scheme ?? ColorScheme.Primary;
-        var menu = ui.Remember(ui.State(p.DefaultOpen), static own => new Disclosure(own));
-        menu.Open = p.Open;
-        menu.OnOpenChange = p.OnOpenChange;
-        var split = ui.Remember(menu, static m => new Split(m));
-        split.Host = ui.Self(p);
-        split.ChevronWidth = m.Height;
+        var menu = ui.Model<Disclosure>();
         var disabled = ui.IsDisabled;
+        var open = menu.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
+        var split = ui.Model<Split>();
+        ref var d = ref split.Data;
+        d.Menu = menu;
+        d.Host = ui.Self(p);
+        d.ChevronWidth = m.Height;
         ui.Effect(menu, disabled, Disclosure.ShutWhenDisabled);
-        var open = (p.Open ?? menu.Own.Value) && !disabled;
         var anchor = ui.Ref();
         var r = t.Radius(RadiusToken.Md);
         using (
@@ -121,44 +121,46 @@ public sealed class SplitButton : Component<SplitButtonProps>
     }
 
     [FramePath]
-    sealed class Split
+    internal sealed class Split : UiModel<Split.Values>
     {
-        internal readonly Callback Click;
-        internal readonly Handler<PointerEvent> Aim;
-        internal readonly Handler<KeyEvent> KeyDown;
-        internal Host<SplitButtonProps> Host;
-        internal readonly Disclosure Menu;
-        internal float ChevronWidth;
-        bool _chevron;
+        internal Callback Click => Callback.Of(this, static s => s.Clicked());
 
-        public Split(Disclosure menu)
-        {
-            Menu = menu;
-            Click = Callback.Of(this, static s => s.Clicked());
-            Aim = Handler<PointerEvent>.Of(
+        internal Handler<PointerEvent> Aim =>
+            Handler<PointerEvent>.Of(
                 this,
-                static (s, ref e) => s._chevron = e.Position.X >= e.Size.Width - s.ChevronWidth
+                static (s, ref e) =>
+                    s.Data.Chevron = e.Position.X >= e.Size.Width - s.Data.ChevronWidth
             );
-            KeyDown = Handler<KeyEvent>.Of(this, static (s, ref e) => s.Keyed(ref e));
-        }
+
+        internal Handler<KeyEvent> KeyDown =>
+            Handler<KeyEvent>.Of(this, static (s, ref e) => s.Keyed(ref e));
 
         void Clicked()
         {
-            if (_chevron)
+            ref var d = ref Data;
+            if (d.Chevron)
             {
-                _chevron = false;
-                Menu.Set(!Menu.IsOpen);
+                d.Chevron = false;
+                d.Menu?.Set(!d.Menu.IsOpen);
                 return;
             }
-            Host.Props.OnClick.Invoke();
+            d.Host.Props.OnClick.Invoke();
         }
 
         void Keyed(ref KeyEvent e)
         {
             // A chevron press that never clicked mustn't turn this key's click into a toggle.
             if (e.Key is Key.Enter or Key.Space)
-                _chevron = false;
-            Menu.Down(ref e);
+                Data.Chevron = false;
+            Data.Menu?.Down(ref e);
+        }
+
+        internal struct Values
+        {
+            public Host<SplitButtonProps> Host;
+            public Disclosure? Menu;
+            public float ChevronWidth;
+            public bool Chevron;
         }
     }
 }

@@ -57,84 +57,66 @@ public sealed class MoneyInput : Component<MoneyInputProps>
 {
     protected override void Render(Ui ui, in MoneyInputProps p)
     {
+        var model = ui.Model<MoneyInputModel>();
         var own = ui.Ref();
-        var model = ui.Remember(
-            (Text: own, Field: ui.Ref(), Rewrites: ui.State(0)),
-            static hooks => new MoneyInputModel(hooks.Text, hooks.Field, hooks.Rewrites)
-        );
-        model.Host = ui.Self(p);
-        model.Text = p.NodeRef.IsNone ? own : p.NodeRef;
+        model.Bind(ui.Self(p), p.NodeRef.IsNone ? own : p.NodeRef, ui.Ref(), ui.State(0));
         var focused = ui.IsFocusWithin;
         ui.Effect(model, focused, static (m, focused, _) => m.FocusMoved(focused));
         var pad = ui.Density == Density.Touch && !p.ReadOnly;
-        using (
-            ui.Box(
-                direction: Direction.Column,
-                width: p.Width,
-                onKeyDown: model.Keys,
-                nodeRef: model.Field
-            )
-        )
-            ui.Input(
-                text: model.Sync(ui),
-                onEdit: model.Edit,
-                placeholder: p.Placeholder,
-                kind: pad ? TextInputKind.None : TextInputKind.Number,
-                readOnly: p.ReadOnly,
-                invalid: p.Invalid,
-                variant: p.Variant,
-                size: p.Size,
-                height: p.Height,
-                textAlign: p.TextAlign,
-                autoFocus: p.AutoFocus,
-                next: p.Next,
-                nodeRef: model.Text
-            );
+        ui.NumberField(
+            model: model,
+            input: new InputProps
+            {
+                Text = model.Draft,
+                Placeholder = p.Placeholder,
+                ReadOnly = p.ReadOnly,
+                Invalid = p.Invalid,
+                Variant = p.Variant,
+                Size = p.Size,
+                Height = p.Height,
+                TextAlign = p.TextAlign,
+                AutoFocus = p.AutoFocus,
+                Next = p.Next,
+            },
+            width: p.Width,
+            pad: pad
+        );
         if (pad && focused)
-            using (ui.Positioner(anchor: model.Field, placement: PlacementMode.Right))
-                ui.NumberPad(
-                    hasScales: true,
-                    hasMax: model.PadMax < long.MaxValue,
-                    onKey: model.PadKey
-                );
+            ui.NumberFieldPad(model: model, scales: true);
     }
 }
 
 [FramePath]
-internal sealed class MoneyInputModel(NodeRef text, NodeRef field, State<int> rewrites)
-    : NumberFieldModel(text, field, rewrites)
+internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
 {
-    internal Host<MoneyInputProps> Host;
-    long _settled;
-    long _echo;
+    protected override bool ReadOnly => Props.ReadOnly;
 
-    protected override bool ReadOnly => Host.Props.ReadOnly;
+    protected override long Value => Props.Value;
 
-    protected override long PadValue => Host.Props.Value;
+    protected override Callback<long> OnValueChange => Props.OnValueChange;
 
-    internal override long PadMax => Host.Props.Max ?? long.MaxValue;
+    protected override Callback<long> OnSubmit => Props.OnSubmit;
+
+    protected override long PadValue => Props.Value;
+
+    internal override long PadMax => Props.Max ?? long.MaxValue;
 
     internal override long PadStep => 0;
 
-    protected override bool Echoed => Host.Props.Value == _echo;
-
     protected override TextValue Show(Ui ui)
     {
-        var value = Host.Props.Value;
+        var value = Props.Value;
         return value == 0 ? Empty() : Write(ui, value, NumberText.Grouped);
     }
 
     protected override void Read(ReadOnlySpan<char> text, int trailing)
     {
-        ref readonly var p = ref Host.Props;
-        var amount = p.Value;
+        var amount = Props.Value;
         if (text.IsEmpty)
             amount = 0;
         else if (long.TryParse(text, NumberStyles.Any, Culture, out var parsed))
             amount = Unsigned(parsed);
-        _echo = amount;
-        if (amount != p.Value)
-            p.OnValueChange.Invoke(amount);
+        Live(amount);
         EchoGrouped(amount, text, trailing, blank: amount == 0);
     }
 
@@ -142,30 +124,18 @@ internal sealed class MoneyInputModel(NodeRef text, NodeRef field, State<int> re
 
     protected override void ReportPad(long value)
     {
-        if (value != Host.Props.Value)
-            Host.Props.OnValueChange.Invoke(value);
+        if (value != Props.Value)
+            Props.OnValueChange.Invoke(value);
     }
 
     protected override void Settle(ReadOnlySpan<char> text, bool edited)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         var amount = p.Value;
         if (edited && text.IsEmpty)
             amount = 0;
         else if (edited && long.TryParse(text, NumberStyles.Any, Culture, out var parsed))
             amount = Unsigned(parsed);
-        var settled = Clamp(amount, p.Min, p.Max ?? long.MaxValue);
-        _settled = settled;
-        if (settled != p.Value)
-            p.OnValueChange.Invoke(settled);
-    }
-
-    protected override bool Submit()
-    {
-        ref readonly var p = ref Host.Props;
-        if (p.OnSubmit.IsEmpty)
-            return false;
-        p.OnSubmit.Invoke(_settled);
-        return true;
+        Settled(Clamp(amount, p.Min, p.Max ?? long.MaxValue));
     }
 }

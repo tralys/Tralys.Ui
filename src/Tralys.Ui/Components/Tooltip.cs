@@ -127,7 +127,7 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>
     internal Callback Dismissed => Callback.Of(this, static m => m.LostAnchor());
 
     internal bool FocusVisible =>
-        Data.View?.Focused is { } focused && (focused.States & InputStates.FocusVisible) != 0;
+        Data.Host.View?.Focused is { } focused && (focused.States & InputStates.FocusVisible) != 0;
 
     internal bool HasTip => Shows(Data.Host.Props);
 
@@ -139,7 +139,6 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>
     internal void Attach(UiView view)
     {
         ref var d = ref Data;
-        d.View = view;
         d.Coordinator = TooltipCoordinator.Of(view);
         if (d.Hovered)
             d.Coordinator.Hovered(this, true);
@@ -195,7 +194,6 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>
         public Host<TooltipProps> Host;
         public State<bool> Shown;
         public NodeRef Anchor;
-        public UiView? View;
         public TooltipCoordinator? Coordinator;
         public bool Hovered;
     }
@@ -212,7 +210,7 @@ internal sealed class TooltipCoordinator
     Held<TooltipModel> _current;
     bool _revealed;
     bool _touch;
-    bool _ticking;
+    DueTick _tick;
     TimeSpan _revealAt;
     TimeSpan _hiddenAt;
     bool _hasHidden;
@@ -360,18 +358,11 @@ internal sealed class TooltipCoordinator
         model.Report(true);
     }
 
-    void Tick()
-    {
-        if (_ticking)
-            return;
-        _ticking = true;
-        _view.Context.Dispatcher.Post(Callback.Of(this, static c => c.OnTick()));
-    }
+    void Tick() => _tick.Post(_view.Context, _revealAt, Callback.Of(this, static c => c.OnTick()));
 
     void OnTick()
     {
-        _ticking = false;
-        if (_current.Item is not { } current || _revealed)
+        if (!_tick.Take(_view.Context) || _current.Item is not { } current || _revealed)
             return;
         if (Now >= _revealAt)
             Reveal(current);

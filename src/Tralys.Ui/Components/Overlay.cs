@@ -65,11 +65,15 @@ public sealed class Overlay : Component<OverlayProps>
 {
     protected override void Render(Ui ui, in OverlayProps p)
     {
-        var modal = ui.Remember(ui.Ref(), static panel => new Modal(panel));
-        modal.OnOpenChange = p.OnOpenChange;
-        modal.ClosesOnEscape = true;
-        modal.ClosesOnScrim = p.ClosesOnScrimClick;
-        modal.OnSubmit = default;
+        var modal = ui.Model<Modal>();
+        modal.Bind(
+            ui.Ref(),
+            p.OnOpenChange,
+            closesOnEscape: true,
+            closesOnScrim: p.ClosesOnScrimClick,
+            onSubmit: default,
+            submitDisabled: false
+        );
         if (!p.Open)
             return;
         var t = ui.Theme;
@@ -106,6 +110,10 @@ public sealed class Overlay : Component<OverlayProps>
             new OverlayFrameContext(ComponentSize.Md)
         );
 
+        internal const float Edge = 1f;
+        internal const float ListInset = 4f;
+        internal const float ListChrome = 2f * (Edge + ListInset);
+
         const float ShadowOpacity = 0.6f;
 
         protected override void Render(Ui ui, in OverlayFrameProps p)
@@ -123,11 +131,11 @@ public sealed class Overlay : Component<OverlayProps>
                         OverlayInset.Text => m.Padding,
                         OverlayInset.Block => m.Inset,
                         OverlayInset.None => default,
-                        _ => new Thickness(4f),
+                        _ => new Thickness(ListInset),
                     },
                     overflow: p.Inset == OverlayInset.None ? Overflow.Clip : Overflow.Visible,
                     background: t.Color(ColorToken.BgOverlay),
-                    border: new Border(1f, t.Color(ColorToken.BorderOverlay)),
+                    border: new Border(Edge, t.Color(ColorToken.BorderOverlay)),
                     radius: t.Radius(RadiusToken.Md),
                     shadow: p.Shadow
                         ?? new BoxShadow(
@@ -146,38 +154,48 @@ public sealed class Overlay : Component<OverlayProps>
 }
 
 [FramePath]
-internal sealed class Modal
+internal sealed class Modal : UiModel<Modal.Values>
 {
     internal const float ScrimPadding = 16f;
 
-    internal readonly Callback Close;
-    internal readonly Callback Submit;
-    internal readonly Handler<KeyEvent> Keys;
-    internal readonly Handler<PointerEvent> ScrimPress;
-    internal Callback<bool> OnOpenChange;
-    internal Callback OnSubmit;
-    internal bool SubmitDisabled;
-    internal bool ClosesOnEscape;
-    internal bool ClosesOnScrim;
-    internal readonly NodeRef Panel;
+    internal Callback Close => Callback.Of(this, static m => m.Data.OnOpenChange.Invoke(false));
 
-    public Modal(NodeRef panel)
+    internal Callback Submit => Callback.Of(this, static m => m.RunSubmit());
+
+    internal Handler<KeyEvent> Keys =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
+
+    internal Handler<PointerEvent> ScrimPress =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
+
+    internal NodeRef Panel => Data.Panel;
+
+    internal bool CanClose => !Data.OnOpenChange.IsEmpty;
+
+    internal bool CanSubmit => !Data.OnSubmit.IsEmpty && !Data.SubmitDisabled;
+
+    internal void Bind(
+        NodeRef panel,
+        Callback<bool> onOpenChange,
+        bool closesOnEscape,
+        bool closesOnScrim,
+        Callback onSubmit,
+        bool submitDisabled
+    )
     {
-        Panel = panel;
-        Close = Callback.Of(this, static m => m.OnOpenChange.Invoke(false));
-        Submit = Callback.Of(this, static m => m.RunSubmit());
-        Keys = Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
-        ScrimPress = Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
+        ref var d = ref Data;
+        d.Panel = panel;
+        d.OnOpenChange = onOpenChange;
+        d.ClosesOnEscape = closesOnEscape;
+        d.ClosesOnScrim = closesOnScrim;
+        d.OnSubmit = onSubmit;
+        d.SubmitDisabled = submitDisabled;
     }
-
-    internal bool CanClose => !OnOpenChange.IsEmpty;
-
-    internal bool CanSubmit => !OnSubmit.IsEmpty && !SubmitDisabled;
 
     void RunSubmit()
     {
         if (CanSubmit)
-            OnSubmit.Invoke();
+            Data.OnSubmit.Invoke();
     }
 
     // A plain Enter isn't prevented: the focused button's press and the surface's Confirm action run after bubbling.
@@ -185,10 +203,10 @@ internal sealed class Modal
     {
         switch (e.Key)
         {
-            case Key.Escape when ClosesOnEscape && e.Modifiers == ModifierKeys.None && CanClose:
-                OnOpenChange.Invoke(false);
-                e.PreventDefault();
-                e.StopPropagation();
+            case Key.Escape
+                when Data.ClosesOnEscape && e.Modifiers == ModifierKeys.None && CanClose:
+                Data.OnOpenChange.Invoke(false);
+                e.Take();
                 break;
             case Key.Enter:
                 e.StopPropagation();
@@ -204,15 +222,25 @@ internal sealed class Modal
     void Pressed(ref PointerEvent e)
     {
         if (
-            !ClosesOnScrim
+            !Data.ClosesOnScrim
             || !CanClose
             || e.Button != MouseButton.Left
-            || Panel.Bounds.Contains(e.ViewPosition)
+            || Data.Panel.Bounds.Contains(e.ViewPosition)
         )
             return;
-        OnOpenChange.Invoke(false);
+        Data.OnOpenChange.Invoke(false);
         e.PreventDefault();
         e.StopPropagation();
+    }
+
+    internal struct Values
+    {
+        public NodeRef Panel;
+        public Callback<bool> OnOpenChange;
+        public Callback OnSubmit;
+        public bool SubmitDisabled;
+        public bool ClosesOnEscape;
+        public bool ClosesOnScrim;
     }
 }
 

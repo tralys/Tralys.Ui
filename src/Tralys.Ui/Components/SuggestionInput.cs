@@ -94,13 +94,13 @@ public sealed class SuggestionInput : Component<SuggestionInputProps>
     protected override void Render(Ui ui, in SuggestionInputProps p)
     {
         var own = ui.Ref();
-        var model = ui.Remember(
-            (Text: own, Field: ui.Ref()),
-            static refs => new SuggestionInputModel(refs.Text, refs.Field)
-        );
-        model.Host = ui.Self(p);
-        model.Bind(p);
-        model.Text = p.NodeRef.IsNone ? own : p.NodeRef;
+        var model = ui.Model<SuggestionInputModel>();
+        ref var d = ref model.Data;
+        d.Host = ui.Self(p);
+        d.Rows = p.Rows;
+        d.OnDismiss = p.OnDismiss;
+        d.Text = p.NodeRef.IsNone ? own : p.NodeRef;
+        d.Field = ui.Ref();
         ui.Effect(model, p.Source, static (m, source, _) => m.SourceChanged(source));
         ui.Effect(model, Math.Max(1, p.MaxSuggestions ?? 5), static (m, max, _) => m.Resize(max));
         ui.Effect(
@@ -119,7 +119,7 @@ public sealed class SuggestionInput : Component<SuggestionInputProps>
                 direction: Direction.Column,
                 width: p.Width,
                 onKeyDown: model.Keys,
-                nodeRef: model.Field
+                nodeRef: d.Field
             )
         )
             ui.Input(
@@ -137,12 +137,12 @@ public sealed class SuggestionInput : Component<SuggestionInputProps>
                 height: p.Height,
                 trailing: p.Trailing,
                 autoFocus: p.AutoFocus,
-                nodeRef: model.Text
+                nodeRef: d.Text
             );
         var open = rows.IsOpen;
         using (
             ui.Positioner(
-                anchor: model.Field,
+                anchor: d.Field,
                 matchAnchorWidth: true,
                 minWidth: open && p.MinPopupWidth > 0f ? p.MinPopupWidth : Length.Auto,
                 direction: Direction.Column
@@ -195,7 +195,7 @@ public sealed class SuggestionRows : Component<SuggestionRowsProps>
 
     protected override void Render(Ui ui, in SuggestionRowsProps p)
     {
-        var shown = ui.Remember(static () => new SuggestionsShown());
+        var shown = ui.Model<SuggestionsShown>();
         ui.Effect(shown, p.Rows, static (s, rows, cx) => s.Show(rows, cx.View.Context));
         var t = ui.Theme;
         var m = t.Metrics(ComponentSize.Sm);
@@ -248,23 +248,23 @@ public sealed class SuggestionRows : Component<SuggestionRowsProps>
 }
 
 [FramePath]
-internal sealed class SuggestionsShown : IDisposable
+internal sealed class SuggestionsShown : UiModel<SuggestionsShown.Values>
 {
-    SuggestionList? _rows;
-
     public void Show(SuggestionList? rows, UiContext context)
     {
-        if (ReferenceEquals(rows, _rows))
+        ref var d = ref Data;
+        if (ReferenceEquals(rows, d.Rows))
             return;
-        _rows?.Hide();
+        d.Rows?.Hide();
         rows?.Show(context);
-        _rows = rows;
+        d.Rows = rows;
     }
 
-    public void Dispose()
+    protected override void Reset() => Data.Rows?.Hide();
+
+    internal struct Values
     {
-        _rows?.Hide();
-        _rows = null;
+        public SuggestionList? Rows;
     }
 }
 
@@ -320,7 +320,7 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
                     cursor: Cursors.Hand,
                     focusable: false,
                     onClick: Callback.Of(self, static h => Accept(h)),
-                    onPointerDown: InputClear.KeepPress,
+                    onPointerDown: ButtonParts.KeepPress,
                     onPointerMove: Handler<PointerEvent>.Of(
                         self,
                         static (h, ref e) =>
@@ -370,46 +370,31 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
 }
 
 [FramePath]
-internal sealed class SuggestionInputModel : IDisposable
+internal sealed class SuggestionInputModel : UiModel<SuggestionInputModel.Values>
 {
     readonly SuggestionList _own = new(5);
-    internal readonly Callback Typed;
-    internal readonly Callback<SuggestionSlot> Accept;
-    internal readonly Handler<KeyEvent> Keys;
-    internal Host<SuggestionInputProps> Host;
-    internal NodeRef Text;
-    internal readonly NodeRef Field;
-    ISuggestionSource? _source;
 
-    public SuggestionInputModel(NodeRef text, NodeRef field)
-    {
-        Text = text;
-        Field = field;
-        Rows = _own;
-        Typed = Callback.Of(this, static m => m.Edited());
-        Accept = Callback<SuggestionSlot>.Of(this, static (m, _) => m.AcceptLit());
-        Keys = Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
-    }
+    internal Callback Typed => Callback.Of(this, static m => m.Edited());
 
-    Callback _onDismiss;
+    internal Callback<SuggestionSlot> Accept =>
+        Callback<SuggestionSlot>.Of(this, static (m, _) => m.AcceptLit());
 
-    // Kept from the last render, which is the last the field read them: unmounting disposes it with its host gone.
-    internal SuggestionList Rows { get; private set; }
+    internal Handler<KeyEvent> Keys =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
 
-    internal void Bind(in SuggestionInputProps p)
-    {
-        Rows = p.Rows ?? _own;
-        _onDismiss = p.OnDismiss;
-    }
+    // The last render's, which is the last the field read: unmounting dismisses them with the host gone.
+    internal SuggestionList Rows => Data.Rows ?? _own;
 
-    bool Focused => Text.Node is { } node && (node.States & InputStates.Focused) != 0;
+    ref readonly SuggestionInputProps Props => ref Data.Host.Props;
+
+    bool Focused => Data.Text.Node is { } node && (node.States & InputStates.Focused) != 0;
 
     void Edited()
     {
-        var query = Host.Props.Text.Span.Trim();
+        var query = Props.Text.Span.Trim();
         if (query.IsEmpty || !Focused)
             Dismiss();
-        else if (_source is { } source)
+        else if (Data.Source is { } source)
         {
             try
             {
@@ -418,7 +403,7 @@ internal sealed class SuggestionInputModel : IDisposable
             }
             catch (Exception fault) when (UserCode.Claim(fault)) { }
         }
-        else if (Host.Props.Rows is null)
+        else if (Props.Rows is null)
             Dismiss();
     }
 
@@ -429,7 +414,7 @@ internal sealed class SuggestionInputModel : IDisposable
             var shown = Rows.IsOpen;
             Dismiss();
             if (shown)
-                Take(ref e);
+                e.Take();
             return;
         }
         if (e.Modifiers != ModifierKeys.None)
@@ -440,28 +425,22 @@ internal sealed class SuggestionInputModel : IDisposable
             {
                 case Key.Down or Key.Up when Rows.Count > 0:
                     Rows.Move(e.Key == Key.Down ? 1 : -1);
-                    Take(ref e);
+                    e.Take();
                     return;
                 case Key.Enter or Key.Tab:
                     if (AcceptLit())
                     {
-                        Take(ref e);
+                        e.Take();
                         return;
                     }
                     break;
             }
         }
-        if (e.Key == Key.Enter && !Host.Props.OnSubmit.IsEmpty)
+        if (e.Key == Key.Enter && !Props.OnSubmit.IsEmpty)
         {
-            Host.Props.OnSubmit.Invoke();
-            Take(ref e);
+            Props.OnSubmit.Invoke();
+            e.Take();
         }
-    }
-
-    static void Take(ref KeyEvent e)
-    {
-        e.PreventDefault();
-        e.StopPropagation();
     }
 
     bool AcceptLit()
@@ -470,20 +449,20 @@ internal sealed class SuggestionInputModel : IDisposable
         Dismiss();
         if (row is null)
             return false;
-        if (!Host.Props.OnAccept.IsEmpty)
+        if (!Props.OnAccept.IsEmpty)
         {
-            Host.Props.OnAccept.Invoke(row);
+            Props.OnAccept.Invoke(row);
             return true;
         }
-        if (Host.Props.Text.Span.SequenceEqual(row.Text))
+        if (Props.Text.Span.SequenceEqual(row.Text))
             return false;
-        Host.Props.Text.Set(row.Text, Index.End);
+        Props.Text.Set(row.Text, Index.End);
         return true;
     }
 
     void CancelSource()
     {
-        if (_source is { } source)
+        if (Data.Source is { } source)
             UserCode.Run(source, static s => s.Cancel());
     }
 
@@ -491,15 +470,15 @@ internal sealed class SuggestionInputModel : IDisposable
     {
         CancelSource();
         Rows.Close();
-        _onDismiss.Invoke();
+        Data.OnDismiss.Invoke();
     }
 
     internal void SourceChanged(ISuggestionSource? source)
     {
-        if (ReferenceEquals(source, _source))
+        if (ReferenceEquals(source, Data.Source))
             return;
         CancelSource();
-        _source = source;
+        Data.Source = source;
         Rows.Close();
     }
 
@@ -509,5 +488,19 @@ internal sealed class SuggestionInputModel : IDisposable
         _own.Resize(max);
     }
 
-    public void Dispose() => Dismiss();
+    protected override void Reset()
+    {
+        Dismiss();
+        _own.Close();
+    }
+
+    internal struct Values
+    {
+        public Host<SuggestionInputProps> Host;
+        public SuggestionList? Rows;
+        public Callback OnDismiss;
+        public NodeRef Text;
+        public NodeRef Field;
+        public ISuggestionSource? Source;
+    }
 }

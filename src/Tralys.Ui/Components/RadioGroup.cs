@@ -68,11 +68,10 @@ public sealed class RadioGroup : Component<RadioGroupProps>
     protected override void Render(Ui ui, in RadioGroupProps p)
     {
         var t = ui.Theme;
-        var members = ui.Remember(
-            (Count: ui.State(0), Root: ui.Ref()),
-            static hooks => new Members(hooks.Count, hooks.Root)
-        );
-        var count = Math.Max(1, members.Count.Value);
+        var members = ui.Model<Members>();
+        var joined = ui.State(0);
+        members.Bind(joined, ui.Ref());
+        var count = Math.Max(1, joined.Value);
         ui.Provide(
             Context,
             new RadioGroupContext(
@@ -143,34 +142,49 @@ public sealed class RadioGroup : Component<RadioGroupProps>
     static int Rounded(int count, int per) => (count + per - 1) / per;
 
     [FramePath]
-    internal sealed class Members
+    internal sealed class Members : UiModel<Members.Values>
     {
-        internal readonly Handler<KeyEvent> Edges;
-        internal readonly State<int> Count;
-        internal readonly NodeRef Root;
+        internal Handler<KeyEvent> Edges =>
+            Handler<KeyEvent>.Of(this, static (m, ref e) => m.Edge(ref e));
 
-        internal Members(State<int> count, NodeRef root)
+        internal NodeRef Root => Data.Root;
+
+        internal void Bind(State<int> count, NodeRef root)
         {
-            Count = count;
-            Root = root;
-            Edges = Handler<KeyEvent>.Of(this, static (m, ref e) => m.Edge(ref e));
+            ref var d = ref Data;
+            d.Count = count;
+            d.Root = root;
         }
 
-        internal void Join() => Count.Value = Count.Peek + 1;
+        internal void Join()
+        {
+            var count = Data.Count;
+            count.Value = count.Peek + 1;
+        }
 
-        internal void Leave() => Count.Value = Count.Peek - 1;
+        internal void Leave()
+        {
+            var count = Data.Count;
+            count.Value = count.Peek - 1;
+        }
 
         void Edge(ref KeyEvent e)
         {
             if (
                 e.Key is not (Key.Home or Key.End)
                 || (e.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui)) != 0
-                || Root.Node is not { View: { } view } group
+                || Data.Root.Node is not { View: { } view } group
             )
                 return;
             var stop = e.Key == Key.Home ? view.FirstStop(group) : view.LastStop(group);
             if (stop is not null && view.Focus(stop, FocusCause.Arrow, visible: true))
                 e.PreventDefault();
+        }
+
+        internal struct Values
+        {
+            public State<int> Count;
+            public NodeRef Root;
         }
     }
 }

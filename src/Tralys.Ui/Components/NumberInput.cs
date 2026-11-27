@@ -94,13 +94,9 @@ public sealed class NumberInput : Component<NumberInputProps>
 {
     protected override void Render(Ui ui, in NumberInputProps p)
     {
+        var model = ui.Model<NumberInputModel>();
         var own = ui.Ref();
-        var model = ui.Remember(
-            (Text: own, Field: ui.Ref(), Rewrites: ui.State(0)),
-            static hooks => new NumberInputModel(hooks.Text, hooks.Field, hooks.Rewrites)
-        );
-        model.Host = ui.Self(p);
-        model.Text = p.NodeRef.IsNone ? own : p.NodeRef;
+        model.Bind(ui.Self(p), p.NodeRef.IsNone ? own : p.NodeRef, ui.Ref(), ui.State(0));
         var focused = ui.IsFocusWithin;
         ui.Effect(model, focused, static (m, focused, _) => m.FocusMoved(focused));
         var pad =
@@ -109,106 +105,88 @@ public sealed class NumberInput : Component<NumberInputProps>
             && p.Mode == NumberMode.Integer
             && p.Min >= 0.0;
         var max = p.Max ?? double.PositiveInfinity;
-        ui.Provide(NumberFieldModel.Steppers, new NumberSteppers(p.Value > p.Min, p.Value < max));
-        using (
-            ui.Box(
-                direction: Direction.Column,
-                width: p.Width,
-                onKeyDown: model.Keys,
-                nodeRef: model.Field
-            )
-        )
-            ui.Input(
-                text: model.Sync(ui),
-                onEdit: model.Edit,
-                placeholder: p.Placeholder,
-                maxLength: p.MaxLength,
-                countWithin: p.CountWithin,
-                kind: pad ? TextInputKind.None : TextInputKind.Number,
-                readOnly: p.ReadOnly,
-                invalid: p.Invalid,
-                variant: p.Variant,
-                size: p.Size,
-                height: p.Height,
-                textAlign: p.TextAlign,
-                leading: p.Steppers ? model.Down : default,
-                trailing: p.Steppers ? model.Up : default,
-                autoFocus: p.AutoFocus,
-                next: p.Next,
-                nodeRef: model.Text
-            );
+        ui.Provide(NumberFieldParts.Steppers, new NumberSteppers(p.Value > p.Min, p.Value < max));
+        ui.NumberField(
+            model: model,
+            input: new InputProps
+            {
+                Text = model.Draft,
+                Placeholder = p.Placeholder,
+                MaxLength = p.MaxLength,
+                CountWithin = p.CountWithin,
+                ReadOnly = p.ReadOnly,
+                Invalid = p.Invalid,
+                Variant = p.Variant,
+                Size = p.Size,
+                Height = p.Height,
+                TextAlign = p.TextAlign,
+                Leading = p.Steppers ? model.Down : default,
+                Trailing = p.Steppers ? model.Up : default,
+                AutoFocus = p.AutoFocus,
+                Next = p.Next,
+            },
+            width: p.Width,
+            pad: pad
+        );
         if (pad && focused)
-            using (ui.Positioner(anchor: model.Field, placement: PlacementMode.Right))
-                ui.NumberPad(
-                    hasStep: model.PadStep > 0,
-                    hasMax: model.PadMax < long.MaxValue,
-                    onKey: model.PadKey
-                );
+            ui.NumberFieldPad(model: model, scales: false);
     }
 }
 
 [FramePath]
-internal sealed class NumberInputModel : NumberFieldModel
+internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputProps>
 {
-    internal readonly Slot Down;
-    internal readonly Slot Up;
-    readonly Callback _stepDown;
-    readonly Callback _stepUp;
-    readonly Handler<PointerEvent> _press;
-    internal Host<NumberInputProps> Host;
-    double? _committed;
-    bool _shift;
-    double _settled;
-    double _echo;
-
-    public NumberInputModel(NodeRef text, NodeRef field, State<int> rewrites)
-        : base(text, field, rewrites)
-    {
-        _stepDown = Callback.Of(this, static m => m.Clicked(-1));
-        _stepUp = Callback.Of(this, static m => m.Clicked(1));
-        _press = Handler<PointerEvent>.Of(
-            this,
-            static (m, ref e) => m._shift = (e.Modifiers & ModifierKeys.Shift) != 0
-        );
-        Down = Slot.Of(
+    internal Slot Down =>
+        Slot.Of(
             this,
             static (ui, m) =>
                 ui.NumberStepper(
                     up: false,
-                    disabled: !ui.Use(NumberFieldModel.Steppers).CanDown,
-                    onStep: m._stepDown,
-                    onPress: m._press,
+                    disabled: !ui.Use(NumberFieldParts.Steppers).CanDown,
+                    onStep: Callback.Of(m, static m => m.Clicked(-1)),
+                    onPress: m.Press,
                     margin: new Thickness(4f, 0f, 0f, 0f)
                 )
         );
-        Up = Slot.Of(
+
+    internal Slot Up =>
+        Slot.Of(
             this,
             static (ui, m) =>
                 ui.NumberStepper(
                     up: true,
-                    disabled: !ui.Use(NumberFieldModel.Steppers).CanUp,
-                    onStep: m._stepUp,
-                    onPress: m._press,
+                    disabled: !ui.Use(NumberFieldParts.Steppers).CanUp,
+                    onStep: Callback.Of(m, static m => m.Clicked(1)),
+                    onPress: m.Press,
                     margin: new Thickness(0f, 0f, 4f, 0f)
                 )
         );
-    }
 
-    protected override bool ReadOnly => Host.Props.ReadOnly;
+    Handler<PointerEvent> Press =>
+        Handler<PointerEvent>.Of(
+            this,
+            static (m, ref e) => m.Data.Shift = (e.Modifiers & ModifierKeys.Shift) != 0
+        );
 
-    double Max => Host.Props.Max ?? double.PositiveInfinity;
+    protected override bool ReadOnly => Props.ReadOnly;
 
-    protected override long PadValue => (long)Host.Props.Value;
+    protected override double Value => Props.Value;
+
+    protected override Callback<double> OnValueChange => Props.OnValueChange;
+
+    protected override Callback<double> OnSubmit => Props.OnSubmit;
+
+    double Max => Props.Max ?? double.PositiveInfinity;
+
+    protected override long PadValue => (long)Props.Value;
 
     internal override long PadMax => Max < long.MaxValue ? (long)Math.Max(0.0, Max) : long.MaxValue;
 
-    internal override long PadStep => Math.Max(1, (long)(Host.Props.Step ?? 1.0));
-
-    protected override bool Echoed => Host.Props.Value == _echo;
+    internal override long PadStep => Math.Max(1, (long)(Props.Step ?? 1.0));
 
     protected override TextValue Show(Ui ui)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         var value = p.Value;
         if (value == 0.0 && (p.ZeroIsEmpty ?? true))
             return Empty();
@@ -230,13 +208,13 @@ internal sealed class NumberInputModel : NumberFieldModel
 
     protected override void ReportPad(long value)
     {
-        if (value != (long)Host.Props.Value)
-            Host.Props.OnValueChange.Invoke(value);
+        if (value != (long)Props.Value)
+            Props.OnValueChange.Invoke(value);
     }
 
     protected override void Read(ReadOnlySpan<char> text, int trailing)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         var integer = p.Mode == NumberMode.Integer;
         if (text.IsEmpty)
             Live(0.0);
@@ -254,17 +232,9 @@ internal sealed class NumberInputModel : NumberFieldModel
         Echo(text);
     }
 
-    void Live(double value)
-    {
-        ref readonly var p = ref Host.Props;
-        _echo = value;
-        if (value != p.Value)
-            p.OnValueChange.Invoke(value);
-    }
-
     protected override void Settle(ReadOnlySpan<char> text, bool edited)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         var read = p.Value;
         if (edited && text.IsEmpty)
             read = 0.0;
@@ -276,18 +246,9 @@ internal sealed class NumberInputModel : NumberFieldModel
         Report(read);
     }
 
-    protected override bool Submit()
-    {
-        ref readonly var p = ref Host.Props;
-        if (p.OnSubmit.IsEmpty)
-            return false;
-        p.OnSubmit.Invoke(_settled);
-        return true;
-    }
-
     protected override bool Step(ReadOnlySpan<char> text, bool edited, int direction, bool tenfold)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         var from = p.Value;
         if (
             edited
@@ -305,28 +266,27 @@ internal sealed class NumberInputModel : NumberFieldModel
             return;
         var text = Draft.Span;
         StopEcho();
-        Step(text, Edited(text), direction, _shift);
+        Step(text, Edited(text), direction, Data.Shift);
         Take(Index.End);
     }
 
     void Report(double value)
     {
-        ref readonly var p = ref Host.Props;
+        ref readonly var p = ref Props;
         var settled =
             p.Mode == NumberMode.Integer
                 ? Clamp(Math.Truncate(value), Math.Ceiling(p.Min), Math.Floor(Max))
                 : Clamp(value, p.Min, Max);
-        _settled = settled;
-        if (settled != p.Value)
-            p.OnValueChange.Invoke(settled);
-        if (settled == (_committed ?? p.Value))
+        Settled(settled);
+        ref var d = ref Data;
+        if (settled == (d.Committed ?? p.Value))
             return;
-        if (_committed is not null)
-            _committed = settled;
+        if (d.Committed is not null)
+            d.Committed = settled;
         p.OnCommit.Invoke(settled);
     }
 
-    protected override void FocusArrived() => _committed = Host.Props.Value;
+    protected override void FocusArrived() => Data.Committed = Props.Value;
 
-    protected override void FocusLeft() => _committed = null;
+    protected override void FocusLeft() => Data.Committed = null;
 }

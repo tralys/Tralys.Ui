@@ -28,6 +28,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `IsNone` and equality on `State<T>`, `NodeRef`, `ScrollHandle` and `NodeHandle`; `Node.Handle`.
 - `ui.Effect` takes any state: a class, a ui handle or a value.
 - `animate:` on `NodeRef.ScrollIntoView`.
+- `KeyEvent.Take()`: the key bubbles no further and skips its default action.
+- `ScrollAreaBar.Gutter(vertical, horizontal)` and `ScrollAreaBar.Edge(vertical, start, end)`: the room a scroller
+  keeps for bars laid over its edges, and where such a bar lies, as a `ScrollArea` lays its own.
+- `invalid:` on `Combobox`, which draws its border in the danger colour as an `Input`'s.
 - `TabsVariant.Enclosed` and `variant:` on `Tabs`: a strip on a subtle surface over a rule, its tabs between dividers,
   the selected one open onto its panel with its accent along its top. `trailing:` on `TabsList` shows what follows the
   tabs, outside their scroll.
@@ -82,6 +86,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one, and its overflow where it doesn't. A bar that takes room beside its scroller must be backed by a `gutter:`
   and drawn over it, as `ListBox`, `Table`, `Tree` and the menus now do; a bar decided from overflow and placed in
   flow can show and hide each frame.
+- **Breaking:** `Select`, `Combobox` and `MultiSelect` take `items` and `itemKey` as required parameters, and
+  `Combobox` its `itemText`, in place of throwing at render without them; they lead the generated call.
+- Every framework component's model comes from the framework's pools, as `ui.Model` rents them, so mounting one makes
+  no model of its own.
+- `Combobox` draws an `Input`: its border animates between states, its text sits a pixel nearer its edges, and it closes
+  while disabled.
+- A tooltip's delay, a menu row's hover delay, a toast's lifetime and a hold-repeating button, bar or slider track wake
+  at their due time instead of updating every frame.
+- The arrows of a menu and a tab strip pass over rows that are faulted or left out of the layout, as well as hidden and
+  collapsed ones.
+- A table's header draws its drop line as a list's reorder line, 1.5 wide.
 - Correctness rules are not configurable and can't be suppressed by `#pragma`, `[SuppressMessage]` or a globalconfig.
   Performance hints such as TRL2101 stay configurable.
 - A throw in a render, handler, effect, posted tick or model hook goes to `UiContext.OnFault`, and the framework
@@ -130,6 +145,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A box scrolling across a flex line lost its content size, and a percentage basis didn't turn with a quarter-turned
   node.
 - An overlay layer was posted as a tick's state and served whoever rented it next.
+- A select's dropdown closed on a press on its own box, which then opened it again.
+- A tree's rows kept their content after its `item` or `itemText` changed.
+- A table and a tree took any change their rows' selection asked for as a pick; like a list box, they now report only
+  a pick that replaces the selection.
 - Docking: the active element drifted off its group's shown tab, and an element a saved layout named twice took its
   last place (it now keeps its first).
 - TRL3001 and TRL3204 passed a prop or observable property of a nullable struct that isn't `IEquatable<T>`, which

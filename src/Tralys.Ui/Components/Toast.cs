@@ -54,11 +54,10 @@ public sealed class Toast : Component<ToastProps>
         var toaster = ui.Use(Toaster.Context);
         if (toaster.Timer is { } timer)
         {
-            var entry = ui.Remember(timer, static t => t.Join());
-            entry.Host = ui.Self(p);
-            entry.Life = p.Duration ?? toaster.Duration;
-            entry.Leaving = ui.IsExiting;
-            ui.Effect(entry, entry, static (e, _, cx) => e.Show(cx.View));
+            var entry = ui.Model<ToastTimer, ToastEntry>(timer);
+            var life = p.Duration ?? toaster.Duration;
+            entry.Bind(timer, ui.Self(p), life, ui.IsExiting);
+            ui.Effect(entry, life, static (e, _, cx) => e.Show(cx.View));
         }
 
         var t = ui.Theme;

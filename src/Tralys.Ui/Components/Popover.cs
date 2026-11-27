@@ -49,10 +49,8 @@ public sealed class Popover : Component<PopoverProps>
 
     protected override void Render(Ui ui, in PopoverProps p)
     {
-        var disclosure = ui.Remember(ui.State(p.DefaultOpen), static own => new Disclosure(own));
-        disclosure.Open = p.Open;
-        disclosure.OnOpenChange = p.OnOpenChange;
-        var open = p.Open ?? disclosure.Own.Value;
+        var disclosure = ui.Model<Disclosure>();
+        var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange);
         var anchor = ui.Ref();
         ui.Provide(Context, new PopoverContext(open, disclosure.Toggle, disclosure.Close));
         using (ui.Box(nodeRef: anchor))

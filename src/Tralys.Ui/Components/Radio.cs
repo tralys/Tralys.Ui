@@ -29,10 +29,8 @@ public sealed class Radio : Component<RadioProps>
     {
         var t = ui.Theme;
         var group = ui.Use(RadioGroup.Context);
-        var model = ui.Remember(static () => new RadioModel());
-        model.Value = p.Value;
-        model.Group = group;
-        model.Join(group.Members);
+        var model = ui.Model<RadioModel>();
+        model.Bind(p.Value, group);
         var m = t.Metrics(group.Size);
         var on = group.Value.IsKeyed && group.Value == p.Value;
         var ring = ui.IsFocusVisible;
@@ -196,18 +194,12 @@ public sealed class Radio : Component<RadioProps>
 }
 
 [FramePath]
-internal sealed class RadioModel : IDisposable
+internal sealed class RadioModel : UiModel<RadioModel.Values>
 {
-    internal readonly Callback Pick;
-    internal readonly Callback<FocusChange> Focused;
-    internal UiKey Value;
-    internal RadioGroupContext Group;
-    RadioGroup.Members? _joined;
+    internal Callback Pick => Callback.Of(this, static m => m.Select());
 
-    public RadioModel()
-    {
-        Pick = Callback.Of(this, static m => m.Select());
-        Focused = Callback<FocusChange>.Of(
+    internal Callback<FocusChange> Focused =>
+        Callback<FocusChange>.Of(
             this,
             static (m, change) =>
             {
@@ -215,24 +207,34 @@ internal sealed class RadioModel : IDisposable
                     m.Select();
             }
         );
-    }
 
-    internal void Join(RadioGroup.Members? members)
+    internal void Bind(UiKey value, in RadioGroupContext group)
     {
-        if (ReferenceEquals(_joined, members))
+        ref var d = ref Data;
+        d.Value = value;
+        d.Group = group;
+        if (d.Joined.Is(group.Members))
             return;
-        _joined?.Leave();
-        _joined = members;
-        members?.Join();
+        d.Joined.Item?.Leave();
+        d.Joined = new Held<RadioGroup.Members>(group.Members);
+        group.Members?.Join();
     }
 
     void Select()
     {
-        if (!(Group.Value.IsKeyed && Group.Value == Value))
-            Group.Select.Invoke(Value);
+        ref readonly var d = ref Data;
+        if (!(d.Group.Value.IsKeyed && d.Group.Value == d.Value))
+            d.Group.Select.Invoke(d.Value);
     }
 
-    public void Dispose() => Join(null);
+    protected override void Reset() => Data.Joined.Item?.Leave();
+
+    internal struct Values
+    {
+        public UiKey Value;
+        public RadioGroupContext Group;
+        public Held<RadioGroup.Members> Joined;
+    }
 }
 
 [FramePath]

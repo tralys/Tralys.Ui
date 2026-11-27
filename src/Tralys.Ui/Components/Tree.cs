@@ -121,22 +121,26 @@ public static partial class Tree
             var disabled = ui.IsDisabled;
             var selected = ui.IsSelected;
             var radius = t.Radius(RadiusToken.Md);
+            var paint = RowPaint.Of(
+                t,
+                selected,
+                filled: true,
+                pressed: false,
+                lit: ui.IsHovered && !disabled,
+                disabled: disabled
+            );
             using (
                 ui.Box(
                     align: Align.Center,
                     minHeight: m.Height,
                     padding: m.Padding,
                     radius: radius,
-                    background: selected ? t.Color(ComponentColor.RowBgSelected)
-                        : ui.IsHovered && !disabled ? t.Color(ColorToken.StateHover)
-                        : default(Paint),
-                    color: disabled ? t.Color(ColorToken.FgDisabled)
-                        : selected ? t.Color(ColorToken.FgAccent)
-                        : default(Paint),
+                    background: paint.Fill,
+                    color: paint.Text,
                     fontSize: m.FontSize,
                     fontWeight: t.Weight(WeightToken.Interface),
                     cursor: disabled ? null : Cursors.Hand,
-                    onDoubleClick: entry.DoubleClick,
+                    onDoubleClick: entry.Flip,
                     pressKeys: PressKeys.Space,
                     onKeyDown: entry.KeyDown,
                     onFocusChange: entry.FocusChange,
@@ -147,7 +151,7 @@ public static partial class Tree
                 using (ui.Box(width: depth * 4f * t.Spacing, shrink: 0f)) { }
                 ui.TreeDisclosure(
                     expanded: expanded,
-                    onToggle: entry.Toggle,
+                    onToggle: entry.Flip,
                     onPress: entry.ArrowPress,
                     shrink: 0f,
                     hidden: !hasChildren
@@ -196,16 +200,14 @@ public sealed partial class Tree<TRow> : Component<TreeProps<TRow>>
         var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
         var t = ui.Theme;
         var size = p.Size ?? ComponentSize.Md;
-        var ownScroll = ui.ScrollHandle();
-        var model = ui.Remember(ownScroll, static scroll => new TreeModel<TRow>(scroll));
-        model.Host = ui.Self(p);
-        model.Scroll = p.Scroll.IsNone ? ownScroll : p.Scroll;
+        var model = ui.Model<TreeModel<TRow>>();
+        var scroll = p.Scroll.IsNone ? ui.ScrollHandle() : p.Scroll;
         var selects = p.SelectionMode != SelectionMode.None;
-        model.Selects = selects;
+        model.Bind(ui.Self(p), scroll, selects);
         ui.Provide(Tree.Context, new TreeContext(model, size));
+        ui.Provide(TreeModel<TRow>.Rows, new TreeRowsContext<TRow>(p.Item, p.ItemText, itemKey));
         var sideways = ui.ScrollHandle();
-        var bar = ListBarParts.Space(model.Scroll, p.VerticalScrollbar);
-        var under = ListBarParts.SidewaysSpace(sideways, p.HorizontalScrollbar);
+        var bars = ListBars.Of(scroll, p.VerticalScrollbar, sideways, p.HorizontalScrollbar);
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -232,7 +234,7 @@ public sealed partial class Tree<TRow> : Component<TreeProps<TRow>>
                     row: model.Row,
                     rowHeight: t.Metrics(size).Height,
                     gutter: ListBarParts.GutterFor(p.VerticalScrollbar),
-                    scroll: model.Scroll,
+                    scroll: scroll,
                     selectionMode: selects ? SelectionMode.Single : SelectionMode.None,
                     selection: model.Selection.Of(selects ? p.Value : default),
                     onSelectionChange: model.Picked,
@@ -240,8 +242,12 @@ public sealed partial class Tree<TRow> : Component<TreeProps<TRow>>
                     tabIndex: -1,
                     minWidth: Length.Full
                 );
-            ui.ListBar(scroll: model.Scroll, visibility: p.VerticalScrollbar, bottom: under);
-            ui.SidewaysListBar(scroll: sideways, visibility: p.HorizontalScrollbar, right: bar);
+            ui.ListBar(scroll: scroll, visibility: p.VerticalScrollbar, bottom: bars.Under);
+            ui.SidewaysListBar(
+                scroll: sideways,
+                visibility: p.HorizontalScrollbar,
+                right: bars.Beside
+            );
         }
     }
 
@@ -287,16 +293,17 @@ internal sealed class TreeDisclosure : Component<TreeDisclosureProps>
     }
 }
 
-[FramePath]
-internal abstract class TreeModel
-{
-    readonly Dictionary<UiKey, Held<TreeItemEntry>> _shown = [];
-    internal readonly ShownKey Selection = new();
-    internal ScrollHandle Scroll;
-    internal bool Selects;
-    UiKey _pendingFocus;
+internal readonly record struct TreeRowsContext<TRow>(
+    Slot<TRow> Item,
+    TextOf<TRow>? ItemText,
+    KeyOf<TRow>? ItemKey
+);
 
-    protected TreeModel(ScrollHandle scroll) => Scroll = scroll;
+[FramePath]
+internal abstract class TreeModel : UiModel<TreeModel.Values>
+{
+    SharedList<(UiKey Key, Held<TreeItemEntry> Entry)> _shown;
+    internal readonly ShownKey Selection = new();
 
     internal abstract int Count { get; }
 
@@ -312,29 +319,53 @@ internal abstract class TreeModel
 
     internal abstract void ReportExpanded(TreeRow row, bool expanded);
 
+    protected abstract void Unbound();
+
     internal void Show(TreeItemEntry entry)
     {
-        if (entry.Key.IsKeyed)
-            _shown[entry.Key] = new Held<TreeItemEntry>(entry);
+        if (!entry.Key.IsKeyed)
+            return;
+        var at = ShownAt(entry.Key);
+        if (at >= 0)
+            _shown[at].Entry = new Held<TreeItemEntry>(entry);
+        else
+            _shown.Add((entry.Key, new Held<TreeItemEntry>(entry)));
     }
 
     internal void Forget(TreeItemEntry entry)
     {
-        if (entry.Key.IsKeyed && _shown.TryGetValue(entry.Key, out var shown) && shown.Is(entry))
-            _shown.Remove(entry.Key);
+        if (!entry.Key.IsKeyed)
+            return;
+        var at = ShownAt(entry.Key);
+        if (at >= 0 && _shown[at].Entry.Is(entry))
+            _shown.RemoveAt(at);
     }
+
+    int ShownAt(UiKey key)
+    {
+        for (var i = 0; i < _shown.Count; i++)
+        {
+            if (_shown[i].Key == key)
+                return i;
+        }
+        return -1;
+    }
+
+    TreeItemEntry? Shown(UiKey key) =>
+        ShownAt(key) is >= 0 and var at ? _shown[at].Entry.Item : null;
 
     internal void Select(UiKey key)
     {
-        if (Selects && key.IsKeyed && key != Value)
+        if (Data.Selects && key.IsKeyed && key != Value)
             ReportValue(key);
     }
 
     internal void Shown(TreeItemEntry entry)
     {
-        if (!_pendingFocus.IsKeyed || entry.Key != _pendingFocus)
+        ref var d = ref Data;
+        if (!d.PendingFocus.IsKeyed || entry.Key != d.PendingFocus)
             return;
-        _pendingFocus = default;
+        d.PendingFocus = default;
         entry.Ref.Focus(visible: true);
     }
 
@@ -365,8 +396,7 @@ internal abstract class TreeModel
             default:
                 return;
         }
-        e.PreventDefault();
-        e.StopPropagation();
+        e.Take();
     }
 
     internal void Toggle(TreeItemEntry entry)
@@ -421,9 +451,7 @@ internal abstract class TreeModel
     }
 
     bool Reachable(TreeRow row) =>
-        !_shown.TryGetValue(KeyOf(row), out var held)
-        || held.Item?.Ref.Node is not { } node
-        || (node.States & InputStates.Disabled) == 0;
+        Shown(KeyOf(row))?.Ref.Node is not { } node || (node.States & InputStates.Disabled) == 0;
 
     void MoveTo(int index)
     {
@@ -431,14 +459,24 @@ internal abstract class TreeModel
             return;
         var key = KeyOf(At(index));
         Select(key);
-        Scroll.ScrollToIndex(index);
-        if (
-            _shown.TryGetValue(key, out var held)
-            && held.Item?.Ref is { Node.IsMounted: true } shown
-        )
+        Data.Scroll.ScrollToIndex(index);
+        if (Shown(key)?.Ref is { Node.IsMounted: true } shown)
             shown.Focus(visible: true);
         else
-            _pendingFocus = key;
+            Data.PendingFocus = key;
+    }
+
+    protected sealed override void Reset()
+    {
+        _shown.Release();
+        Unbound();
+    }
+
+    internal struct Values
+    {
+        public ScrollHandle Scroll;
+        public bool Selects;
+        public UiKey PendingFocus;
     }
 }
 
@@ -446,18 +484,34 @@ internal abstract class TreeModel
 internal sealed class TreeModel<TRow> : TreeModel
     where TRow : TreeRow
 {
-    internal readonly Slot<TRow> Row;
-    internal readonly Callback<SelectionChange> Picked;
-    internal Host<TreeProps<TRow>> Host;
+    internal static readonly ContextKey<TreeRowsContext<TRow>> Rows = new("Tree.Rows", default);
 
-    public TreeModel(ScrollHandle scroll)
-        : base(scroll)
+    Host<TreeProps<TRow>> _host;
+
+    internal Slot<TRow> Row =>
+        Slot<TRow>.Of(this, static (ui, m, row, index) => m.RenderRow(ui, row, index));
+
+    internal Callback<SelectionChange> Picked =>
+        Callback<SelectionChange>.Of(
+            this,
+            static (m, change) =>
+            {
+                if (ListPicks.Picks(change, m.Value))
+                    m.Select(change.Key);
+            }
+        );
+
+    ref readonly TreeProps<TRow> Props => ref _host.Props;
+
+    internal void Bind(Host<TreeProps<TRow>> host, ScrollHandle scroll, bool selects)
     {
-        Row = Slot<TRow>.Of(this, static (ui, m, row, index) => m.RenderRow(ui, row, index));
-        Picked = Callback<SelectionChange>.Of(this, static (m, change) => m.Select(change.Key));
+        _host = host;
+        ref var d = ref Data;
+        d.Scroll = scroll;
+        d.Selects = selects;
     }
 
-    ref readonly TreeProps<TRow> Props => ref Host.Props;
+    protected override void Unbound() => _host = default;
 
     internal override int Count => Props.Items?.Count ?? 0;
 
@@ -490,14 +544,18 @@ internal sealed class TreeModel<TRow> : TreeModel
         [System.Runtime.CompilerServices.CallerLineNumber] int line = 0
     )
     {
-        ref readonly var p = ref Props;
-        if (p.ItemKey is not { } itemKey)
+        var rows = ui.Use(Rows);
+        if (rows.ItemKey is not { } itemKey)
             return;
         ui.Provide(Tree.RowContext, new TreeRowContext(row, itemKey(row)));
-        if (!p.Item.IsEmpty)
-            p.Item.Render(ui, row, index);
+        if (!rows.Item.IsEmpty)
+            rows.Item.Render(ui, row, index);
         else
-            ui.TreeItem(text: p.ItemText is { } text ? text(row) : default, file: file, line: line);
+            ui.TreeItem(
+                text: rows.ItemText is { } text ? text(row) : default,
+                file: file,
+                line: line
+            );
     }
 }
 
@@ -517,9 +575,7 @@ internal sealed class TreeItemEntry : UiModel<TreeItemEntry.Values>
             }
         );
 
-    internal Callback DoubleClick => Callback.Of(this, static t => t.Flip());
-
-    internal Callback Toggle => Callback.Of(this, static t => t.Flip());
+    internal Callback Flip => Callback.Of(this, static t => t.Flipped());
 
     internal Handler<PointerEvent> ArrowPress =>
         Handler<PointerEvent>.Of(this, static (t, ref e) => t.ArrowPressed(ref e));
@@ -554,7 +610,7 @@ internal sealed class TreeItemEntry : UiModel<TreeItemEntry.Values>
 
     protected override void Reset() => Data.Model?.Forget(this);
 
-    void Flip()
+    void Flipped()
     {
         ref readonly var d = ref Data;
         if (d.Model is not null)

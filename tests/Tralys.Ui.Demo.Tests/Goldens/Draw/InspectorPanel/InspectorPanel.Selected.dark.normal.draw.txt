@@ -57,7 +57,7 @@ RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]: cl
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]: clip 0,0 343x217
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[0]: glyphs 3 in -0.22,1.85 23.06x10.89 #e0e9f4
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[0]/Text[1]: glyphs 5 in -0.89,1.85 36.91x10.89 #9fa7b1
-RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]/Text[0]: glyphs 13 in -0.22,1.85 81.94x10.89 #9fa7b1
+RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[1]/Text[0]: glyphs 13 in -0.22,1.85 81.28x10.89 #9fa7b1
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[2]: glyphs 12 in -0.67,1.85 103.01x13.11 #bfc7d2
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Text[3]: glyphs 32 in -0.22,1.4 216.53x13.78 #9fa7b1
 RootComponent[0]/Box[0]/Box[0]/InspectorPanel[1]/Box[0]/ScrollArea[4]/Box[0]/Box[0]/SelectionDetails[0]/Box[0]/Box[4]/Checkbox[0]/Box[0]/Fragment[0]/Box[0]/Box[0]: box 0,0 15x15 radius 2,2,2,2 fill #121820 border 1,1,1,1 #2a313a

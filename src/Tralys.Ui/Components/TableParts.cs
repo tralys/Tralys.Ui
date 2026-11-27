@@ -55,7 +55,7 @@ internal sealed class TableHeaderCell : Component<TableHeaderCellProps>
                 onClick: p.Sorts
                     ? Callback.Of(
                         ui.Self(p),
-                        static h => h.Use(Table.Context).Layout?.OnSort.Invoke(h.Props.SortKey)
+                        static h => h.Use(Table.Context).Layout?.Data.OnSort.Invoke(h.Props.SortKey)
                     )
                     : default,
                 focusable: false,
@@ -85,7 +85,7 @@ internal sealed class TableHeaderCell : Component<TableHeaderCellProps>
                     using (ui.Tooltip(text: p.Info, shrink: 0f))
                         ui.Icon(variant: IconVariant.Info);
             }
-            if (layout is { Resizable: true })
+            if (layout is { Data.Resizable: true })
                 ui.TableGripper(
                     index: p.Index,
                     position: Position.Absolute,
@@ -155,24 +155,10 @@ internal readonly record struct CellSize(
 /// <summary>A table's column layout, shared by its header row and its rows: the order the columns show in, the widths
 /// their cells were measured at and the widths their grippers dragged, and the drags on the header row.</summary>
 [FramePath]
-internal sealed class TableLayout
+internal sealed class TableLayout : UiModel<TableLayout.Values>
 {
     const float Notch = 48f;
 
-    internal readonly Handler<DragEvent> HeaderDrag;
-    internal readonly Handler<WheelEvent> HeaderWheel;
-    internal readonly State<int> Version;
-    internal State<DropLine> Drop;
-    internal readonly ScrollHandle Own;
-    internal readonly ScrollHandle Sideways;
-    internal ScrollHandle Rows;
-    internal readonly NodeRef HeaderRow;
-    internal Callback<UiKey> OnSort;
-    internal bool Sorts;
-    internal bool Reorderable;
-    internal bool Resizable;
-    internal bool ScrollsSideways;
-    object? _columns;
     float?[] _widths = [];
     bool[] _fills = [];
     float[] _measured = [];
@@ -193,28 +179,44 @@ internal sealed class TableLayout
         Pan,
     }
 
-    public TableLayout(
+    internal Handler<DragEvent> HeaderDrag =>
+        Handler<DragEvent>.Of(this, static (l, ref e) => l.DragHeader(ref e));
+
+    internal Handler<WheelEvent> HeaderWheel =>
+        Handler<WheelEvent>.Of(this, static (l, ref e) => l.Wheel(ref e));
+
+    internal void Bind(
         State<int> version,
-        ScrollHandle own,
+        State<ReorderLine> drop,
+        ScrollHandle rows,
         ScrollHandle sideways,
-        NodeRef headerRow
+        NodeRef headerRow,
+        Callback<UiKey> onSort,
+        bool sorts,
+        bool reorderable,
+        bool resizable,
+        bool scrollsSideways
     )
     {
-        Version = version;
-        Own = own;
-        Sideways = sideways;
-        Rows = own;
-        HeaderRow = headerRow;
-        HeaderDrag = Handler<DragEvent>.Of(this, static (l, ref e) => l.DragHeader(ref e));
-        HeaderWheel = Handler<WheelEvent>.Of(this, static (l, ref e) => l.Wheel(ref e));
+        ref var d = ref Data;
+        d.Version = version;
+        d.Drop = drop;
+        d.Rows = rows;
+        d.Sideways = sideways;
+        d.HeaderRow = headerRow;
+        d.OnSort = onSort;
+        d.Sorts = sorts;
+        d.Reorderable = reorderable;
+        d.Resizable = resizable;
+        d.ScrollsSideways = scrollsSideways;
     }
 
     /// <summary>The column shown at <paramref name="shown"/>.</summary>
-    internal int ColumnAt(int shown) => (uint)shown < (uint)_order.Length ? _order[shown] : shown;
+    internal int ColumnAt(int shown) => (uint)shown < (uint)Data.Count ? _order[shown] : shown;
 
     internal static CellSize SizeOf(TableLayout? layout, int column, float? width, bool fill)
     {
-        if (layout is not null && (uint)column < (uint)layout._dragged.Length)
+        if (layout is not null && (uint)column < (uint)layout.Data.Count)
         {
             var dragged = layout._dragged[column];
             if (!float.IsNaN(dragged))
@@ -225,7 +227,7 @@ internal sealed class TableLayout
                 ? new CellSize(default, default, own, 1f, false)
                 : new CellSize(own, default, default, 0f, false);
         var measured =
-            layout is not null && (uint)column < (uint)layout._measured.Length
+            layout is not null && (uint)column < (uint)layout.Data.Count
                 ? layout._measured[column]
                 : 0f;
         return fill
@@ -235,25 +237,28 @@ internal sealed class TableLayout
 
     internal void Sync<TItem>(TableColumn<TItem>[] columns)
     {
-        if (ReferenceEquals(columns, _columns))
+        ref var d = ref Data;
+        if (ReferenceEquals(columns, d.Columns))
             return;
-        _columns = columns;
+        d.Columns = columns;
         var count = columns.Length;
-        if (count != _order.Length)
+        if (count != d.Count)
         {
             EndHeaderDrag();
             _resizing = -1;
-            _order = new int[count];
-            _widths = new float?[count];
-            _fills = new bool[count];
-            _measured = new float[count];
-            _dragged = new float[count];
-            _headers = new NodeRef[count];
+            d.Count = count;
+            Renew(ref _order, count);
+            Renew(ref _widths, count);
+            Renew(ref _fills, count);
+            Renew(ref _measured, count);
+            Renew(ref _dragged, count);
+            Renew(ref _headers, count);
             for (var i = 0; i < count; i++)
             {
                 _order[i] = i;
                 _widths[i] = columns[i].Width;
                 _fills[i] = columns[i].Fill;
+                _measured[i] = 0f;
                 _dragged[i] = float.NaN;
             }
             return;
@@ -270,21 +275,31 @@ internal sealed class TableLayout
         }
     }
 
+    static void Renew<T>(ref T[] array, int count)
+    {
+        SharedArrays<T>.Return(array);
+        array = count == 0 ? [] : SharedArrays<T>.Rent(count);
+    }
+
     internal void Register(int column, NodeRef header)
     {
-        if ((uint)column < (uint)_headers.Length)
+        if ((uint)column < (uint)Data.Count)
             _headers[column] = header;
     }
 
     internal void Grow(int column, float width)
     {
-        if ((uint)column >= (uint)_measured.Length || !(width > _measured[column]))
+        if ((uint)column >= (uint)Data.Count || !(width > _measured[column]))
             return;
         _measured[column] = width;
         Bump();
     }
 
-    void Bump() => Version.Value = Version.Peek + 1;
+    void Bump()
+    {
+        var version = Data.Version;
+        version.Value = version.Peek + 1;
+    }
 
     internal void Resize(int column, ref DragEvent e)
     {
@@ -292,8 +307,8 @@ internal sealed class TableLayout
         {
             case DragPhase.Start:
                 if (
-                    !Resizable
-                    || (uint)column >= (uint)_headers.Length
+                    !Data.Resizable
+                    || (uint)column >= (uint)Data.Count
                     || _headers[column] is { IsNone: true }
                 )
                 {
@@ -330,7 +345,7 @@ internal sealed class TableLayout
                 StartHeaderDrag(ref e);
                 break;
             case DragPhase.Move when _mode == HeaderDragMode.Pan:
-                Rows.ScrollBy(new Vector2(0f, -e.Delta.Y));
+                Data.Rows.ScrollBy(new Vector2(0f, -e.Delta.Y));
                 break;
             case DragPhase.Move when _mode == HeaderDragMode.Move:
                 Aim(e.Position.X);
@@ -348,6 +363,7 @@ internal sealed class TableLayout
 
     void StartHeaderDrag(ref DragEvent e)
     {
+        ref readonly var d = ref Data;
         var offset = e.Offset;
         var vertical = MathF.Abs(offset.Y) > MathF.Abs(offset.X);
         if (e.Pointer.Kind != PointerKind.Mouse)
@@ -357,13 +373,13 @@ internal sealed class TableLayout
                 _mode = HeaderDragMode.Pan;
                 return;
             }
-            if (CanMove(Sideways, ScrollsSideways, -offset.X, horizontal: true))
+            if (d.ScrollsSideways && d.Sideways.CanScroll(new Vector2(-offset.X, 0f)))
             {
                 e.PreventDefault();
                 return;
             }
         }
-        var shown = vertical || !Reorderable ? -1 : ShownAt(e.Position.X - offset.X);
+        var shown = vertical || !d.Reorderable ? -1 : ShownAt(e.Position.X - offset.X);
         if (shown < 0)
         {
             e.PreventDefault();
@@ -379,12 +395,12 @@ internal sealed class TableLayout
         _mode = HeaderDragMode.None;
         _moving = -1;
         _drop = -1;
-        Drop.Value = default;
+        Data.Drop.Value = default;
     }
 
     int ShownAt(float x)
     {
-        for (var shown = 0; shown < _order.Length; shown++)
+        for (var shown = 0; shown < Data.Count; shown++)
         {
             var bounds = HeaderBounds(shown);
             if (x >= bounds.X && x < bounds.Right)
@@ -399,12 +415,12 @@ internal sealed class TableLayout
         if (header.IsNone)
             return default;
         var bounds = header.Bounds;
-        return new Rect(bounds.X - HeaderRow.Bounds.X, 0f, bounds.Width, bounds.Height);
+        return new Rect(bounds.X - Data.HeaderRow.Bounds.X, 0f, bounds.Width, bounds.Height);
     }
 
     void Aim(float x)
     {
-        var count = _order.Length;
+        var count = Data.Count;
         var drop = count;
         var edge = count > 0 ? HeaderBounds(count - 1).Right : 0f;
         for (var shown = 0; shown < count; shown++)
@@ -418,7 +434,13 @@ internal sealed class TableLayout
             }
         }
         _drop = drop;
-        Drop.Value = new DropLine(true, edge);
+        Data.Drop.Value = new ReorderLine(
+            true,
+            edge,
+            0f,
+            Data.HeaderRow.Bounds.Height,
+            Upright: true
+        );
     }
 
     void Place()
@@ -438,28 +460,48 @@ internal sealed class TableLayout
 
     void Wheel(ref WheelEvent e)
     {
+        ref readonly var d = ref Data;
         var dy = -e.Notches.Y * Notch;
         var dx = e.Notches.X * Notch;
-        var down = CanMove(Rows, true, dy, horizontal: false);
-        var across = CanMove(Sideways, ScrollsSideways, dx, horizontal: true);
+        var down = d.Rows.CanScroll(new Vector2(0f, dy));
+        var across = d.ScrollsSideways && d.Sideways.CanScroll(new Vector2(dx, 0f));
         if (!down && !across)
             return;
         if (down)
-            Rows.ScrollBy(new Vector2(0f, dy), animate: true);
+            d.Rows.ScrollBy(new Vector2(0f, dy), animate: true);
         if (across)
-            Sideways.ScrollBy(new Vector2(dx, 0f), animate: true);
+            d.Sideways.ScrollBy(new Vector2(dx, 0f), animate: true);
         e.StopPropagation();
         e.PreventDefault();
     }
 
-    static bool CanMove(ScrollHandle handle, bool scrolls, float delta, bool horizontal)
+    protected override void Reset()
     {
-        if (!scrolls || delta == 0f)
-            return false;
-        var offset = horizontal ? handle.Offset.X : handle.Offset.Y;
-        var max = horizontal
-            ? handle.Extent.Width - handle.Viewport.Width
-            : handle.Extent.Height - handle.Viewport.Height;
-        return delta > 0f ? offset < max : offset > 0f;
+        Renew(ref _order, 0);
+        Renew(ref _widths, 0);
+        Renew(ref _fills, 0);
+        Renew(ref _measured, 0);
+        Renew(ref _dragged, 0);
+        Renew(ref _headers, 0);
+        _mode = HeaderDragMode.None;
+        _moving = -1;
+        _drop = -1;
+        _resizing = -1;
+    }
+
+    internal struct Values
+    {
+        public State<int> Version;
+        public State<ReorderLine> Drop;
+        public ScrollHandle Rows;
+        public ScrollHandle Sideways;
+        public NodeRef HeaderRow;
+        public Callback<UiKey> OnSort;
+        public bool Sorts;
+        public bool Reorderable;
+        public bool Resizable;
+        public bool ScrollsSideways;
+        public object? Columns;
+        public int Count;
     }
 }
