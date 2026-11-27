@@ -243,6 +243,50 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         Current = default;
     }
 
+    internal ScrollMark Mark() =>
+        new()
+        {
+            Current = Current,
+            HasRequest = HasRequest,
+            RequestX = RequestX,
+            RequestY = RequestY,
+            RequestBy = RequestBy,
+            RequestAnimate = RequestAnimate,
+            ToEnd = ToEnd,
+            ToIndex = ToIndex,
+            ToIndexAlign = ToIndexAlign,
+            ToIndexAnimate = ToIndexAnimate,
+            ToIndexShown = ToIndexShown,
+            Motion = Motion,
+            GlideFrom = GlideFrom,
+            GlideTo = GlideTo,
+            GlideStart = GlideStart,
+            CoastVelocity = CoastVelocity,
+            CoastTime = CoastTime,
+        };
+
+    // Moving stays: it records the cell's place in the view's motion list, which a mark does not undo.
+    internal void Restore(in ScrollMark mark)
+    {
+        Current = mark.Current;
+        HasRequest = mark.HasRequest;
+        RequestX = mark.RequestX;
+        RequestY = mark.RequestY;
+        RequestBy = mark.RequestBy;
+        RequestAnimate = mark.RequestAnimate;
+        ToEnd = mark.ToEnd;
+        ToIndex = mark.ToIndex;
+        ToIndexAlign = mark.ToIndexAlign;
+        ToIndexAnimate = mark.ToIndexAnimate;
+        ToIndexShown = mark.ToIndexShown;
+        Motion = mark.Motion;
+        GlideFrom = mark.GlideFrom;
+        GlideTo = mark.GlideTo;
+        GlideStart = mark.GlideStart;
+        CoastVelocity = mark.CoastVelocity;
+        CoastTime = mark.CoastTime;
+    }
+
     internal bool ScrollsVertically() =>
         Node is not { } node || node.Layout.Overflow is not Overflow.ScrollX;
 
@@ -371,4 +415,25 @@ internal record struct ScrollProps
     public Callback<ScrollChange> OnScrollChange;
 
     public readonly ScrollCell? Lead => FollowScroll.Cell;
+}
+
+internal struct ScrollMark
+{
+    public Vector2 Current;
+    public bool HasRequest;
+    public float? RequestX;
+    public float? RequestY;
+    public Vector2 RequestBy;
+    public bool RequestAnimate;
+    public bool ToEnd;
+    public int ToIndex;
+    public ScrollAlign ToIndexAlign;
+    public bool ToIndexAnimate;
+    public bool ToIndexShown;
+    public ScrollMotion Motion;
+    public Vector2 GlideFrom;
+    public Vector2 GlideTo;
+    public TimeSpan GlideStart;
+    public Vector2 CoastVelocity;
+    public TimeSpan CoastTime;
 }

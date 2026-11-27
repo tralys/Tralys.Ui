@@ -330,9 +330,12 @@ internal sealed class ListPayload<TItem>
             return ArrangeIn(room, gutterV: 0f, out _);
         }
         var kept = gutter.Room(vertical) > 0f || GutterV(ListNode.Gutter) > 0f;
+        var probes = gutter.Probes(vertical);
+        var before = probes ? Cell.Mark() : default;
         var remeasure = ArrangeIn(room, kept ? gutter.Size : 0f, out var overflows);
-        if (!gutter.Probes(vertical) || overflows == kept)
+        if (!probes || overflows == kept)
             return remeasure;
+        Cell.Restore(before);
         ArrangeIn(room, overflows ? gutter.Size : 0f, out _);
         return true;
     }
@@ -878,12 +881,7 @@ internal sealed class ListPayload<TItem>
         var line = index / g.Columns;
         float u;
         float size;
-        if (
-            _window.First >= 0
-            && line >= _window.First
-            && line < _window.First + _sizes.Count
-            && _cells[(line - _window.First) * g.Columns] is not null
-        )
+        if (Holds(line, g.Columns))
         {
             u = LineStart(line, g.Gap);
             size = _sizes[line - _window.First];
@@ -898,14 +896,24 @@ internal sealed class ListPayload<TItem>
             u = LineStart(line, g.Gap);
             size = _sizes[line - _window.First];
         }
-        var offset = MainOffset();
-        var target = MathF.Max(0f, offset + Reach(g, u, size, offset, align));
-        SetMainOffset(target);
-        Realize(ref g);
+        // Realizing holds the first line shown in place, so rows that remeasured at a new width move the target.
+        for (var round = 0; round < 3; round++)
+        {
+            var offset = MainOffset();
+            var wanted = MathF.Max(0f, offset + Reach(g, u, size, offset, align));
+            if (round > 0 && MathF.Abs(wanted - offset) <= UiView.Epsilon)
+                break;
+            SetMainOffset(wanted);
+            Realize(ref g);
+            if (!Holds(line, g.Columns))
+                break;
+            u = LineStart(line, g.Gap);
+            size = _sizes[line - _window.First];
+        }
         if (!animate)
             return true;
 
-        target = MainOffset();
+        var target = MainOffset();
         SetMainOffset(from);
         Realize(ref g);
         var current = Cell.Current;
@@ -916,6 +924,12 @@ internal sealed class ListPayload<TItem>
         );
         return true;
     }
+
+    bool Holds(int line, int columns) =>
+        _window.First >= 0
+        && line >= _window.First
+        && line < _window.First + _sizes.Count
+        && _cells[(line - _window.First) * columns] is not null;
 
     float Reach(in Geometry g, float u, float size, float offset, ScrollAlign align)
     {

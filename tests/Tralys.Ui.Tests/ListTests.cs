@@ -322,6 +322,40 @@ public sealed class ListTests
     }
 
     [Test]
+    public async Task Scrolling_to_an_item_the_frame_the_gutter_appears_aligns_it_at_the_narrower_width()
+    {
+        var lines = Line.Many(1);
+        var scroll = default(ScrollHandle);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        static (ui, line, _) =>
+                        {
+                            using (ui.Box(aspectRatio: 2f, id: line.Name)) { }
+                        }
+                    ),
+                    scroll: scroll,
+                    gutter: new ScrollGutter(20f),
+                    height: 200
+                );
+            },
+            new Size(200, 200)
+        );
+
+        for (var i = 1; i < 6; i++)
+            lines.Add(new Line { Id = i, Name = "line " + i });
+        scroll.ScrollToIndex(2, ScrollAlign.End);
+        driver.Settle();
+
+        await Assert.That(driver.Get("line 2").ViewBounds.Bottom).IsEqualTo(200f);
+    }
+
+    [Test]
     public async Task Arrows_and_End_move_the_selection_and_hand_the_focus_on_even_far()
     {
         var lines = Line.Many(1000);
