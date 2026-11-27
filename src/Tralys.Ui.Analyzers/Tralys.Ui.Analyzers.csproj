@@ -4,6 +4,7 @@
     <TralysSharedFile Include="EquatableArray" />
     <TralysSharedFile Include="IsExternalInitPolyfill" />
     <TralysSharedFile Include="LocationInfo" />
+    <TralysSharedFile Include="MetadataNames" />
     <TralysSharedFile Include="SymbolText" />
     <TralysSharedFile Include="UiShapes" />
   </ItemGroup>

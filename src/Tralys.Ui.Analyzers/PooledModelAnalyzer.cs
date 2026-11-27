@@ -7,9 +7,13 @@ using Tralys.Ui.CodeGen;
 namespace Tralys.Ui.Analyzers;
 
 /// <summary>Keeps a pooled object, a <c>UiModel</c> above all, from outliving the mount it serves: a callback over
-/// it is built on each access, never kept (TRL3017); nothing pools it by hand (TRL3018); a model comes only from
-/// <c>ui.Model</c> (TRL3019); it subscribes in <c>Mounted</c>, not its constructor (TRL3020); and a tick is posted
-/// as a <c>Callback</c>, which checks its generation, rather than with it as the state (TRL3021).</summary>
+/// it is built on each access, never kept (TRL3017); nothing pools it by hand in a static (TRL3018); a model comes only
+/// from <c>ui.Model</c> (TRL3019); it subscribes in <c>Mounted</c>, not its constructor (TRL3020); and a tick is posted
+/// as a <c>Callback</c>, which checks its generation, rather than with it as the state (TRL3021). Outside the
+/// assemblies Tralys.Ui shares its internals with, nothing else keeps a pooled object, a <c>Node</c> or a
+/// <c>UiModel</c>, past the frame it was found in: no field, auto-property, hook value or dep holds one, since the
+/// framework reuses it once it unmounts (TRL3022). A hook marks the type parameters it keeps with <c>[Held]</c>, which
+/// this reads.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
 {
@@ -43,17 +47,14 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         "'{0}' is pooled, so a tick posted with it serves whatever it is reused for next; post Callback.Of(…) instead"
     );
 
-    static readonly string[] Holders =
-    [
-        "Tralys.Ui.Callback",
-        "Tralys.Ui.Callback`1",
-        "Tralys.Ui.Handler`1",
-        "Tralys.Ui.Slot",
-        "Tralys.Ui.Slot`1",
-    ];
+    static readonly DiagnosticDescriptor Outlives = Descriptors.Correctness(
+        "TRL3022",
+        "A pooled object is kept past its frame",
+        "'{0}' keeps a '{1}', which the framework reuses once it unmounts, so this follows it into its next use; keep node.Handle for a node, and what a model holds rather than the model"
+    );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [Kept, HandPooled, Made, Subscribed, Posted];
+    [Kept, HandPooled, Made, Subscribed, Posted, Outlives];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -61,31 +62,17 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            var compilation = start.Compilation;
             if (
-                compilation.GetTypeByMetadataName("Tralys.Ui.Pooled") is not { } pooled
-                || compilation.GetTypeByMetadataName("Tralys.Ui.UiModel") is not { } model
-                || compilation.GetTypeByMetadataName("Tralys.Ui.Ui") is not { } ui
+                UiCore.From(start.Compilation) is not { } core
+                || core.Pooled is not { } pooled
+                || core.UiModel is not { } model
             )
                 return;
-            var holders = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
-                SymbolEqualityComparer.Default
-            );
-            foreach (var name in Holders)
-                if (compilation.GetTypeByMetadataName(name) is { } holder)
-                    holders.Add(holder);
-            var dispatchers = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
-                SymbolEqualityComparer.Default
-            );
-            foreach (var name in (string[])["Tralys.Ui.Dispatcher", "Tralys.Ui.Mvvm.IUiDispatcher"])
-                if (compilation.GetTypeByMetadataName(name) is { } dispatcher)
-                    dispatchers.Add(dispatcher);
             var types = new Types(
+                core,
                 pooled,
                 model,
-                ui,
-                holders.ToImmutable(),
-                dispatchers.ToImmutable()
+                !Shares(pooled.ContainingAssembly, start.Compilation.Assembly)
             );
             start.RegisterOperationAction(c => Invoked(c, types), OperationKind.Invocation);
             start.RegisterOperationAction(
@@ -94,16 +81,15 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
                 OperationKind.TypeParameterObjectCreation
             );
             start.RegisterOperationAction(c => EventAdded(c, types), OperationKind.EventAssignment);
-            start.RegisterSymbolAction(c => FieldDeclared(c, types), SymbolKind.Field);
+            start.RegisterSymbolAction(c => Declared(c, types), SymbolKind.NamedType);
         });
     }
 
     sealed record Types(
+        UiCore Core,
         INamedTypeSymbol Pooled,
         INamedTypeSymbol Model,
-        INamedTypeSymbol Ui,
-        ImmutableHashSet<INamedTypeSymbol> Holders,
-        ImmutableHashSet<INamedTypeSymbol> Dispatchers
+        bool Outlives
     );
 
     static void Invoked(OperationAnalysisContext context, Types types)
@@ -112,18 +98,20 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         var method = invocation.TargetMethod;
         if (method.ContainingType?.OriginalDefinition is not { } owner)
             return;
-        if (method.Name == "Of" && types.Holders.Contains(owner))
+        if (types.Core.IsHolderFactory(method))
             CallbackMade(context, invocation, types);
         else if (
             method.Name == "Post"
             && method.TypeArguments.Length == 1
-            && IsDispatcher(owner, types)
+            && IsDispatcher(owner, types.Core)
         )
             TickPosted(context, invocation, types);
         else if (method.Name == "Subscribe" && InModelSetup(context, types) is { } model)
             context.ReportDiagnostic(
                 Diagnostic.Create(Subscribed, invocation.Syntax.GetLocation(), model.Name)
             );
+        if (types.Outlives && types.Core.OnUi(invocation))
+            HookKept(context, invocation, types);
     }
 
     static void CallbackMade(
@@ -132,11 +120,14 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         Types types
     )
     {
-        if (context.ContainingSymbol.ContainingType is not { } type || !Derives(type, types.Pooled))
+        if (
+            context.ContainingSymbol.ContainingType is not { } type
+            || !UiCore.Derives(type, types.Pooled)
+        )
             return;
         var overSelf = false;
         foreach (var argument in invocation.Arguments)
-            if (Unwrap(argument.Value) is IInstanceReferenceOperation)
+            if (UiCore.WithoutConversions(argument.Value) is IInstanceReferenceOperation)
                 overSelf = true;
         if (!overSelf)
             return;
@@ -154,20 +145,50 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
     )
     {
         var state = invocation.TargetMethod.TypeArguments[0];
-        if (!Derives(state, types.Pooled))
+        if (!UiCore.Derives(state, types.Pooled))
             return;
         context.ReportDiagnostic(
             Diagnostic.Create(Posted, invocation.Syntax.GetLocation(), state.Name)
         );
     }
 
+    static void HookKept(
+        OperationAnalysisContext context,
+        IInvocationOperation invocation,
+        Types types
+    )
+    {
+        var method = invocation.TargetMethod;
+        var parameters = method.OriginalDefinition.TypeParameters;
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            if (
+                (UiCore.HoldingOf(parameters[i]) & UiCore.Kept) == 0
+                || PooledIn(method.TypeArguments[i], types.Pooled, self: true) is not { } found
+            )
+                continue;
+            context.ReportDiagnostic(
+                Diagnostic.Create(
+                    Outlives,
+                    invocation.Syntax.GetLocation(),
+                    "ui." + method.Name,
+                    found.Name
+                )
+            );
+            return;
+        }
+    }
+
     static void Created(OperationAnalysisContext context, Types types)
     {
         var type = context.Operation.Type;
-        if (type is null || !Derives(type, types.Model))
+        if (type is null || !UiCore.Derives(type, types.Model))
             return;
         if (
-            SymbolEqualityComparer.Default.Equals(context.ContainingSymbol.ContainingType, types.Ui)
+            SymbolEqualityComparer.Default.Equals(
+                context.ContainingSymbol.ContainingType,
+                types.Core.Ui
+            )
         )
             return;
         context.ReportDiagnostic(
@@ -186,25 +207,42 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
             );
     }
 
-    static void FieldDeclared(SymbolAnalysisContext context, Types types)
+    static void Declared(SymbolAnalysisContext context, Types types)
     {
-        var field = (IFieldSymbol)context.Symbol;
-        if (!field.IsStatic || PooledIn(field.Type, types.Pooled) is not { } kept)
-            return;
-        context.ReportDiagnostic(
-            Diagnostic.Create(HandPooled, field.Locations[0], field.ContainingType.Name, kept.Name)
-        );
+        var type = (INamedTypeSymbol)context.Symbol;
+        foreach (var member in type.GetMembers())
+        {
+            if (member is not IFieldSymbol { IsConst: false } field)
+                continue;
+            var named = field.AssociatedSymbol ?? field;
+            if (named.Locations.FirstOrDefault(l => l.IsInSource) is not { } location)
+                continue;
+            if (field.IsStatic && PooledIn(field.Type, types.Pooled, self: false) is { } pool)
+                context.ReportDiagnostic(
+                    Diagnostic.Create(HandPooled, location, type.Name, pool.Name)
+                );
+            else if (types.Outlives && PooledIn(field.Type, types.Pooled, self: true) is { } found)
+                context.ReportDiagnostic(
+                    Diagnostic.Create(Outlives, location, named.Name, found.Name)
+                );
+        }
     }
 
-    static ITypeSymbol? PooledIn(ITypeSymbol type, INamedTypeSymbol pooled)
+    static ITypeSymbol? PooledIn(ITypeSymbol type, INamedTypeSymbol pooled, bool self)
     {
+        if (type is ITypeParameterSymbol)
+            return null;
+        if (self && UiCore.Derives(type, pooled))
+            return type;
         switch (type)
         {
             case IArrayTypeSymbol array:
-                return Concrete(array.ElementType, pooled) ?? PooledIn(array.ElementType, pooled);
-            case INamedTypeSymbol { IsGenericType: true } named:
-                foreach (var argument in named.TypeArguments)
-                    if ((Concrete(argument, pooled) ?? PooledIn(argument, pooled)) is { } found)
+                return PooledIn(array.ElementType, pooled, self: true);
+            case INamedTypeSymbol { TypeKind: TypeKind.Delegate }:
+                return null;
+            case INamedTypeSymbol { IsGenericType: true } generic:
+                foreach (var argument in generic.TypeArguments)
+                    if (PooledIn(argument, pooled, self: true) is { } found)
                         return found;
                 return null;
             default:
@@ -212,13 +250,10 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    static ITypeSymbol? Concrete(ITypeSymbol type, INamedTypeSymbol pooled) =>
-        type is not ITypeParameterSymbol && Derives(type, pooled) ? type : null;
-
     static INamedTypeSymbol? InModelSetup(OperationAnalysisContext context, Types types) =>
         InSetup(context)
         && context.ContainingSymbol.ContainingType is { } type
-        && Derives(type, types.Model)
+        && UiCore.Derives(type, types.Model)
             ? type
             : null;
 
@@ -243,35 +278,13 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         return at is ISimpleAssignmentOperation { Target: IFieldReferenceOperation };
     }
 
-    static IOperation Unwrap(IOperation operation)
-    {
-        while (operation is IConversionOperation conversion)
-            operation = conversion.Operand;
-        return operation;
-    }
+    static bool IsDispatcher(INamedTypeSymbol owner, UiCore core) =>
+        core.UiDispatcher is { } dispatcher
+        && (
+            SymbolEqualityComparer.Default.Equals(owner, dispatcher)
+            || owner.AllInterfaces.Contains(dispatcher, SymbolEqualityComparer.Default)
+        );
 
-    static bool IsDispatcher(INamedTypeSymbol owner, Types types)
-    {
-        if (types.Dispatchers.Contains(owner))
-            return true;
-        foreach (var implemented in owner.AllInterfaces)
-            if (types.Dispatchers.Contains(implemented.OriginalDefinition))
-                return true;
-        return false;
-    }
-
-    static bool Derives(ITypeSymbol type, INamedTypeSymbol baseType)
-    {
-        if (type is ITypeParameterSymbol parameter)
-        {
-            foreach (var constraint in parameter.ConstraintTypes)
-                if (Derives(constraint, baseType))
-                    return true;
-            return false;
-        }
-        for (var at = type as INamedTypeSymbol; at is not null; at = at.BaseType)
-            if (SymbolEqualityComparer.Default.Equals(at.OriginalDefinition, baseType))
-                return true;
-        return false;
-    }
+    static bool Shares(IAssemblySymbol owner, IAssemblySymbol assembly) =>
+        SymbolEqualityComparer.Default.Equals(owner, assembly) || owner.GivesAccessTo(assembly);
 }

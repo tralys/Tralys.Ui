@@ -71,6 +71,7 @@ public sealed partial class AnalyzerTests
                 ("TRL3021", Harness.LineOf(source, "Post(model, static")),
                 ("TRL3019", Harness.LineOf(source, "made = new Row()")),
                 ("TRL3019", Harness.LineOf(source, "() => new Row()")),
+                ("TRL3022", Harness.LineOf(source, "() => new Row()")),
             ]);
     }
 
@@ -108,7 +109,7 @@ public sealed partial class AnalyzerTests
                 }
                 """;
 
-        var reported = await Harness.Analyze(new HookArgumentAnalyzer(), source);
+        var reported = await Harness.Analyze(new PooledModelAnalyzer(), source);
 
         await Assert
             .That(reported)

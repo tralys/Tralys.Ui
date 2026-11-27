@@ -1,19 +1,10 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Tralys.Ui.CodeGen;
 
 static class UiShapes
 {
-    public const string Ui = "Tralys.Ui.Ui";
-    public const string Component = "Tralys.Ui.Component`1";
-    public const string Placement = "Tralys.Ui.Placement";
-    public const string Children = "Tralys.Ui.ChildrenAttribute";
-    public const string Stories = "Tralys.Ui.StoriesAttribute`1";
-    public const string TextValue = "Tralys.Ui.TextValue";
-
     public static readonly ImmutableArray<string> SiteNames = ["ui", "key", "file", "line"];
 
     public static INamedTypeSymbol? PropsOf(INamedTypeSymbol type, INamedTypeSymbol component)
@@ -78,33 +69,15 @@ static class UiShapes
             _ => false,
         };
 
-    public static INamedTypeSymbol? NotPartial(INamedTypeSymbol type)
-    {
-        INamedTypeSymbol? outermost = null;
-        for (var t = type; t is not null; t = t.ContainingType)
-        {
-            if (
-                !t.DeclaringSyntaxReferences.Any(r =>
-                    r.GetSyntax() is MemberDeclarationSyntax declaration
-                    && declaration.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword))
-                )
-            )
-                outermost = t;
-        }
-        return outermost;
-    }
-
     public const string GeneratedBy = "Tralys.Ui.Generators";
 
     public static IMethodSymbol? OwnStaticConstructor(INamedTypeSymbol type) =>
         type.StaticConstructors.FirstOrDefault(c =>
             !c.IsImplicitlyDeclared
-            && !c.GetAttributes()
-                .Any(a =>
-                    a.AttributeClass?.ToDisplayString()
-                        == "System.CodeDom.Compiler.GeneratedCodeAttribute"
-                    && a.ConstructorArguments.FirstOrDefault().Value is GeneratedBy
-                )
+            && c.Attribute("System.CodeDom.Compiler.GeneratedCodeAttribute")
+                ?.ConstructorArguments.FirstOrDefault()
+                .Value
+                is not GeneratedBy
         );
 
     public static ImmutableHashSet<string> ReservedNames(INamedTypeSymbol? placement)

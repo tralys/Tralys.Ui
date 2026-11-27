@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
 using Tralys.Ui.CodeGen;
@@ -7,25 +8,51 @@ namespace Tralys.Ui.Analyzers;
 
 sealed class UiCore
 {
+    public const int Kept = 1;
+    public const int Compared = 2;
+
     const string CallerFile = "System.Runtime.CompilerServices.CallerFilePathAttribute";
     const string CallerLine = "System.Runtime.CompilerServices.CallerLineNumberAttribute";
+
+    static readonly string[] HolderNames =
+    [
+        MetadataNames.Callback,
+        MetadataNames.CallbackOfT,
+        MetadataNames.Handler,
+        MetadataNames.Slot,
+        MetadataNames.SlotOfT,
+    ];
+
+    static readonly (string Name, string Source)[] HandleSources =
+    [
+        (MetadataNames.State, "ui.State"),
+        (MetadataNames.NodeRef, "ui.Ref"),
+        (MetadataNames.ScrollHandle, "ui.ScrollHandle"),
+        (MetadataNames.NodeHandle, "node.Handle"),
+        (MetadataNames.Host, "ui.Self"),
+    ];
 
     UiCore(Compilation compilation, INamedTypeSymbol ui, INamedTypeSymbol component)
     {
         Ui = ui;
         Component = component;
-        Scope = compilation.GetTypeByMetadataName("Tralys.Ui.Scope");
-        UiKey = compilation.GetTypeByMetadataName("Tralys.Ui.UiKey");
-        Stories = compilation.GetTypeByMetadataName(UiShapes.Stories);
-        Equatable = compilation.GetTypeByMetadataName("System.IEquatable`1");
-        var handles = ImmutableDictionary.CreateBuilder<INamedTypeSymbol, string>(
+        Scope = compilation.GetTypeByMetadataName(MetadataNames.Scope);
+        UiKey = compilation.GetTypeByMetadataName(MetadataNames.UiKey);
+        TextValue = compilation.GetTypeByMetadataName(MetadataNames.TextValue);
+        LayoutAlgorithm = compilation.GetTypeByMetadataName(MetadataNames.LayoutAlgorithm);
+        Pooled = compilation.GetTypeByMetadataName(MetadataNames.Pooled);
+        UiModel = compilation.GetTypeByMetadataName(MetadataNames.UiModel);
+        UiDispatcher = compilation.GetTypeByMetadataName(MetadataNames.UiDispatcher);
+        CommandExtensions = compilation.GetTypeByMetadataName(MetadataNames.CommandExtensions);
+        Handle = compilation.GetTypeByMetadataName(MetadataNames.Handle);
+        var holders = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
             SymbolEqualityComparer.Default
         );
-        foreach (var (name, source) in HandleSources)
-            if (compilation.GetTypeByMetadataName(name) is { } handle)
-                handles[handle] = source;
-        Handles = handles.ToImmutable();
-        var placement = compilation.GetTypeByMetadataName(UiShapes.Placement);
+        foreach (var name in HolderNames)
+            if (compilation.GetTypeByMetadataName(name) is { } holder)
+                holders.Add(holder);
+        Holders = holders.ToImmutable();
+        var placement = compilation.GetTypeByMetadataName(MetadataNames.Placement);
         Placement = placement is null
             ? ImmutableDictionary<string, ITypeSymbol>.Empty
             : UiShapes
@@ -46,27 +73,44 @@ sealed class UiCore
 
     public INamedTypeSymbol? UiKey { get; }
 
-    public INamedTypeSymbol? Stories { get; }
+    public INamedTypeSymbol? TextValue { get; }
 
-    public INamedTypeSymbol? Equatable { get; }
+    public INamedTypeSymbol? LayoutAlgorithm { get; }
 
-    static readonly (string Name, string Source)[] HandleSources =
-    [
-        ("Tralys.Ui.State`1", "ui.State"),
-        ("Tralys.Ui.NodeRef", "ui.Ref"),
-        ("Tralys.Ui.ScrollHandle", "ui.ScrollHandle"),
-        ("Tralys.Ui.NodeHandle", "node.Handle"),
-        ("Tralys.Ui.Host`1", "ui.Self"),
-    ];
+    public INamedTypeSymbol? Pooled { get; }
 
-    ImmutableDictionary<INamedTypeSymbol, string> Handles { get; }
+    public INamedTypeSymbol? UiModel { get; }
+
+    public INamedTypeSymbol? UiDispatcher { get; }
+
+    public INamedTypeSymbol? CommandExtensions { get; }
+
+    INamedTypeSymbol? Handle { get; }
+
+    ImmutableHashSet<INamedTypeSymbol> Holders { get; }
+
+    public bool IsHolderFactory(IMethodSymbol method) =>
+        method.Name == "Of"
+        && method.ContainingType?.OriginalDefinition is { } owner
+        && Holders.Contains(owner);
+
+    public bool IsHandle(ITypeSymbol? type) =>
+        Handle is not null
+        && type is INamedTypeSymbol named
+        && named.AllInterfaces.Contains(Handle, SymbolEqualityComparer.Default);
 
     /// <summary>Where a handle of <paramref name="type"/> comes from, or null when it is no ui handle.</summary>
-    public string? HandleSource(ITypeSymbol? type) =>
-        type is INamedTypeSymbol named
-        && Handles.TryGetValue(named.OriginalDefinition, out var source)
-            ? source
-            : null;
+    public string? HandleSource(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol named || !IsHandle(named))
+            return null;
+        foreach (var (name, source) in HandleSources)
+        {
+            if (named.IsDefinition(name))
+                return source;
+        }
+        return "the hook or member that makes it";
+    }
 
     public ImmutableDictionary<string, ITypeSymbol> Placement { get; }
 
@@ -78,8 +122,8 @@ sealed class UiCore
     public ImmutableHashSet<string> Reserved { get; }
 
     public static UiCore? From(Compilation compilation) =>
-        compilation.GetTypeByMetadataName(UiShapes.Ui) is { } ui
-        && compilation.GetTypeByMetadataName(UiShapes.Component) is { } component
+        compilation.GetTypeByMetadataName(MetadataNames.Ui) is { } ui
+        && compilation.GetTypeByMetadataName(MetadataNames.Component) is { } component
             ? new UiCore(compilation, ui, component)
             : null;
 
@@ -124,8 +168,8 @@ sealed class UiCore
             && parameters.Length >= 4
             && IsUi(parameters[0].Type)
             && SymbolEqualityComparer.Default.Equals(parameters[parameters.Length - 3].Type, UiKey)
-            && Has(parameters[parameters.Length - 2], CallerFile)
-            && Has(parameters[parameters.Length - 1], CallerLine);
+            && parameters[parameters.Length - 2].HasAttribute(CallerFile)
+            && parameters[parameters.Length - 1].HasAttribute(CallerLine);
     }
 
     public bool IsRender(IMethodSymbol method)
@@ -154,30 +198,56 @@ sealed class UiCore
                 Parameters.Length: 1,
             }
         && IsUi(method.Parameters[0].Type)
-        && method
-            .ContainingType.GetAttributes()
-            .Any(a =>
-                SymbolEqualityComparer.Default.Equals(a.AttributeClass?.OriginalDefinition, Stories)
-            );
-
-    public bool IsEquatable(ITypeSymbol type) =>
-        type.AllInterfaces.Any(i =>
-            SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, Equatable)
-            && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
-        );
+        && method.ContainingType.HasAttribute(MetadataNames.StoriesAttribute);
 
     public static IParameterSymbol? FileOf(IMethodSymbol method) =>
         method.Parameters.FirstOrDefault(p =>
-            p.Type.SpecialType == SpecialType.System_String && Has(p, CallerFile)
+            p.Type.SpecialType == SpecialType.System_String && p.HasAttribute(CallerFile)
         );
 
     public static IParameterSymbol? LineOf(IMethodSymbol method) =>
         method.Parameters.FirstOrDefault(p =>
-            p.Type.SpecialType == SpecialType.System_Int32 && Has(p, CallerLine)
+            p.Type.SpecialType == SpecialType.System_Int32 && p.HasAttribute(CallerLine)
         );
 
-    static bool Has(IParameterSymbol parameter, string attribute) =>
-        parameter.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == attribute);
+    public static int HoldingOf(ITypeParameterSymbol parameter) =>
+        parameter.Attribute(MetadataNames.HeldAttribute)
+            is { ConstructorArguments: { Length: 1 } arguments }
+        && arguments[0].Value is { } value
+            ? Convert.ToInt32(value, CultureInfo.InvariantCulture)
+            : 0;
+
+    public static bool Derives(ITypeSymbol type, INamedTypeSymbol baseType)
+    {
+        if (type is ITypeParameterSymbol parameter)
+        {
+            foreach (var constraint in parameter.ConstraintTypes)
+                if (Derives(constraint, baseType))
+                    return true;
+            return false;
+        }
+        for (var at = type as INamedTypeSymbol; at is not null; at = at.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(at.OriginalDefinition, baseType))
+                return true;
+        return false;
+    }
+
+    public static IArgumentOperation? ArgumentOf(IAnonymousFunctionOperation lambda)
+    {
+        if (lambda.Parent is not IDelegateCreationOperation creation)
+            return null;
+        var use = creation.Parent;
+        while (use is IConversionOperation)
+            use = use.Parent;
+        return use as IArgumentOperation;
+    }
+
+    public static IOperation? WithoutConversions(IOperation? operation)
+    {
+        while (operation is IConversionOperation conversion)
+            operation = conversion.Operand;
+        return operation;
+    }
 
     public List<IInvocationOperation> ScopesAround(IOperation operation, out bool inLambda)
     {

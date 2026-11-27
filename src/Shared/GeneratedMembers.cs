@@ -4,12 +4,6 @@ namespace Tralys.Ui.CodeGen;
 
 static class GeneratedMembers
 {
-    public const string DelegateCommandAttribute = "Tralys.Ui.Mvvm.DelegateCommandAttribute";
-    public const string ObservablePropertyAttribute = "Tralys.Ui.Mvvm.ObservablePropertyAttribute";
-    public const string NotifyPropertyChangedForAttribute =
-        "Tralys.Ui.Mvvm.NotifyPropertyChangedForAttribute";
-    public const string ObservableObject = "Tralys.Ui.Mvvm.ObservableObject";
-
     const string CommandType = "Tralys.Ui.Mvvm.Command";
 
     public static string Setter(string name) => "Set" + name;
@@ -21,13 +15,11 @@ static class GeneratedMembers
     public static string CommandProperty(string method) => method + "Command";
 
     public static bool IsNotifyPropertyChangedFor(AttributeData attribute) =>
-        Is(attribute.AttributeClass, NotifyPropertyChangedForAttribute);
+        attribute.AttributeClass?.IsDefinition(MetadataNames.NotifyPropertyChangedForAttribute)
+        == true;
 
-    public static Command? CommandOf(IMethodSymbol method)
+    public static Command CommandOf(IMethodSymbol method)
     {
-        if (!(method.ReturnsVoid || ReturnsValueTask(method)) || method.Parameters.Length > 1)
-            return null;
-
         var parameter = method.Parameters.Length == 1 ? method.Parameters[0].Type : null;
         return new Command(
             CommandProperty(method.Name),
@@ -36,13 +28,6 @@ static class GeneratedMembers
             parameter is null ? Accessibility.Public : Effective(parameter)
         );
     }
-
-    public static bool ReturnsValueTask(IMethodSymbol method) =>
-        method.ReturnType is INamedTypeSymbol { Name: "ValueTask", IsGenericType: false } returned
-        && returned.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks";
-
-    static bool Is(INamedTypeSymbol? type, string metadataName) =>
-        type is not null && type.IsDefinition(metadataName);
 
     // A command can be no more accessible than the parameter type it is closed over.
     static Accessibility Effective(ITypeSymbol type)
@@ -89,8 +74,6 @@ static class GeneratedMembers
         public ITypeSymbol? Parameter { get; } = parameter;
 
         public Accessibility Accessibility { get; } = accessibility;
-
-        public string MetadataName => Parameter is null ? Type : Type + "`1";
 
         public string Fq =>
             Parameter is null ? "global::" + Type : $"global::{Type}<{Parameter.FqNullable()}>";

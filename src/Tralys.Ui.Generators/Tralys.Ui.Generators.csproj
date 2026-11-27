@@ -8,6 +8,7 @@
     <TralysSharedFile Include="Json" />
     <TralysSharedFile Include="Literals" />
     <TralysSharedFile Include="LocationInfo" />
+    <TralysSharedFile Include="MetadataNames" />
     <TralysSharedFile Include="Output" />
     <TralysSharedFile Include="Owner" />
     <TralysSharedFile Include="SymbolText" />

@@ -1,19 +1,16 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
+using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers;
 
 static class FramePaths
 {
-    public const string Attribute = "Tralys.Ui.FramePathAttribute";
-
-    const string ColdAttribute = "Tralys.Ui.ColdPathAttribute";
-
     public static bool IsCold(ISymbol symbol) =>
-        HasAttribute(symbol, ColdAttribute)
+        symbol.HasAttribute(MetadataNames.ColdPathAttribute)
         || symbol is IMethodSymbol { AssociatedSymbol: { } associated }
-            && HasAttribute(associated, ColdAttribute);
+            && associated.HasAttribute(MetadataNames.ColdPathAttribute);
 
     public static bool OnFramePath(ISymbol symbol)
     {
@@ -29,22 +26,13 @@ static class FramePaths
         return false;
     }
 
-    public static bool IsCarrier(IAnonymousFunctionOperation lambda)
-    {
-        if (lambda.Parent is not IDelegateCreationOperation creation)
-            return false;
-        if (creation.Type is INamedTypeSymbol type && Marked(type.OriginalDefinition))
-            return true;
-        var use = creation.Parent;
-        while (use is IConversionOperation)
-            use = use.Parent;
-        return use is IArgumentOperation { Parameter: { } parameter } && Marked(parameter);
-    }
+    public static bool IsCarrier(IAnonymousFunctionOperation lambda) =>
+        lambda.Parent is IDelegateCreationOperation { Type: INamedTypeSymbol type }
+            && Marked(type.OriginalDefinition)
+        || UiCore.ArgumentOf(lambda) is { Parameter: { } parameter } && Marked(parameter);
 
-    public static bool Marked(ISymbol symbol) => HasAttribute(symbol, Attribute);
-
-    static bool HasAttribute(ISymbol symbol, string name) =>
-        symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
+    public static bool Marked(ISymbol symbol) =>
+        symbol.HasAttribute(MetadataNames.FramePathAttribute);
 
     static bool MarkedOrInherited(ISymbol symbol)
     {

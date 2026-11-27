@@ -6,37 +6,31 @@ static class Descriptors
 {
     public const string CorrectnessTag = "Tralys.Correctness";
 
-    public static DiagnosticDescriptor Correctness(string id, string title, string message) =>
-        new(
-            id,
-            title,
-            message,
-            "Tralys.Ui",
-            DiagnosticSeverity.Error,
-            isEnabledByDefault: true,
-            customTags: [WellKnownDiagnosticTags.NotConfigurable, CorrectnessTag]
-        );
+    const string Category = "Tralys.Ui";
 
-    public static DiagnosticDescriptor CompilationEndCorrectness(
+    public static DiagnosticDescriptor Correctness(
         string id,
         string title,
-        string message
+        string message,
+        bool compilationEnd = false
     ) =>
         new(
             id,
             title,
             message,
-            "Tralys.Ui",
+            Category,
             DiagnosticSeverity.Error,
             isEnabledByDefault: true,
-            customTags:
-            [
-                WellKnownDiagnosticTags.CompilationEnd,
-                WellKnownDiagnosticTags.NotConfigurable,
-                CorrectnessTag,
-            ]
+            customTags: compilationEnd
+                ?
+                [
+                    WellKnownDiagnosticTags.CompilationEnd,
+                    WellKnownDiagnosticTags.NotConfigurable,
+                    CorrectnessTag,
+                ]
+                : [WellKnownDiagnosticTags.NotConfigurable, CorrectnessTag]
         );
 
     public static DiagnosticDescriptor Hint(string id, string title, string message) =>
-        new(id, title, message, "Tralys.Ui", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+        new(id, title, message, Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 }

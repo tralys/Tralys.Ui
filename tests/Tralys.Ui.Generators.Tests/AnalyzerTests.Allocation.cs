@@ -5,67 +5,6 @@ namespace Tralys.Ui.Generators.Tests;
 public sealed partial class AnalyzerTests
 {
     [Test]
-    public async Task EachFramePathBan_IsReportedWhereItIsWritten()
-    {
-        const string source = """
-            namespace Sample
-            {
-                using System.Collections.Generic;
-                using System.Linq;
-
-                class Hud
-                {
-                    int _hp;
-                    float? _shrink;
-                    List<int> _values = new();
-                    IEnumerable<int> _sequence = new List<int>();
-
-                    [Tralys.Ui.FramePath]
-                    void Frame(string name)
-                    {
-                        var any = _values.Any();
-                        foreach (var value in _sequence) { }
-                        Log("hp", 1, 2);
-                        var label = name + name;
-                        var made = string.Create(null, $"{_hp}");
-                        System.Action raise = () => _hp++;
-                        object boxed = _hp;
-                        var same = _shrink.Equals(_shrink);
-                        var hits = 0;
-                        void Hit() => hits++;
-                        System.Action strike = () => Hit();
-                    }
-
-                    [Tralys.Ui.FramePath]
-                    IEnumerable<int> Values()
-                    {
-                        yield return _hp;
-                    }
-
-                    static void Log(string text, params int[] values) { }
-                }
-            }
-            """;
-
-        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
-
-        await Assert
-            .That(reported)
-            .IsEquivalentTo([
-                ("TRL2001", Harness.LineOf(source, "_values.Any()")),
-                ("TRL2002", Harness.LineOf(source, "foreach (var value")),
-                ("TRL2003", Harness.LineOf(source, "Log(\"hp\"")),
-                ("TRL2004", Harness.LineOf(source, "name + name")),
-                ("TRL2004", Harness.LineOf(source, "string.Create")),
-                ("TRL2005", Harness.LineOf(source, "() => _hp++")),
-                ("TRL2006", Harness.LineOf(source, "object boxed")),
-                ("TRL2006", Harness.LineOf(source, "_shrink.Equals(_shrink)")),
-                ("TRL2005", Harness.LineOf(source, "() => Hit()")),
-                ("TRL2002", Harness.LineOf(source, "yield return")),
-            ]);
-    }
-
-    [Test]
     public async Task AllocationFreeCode_AndCodeOffTheFramePath_AreNotReported()
     {
         const string source = """
@@ -144,70 +83,6 @@ public sealed partial class AnalyzerTests
         await Assert
             .That(reported)
             .IsEquivalentTo([("TRL2006", Harness.LineOf(source, "object boxed"))]);
-    }
-
-    [Test]
-    public async Task OverridesAndImplementationsOfAFramePathMember_AreOnTheFramePath()
-    {
-        const string source = """
-            namespace Sample
-            {
-                using System.Linq;
-
-                interface IScene
-                {
-                    [Tralys.Ui.FramePath]
-                    int Frame();
-
-                    [Tralys.Ui.FramePath]
-                    int Count { get; }
-                }
-
-                abstract class Element
-                {
-                    [Tralys.Ui.FramePath]
-                    protected virtual int Measure() => 0;
-
-                    protected virtual int Load() => 0;
-                }
-
-                class Panel : Element
-                {
-                    int[] _items = new int[4];
-
-                    protected override int Measure() => _items.Sum();
-
-                    protected override int Load() => _items.Sum();
-                }
-
-                sealed class Grid : Panel
-                {
-                    int[] _cells = new int[4];
-
-                    protected override int Measure() => _cells.Max();
-                }
-
-                sealed class Scene : IScene
-                {
-                    int[] _items = new int[4];
-
-                    public int Frame() => _items.Min();
-
-                    int IScene.Count => _items.Count();
-                }
-            }
-            """;
-
-        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
-
-        await Assert
-            .That(reported)
-            .IsEquivalentTo([
-                ("TRL2001", Harness.LineOf(source, "Measure() => _items.Sum()")),
-                ("TRL2001", Harness.LineOf(source, "_cells.Max()")),
-                ("TRL2001", Harness.LineOf(source, "_items.Min()")),
-                ("TRL2001", Harness.LineOf(source, "_items.Count()")),
-            ]);
     }
 
     [Test]

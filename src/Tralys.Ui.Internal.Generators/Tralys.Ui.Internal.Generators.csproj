@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <TralysSharedFile Include="CodeWriter" />
+    <TralysSharedFile Include="Descriptors" />
+    <TralysSharedFile Include="EquatableArray" />
+    <TralysSharedFile Include="IsExternalInitPolyfill" />
+    <TralysSharedFile Include="Literals" />
+    <TralysSharedFile Include="LocationInfo" />
+    <TralysSharedFile Include="MetadataNames" />
+    <TralysSharedFile Include="Output" />
+    <TralysSharedFile Include="Owner" />
+    <TralysSharedFile Include="SymbolText" />
+  </ItemGroup>
+
+  <Import Project="../Shared/Analyzer.props" />
+</Project>

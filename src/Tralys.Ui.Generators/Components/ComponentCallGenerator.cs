@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -29,12 +28,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
                     && !declaration.Modifiers.Any(SyntaxKind.AbstractKeyword),
                 static (ctx, ct) => Read(ctx, ct)
             )
-            .SelectMany(
-                static (model, _) =>
-                    model is { } found
-                        ? ImmutableArray.Create(found)
-                        : ImmutableArray<CallModel>.Empty
-            );
+            .Present();
 
         context.RegisterSourceOutput(
             calls,
@@ -52,8 +46,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
 
         var compilation = ctx.SemanticModel.Compilation;
         if (
-            compilation.GetTypeByMetadataName(UiShapes.Component) is not { } component
-            || compilation.GetTypeByMetadataName(UiShapes.Placement) is not { } placement
+            compilation.GetTypeByMetadataName(MetadataNames.Component) is not { } component
+            || compilation.GetTypeByMetadataName(MetadataNames.Placement) is not { } placement
             || !UiShapes.IsComponent(type, component)
             || UiShapes.PropsOf(type, component) is not { } props
             || !type.InstanceConstructors.Any(c =>
@@ -81,7 +75,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         for (INamedTypeSymbol? t = type; t is not null; t = t.ContainingType)
             typeParameters.InsertRange(0, t.TypeParameters);
 
-        var text = compilation.GetTypeByMetadataName(UiShapes.TextValue);
+        var text = compilation.GetTypeByMetadataName(MetadataNames.TextValue);
         var fresh = 0;
         var retain = new List<string>();
         foreach (var member in UiShapes.Members(props))
@@ -94,11 +88,9 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         var owner = Owner.From(type);
         var genericProps = UiShapes.HasTypeParameter(props);
         var declarations =
-            genericProps
-            && UiShapes.NotPartial(type) is null
-            && UiShapes.OwnStaticConstructor(type) is null
-                ? owner.Declarations.Split(';')
-                : [];
+            genericProps && owner.IsPartial && UiShapes.OwnStaticConstructor(type) is null
+                ? owner.Declarations
+                : default;
 
         return new CallModel(
             Output.HintName(owner.Key, "Calls.g.cs"),
@@ -113,7 +105,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             type.Fq().Replace('<', '{').Replace('>', '}'),
             new([.. typeParameters.Select(p => Literals.Identifier(p.Name))]),
             new([.. typeParameters.Select(Constraint).OfType<string>()]),
-            type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == UiShapes.Children),
+            type.HasAttribute(MetadataNames.ChildrenAttribute),
             new([.. members]),
             new([.. UiShapes.Members(placement).Select(ArgOf)]),
             new([.. retain]),
@@ -122,7 +114,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
                 .Any(m => m is { Name: "Disabled", Type.SpecialType: SpecialType.System_Boolean }),
             genericProps,
             Literals.Identifier(type.Name),
-            new([.. declarations])
+            declarations
         );
     }
 
@@ -245,13 +237,11 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             : "<" + string.Join(", ", m.TypeParameters.Items) + ">";
         var shape = m.GenericProps ? Shape + typeParameters : Shape;
 
-        w.Line(
-            "[global::System.CodeDom.Compiler.GeneratedCode(\"Tralys.Ui.Generators\", \"1.0\")]"
-        );
+        Output.GeneratedCode(w, UiShapes.GeneratedBy);
         using (w.Block($"{m.Access} static class {Literals.Identifier(m.ClassName)}"))
         {
             w.Line($"/// <inheritdoc cref=\"{m.Cref}\"/>");
-            w.Line("[global::Tralys.Ui.FramePath]");
+            w.Line($"[global::{MetadataNames.FramePathAttribute}]");
             using (w.Block(Signature(m, typeParameters)))
             {
                 var lowering = m.Children ? "return ui.ComponentWithChildren" : "ui.Component";
@@ -283,12 +273,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         if (!m.Declarations.Items.IsEmpty)
         {
             w.Line();
-            var scopes = new List<CodeWriter.Scope>();
-            foreach (var level in m.Declarations.Items)
-                scopes.Add(w.Block($"partial {level}"));
-            w.Line(
-                $"[global::System.CodeDom.Compiler.GeneratedCode(\"{UiShapes.GeneratedBy}\", \"1.0\")]"
-            );
+            var scopes = Owner.Nest(w, m.Declarations);
+            Output.GeneratedCode(w, UiShapes.GeneratedBy);
             w.Line(
                 $"static {m.TypeName}() => global::Tralys.Ui.PropsShape<{m.Props}>.Register({shape}.Instance);"
             );

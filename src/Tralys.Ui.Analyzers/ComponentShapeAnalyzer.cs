@@ -12,9 +12,9 @@ namespace Tralys.Ui.Analyzers;
 /// is generated; one whose props are generic in its type parameters is partial, every type holding it too, with no
 /// static constructor of its own, since the generator writes one that registers the props' shape (TRL3006). Its props
 /// are a <c>readonly record struct</c> of <c>{ get; init; }</c> members with no initializers or positional parameters,
-/// each a reference type, a primitive, an enum, a <c>Nullable&lt;T&gt;</c> or an <c>IEquatable&lt;T&gt;</c> struct,
-/// and none taking the argument name of a placement or call-site argument; a member of a non-nullable reference type,
-/// or of a type parameter that may be one, is <c>required</c>, since a call that omits it leaves it null
+/// each a reference type, a primitive, an enum, an <c>IEquatable&lt;T&gt;</c> struct or a <c>Nullable&lt;T&gt;</c> of
+/// one, and none taking the argument name of a placement or call-site argument; a member of a non-nullable reference
+/// type, or of a type parameter that may be one, is <c>required</c>, since a call that omits it leaves it null
 /// (TRL3001). A <c>LayoutAlgorithm&lt;TState&gt;</c>, one instance of which serves every node, keeps no instance state
 /// (TRL3025).</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -56,37 +56,7 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
                 c => Analyze(c, core, (INamedTypeSymbol)c.Symbol, checkedProps),
                 SymbolKind.NamedType
             );
-            if (
-                start.Compilation.GetTypeByMetadataName("Tralys.Ui.LayoutAlgorithm`1") is { } layout
-            )
-                start.RegisterSymbolAction(
-                    c => Stateless(c, (INamedTypeSymbol)c.Symbol, layout),
-                    SymbolKind.NamedType
-                );
         });
-    }
-
-    static void Stateless(
-        SymbolAnalysisContext context,
-        INamedTypeSymbol type,
-        INamedTypeSymbol layout
-    )
-    {
-        var derives = false;
-        for (var at = type.BaseType; at is not null && !derives; at = at.BaseType)
-            derives = SymbolEqualityComparer.Default.Equals(at.OriginalDefinition, layout);
-        if (!derives)
-            return;
-        foreach (var member in type.GetMembers())
-        {
-            if (member is not IFieldSymbol { IsStatic: false, IsConst: false } field)
-                continue;
-            var named = (ISymbol?)field.AssociatedSymbol ?? field;
-            if (named.Locations.FirstOrDefault(l => l.IsInSource) is { } location)
-                context.ReportDiagnostic(
-                    Diagnostic.Create(LayoutState, location, type.Name, named.Name)
-                );
-        }
     }
 
     static void Analyze(
@@ -96,6 +66,18 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
         ConcurrentDictionary<INamedTypeSymbol, byte> checkedProps
     )
     {
+        if (
+            core.LayoutAlgorithm is { } layout
+            && type is { TypeKind: TypeKind.Class, IsAbstract: false }
+            && UiCore.Derives(type, layout)
+        )
+        {
+            foreach (var state in InstanceState(type, layout))
+                context.ReportDiagnostic(
+                    Diagnostic.Create(LayoutState, At(state, type), type.Name, state.Name)
+                );
+        }
+
         if (
             !UiShapes.IsComponent(type, core.Component)
             || UiShapes.PropsOf(type, core.Component) is not { } props
@@ -124,7 +106,7 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
             );
         if (UiShapes.HasTypeParameter(props))
         {
-            if (UiShapes.NotPartial(type) is { } whole)
+            if (type.NotPartial() is { } whole)
                 Component(
                     here,
                     SymbolEqualityComparer.Default.Equals(whole, type)
@@ -138,31 +120,18 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
                 );
         }
 
-        for (
-            var t = type;
-            t is not null
-                && !SymbolEqualityComparer.Default.Equals(t.OriginalDefinition, core.Component);
-            t = t.BaseType
-        )
+        foreach (var state in InstanceState(type, core.Component))
         {
-            foreach (var field in t.GetMembers().OfType<IFieldSymbol>())
+            var kind = state switch
             {
-                if (field.IsStatic || field.IsConst)
-                    continue;
-                if (
-                    field is
-                    { IsImplicitlyDeclared: true, AssociatedSymbol: IPropertySymbol property }
-                )
-                    Component(
-                        property.Locations.FirstOrDefault() ?? here,
-                        $"has the auto-property '{property.Name}'; the one instance is shared, so its state lives in hooks"
-                    );
-                else if (!field.IsImplicitlyDeclared)
-                    Component(
-                        field.Locations.FirstOrDefault() ?? here,
-                        $"has the instance field '{field.Name}'; the one instance is shared, so its state lives in hooks"
-                    );
-            }
+                IPropertySymbol => "auto-property",
+                IEventSymbol => "event",
+                _ => "instance field",
+            };
+            Component(
+                At(state, type),
+                $"has the {kind} '{state.Name}'; the one instance is shared, so its state lives in hooks"
+            );
         }
 
         if (
@@ -227,7 +196,7 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
                             at,
                             $"has '{property.Name}' with an initializer; zero or null means the component's default"
                         );
-                    if (!Allowed(property.Type, core))
+                    if (!property.Type.ComparesWithoutBoxing())
                         Report(
                             at,
                             $"has '{property.Name}' of type '{property.Type.ToDisplayString()}', a struct that isn't IEquatable<{property.Type.ToDisplayString()}>, so comparing props would box it"
@@ -261,15 +230,25 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
             is { NullableAnnotation: NullableAnnotation.NotAnnotated, IsValueType: false }
         && (property.Type.IsReferenceType || property.Type is ITypeParameterSymbol);
 
-    static bool Allowed(ITypeSymbol type, UiCore core) =>
-        type.IsReferenceType
-        || type is ITypeParameterSymbol
-        || type.TypeKind == TypeKind.Enum
-        || type.SpecialType is >= SpecialType.System_Boolean and <= SpecialType.System_Double
-        || type.NullableOf() is not null
-        || (
-            type.TupleElementTypes() is { } elements
-                ? elements.All(e => Allowed(e, core))
-                : core.IsEquatable(type)
-        );
+    static IEnumerable<ISymbol> InstanceState(INamedTypeSymbol type, INamedTypeSymbol stopAt)
+    {
+        for (
+            INamedTypeSymbol? t = type;
+            t is not null && !SymbolEqualityComparer.Default.Equals(t.OriginalDefinition, stopAt);
+            t = t.BaseType
+        )
+        {
+            foreach (var member in t.GetMembers())
+            {
+                if (
+                    member is IFieldSymbol { IsStatic: false, IsConst: false } field
+                    && (field.IsImplicitlyDeclared ? field.AssociatedSymbol : field) is { } state
+                )
+                    yield return state;
+            }
+        }
+    }
+
+    static Location? At(ISymbol state, INamedTypeSymbol type) =>
+        state.Locations.FirstOrDefault(l => l.IsInSource) ?? type.Locations.FirstOrDefault();
 }

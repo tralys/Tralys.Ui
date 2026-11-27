@@ -27,7 +27,7 @@ public sealed class ObservableCovarianceAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationStartAction(start =>
         {
             if (
-                start.Compilation.GetTypeByMetadataName("Tralys.Ui.Mvvm.ObservableList`1")
+                start.Compilation.GetTypeByMetadataName(MetadataNames.ObservableList)
                     is not { } tracked
                 || start.Compilation.GetTypeByMetadataName(
                     "System.Collections.Generic.IReadOnlyList`1"

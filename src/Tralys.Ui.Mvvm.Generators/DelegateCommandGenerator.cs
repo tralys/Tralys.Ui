@@ -45,7 +45,7 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
     {
         var commands = context
             .SyntaxProvider.ForAttributeWithMetadataName(
-                GeneratedMembers.DelegateCommandAttribute,
+                MetadataNames.DelegateCommandAttribute,
                 static (node, _) => node is MethodDeclarationSyntax,
                 static (ctx, _) => Read((IMethodSymbol)ctx.TargetSymbol)
             )
@@ -57,10 +57,12 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
     static Command Read(IMethodSymbol method)
     {
         var location = LocationInfo.From(method.Locations.FirstOrDefault());
-        var command = GeneratedMembers.CommandOf(method);
 
         Problem? problem = null;
-        if (!method.ReturnsVoid && !GeneratedMembers.ReturnsValueTask(method))
+        if (
+            !method.ReturnsVoid
+            && !method.ReturnType.IsDefinition("System.Threading.Tasks.ValueTask")
+        )
             problem = new Problem(
                 BadReturnType,
                 location,
@@ -69,7 +71,7 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
             );
         else if (method.IsStatic)
             problem = new Problem(NotInstance, location, method.Name);
-        else if (command is null)
+        else if (method.Parameters.Length > 1)
             problem = new Problem(
                 ExtraParameters,
                 location,
@@ -77,12 +79,17 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
                 method.Parameters.Length.ToString(CultureInfo.InvariantCulture)
             );
 
+        var declaration = "";
+        if (problem is null)
+        {
+            var shape = GeneratedMembers.CommandOf(method);
+            declaration = $"{SyntaxFacts.GetText(shape.Accessibility)} {shape.Fq} {shape.Property}";
+        }
+
         return new Command(
             Owner.From(method.ContainingType),
             method.Name,
-            command is { } shape
-                ? $"{SyntaxFacts.GetText(shape.Accessibility)} {shape.Fq} {shape.Property}"
-                : "",
+            declaration,
             problem,
             location
         );

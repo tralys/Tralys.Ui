@@ -19,15 +19,6 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
         "'{0}' {1}; pass a class or a ui handle instead"
     );
 
-    static readonly string[] Holders =
-    [
-        "Tralys.Ui.Callback",
-        "Tralys.Ui.Callback`1",
-        "Tralys.Ui.Handler`1",
-        "Tralys.Ui.Slot",
-        "Tralys.Ui.Slot`1",
-    ];
-
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
     [Unkeepable];
 
@@ -39,27 +30,11 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
         {
             if (UiCore.From(start.Compilation) is not { } core)
                 return;
-            var holders = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
-                SymbolEqualityComparer.Default
-            );
-            foreach (var name in Holders)
-                if (start.Compilation.GetTypeByMetadataName(name) is { } holder)
-                    holders.Add(holder);
-            var commands = start.Compilation.GetTypeByMetadataName("Tralys.Ui.CommandExtensions");
-            var held = holders.ToImmutable();
-            start.RegisterOperationAction(
-                c => Analyze(c, core, held, commands),
-                OperationKind.Invocation
-            );
+            start.RegisterOperationAction(c => Analyze(c, core), OperationKind.Invocation);
         });
     }
 
-    static void Analyze(
-        OperationAnalysisContext context,
-        UiCore core,
-        ImmutableHashSet<INamedTypeSymbol> holders,
-        INamedTypeSymbol? commands
-    )
+    static void Analyze(OperationAnalysisContext context, UiCore core)
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
@@ -67,9 +42,12 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
         if (owner is null)
             return;
         int states;
-        if (method.Name == "Of" && holders.Contains(owner) && method.TypeParameters.Length > 0)
+        if (core.IsHolderFactory(method) && method.TypeParameters.Length > 0)
             states = method.Parameters.Length >= 3 && IsDelegate(method.Parameters[2].Type) ? 2 : 1;
-        else if (method.Name == "With" && SymbolEqualityComparer.Default.Equals(owner, commands))
+        else if (
+            method.Name == "With"
+            && SymbolEqualityComparer.Default.Equals(owner, core.CommandExtensions)
+        )
             states = 1;
         else
             return;
@@ -101,7 +79,7 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
     {
         if (type.TypeKind == TypeKind.TypeParameter || type.IsReferenceType)
             return null;
-        if (core.HandleSource(type) is not null)
+        if (core.IsHandle(type))
             return null;
         if (!single)
             return "is a value, and a callback with two states keeps only classes and ui handles";
@@ -137,12 +115,7 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
             return LayoutOf(underlying);
         if (
             type is not INamedTypeSymbol { TypeKind: TypeKind.Struct } named
-            || named
-                .GetAttributes()
-                .Any(a =>
-                    a.AttributeClass?.ToDisplayString()
-                    == "System.Runtime.InteropServices.StructLayoutAttribute"
-                )
+            || named.HasAttribute("System.Runtime.InteropServices.StructLayoutAttribute")
         )
             return null;
         var size = 0;

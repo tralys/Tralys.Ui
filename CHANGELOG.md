@@ -44,7 +44,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     user code.
   - TRL3025: a custom layout keeps instance state.
   - TRL3026: a hook keeps text it can't copy.
-  - TRL4201–TRL4203: a compared record's fields must each name their readers.
 
 ### Changed
 
@@ -126,6 +125,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An overlay layer was posted as a tick's state and served whoever rented it next.
 - Docking: the active element drifted off its group's shown tab, and an element a saved layout named twice took its
   last place (it now keeps its first).
+- TRL3001 and TRL3204 passed a prop or observable property of a nullable struct that isn't `IEquatable<T>`, which
+  boxes when compared, and TRL3006 passed a component's field-like event.
 
 ## [0.2.0] - 2026-11-24
 

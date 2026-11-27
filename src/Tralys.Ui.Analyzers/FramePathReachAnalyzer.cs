@@ -24,10 +24,11 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
         FramePathAnalyzer.Rules.ToImmutableDictionary(
             rule => rule.Id,
             rule =>
-                Descriptors.CompilationEndCorrectness(
+                Descriptors.Correctness(
                     rule.Id,
                     rule.Title.ToString(CultureInfo.InvariantCulture),
-                    "{0} (on the frame path: {1})"
+                    "{0} (on the frame path: {1})",
+                    compilationEnd: true
                 )
         );
 

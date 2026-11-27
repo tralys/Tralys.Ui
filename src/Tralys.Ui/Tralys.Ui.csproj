@@ -28,6 +28,13 @@
       PrivateAssets="all"
       TralysPackage="Tralys.Ui"
     />
+    <!-- No TralysPackage: it serves only this assembly's internal attributes, so it never ships. -->
+    <ProjectReference
+      Include="../Tralys.Ui.Internal.Generators/Tralys.Ui.Internal.Generators.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+    />
   </ItemGroup>
 
   <ItemGroup>

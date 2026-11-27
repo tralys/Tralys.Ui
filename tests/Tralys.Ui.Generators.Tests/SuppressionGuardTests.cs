@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Tralys.Ui.Analyzers;
 
 namespace Tralys.Ui.Generators.Tests;
@@ -103,9 +102,7 @@ public sealed class SuppressionGuardTests
                 )
         );
 
-        CSharpGeneratorDriver
-            .Create(new SuppressionGuard())
-            .RunGeneratorsAndUpdateCompilation(compilation, out _, out var reported);
+        Harness.Run([new SuppressionGuard()], compilation, out var reported);
 
         await Assert
             .That(reported.Select(d => Regex.Match(d.GetMessage(), "TRL[0-9]{4}").Value))

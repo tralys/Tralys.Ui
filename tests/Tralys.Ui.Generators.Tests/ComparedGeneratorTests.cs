@@ -1,5 +1,5 @@
 using System.Reflection;
-using Tralys.Ui.Generators.Props;
+using Tralys.Ui.Internal.Generators;
 
 namespace Tralys.Ui.Generators.Tests;
 
@@ -50,13 +50,18 @@ public sealed class ComparedGeneratorTests
     }
 
     [Test]
-    public async Task A_field_with_no_reader_or_an_undeclared_one_and_a_record_that_is_not_partial_fail_the_build()
+    public async Task A_field_with_no_reader_an_undeclared_one_or_one_that_boxes_and_a_record_that_is_not_partial_fail_the_build()
     {
         const string source =
             Attributes
             + """
                 namespace Sample
                 {
+                    public struct Spot
+                    {
+                        public int X;
+                    }
+
                     [Tralys.Ui.Compared("DrawsLike")]
                     public partial record struct Look
                     {
@@ -64,6 +69,9 @@ public sealed class ComparedGeneratorTests
 
                         [Tralys.Ui.Reads("LaysOutLike")]
                         public int Misnamed;
+
+                        [Tralys.Ui.Reads]
+                        public Spot? Boxed;
                     }
 
                     [Tralys.Ui.Compared]
@@ -79,6 +87,7 @@ public sealed class ComparedGeneratorTests
         await Assert.That(reported).Contains("TRL4201");
         await Assert.That(reported).Contains("TRL4202");
         await Assert.That(reported).Contains("TRL4203");
+        await Assert.That(reported).Contains("TRL4204");
     }
 
     static bool Compare(

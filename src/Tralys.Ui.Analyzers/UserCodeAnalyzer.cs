@@ -16,9 +16,6 @@ namespace Tralys.Ui.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
 {
-    const string Attribute = "Tralys.Ui.UserCodeAttribute";
-    const string Trust = "Tralys.Ui.TrustedAttribute";
-
     static readonly DiagnosticDescriptor Unguarded = Descriptors.Correctness(
         "TRL3023",
         "User code is called outside the user-code seam",
@@ -27,8 +24,8 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
 
     static readonly DiagnosticDescriptor Unmarked = Descriptors.Correctness(
         "TRL3024",
-        "What an app implements or hands in isn't marked as user code",
-        "'{0}' {1}; mark it [UserCode], or make it sealed or internal"
+        "An app-implemented member isn't marked as user code",
+        "'{0}' is an app's to implement or override; mark it [UserCode], or make it sealed or internal"
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -49,14 +46,18 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
                 return;
             var compilation = start.Compilation;
             if (
-                compilation.GetTypeByMetadataName(Attribute) is not { } attribute
-                || compilation.GetTypeByMetadataName("Tralys.Ui.UserCode") is not { } seam
+                compilation.GetTypeByMetadataName(MetadataNames.UserCodeAttribute)
+                    is not { } attribute
+                || compilation.GetTypeByMetadataName(MetadataNames.UserCode) is not { } seam
             )
                 return;
-            var ui = compilation.GetTypeByMetadataName(UiShapes.Ui);
-            var trusted = compilation.GetTypeByMetadataName(Trust);
-            var held = compilation.GetTypeByMetadataName("Tralys.Ui.HeldFault");
-            var types = new Types(attribute, seam, ui, trusted, held);
+            var types = new Types(
+                attribute,
+                seam,
+                UiCore.From(compilation),
+                compilation.GetTypeByMetadataName(MetadataNames.TrustedAttribute),
+                compilation.GetTypeByMetadataName(MetadataNames.HeldFault)
+            );
             start.RegisterOperationAction(c => Invoked(c, types), OperationKind.Invocation);
             start.RegisterSymbolAction(c => Declared(c, types), SymbolKind.Method);
         });
@@ -65,7 +66,7 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
     sealed record Types(
         INamedTypeSymbol Attribute,
         INamedTypeSymbol Seam,
-        INamedTypeSymbol? Ui,
+        UiCore? Core,
         INamedTypeSymbol? Trusted,
         INamedTypeSymbol? Held
     );
@@ -105,9 +106,7 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
                 }
             }
         }
-        while (target is IConversionOperation conversion)
-            target = conversion.Operand;
-        return target switch
+        return UiCore.WithoutConversions(target) switch
         {
             IFieldReferenceOperation { Field: { IsStatic: true, IsReadOnly: true } } => null,
             IFieldReferenceOperation f => f.Field,
@@ -120,18 +119,21 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
 
     static bool IsUserCode(IMethodSymbol method, Types types)
     {
-        if (Marked(method, types) || method.AssociatedSymbol is { } owner && Marked(owner, types))
-            return true;
-        for (var over = method.OverriddenMethod; over is not null; over = over.OverriddenMethod)
-            if (Marked(over, types) || over.AssociatedSymbol is { } o && Marked(o, types))
+        for (IMethodSymbol? over = method; over is not null; over = over.OverriddenMethod)
+            if (
+                Has(over, types.Attribute)
+                || over.AssociatedSymbol is { } owner && Has(owner, types.Attribute)
+            )
                 return true;
         return false;
     }
 
-    static bool Marked(ISymbol symbol, Types types)
+    static bool Has(ISymbol symbol, INamedTypeSymbol? attribute)
     {
-        foreach (var attribute in symbol.GetAttributes())
-            if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, types.Attribute))
+        if (attribute is null)
+            return false;
+        foreach (var data in symbol.GetAttributes())
+            if (SymbolEqualityComparer.Default.Equals(data.AttributeClass, attribute))
                 return true;
         return false;
     }
@@ -152,11 +154,7 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
                 return true;
             if (
                 parent is IAnonymousFunctionOperation lambda
-                && lambda.Parent
-                    is IDelegateCreationOperation
-                    {
-                        Parent: IArgumentOperation { Parent: IInvocationOperation run }
-                    }
+                && UiCore.ArgumentOf(lambda) is { Parent: IInvocationOperation run }
                 && SymbolEqualityComparer.Default.Equals(
                     run.TargetMethod.ContainingType,
                     types.Seam
@@ -164,7 +162,7 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
             )
                 return true;
         }
-        return Renders(container, types);
+        return Renders(container, types.Core);
     }
 
     static bool Claims(ITryOperation tried, Types types)
@@ -188,17 +186,14 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
         || method.Name == "Hold"
             && SymbolEqualityComparer.Default.Equals(method.ContainingType, types.Held);
 
-    static bool Renders(ISymbol container, Types types)
+    static bool Renders(ISymbol container, UiCore? core)
     {
-        if (types.Ui is null)
+        if (core is null)
             return false;
-        for (var at = container; at is not null; at = at.ContainingSymbol)
+        for (var at = container; at is IMethodSymbol method; at = method.ContainingSymbol)
         {
-            if (at is not IMethodSymbol method)
-                break;
-            foreach (var parameter in method.Parameters)
-                if (SymbolEqualityComparer.Default.Equals(parameter.Type, types.Ui))
-                    return true;
+            if (core.TakesUi(method))
+                return true;
             if (method.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction))
                 break;
         }
@@ -215,35 +210,32 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
             || !Overridable(method)
             || IsUserCode(method, types)
             || Trusts(method, types)
+            || method.Locations.FirstOrDefault(l => l.IsInSource) is not { } location
         )
             return;
-        Report(context, method, "is an app's to implement or override");
+        context.ReportDiagnostic(
+            Diagnostic.Create(
+                Unmarked,
+                location,
+                method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
+            )
+        );
     }
 
     static bool Trusts(IMethodSymbol method, Types types)
     {
-        if (HasTrust(method, types))
+        if (Has(method, types.Trusted))
             return true;
         for (var at = method.ContainingType; at is not null; at = at.BaseType)
-            if (HasTrust(at, types))
+            if (Has(at, types.Trusted))
                 return true;
         return false;
     }
 
-    static bool HasTrust(ISymbol symbol, Types types)
-    {
-        foreach (var attribute in symbol.GetAttributes())
-            if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, types.Trusted))
-                return true;
-        return false;
-    }
-
-    static bool Overridable(ISymbol symbol) =>
-        symbol.ContainingType.TypeKind == TypeKind.Interface
-            && !symbol.IsStatic
-            && symbol is not IFieldSymbol
-        || symbol.IsAbstract
-        || symbol.IsVirtual && !symbol.IsSealed;
+    static bool Overridable(IMethodSymbol method) =>
+        method.ContainingType.TypeKind == TypeKind.Interface && !method.IsStatic
+        || method.IsAbstract
+        || method.IsVirtual && !method.IsSealed;
 
     static bool Visible(ISymbol symbol)
     {
@@ -258,19 +250,5 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
             )
                 return false;
         return true;
-    }
-
-    static void Report(SymbolAnalysisContext context, ISymbol symbol, string what)
-    {
-        if (symbol.Locations.FirstOrDefault(l => l.IsInSource) is not { } location)
-            return;
-        context.ReportDiagnostic(
-            Diagnostic.Create(
-                Unmarked,
-                location,
-                symbol.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                what
-            )
-        );
     }
 }

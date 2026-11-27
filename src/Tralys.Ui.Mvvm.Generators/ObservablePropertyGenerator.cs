@@ -12,7 +12,6 @@ namespace Tralys.Ui.Mvvm.Generators;
 public sealed class ObservablePropertyGenerator : IIncrementalGenerator
 {
     const string Args = "global::System.ComponentModel.PropertyChangedEventArgs";
-    const string ObservableObject = "global::" + GeneratedMembers.ObservableObject;
 
     static readonly DiagnosticDescriptor OwnerNotPartial = Descriptors.Correctness(
         "TRL3201",
@@ -50,19 +49,20 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
         "'{0}' gets no '{1}' setter callback, since its type already has a member named '{1}'"
     );
 
-    const string Callback = "Tralys.Ui.Callback`1";
-
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var properties = context
             .SyntaxProvider.ForAttributeWithMetadataName(
-                GeneratedMembers.ObservablePropertyAttribute,
+                MetadataNames.ObservablePropertyAttribute,
                 static (node, _) => node is PropertyDeclarationSyntax,
                 static (ctx, _) =>
                     Read(
                         (IPropertySymbol)ctx.TargetSymbol,
                         (PropertyDeclarationSyntax)ctx.TargetNode,
-                        ctx.SemanticModel.Compilation.GetTypeByMetadataName(Callback) is not null
+                        ctx.SemanticModel.Compilation.GetTypeByMetadataName(
+                            MetadataNames.CallbackOfT
+                        )
+                            is not null
                     )
             )
             .ByOwner();
@@ -109,14 +109,14 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
             || property.PartialImplementationPart is not null
         )
             problem = new Problem(NotPartialInstance, location, property.Name);
-        else if (!owner.DerivesFrom(ObservableObject))
+        else if (!owner.DerivesFrom(MetadataNames.ObservableObject))
             problem = new Problem(
                 NotObservableObject,
                 location,
                 owner.ToDisplayString(),
                 property.Name
             );
-        else if (!PropertyShape.IsEquatable(property.Type))
+        else if (!property.Type.ComparesWithoutBoxing())
             problem = new Problem(
                 NotEquatable,
                 location,
@@ -133,7 +133,7 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
         string? callback = null;
         if (problem is null && setter is not null && hasCallback)
         {
-            if (HasMember(owner, callbackName))
+            if (MembersNamed(owner, callbackName).Any())
                 warning = new Problem(SetterCallbackTaken, location, property.Name, callbackName);
             else
                 callback = SyntaxFacts.GetText(setter.DeclaredAccessibility);
@@ -174,30 +174,18 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
 
     static bool IsObservable(ISymbol member) =>
         member is IPropertySymbol { IsStatic: false } property
-        && property
-            .GetAttributes()
-            .Any(a =>
-                a.AttributeClass?.ToDisplayString() == GeneratedMembers.ObservablePropertyAttribute
-            );
+        && property.HasAttribute(MetadataNames.ObservablePropertyAttribute);
 
-    static bool HasMember(INamedTypeSymbol type, string name)
+    static bool HasProperty(INamedTypeSymbol type, string name) =>
+        MembersNamed(type, name).OfType<IPropertySymbol>().Any();
+
+    static IEnumerable<ISymbol> MembersNamed(INamedTypeSymbol type, string name)
     {
         for (INamedTypeSymbol? t = type; t is not null; t = t.BaseType)
         {
-            if (!t.GetMembers(name).IsEmpty)
-                return true;
+            foreach (var member in t.GetMembers(name))
+                yield return member;
         }
-        return false;
-    }
-
-    static bool HasProperty(INamedTypeSymbol type, string name)
-    {
-        for (INamedTypeSymbol? t = type; t is not null; t = t.BaseType)
-        {
-            if (t.GetMembers(name).Any(m => m is IPropertySymbol))
-                return true;
-        }
-        return false;
     }
 
     static string Source(Owner owner, List<Model> models)

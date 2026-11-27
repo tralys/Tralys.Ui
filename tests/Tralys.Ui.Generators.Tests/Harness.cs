@@ -26,27 +26,35 @@ static class Harness
         nullableContextOptions: NullableContextOptions.Enable
     );
 
-    public static Compilation Generate(
-        string source,
+    public static Compilation Run(
+        IIncrementalGenerator[] generators,
+        Compilation compilation,
         out ImmutableArray<Diagnostic> reported,
-        NullableContextOptions nullable = NullableContextOptions.Enable
+        ImmutableArray<AdditionalText> additionalTexts = default,
+        IReadOnlyDictionary<string, string>? buildProperties = null
     )
     {
         CSharpGeneratorDriver
             .Create(
-                [
-                    new ComponentCallGenerator().AsSourceGenerator(),
-                    new StoryRegistryGenerator().AsSourceGenerator(),
-                ],
-                parseOptions: Parse
+                [.. generators.Select(GeneratorExtensions.AsSourceGenerator)],
+                additionalTexts.IsDefault ? [] : additionalTexts,
+                Parse,
+                buildProperties is null ? null : new BuildProperties(buildProperties)
             )
-            .RunGeneratorsAndUpdateCompilation(
-                Compile(source).WithOptions(Options.WithNullableContextOptions(nullable)),
-                out var output,
-                out reported
-            );
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out reported);
         return output;
     }
+
+    public static Compilation Generate(
+        string source,
+        out ImmutableArray<Diagnostic> reported,
+        NullableContextOptions nullable = NullableContextOptions.Enable
+    ) =>
+        Run(
+            [new ComponentCallGenerator(), new StoryRegistryGenerator()],
+            Compile(source).WithOptions(Options.WithNullableContextOptions(nullable)),
+            out reported
+        );
 
     /// <summary>What <paramref name="generator"/> reports on <paramref name="source"/>, and the errors of the
     /// compilation it leaves.</summary>
@@ -57,15 +65,13 @@ static class Harness
         IReadOnlyDictionary<string, string>? buildProperties = null
     )
     {
-        CSharpGeneratorDriver
-            .Create(
-                [generator.AsSourceGenerator()],
-                additionalTexts.IsDefault ? [] : additionalTexts,
-                Parse,
-                buildProperties is null ? null : new BuildProperties(buildProperties)
-            )
-            .RunGeneratorsAndUpdateCompilation(Compile(source), out var output, out var reported);
-
+        var output = Run(
+            [generator],
+            Compile(source),
+            out var reported,
+            additionalTexts,
+            buildProperties
+        );
         return [.. reported, .. output.GetDiagnostics()];
     }
 
@@ -77,14 +83,13 @@ static class Harness
         string path = "Sample.cs"
     )
     {
-        CSharpGeneratorDriver
-            .Create(
-                [generator.AsSourceGenerator()],
-                additionalTexts.IsDefault ? [] : additionalTexts,
-                Parse,
-                buildProperties is null ? null : new BuildProperties(buildProperties)
-            )
-            .RunGeneratorsAndUpdateCompilation(Compile((path, source)), out var output, out _);
+        var output = Run(
+            [generator],
+            Compile((path, source)),
+            out _,
+            additionalTexts,
+            buildProperties
+        );
 
         using var image = new MemoryStream();
         var emitted = output.Emit(image);

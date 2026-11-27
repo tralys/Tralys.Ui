@@ -3,18 +3,16 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Tralys.Ui.CodeGen;
 
-namespace Tralys.Ui.Generators.Props;
+namespace Tralys.Ui.Internal.Generators;
 
 /// <summary>Writes the comparers of a <c>[Compared]</c> record struct, so none can drift from its fields: <c>Same</c>,
 /// which says what <c>Equals</c> says without copying either record, and one method per reader the record names,
 /// comparing only the fields that carry that reader in their <c>[Reads]</c>. Once a record names readers, a field
-/// with no <c>[Reads]</c> fails the build (TRL4201), as does a reader no one declared (TRL4202).</summary>
+/// with no <c>[Reads]</c> fails the build (TRL4201), as does a reader no one declared (TRL4202). A field that is not
+/// itself <c>[Compared]</c> compares by its type's equality, so one that would box fails it too (TRL4204).</summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ComparedGenerator : IIncrementalGenerator
 {
-    const string Compared = "Tralys.Ui.ComparedAttribute";
-    const string Reads = "Tralys.Ui.ReadsAttribute";
-
     static readonly DiagnosticDescriptor Untagged = Descriptors.Correctness(
         "TRL4201",
         "A compared field names no reader",
@@ -29,14 +27,20 @@ public sealed class ComparedGenerator : IIncrementalGenerator
 
     static readonly DiagnosticDescriptor NotPartial = Descriptors.Correctness(
         "TRL4203",
-        "A compared record is not partial",
-        "'{0}' is not partial, so its comparers can't be written"
+        "A compared record or a type holding it is not partial",
+        "'{0}' is not partial, so the comparers inside it can't be written"
+    );
+
+    static readonly DiagnosticDescriptor Boxing = Descriptors.Correctness(
+        "TRL4204",
+        "A compared field compares by boxing",
+        "'{0}' is a '{1}', a struct that isn't IEquatable<{1}>, so comparing it boxes; make it IEquatable<{1}> or [Compared]"
     );
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var records = context.SyntaxProvider.ForAttributeWithMetadataName(
-            Compared,
+            MetadataNames.ComparedAttribute,
             static (node, _) => node is RecordDeclarationSyntax or StructDeclarationSyntax,
             static (ctx, _) => Read((INamedTypeSymbol)ctx.TargetSymbol, ctx.Attributes[0])
         );
@@ -54,34 +58,31 @@ public sealed class ComparedGenerator : IIncrementalGenerator
                 continue;
             var named = (ISymbol?)field.AssociatedSymbol ?? field;
             var location = LocationInfo.From(named.Locations.FirstOrDefault());
-            var tag = named
-                .GetAttributes()
-                .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == Reads);
+            var tag = named.Attribute(MetadataNames.ReadsAttribute);
             var tagged = tag is null ? ImmutableArray<string>.Empty : Strings(tag);
             if (tag is null && !readers.IsEmpty)
                 problems.Add(new Problem(Untagged, location, named.Name));
             foreach (var reader in tagged)
                 if (!readers.Contains(reader))
                     problems.Add(new Problem(Unknown, location, named.Name, reader));
+            var isCompared = field.Type.HasAttribute(MetadataNames.ComparedAttribute);
+            if (!isCompared && !field.Type.ComparesWithoutBoxing())
+                problems.Add(
+                    new Problem(Boxing, location, named.Name, field.Type.ToDisplayString())
+                );
             fields.Add(
                 new Field(
                     named.Name,
                     field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                    IsCompared(field.Type),
+                    isCompared,
                     named is IPropertySymbol,
                     new EquatableArray<string>(tagged)
                 )
             );
         }
         var owner = Owner.From(type);
-        if (!owner.IsPartial || !IsPartial(type))
-            problems.Add(
-                new Problem(
-                    NotPartial,
-                    LocationInfo.From(type.Locations.FirstOrDefault()),
-                    type.Name
-                )
-            );
+        if (owner.NotPartial is { } whole)
+            problems.Add(new Problem(NotPartial, owner.Location, whole));
         return new Record(
             owner,
             type.Name,
@@ -91,15 +92,6 @@ public sealed class ComparedGenerator : IIncrementalGenerator
             new EquatableArray<Problem>(problems.ToImmutable())
         );
     }
-
-    static bool IsPartial(INamedTypeSymbol type) =>
-        type.DeclaringSyntaxReferences.Any(r =>
-            r.GetSyntax() is TypeDeclarationSyntax declaration
-            && declaration.Modifiers.Any(m => m.Text == "partial")
-        );
-
-    static bool IsCompared(ITypeSymbol type) =>
-        type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == Compared);
 
     static ImmutableArray<string> Strings(AttributeData attribute)
     {
@@ -134,7 +126,7 @@ public sealed class ComparedGenerator : IIncrementalGenerator
             Comparer(w, modifier, reader, record, field => field.Readers.Items.Contains(reader));
         }
         Owner.Close(scopes);
-        context.AddSource($"{record.Owner.Key}.Compared.g.cs", w.ToString());
+        Output.Add(context, Output.HintName(record.Owner.Key, "Compared.g.cs"), w.ToString());
     }
 
     static void Comparer(

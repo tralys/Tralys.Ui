@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Simplification;
+using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers.CodeFixes;
 
@@ -64,7 +65,7 @@ public sealed class FramePathCodeFix : CodeFixProvider
                 SyntaxFactory.SingletonSeparatedList(
                     SyntaxFactory.Attribute(
                         SyntaxFactory
-                            .ParseName("Tralys.Ui.FramePath")
+                            .ParseName(MetadataNames.FramePathAttribute)
                             .WithAdditionalAnnotations(Simplifier.Annotation)
                     )
                 )

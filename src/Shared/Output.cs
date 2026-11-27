@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
@@ -27,14 +28,29 @@ static class Output
         w.Line();
     }
 
+    public static void GeneratedCode(CodeWriter w, string tool) =>
+        w.Line($"[global::System.CodeDom.Compiler.GeneratedCode(\"{tool}\", \"1.0\")]");
+
     public static IncrementalValueProvider<string> RootNamespace(
         IncrementalGeneratorInitializationContext context
-    ) =>
-        context.AnalyzerConfigOptionsProvider.Select(
-            static (options, _) =>
-                options.GlobalOptions.TryGetValue("build_property.RootNamespace", out var value)
-                    ? value
-                    : ""
+    ) => BuildProperty(context, "RootNamespace");
+
+    public static IncrementalValueProvider<string> BuildProperty(
+        IncrementalGeneratorInitializationContext context,
+        string name
+    )
+    {
+        var key = "build_property." + name;
+        return context.AnalyzerConfigOptionsProvider.Select(
+            (options, _) => options.GlobalOptions.TryGetValue(key, out var value) ? value : ""
+        );
+    }
+
+    public static IncrementalValuesProvider<T> Present<T>(this IncrementalValuesProvider<T?> values)
+        where T : struct =>
+        values.SelectMany(
+            static (value, _) =>
+                value is { } found ? ImmutableArray.Create(found) : ImmutableArray<T>.Empty
         );
 
     public static Location AtFile(string path) =>

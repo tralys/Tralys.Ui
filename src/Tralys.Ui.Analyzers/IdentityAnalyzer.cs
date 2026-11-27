@@ -112,19 +112,14 @@ public sealed class IdentityAnalyzer : DiagnosticAnalyzer
     static void Nullable(SyntaxNodeAnalysisContext context, UiCore core)
     {
         if (
-            context.SemanticModel.GetTypeInfo(context.Node, context.CancellationToken).Type
-                is INamedTypeSymbol
-                {
-                    OriginalDefinition.SpecialType: SpecialType.System_Nullable_T,
-                } nullable
-            && core.HandleSource(nullable.TypeArguments[0]) is not null
+            context
+                .SemanticModel.GetTypeInfo(context.Node, context.CancellationToken)
+                .Type?.NullableOf()
+                is { } handle
+            && core.IsHandle(handle)
         )
             context.ReportDiagnostic(
-                Diagnostic.Create(
-                    NullableHandle,
-                    context.Node.GetLocation(),
-                    nullable.TypeArguments[0].Name
-                )
+                Diagnostic.Create(NullableHandle, context.Node.GetLocation(), handle.Name)
             );
     }
 
@@ -204,10 +199,8 @@ public sealed class IdentityAnalyzer : DiagnosticAnalyzer
                 )
             )
             {
-                var value = argument.Value;
-                while (value is IConversionOperation conversion)
-                    value = conversion.Operand;
-                return value is IParameterReferenceOperation reference
+                return UiCore.WithoutConversions(argument.Value)
+                        is IParameterReferenceOperation reference
                     && SymbolEqualityComparer.Default.Equals(reference.Parameter, own);
             }
         }

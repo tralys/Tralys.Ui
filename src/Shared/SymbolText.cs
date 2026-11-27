@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Tralys.Ui.CodeGen;
 
@@ -42,14 +44,57 @@ static class SymbolText
         return definition.ContainingType is null && name == metadataName;
     }
 
-    public static bool DerivesFrom(this INamedTypeSymbol type, string fq)
+    public static AttributeData? Attribute(this ISymbol symbol, string metadataName)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (attribute.AttributeClass?.IsDefinition(metadataName) == true)
+                return attribute;
+        }
+        return null;
+    }
+
+    public static bool HasAttribute(this ISymbol symbol, string metadataName) =>
+        symbol.Attribute(metadataName) is not null;
+
+    public static bool DerivesFrom(this INamedTypeSymbol type, string metadataName)
     {
         for (INamedTypeSymbol? t = type; t is not null; t = t.BaseType)
         {
-            if (t.Fq() == fq)
+            if (t.IsDefinition(metadataName))
                 return true;
         }
         return false;
+    }
+
+    public static INamedTypeSymbol? NotPartial(this INamedTypeSymbol type)
+    {
+        INamedTypeSymbol? outermost = null;
+        for (var t = type; t is not null; t = t.ContainingType)
+        {
+            if (
+                !t.DeclaringSyntaxReferences.Any(r =>
+                    r.GetSyntax() is MemberDeclarationSyntax declaration
+                    && declaration.Modifiers.Any(SyntaxKind.PartialKeyword)
+                )
+            )
+                outermost = t;
+        }
+        return outermost;
+    }
+
+    public static bool ComparesWithoutBoxing(this ITypeSymbol type)
+    {
+        if (type.TypeKind != TypeKind.Struct)
+            return true;
+        if (type.NullableOf() is { } inner)
+            return inner.ComparesWithoutBoxing();
+        if (type.TupleElementTypes() is { } elements)
+            return elements.All(ComparesWithoutBoxing);
+        return type.AllInterfaces.Any(i =>
+            i.IsDefinition("System.IEquatable`1")
+            && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
+        );
     }
 
     public static ImmutableArray<string> EnumMemberNames(this INamedTypeSymbol type) =>

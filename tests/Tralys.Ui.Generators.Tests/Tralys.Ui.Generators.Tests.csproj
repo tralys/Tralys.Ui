@@ -9,12 +9,17 @@
     <ProjectReference Include="../../src/Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Analyzers.CodeFixes/Tralys.Ui.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Generators/Tralys.Ui.Generators.csproj" />
+    <ProjectReference Include="../../src/Tralys.Ui.Internal.Generators/Tralys.Ui.Internal.Generators.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Engine.Generators/Tralys.Ui.Engine.Generators.csproj" />
     <ProjectReference
       Include="../../src/Tralys.Ui.Mvvm.Generators/Tralys.Ui.Mvvm.Generators.csproj"
       OutputItemType="Analyzer"
       ReferenceOutputAssembly="true"
     />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../src/Shared/MetadataNames.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

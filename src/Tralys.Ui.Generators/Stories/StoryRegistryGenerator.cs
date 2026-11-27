@@ -26,24 +26,14 @@ public sealed class StoryRegistryGenerator : IIncrementalGenerator
     {
         var classes = context
             .SyntaxProvider.ForAttributeWithMetadataName(
-                UiShapes.Stories,
+                MetadataNames.StoriesAttribute,
                 static (node, _) => node is ClassDeclarationSyntax,
                 static (ctx, ct) => Read(ctx, ct)
             )
-            .SelectMany(
-                static (model, _) =>
-                    model is { } found
-                        ? ImmutableArray.Create(found)
-                        : ImmutableArray<StoriesClass>.Empty
-            )
+            .Present()
             .Collect();
 
-        var root = context.AnalyzerConfigOptionsProvider.Select(
-            static (options, _) =>
-                options.GlobalOptions.TryGetValue("build_property.TralysStoryRoot", out var value)
-                    ? value
-                    : ""
-        );
+        var root = Output.BuildProperty(context, "TralysStoryRoot");
 
         context.RegisterSourceOutput(
             classes.Combine(Output.RootNamespace(context)).Combine(root),
@@ -55,7 +45,7 @@ public sealed class StoryRegistryGenerator : IIncrementalGenerator
     {
         var type = (INamedTypeSymbol)ctx.TargetSymbol;
         if (
-            ctx.SemanticModel.Compilation.GetTypeByMetadataName(UiShapes.Ui) is not { } ui
+            ctx.SemanticModel.Compilation.GetTypeByMetadataName(MetadataNames.Ui) is not { } ui
             || UiShapes.ReachOf(type) == UiShapes.Reach.None
             || ctx.Attributes.FirstOrDefault() is not { } attribute
             || attribute.AttributeClass?.TypeArguments.FirstOrDefault()
@@ -121,9 +111,7 @@ public sealed class StoryRegistryGenerator : IIncrementalGenerator
         var w = new CodeWriter();
         Output.Header(w);
         Output.Namespace(w, ns);
-        w.Line(
-            "[global::System.CodeDom.Compiler.GeneratedCode(\"Tralys.Ui.Generators\", \"1.0\")]"
-        );
+        Output.GeneratedCode(w, UiShapes.GeneratedBy);
         using (w.Block("public static class StoryRegistry"))
         {
             w.Line("/// <summary>Every story in this assembly, ordered by key.</summary>");

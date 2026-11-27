@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Tralys.Ui.CodeGen;
 
@@ -8,14 +7,11 @@ readonly record struct IconEntry(string Name, int Codepoint, string Family);
 // TralysIconFonts pairs split on commas: a semicolon would start a comment in the analyzer config.
 static class IconTable
 {
-    public const string FontsProperty = "build_property.TralysIconFonts";
+    public const string FontsProperty = "TralysIconFonts";
 
     public static bool IsIconFile(string path) =>
         path.EndsWith("IconCodepoints.json", StringComparison.OrdinalIgnoreCase)
         || path.EndsWith(".icons.json", StringComparison.OrdinalIgnoreCase);
-
-    public static string Fonts(AnalyzerConfigOptionsProvider options) =>
-        options.GlobalOptions.TryGetValue(FontsProperty, out var value) ? value : "";
 
     public static EquatableArray<IconEntry> Read(string text, string fonts, out string? error)
     {

@@ -87,15 +87,6 @@ static class PropertyShape
         );
     }
 
-    public static bool IsEquatable(ITypeSymbol type) =>
-        type is not { IsValueType: true, TypeKind: TypeKind.Struct }
-        || type.NullableOf() is not null
-        || type.TupleElementTypes() is { } elements && elements.All(IsEquatable)
-        || type.AllInterfaces.Any(i =>
-            i.OriginalDefinition.ToDisplayString() == "System.IEquatable<T>"
-            && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
-        );
-
     static bool TakesChange(IMethodSymbol method, ITypeSymbol valueType, RefKind newValue)
     {
         var parameters = method.Parameters;

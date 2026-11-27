@@ -1,13 +1,11 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Tralys.Ui.CodeGen;
 
 readonly record struct Owner(
     string Key,
     string Fqn,
-    string Declarations,
+    EquatableArray<string> Declarations,
     string? Namespace,
     string? NotPartial,
     LocationInfo? Location
@@ -17,7 +15,7 @@ readonly record struct Owner(
 
     public static Owner From(INamedTypeSymbol type)
     {
-        var notPartial = NotPartialIn(type);
+        var notPartial = type.NotPartial();
         return new Owner(
             Keyed(type),
             type.Fq(),
@@ -33,9 +31,13 @@ readonly record struct Owner(
     public List<CodeWriter.Scope> Open(CodeWriter w)
     {
         Output.Namespace(w, Namespace);
+        return Nest(w, Declarations);
+    }
 
+    public static List<CodeWriter.Scope> Nest(CodeWriter w, EquatableArray<string> declarations)
+    {
         var scopes = new List<CodeWriter.Scope>();
-        foreach (var level in Declarations.Split(';'))
+        foreach (var level in declarations.Items)
             scopes.Add(w.Block($"partial {level}"));
         return scopes;
     }
@@ -64,7 +66,7 @@ readonly record struct Owner(
         return key;
     }
 
-    static string DeclarationChain(INamedTypeSymbol type)
+    static EquatableArray<string> DeclarationChain(INamedTypeSymbol type)
     {
         var parts = new Stack<string>();
         for (var current = type; current is not null; current = current.ContainingType)
@@ -87,24 +89,6 @@ readonly record struct Owner(
             parts.Push($"{kind} {Literals.Identifier(current.Name)}{parameters}");
         }
 
-        return string.Join(";", parts);
+        return new EquatableArray<string>([.. parts]);
     }
-
-    static INamedTypeSymbol? NotPartialIn(INamedTypeSymbol type)
-    {
-        INamedTypeSymbol? offender = null;
-        for (var current = type; current is not null; current = current.ContainingType)
-        {
-            if (!DeclaredPartial(current))
-                offender = current;
-        }
-
-        return offender;
-    }
-
-    static bool DeclaredPartial(ISymbol symbol) =>
-        symbol
-            .DeclaringSyntaxReferences.Select(r => r.GetSyntax())
-            .OfType<MemberDeclarationSyntax>()
-            .Any(d => d.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)));
 }

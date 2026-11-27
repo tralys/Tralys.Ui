@@ -25,12 +25,10 @@ public sealed class IconGenerator : IIncrementalGenerator
             .Select(static (f, ct) => (Path: f.Path, Text: f.GetText(ct)?.ToString() ?? ""))
             .Collect();
 
-        var fonts = context.AnalyzerConfigOptionsProvider.Select(
-            static (o, _) => IconTable.Fonts(o)
-        );
+        var fonts = Output.BuildProperty(context, IconTable.FontsProperty);
         var roles = context.CompilationProvider.Select(
             static (compilation, _) =>
-                compilation.GetTypeByMetadataName(RoleNamespace + ".IconRole")
+                compilation.GetTypeByMetadataName(MetadataNames.IconRole)
                     is { TypeKind: TypeKind.Enum } role
                     ? new EquatableArray<string>(role.EnumMemberNames())
                     : default

@@ -34,6 +34,6 @@ TRL3020 | Tralys.Ui | Error | A UiModel subscribes in its constructor
 TRL3021 | Tralys.Ui | Error | A pooled object is posted as a tick's state
 TRL3022 | Tralys.Ui | Error | A pooled object is kept past its frame
 TRL3023 | Tralys.Ui | Error | User code is called outside the user-code seam
-TRL3024 | Tralys.Ui | Error | What an app implements or hands in isn't marked as user code
+TRL3024 | Tralys.Ui | Error | An app-implemented member isn't marked as user code
 TRL3025 | Tralys.Ui | Error | A custom layout keeps instance state
 TRL3026 | Tralys.Ui | Error | A hook keeps text it can't copy

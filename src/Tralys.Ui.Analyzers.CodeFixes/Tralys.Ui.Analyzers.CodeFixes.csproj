@@ -12,4 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Shared/MetadataNames.cs" LinkBase="Shared" />
+  </ItemGroup>
 </Project>
