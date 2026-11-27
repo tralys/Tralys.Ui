@@ -223,12 +223,8 @@ internal static class TableNodes
         );
 
     /// <summary>The box scrolling a table's columns sideways.</summary>
-    public static ScrollHandle Sideways(UiDriver driver)
-    {
-        if (Kids.Of(UiDriver.RootOf(driver.Get<Table<Member>>()))[0].Scroller is not { } sideways)
-            throw new InvalidOperationException("The table scrolls no columns sideways.");
-        return sideways.Handle;
-    }
+    public static ScrollHandle Sideways(UiDriver driver) =>
+        driver.ScrollOf(Kids.Of(UiDriver.RootOf(driver.Get<Table<Member>>()))[0]);
 
     /// <summary>The text of <paramref name="row"/>'s cell showing <paramref name="text"/>.</summary>
     public static Node Cell(Node row, string text) =>

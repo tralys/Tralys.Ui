@@ -72,7 +72,7 @@ public sealed class ReconcileTests
         {
             using (ui.Box(direction: Direction.Column))
             {
-                if (banner.Remember)
+                if (banner.On)
                     ui.Text("banner");
                 ui.Ticker(id: "single");
                 foreach (var k in order)
@@ -85,7 +85,7 @@ public sealed class ReconcileTests
         driver.Click(driver.Get("single"));
         driver.Click(driver.Get("row2"));
 
-        banner.Remember = true;
+        banner.On = true;
         order.Move(0, 2);
         driver.Settle();
 
@@ -187,12 +187,12 @@ public sealed class ReconcileTests
     [Test]
     public async Task A_helper_used_twice_keeps_both_identities()
     {
-        var first = new Model { Remember = true };
+        var first = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box())
             {
-                if (first.Remember)
+                if (first.On)
                     Counter(ui, "first");
                 Counter(ui, "second");
             }
@@ -200,7 +200,7 @@ public sealed class ReconcileTests
         driver.Click(driver.Get("second"));
         driver.Click(driver.Get("second"));
 
-        first.Remember = false;
+        first.On = false;
         driver.Settle();
 
         await Assert.That(Nodes.Texts(driver.Get("second"))).IsEquivalentTo(["2"]);
@@ -232,7 +232,7 @@ public sealed class ReconcileTests
     [Test]
     public async Task An_omitted_argument_inherits_and_a_dropped_one_resets()
     {
-        var model = new Model { Remember = true };
+        var model = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
             using (
@@ -242,8 +242,8 @@ public sealed class ReconcileTests
                 ui.Text("omitted", id: "omitted");
                 ui.Text(
                     "dropped",
-                    fontSize: model.Remember ? 48 : 0,
-                    color: model.Remember ? (Paint)Muted : default,
+                    fontSize: model.On ? 48 : 0,
+                    color: model.On ? (Paint)Muted : default,
                     id: "dropped"
                 );
             }
@@ -252,7 +252,7 @@ public sealed class ReconcileTests
         await Assert.That(driver.Get("dropped").ViewBounds.Height).IsGreaterThan(inherited);
         await Assert.That(driver.Get("dropped").Env.Color).IsEqualTo((Paint)Muted);
 
-        model.Remember = false;
+        model.On = false;
         driver.Settle();
 
         await Assert.That(driver.Get("dropped").ViewBounds.Height).IsEqualTo(inherited);
@@ -298,7 +298,7 @@ public sealed class ReconcileTests
         using var driver = UiDriver.Render(ui =>
         {
             _ = model.Count;
-            ui.Flip(value: model.Remember, onValueChange: model.SetRemember, id: "toggle");
+            ui.Flip(value: model.On, onValueChange: model.SetOn, id: "toggle");
         });
 
         model.Count++;
@@ -308,7 +308,7 @@ public sealed class ReconcileTests
         await Assert.That(driver.Stats.NodeWrites).IsEqualTo(0);
 
         driver.Click(driver.Get("toggle"));
-        await Assert.That(model.Remember).IsTrue();
+        await Assert.That(model.On).IsTrue();
     }
 
     [Test]
@@ -346,7 +346,7 @@ public sealed class ReconcileTests
         var model = new Model();
         using var driver = UiDriver.Render(ui => ui.Restless(model: model));
 
-        model.Remember = true;
+        model.On = true;
 #if DEBUG
         await Assert.That(() => driver.Frame()).Throws<InvalidOperationException>();
 #else

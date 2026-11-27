@@ -61,7 +61,7 @@ public sealed class AnimationTests
         using var driver = UiDriver.Render(ui =>
             ui.Mover(
                 target: model.Count,
-                transition: model.Remember ? new(0f, Linear, 1f) : Transition.Instant,
+                transition: model.On ? new(0f, Linear, 1f) : Transition.Instant,
                 probe: probe
             )
         );
@@ -69,7 +69,7 @@ public sealed class AnimationTests
         model.Count = 50;
         driver.Frame(0.1f);
         var jumped = probe.Value;
-        model.Remember = true;
+        model.On = true;
         model.Count = 0;
         driver.Frame(0.5f);
         driver.Frame(0.75f);
@@ -87,7 +87,7 @@ public sealed class AnimationTests
         using var driver = UiDriver.Render(ui =>
             ui.Mover(
                 target: model.Count,
-                transition: new(1f, Linear, model.Remember ? 0.5f : 0f),
+                transition: new(1f, Linear, model.On ? 0.5f : 0f),
                 probe: probe
             )
         );
@@ -95,7 +95,7 @@ public sealed class AnimationTests
         model.Count = 100;
         driver.Frame(0.1f);
         driver.Frame(0.5f);
-        model.Remember = true;
+        model.On = true;
         model.Count = 0;
         driver.Frame(0.25f);
         var takeover = probe.Value;
@@ -289,11 +289,11 @@ public sealed class AnimationTests
         var probe = new Probe();
         using var driver = UiDriver.Render(ui =>
         {
-            if (model.Remember)
+            if (model.On)
                 ui.Looper(period: 0.5f, count: 1, alternate: true, probe: probe);
         });
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame(0.1f);
         driver.Frame(0.125f);
         var forward = probe.Value;
@@ -317,11 +317,11 @@ public sealed class AnimationTests
         var probe = new Probe();
         using var driver = UiDriver.Render(ui =>
         {
-            if (model.Remember)
+            if (model.On)
                 ui.Looper(period: 1f, paused: model.Count == 1, probe: probe);
         });
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame();
         driver.Frame(0.25f);
         var running = driver.View.NeedsFrame && driver.View.IsIdle;
@@ -333,7 +333,7 @@ public sealed class AnimationTests
         var pausedNeedsFrame = driver.View.NeedsFrame;
         model.Count = 0;
         driver.Frame(0.25f);
-        model.Remember = false;
+        model.On = false;
         driver.Frame();
 
         await Assert.That(running).IsTrue();
@@ -351,7 +351,7 @@ public sealed class AnimationTests
         using var driver = UiDriver.Render(
             ui =>
             {
-                using (ui.Box(hidden: model.Remember))
+                using (ui.Box(hidden: model.On))
                     ui.BrittleLooper(model: model, probe: probe);
             },
             onFault: static _ => { }
@@ -370,10 +370,7 @@ public sealed class AnimationTests
         }
 
         driver.Frame(0.4f);
-        var hidden = RestedThenShownAgain(
-            () => model.Remember = true,
-            () => model.Remember = false
-        );
+        var hidden = RestedThenShownAgain(() => model.On = true, () => model.On = false);
         driver.Frame(0.4f);
         var faulted = RestedThenShownAgain(() => model.Count = 1, () => model.Count = 0);
 

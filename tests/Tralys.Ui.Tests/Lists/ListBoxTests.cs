@@ -434,9 +434,7 @@ public sealed class ListBoxTests
         driver.Settle();
 
         await Assert.That(empty.Y + empty.Height / 2f).IsEqualTo(60f).Within(1f);
-        await Assert
-            .That(() => driver.GetText("No members yet"))
-            .Throws<InvalidOperationException>();
+        await Assert.That(driver.Shows("No members yet")).IsFalse();
         await Assert.That(Shown(driver)).IsEquivalentTo(["a"]);
     }
 

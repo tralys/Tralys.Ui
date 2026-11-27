@@ -70,7 +70,7 @@ internal static class ScrollScenes
                     shrink: 0,
                     onClick: Callback.Of(
                         state.Clicks,
-                        Boxed.Of(i),
+                        new Boxed<int>(i),
                         static (c, b) => c.Add(b.Value)
                     ),
                     pressMode: press,

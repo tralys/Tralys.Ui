@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -16,16 +17,14 @@ public sealed class OverlayAllocationTests
             var dialog = ui.State(false);
             using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 10))
             {
-                using (
-                    ui.SpecPopover(open: popover.Value, onOpenChange: popover.Setter, content: Body)
-                )
+                using (ui.Popover(open: popover.Value, onOpenChange: popover.Setter, content: Body))
                 {
                     using (ui.Box(width: 60, height: 20, onClick: popover.Toggle(), id: "trigger"))
                     { }
                 }
                 using (ui.Box(width: 60, height: 20, onClick: dialog.Toggle(), id: "open")) { }
-                using (ui.SpecDialog(open: dialog.Value, onOpenChange: dialog.Setter))
-                    ui.SpecDialogClose();
+                using (ui.Dialog(open: dialog.Value, onOpenChange: dialog.Setter))
+                    ui.DialogClose(text: "Close");
             }
         });
         var churn = new Churn(driver.Get("trigger"), driver.Get("open"));

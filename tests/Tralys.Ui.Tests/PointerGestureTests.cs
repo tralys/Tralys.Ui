@@ -551,16 +551,16 @@ public sealed class PointerGestureTests
                 )
             )
             {
-                if (swapped.Remember)
+                if (swapped.On)
                     Hoverable(ui, log, "b", BHover);
                 Hoverable(ui, log, "a", AHover);
-                if (!swapped.Remember)
+                if (!swapped.On)
                     Hoverable(ui, log, "b", BHover);
             }
         });
 
         driver.Hover(driver.Get("a"));
-        swapped.Remember = true;
+        swapped.On = true;
         driver.Frame();
 
         await Assert.That(log.ToString()).IsEqualTo("column+ a+ a- b+");
@@ -590,7 +590,7 @@ public sealed class PointerGestureTests
                         )
                     )
                     {
-                        if (!model.Remember)
+                        if (!model.On)
                         {
                             using (
                                 ui.Box(
@@ -599,7 +599,7 @@ public sealed class PointerGestureTests
                                     align: Align.Start,
                                     onHoverChange: Callback<bool>.Of(
                                         model,
-                                        static (m, on) => m.Remember |= on
+                                        static (m, on) => m.On |= on
                                     ),
                                     id: "card"
                                 )
@@ -650,7 +650,7 @@ public sealed class PointerGestureTests
                 ui.Box(
                     width: 100,
                     height: 60,
-                    onHoverChange: Callback<bool>.Of(lifted, static (m, on) => m.Remember = on)
+                    onHoverChange: Callback<bool>.Of(lifted, static (m, on) => m.On = on)
                 )
             )
             using (
@@ -658,7 +658,7 @@ public sealed class PointerGestureTests
                     width: 100,
                     height: 60,
                     background: Color.FromRgb(5, 5, 5),
-                    transform: lifted.Remember ? Transform.Translate(0, -6) : default,
+                    transform: lifted.On ? Transform.Translate(0, -6) : default,
                     id: "card"
                 )
             ) { }

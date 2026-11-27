@@ -44,12 +44,7 @@ public sealed partial class DataTableTests
         Walk(UiDriver.RootOf(driver.Get<DataTable<Member>>()))
             .First(n => n.Kind == NodeKind.VirtualList);
 
-    static ScrollHandle Rows(UiDriver driver)
-    {
-        if (List(driver).Scroller is not { } rows)
-            throw new InvalidOperationException("The data table's rows have no scroller.");
-        return rows.Handle;
-    }
+    static ScrollHandle Rows(UiDriver driver) => driver.ScrollOf(List(driver));
 
     static string? EmptyText(UiDriver driver)
     {

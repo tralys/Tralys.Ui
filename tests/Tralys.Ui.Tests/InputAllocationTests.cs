@@ -311,8 +311,8 @@ public sealed class InputAllocationTests
             hops,
             static (d, h) =>
             {
-                var toOuter = h.moves.Tick++ % 2 == 0;
-                h.moves.Press.MoveBy(toOuter ? h.moves.By : -h.moves.By, settle: false);
+                var toOuter = h.moves.Tick % 2 == 0;
+                h.moves.Swing();
                 d.Frame();
                 if (Lit(h.inner) == toOuter || Lit(h.outer) != toOuter || !d.View.DragDropActive)
                     h.wrong.Value++;
@@ -346,7 +346,7 @@ public sealed class InputAllocationTests
             {
                 d.View.WindowFocus(false);
                 d.View.WindowFocus(true);
-                s.gate.Remember = !s.gate.Remember;
+                s.gate.On = !s.gate.On;
                 d.Click(s.button, settle: false);
                 d.Frame();
             }
@@ -358,14 +358,14 @@ public sealed class InputAllocationTests
     [Test]
     public async Task A_focused_captor_unmounted_mid_press_every_frame_is_told_it_lost_both_and_allocates_nothing()
     {
-        var shown = new Model { Remember = true };
+        var shown = new Model { On = true };
         var lost = new Lost();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column, align: Align.Start))
             using (ui.Box(width: 100, height: 40, id: "stage"))
             {
-                if (shown.Remember)
+                if (shown.On)
                     using (
                         ui.Box(
                             width: 100,
@@ -376,7 +376,7 @@ public sealed class InputAllocationTests
                                 static (Model m, ref PointerEvent e) =>
                                 {
                                     e.Capture();
-                                    m.Remember = false;
+                                    m.On = false;
                                 }
                             ),
                             onPointerCancel: Handler<PointerEvent>.Of(
@@ -402,7 +402,7 @@ public sealed class InputAllocationTests
             static (d, s) =>
             {
                 d.LongPress(s.stage, settle: false);
-                s.shown.Remember = true;
+                s.shown.On = true;
                 d.Frame();
                 s.lost.Frames++;
             }

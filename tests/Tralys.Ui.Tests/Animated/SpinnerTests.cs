@@ -33,7 +33,7 @@ public sealed class SpinnerTests
         using var driver = UiDriver.Render(
             ui =>
             {
-                using (ui.Box(direction: Direction.Column, hidden: model.Remember))
+                using (ui.Box(direction: Direction.Column, hidden: model.On))
                 {
                     ui.Spinner(id: "spinner");
                     ui.Progress(indeterminate: true, width: 100);
@@ -46,11 +46,11 @@ public sealed class SpinnerTests
         driver.Frame(2f);
         var moving = driver.View.NeedsFrame;
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame();
         driver.Frame();
         var rested = (driver.View.NeedsFrame, driver.Stats.Renders);
-        model.Remember = false;
+        model.On = false;
         driver.Frame();
         var shown = (driver.View.NeedsFrame, Turn(driver.Get("spinner")));
 

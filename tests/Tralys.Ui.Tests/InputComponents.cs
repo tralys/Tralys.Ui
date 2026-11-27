@@ -209,13 +209,7 @@ public sealed class AutoFocusProbe : Component<AutoFocusProbeProps>
                 ui.Box(width: 20, height: 20, onClick: Callback.Of(static () => { }), id: "button")
             ) { }
             using (
-                ui.Box(
-                    width: 20,
-                    height: 20,
-                    focusable: true,
-                    autoFocus: true,
-                    hidden: p.Gate.Remember
-                )
+                ui.Box(width: 20, height: 20, focusable: true, autoFocus: true, hidden: p.Gate.On)
             ) { }
         }
     }

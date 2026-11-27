@@ -423,8 +423,7 @@ public sealed partial class UiDriver : IDisposable
     /// <returns>Whether it took focus.</returns>
     public bool Focus(Node target, bool settle = true)
     {
-        var node = Acted(target);
-        var focused = View.Focus(node, FocusCause.Code, false);
+        var focused = View.Focus(Acted(target));
         if (settle)
             Settle();
         return focused;
@@ -434,6 +433,30 @@ public sealed partial class UiDriver : IDisposable
     /// what clips it above, up to its layer; for a component, its root's.</summary>
     /// <exception cref="InvalidOperationException">The target shows nothing.</exception>
     public Vector2 CentreOf(Node target) => Centre(VisibleBounds(Acted(target)));
+
+    /// <summary>The scroll of the nearest box at or above <paramref name="target"/> that scrolls, whether it was given a
+    /// handle or keeps its scroll to itself, as a component that makes its own handle does.</summary>
+    /// <exception cref="InvalidOperationException">Nothing at or above the target scrolls.</exception>
+    public ScrollHandle ScrollOf(Node target)
+    {
+        var node = Acted(target);
+        for (Node? n = node; n is not null; n = n.Parent)
+        {
+            if (n.Scroller is { } scroller)
+                return scroller.Handle;
+        }
+        throw new InvalidOperationException($"Nothing at or above {Describe(node)} scrolls.");
+    }
+
+    /// <summary>Where the anchor and caret of the editable text at <paramref name="target"/> stand, in characters.</summary>
+    /// <exception cref="InvalidOperationException">The target is no editable text.</exception>
+    public TextSelection SelectionOf(Node target)
+    {
+        var node = Acted(target);
+        return node.Payload is EditorPayload editor
+            ? editor.Selection
+            : throw new InvalidOperationException($"{Describe(node)} is no editable text.");
+    }
 
     /// <summary>What the view draws as it stands, for goldens and comparisons.</summary>
     public DrawCommandStream Draw()

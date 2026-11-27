@@ -410,7 +410,7 @@ internal readonly struct CallbackCore : IEquatable<CallbackCore>
     public bool IsEmpty => Fn is null;
 
     public bool Equals(CallbackCore other) =>
-        ReferenceEquals(Fn, other.Fn) && ReferenceEquals(A, other.A) && Value == other.Value;
+        SameFn(Fn, other.Fn) && ReferenceEquals(A, other.A) && Value == other.Value;
 
     public override bool Equals(object? obj) => obj is CallbackCore other && Equals(other);
 
@@ -418,11 +418,15 @@ internal readonly struct CallbackCore : IEquatable<CallbackCore>
 
     public int Hash(object? b) =>
         HashCode.Combine(
-            RuntimeHelpers.GetHashCode(Fn),
+            Fn is Delegate fn ? fn.GetHashCode() : RuntimeHelpers.GetHashCode(Fn),
             RuntimeHelpers.GetHashCode(A),
             RuntimeHelpers.GetHashCode(b),
             Value
         );
+
+    // Threads first running one static lambda at once can each get a delegate of their own from its cache.
+    static bool SameFn(object? a, object? b) =>
+        ReferenceEquals(a, b) || a is Delegate fa && b is Delegate fb && fa.Equals(fb);
 }
 
 [FramePath]

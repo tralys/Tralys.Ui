@@ -148,15 +148,7 @@ internal static class Sliders
 
     public static Node Fill(UiDriver driver) => Kid(Track(driver), 1);
 
-    public static List<Node> Kids(Node node)
-    {
-        var kids = new List<Node>();
-        foreach (var child in node.Children)
-            kids.Add(child);
-        return kids;
-    }
-
-    public static Node Kid(Node node, int index) => Kids(node)[index];
+    public static Node Kid(Node node, int index) => Kids.Of(node)[index];
 
     public static float Value(UiDriver driver) => driver.Get<Slider>().Props<SliderProps>().Value;
 
@@ -267,7 +259,7 @@ internal static class Suggests
         !Nodes.Find(driver.Get<SuggestionRows>(), NodeKind.Box).Placement.Collapsed;
 
     public static Node Row(UiDriver driver, int index) =>
-        Sliders.Kids(Nodes.Find(driver.All<SuggestionRow>()[index], NodeKind.Box))[^1];
+        Kids.Of(Nodes.Find(driver.All<SuggestionRow>()[index], NodeKind.Box))[^1];
 
     public static string? Lit(UiDriver driver)
     {
@@ -284,8 +276,7 @@ internal static class Suggests
 
     public static (int Anchor, int Caret) Selection(UiDriver driver)
     {
-        if (Text(driver).Payload is not EditorPayload editor)
-            throw new InvalidOperationException("The field holds no editor.");
-        return (editor.Selection.Anchor, editor.Selection.Caret);
+        var selection = driver.SelectionOf(Text(driver));
+        return (selection.Anchor, selection.Caret);
     }
 }

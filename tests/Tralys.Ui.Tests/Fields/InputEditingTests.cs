@@ -474,7 +474,7 @@ public sealed class InputEditingTests
         using var driver = UiDriver.Render(ui =>
         {
             ui.Input(text: entry.Text, readOnly: readOnly, masked: masked, width: 200);
-            ui.EditCommands(probe: probe);
+            ui.CommandReader(probe: probe);
         });
         driver.CaretAt(0);
         var fresh = probe.Can;
@@ -735,13 +735,13 @@ internal sealed class EditProbe
     }
 }
 
-internal readonly record struct EditCommandsProps
+internal readonly record struct CommandReaderProps
 {
     public required EditProbe Probe { get; init; }
 }
 
 /// <summary>Reads the view's edit commands into its probe as it renders.</summary>
-internal sealed class EditCommands : Component<EditCommandsProps>
+internal sealed class CommandReader : Component<CommandReaderProps>
 {
-    protected override void Render(Ui ui, in EditCommandsProps p) => p.Probe.Read(ui);
+    protected override void Render(Ui ui, in CommandReaderProps p) => p.Probe.Read(ui);
 }

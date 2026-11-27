@@ -9,12 +9,12 @@ public sealed class EnvironmentTests
     [Test]
     public async Task An_inherited_disabled_state_and_a_forced_input_state_reach_the_component()
     {
-        var gate = new Model { Remember = true };
+        var gate = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column))
             {
-                using (ui.Box(disabled: gate.Remember))
+                using (ui.Box(disabled: gate.On))
                     ui.StateProbe(name: "disabled", id: "disabled");
                 using (ui.Box(forceStates: InputStates.Pressed))
                     ui.StateProbe(name: "pressed", id: "pressed");
@@ -24,7 +24,7 @@ public sealed class EnvironmentTests
         await Assert.That(Seen(driver, "disabled")).IsEqualTo((true, false));
         await Assert.That(Seen(driver, "pressed")).IsEqualTo((false, true));
 
-        gate.Remember = false;
+        gate.On = false;
         driver.Settle();
 
         await Assert.That(Seen(driver, "disabled")).IsEqualTo((false, false));
@@ -95,7 +95,7 @@ public sealed class EnvironmentTests
         {
             using (ui.Box(direction: Direction.Column))
             {
-                using (ui.Box(hidden: gate.Remember))
+                using (ui.Box(hidden: gate.On))
                 using (ui.Box())
                     ui.ShownProbe(name: "under");
                 ui.ShownProbe(name: "own", collapsed: gate.Count == 1);
@@ -105,14 +105,14 @@ public sealed class EnvironmentTests
             .That((ShownProbe.Last("under"), ShownProbe.Last("own")))
             .IsEqualTo((true, true));
 
-        gate.Remember = true;
+        gate.On = true;
         gate.Count = 1;
         driver.Settle();
         await Assert
             .That((ShownProbe.Last("under"), ShownProbe.Last("own")))
             .IsEqualTo((false, false));
 
-        gate.Remember = false;
+        gate.On = false;
         gate.Count = 0;
         driver.Settle();
         await Assert

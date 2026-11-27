@@ -16,7 +16,7 @@ public sealed partial class Model : ObservableObject
     public partial int Count { get; set; }
 
     [ObservableProperty]
-    public partial bool Remember { get; set; }
+    public partial bool On { get; set; }
 }
 
 public readonly record struct LabelProps
@@ -58,13 +58,13 @@ public sealed class Ticker : Component<TickerProps>
     }
 }
 
-/// <summary>Holds what a <see cref="Kept"/> made last, past its unmount.</summary>
+/// <summary>Holds what a <see cref="Giver"/> made last, past its unmount.</summary>
 public sealed class Keeper
 {
     public Callback Callback;
 }
 
-public readonly record struct KeptProps
+public readonly record struct GiverProps
 {
     public required string Name { get; init; }
 
@@ -74,9 +74,9 @@ public readonly record struct KeptProps
 }
 
 /// <summary>Hands its keeper a callback on its own host that logs its name.</summary>
-public sealed class Kept : Component<KeptProps>
+public sealed class Giver : Component<GiverProps>
 {
-    protected override void Render(Ui ui, in KeptProps p) =>
+    protected override void Render(Ui ui, in GiverProps p) =>
         p.Keeper.Callback = Callback.Of(ui.Self(p), static h => h.Props.Log.Add(h.Props.Name));
 }
 
@@ -110,13 +110,13 @@ public readonly record struct RestlessProps
     public required Model Model { get; init; }
 }
 
-/// <summary>While its model remembers, writes its own state as it renders, so it renders again, up to 100 times.</summary>
+/// <summary>While its model is on, writes its own state as it renders, so it renders again, up to 100 times.</summary>
 public sealed class Restless : Component<RestlessProps>
 {
     protected override void Render(Ui ui, in RestlessProps p)
     {
         var renders = ui.State(0);
-        if (p.Model.Remember && renders.Peek < 100)
+        if (p.Model.On && renders.Peek < 100)
             renders.Value = renders.Peek + 1;
         using (ui.Box(width: 10, height: 10)) { }
     }

@@ -45,7 +45,7 @@ public sealed class ToastTests
         var model = new Model();
         using var driver = UiDriver.Render(ui =>
         {
-            if (model.Remember)
+            if (model.On)
                 using (ui.Toaster())
                     for (var i = 0; i < toasts.Count; i++)
                         ui.Toast(
@@ -56,7 +56,7 @@ public sealed class ToastTests
         });
 
         driver.Frame(10f);
-        model.Remember = true;
+        model.On = true;
         driver.Frame();
         driver.Frame(3.84f);
         var showing = (toasts.Count, Toast(driver, "Saved").Exiting);

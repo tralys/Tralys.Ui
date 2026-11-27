@@ -212,7 +212,7 @@ public sealed class FocusNavigationTests
                         height: 20,
                         focusable: true,
                         autoFocus: true,
-                        hidden: gate.Remember,
+                        hidden: gate.On,
                         id: "auto"
                     )
                 ) { }
@@ -221,9 +221,9 @@ public sealed class FocusNavigationTests
         var first = driver.Focused?.Id;
         driver.Click(driver.Get("other"));
 
-        gate.Remember = true;
+        gate.On = true;
         driver.Rerender();
-        gate.Remember = false;
+        gate.On = false;
         driver.Rerender();
 
         await Assert.That(first).IsEqualTo("auto");
@@ -302,7 +302,7 @@ public sealed class FocusNavigationTests
         {
             using (Told(ui, log, "form", FormTold, 100))
             {
-                if (!gone.Remember)
+                if (!gone.On)
                 {
                     using (Told(ui, log, "group", GroupTold, 60))
                     using (Told(ui, log, "field", FieldTold, 20)) { }
@@ -312,7 +312,7 @@ public sealed class FocusNavigationTests
         driver.Focus(driver.Get("field"));
         log.Items.Clear();
 
-        gone.Remember = true;
+        gone.On = true;
         driver.Settle();
 
         await Assert.That(log.ToString()).IsEqualTo("field- form+");

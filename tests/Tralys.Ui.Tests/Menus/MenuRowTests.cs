@@ -73,7 +73,7 @@ public sealed class MenuRowTests
         using var driver = UiDriver.Render(
             ui =>
             {
-                using (ui.SpecDialog(open: true))
+                using (ui.Dialog(open: true))
                 using (ui.Box(direction: Direction.Column, align: Align.Start))
                 {
                     ui.Input(text: board.Field, id: "field");

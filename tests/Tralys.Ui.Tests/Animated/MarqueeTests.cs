@@ -81,13 +81,13 @@ public sealed class MarqueeTests
         var driver = UiDriver.Render(
             ui =>
             {
-                if (model.Remember)
+                if (model.On)
                     using (ui.Marquee(width: 100, id: "marquee"))
                     using (ui.Box(width: model.Count, height: 10, id: "child")) { }
             },
             scale: scale
         );
-        model.Remember = true;
+        model.On = true;
         driver.Frame(0f);
         driver.Frame(0f);
         return driver;

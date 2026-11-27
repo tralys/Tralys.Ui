@@ -107,13 +107,13 @@ public sealed class KeyRoutingTests
         {
             using (ui.Box(direction: Direction.Column, align: Align.Start))
             {
-                ui.Action(UiAction.Confirm, command.With(model.Remember ? null : model.Name));
+                ui.Action(UiAction.Confirm, command.With(model.On ? null : model.Name));
                 ui.ActionBarProbe();
             }
         });
         var shown = driver.GetText("on");
 
-        model.Remember = true;
+        model.On = true;
         driver.Settle();
         var refused = driver.GetText("off");
         driver.Press(Key.Enter);
@@ -189,13 +189,13 @@ public sealed class KeyRoutingTests
     public async Task Only_the_newest_active_scope_runs_actions_and_only_for_keys_passed_on()
     {
         var log = new Log();
-        var over = new Model { Remember = true };
+        var over = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column, align: Align.Start))
             {
                 ui.Screen(name: "base", log: log, active: true);
-                ui.Screen(name: "over", log: log, active: over.Remember);
+                ui.Screen(name: "over", log: log, active: over.On);
                 using (
                     ui.Box(
                         width: 20,
@@ -216,7 +216,7 @@ public sealed class KeyRoutingTests
         });
 
         driver.Press(Key.Enter);
-        over.Remember = false;
+        over.On = false;
         driver.Rerender();
         driver.Press(Key.Enter);
         driver.Click(driver.Get("field"));

@@ -335,9 +335,9 @@ public sealed class GroupedListTests
 
         driver.Click(Of(driver, "one"));
 
-        await Assert.That(Of(driver, "outer")).IsNotNull();
-        await Assert.That(() => driver.GetText("a1")).Throws<InvalidOperationException>();
+        Of(driver, "outer");
         driver.GetText("b1");
+        await Assert.That(driver.Shows("a1")).IsFalse();
     }
 
     [Test]
@@ -375,11 +375,12 @@ public sealed class GroupedListTests
             new Size(400, 400)
         );
         driver.Wheel(List(driver), new Vector2(0, -3));
-        var offset = OffsetOf(driver);
+        var scroll = driver.ScrollOf(List(driver));
+        var offset = scroll.Offset.Y;
 
         Refill(rows, "s");
         driver.Settle();
-        var kept = OffsetOf(driver);
+        var kept = scroll.Offset.Y;
         var refilled = Shown(driver);
         rows.Clear();
         driver.Settle();
@@ -534,13 +535,6 @@ public sealed class GroupedListTests
                 return MathF.Round(MathF.Asin(Math.Clamp(sin, -1f, 1f)) * 180f / MathF.PI);
         }
         throw new InvalidOperationException("No chevron.");
-    }
-
-    static float OffsetOf(UiDriver driver)
-    {
-        if (List(driver).Scroller is not { } scroller)
-            throw new InvalidOperationException("The list has no scroller.");
-        return scroller.Offset.Y;
     }
 
     static HashSet<Node> RowNodes(UiDriver driver) => [.. AllRows(driver)];

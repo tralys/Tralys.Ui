@@ -57,6 +57,33 @@ public sealed class UiDriverTests
     }
 
     [Test]
+    public async Task A_focus_from_the_driver_hands_a_throwing_focus_handler_to_on_fault()
+    {
+        var faults = new List<Exception>();
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (
+                    ui.Box(
+                        width: 40,
+                        height: 40,
+                        focusable: true,
+                        onFocusChange: Callback<FocusChange>.Of(static _ =>
+                            throw new InvalidOperationException()
+                        ),
+                        id: "target"
+                    )
+                ) { }
+            },
+            onFault: faults.Add
+        );
+
+        driver.Focus(driver.Get("target"));
+
+        await Assert.That(faults.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_driver_given_the_apps_fonts_lays_its_text_out_and_draws_it_in_them()
     {
         using var fonts = new FontCollection();
@@ -67,9 +94,12 @@ public sealed class UiDriverTests
                 )
             )
             .IsNotNull();
-        var face = new byte[stream.Length];
-        stream.ReadExactly(face);
-        using var text = new TextServices(fonts, fonts.Add(face), new Texels(), atlasPageSize: 512);
+        using var text = new TextServices(
+            fonts,
+            fonts.Add(stream),
+            new Texels(),
+            atlasPageSize: 512
+        );
 
         using var driver = UiDriver.Render(static ui => ui.Text("Hello"), text: text);
 

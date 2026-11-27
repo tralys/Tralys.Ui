@@ -237,7 +237,7 @@ public sealed class ListTests
         driver.Settle();
 
         await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("list"));
-        await Assert.That(() => driver.Get("line 1")).Throws<InvalidOperationException>();
+        await Assert.That(driver.Has("line 1")).IsFalse();
     }
 
     [Test]
@@ -649,7 +649,7 @@ public sealed class ListTests
         lines.Add(new Line { Id = 1, Name = "line 1" });
         driver.Settle();
 
-        await Assert.That(() => driver.Get("empty")).Throws<InvalidOperationException>();
+        await Assert.That(driver.Has("empty")).IsFalse();
         await Assert.That(driver.Get("line 1").ViewBounds.Y).IsEqualTo(10f);
     }
 
@@ -777,7 +777,7 @@ public sealed class ListTests
                             swap,
                             static (ui, s, _, _) =>
                             {
-                                if (s.Remember)
+                                if (s.On)
                                     using (ui.Box(width: 50, height: 20, key: 1)) { }
                                 else
                                     using (ui.Box(width: 50, height: 20, key: 2)) { }
@@ -792,7 +792,7 @@ public sealed class ListTests
         collapsed = true;
         driver.Rerender();
 
-        swap.Remember = true;
+        swap.On = true;
         driver.Frame();
         later.Add("c");
         driver.Frame();
@@ -1099,11 +1099,11 @@ public sealed class ListTests
     public async Task A_list_out_of_the_view_listens_to_nothing_and_shown_again_shows_what_changed_meanwhile()
     {
         var items = new CountedLines(Line.Many(1));
-        var shown = new Model { Remember = true };
+        var shown = new Model { On = true };
         using var driver = UiDriver.Render(
             ui =>
             {
-                if (shown.Remember)
+                if (shown.On)
                     ui.VirtualList(
                         items: items,
                         itemKey: Line.ById,
@@ -1116,11 +1116,11 @@ public sealed class ListTests
         );
         var listening = items.Listeners;
 
-        shown.Remember = false;
+        shown.On = false;
         driver.Settle();
         var away = items.Listeners;
         items.Lines.Add(new Line { Id = 1, Name = "line 1" });
-        shown.Remember = true;
+        shown.On = true;
         driver.Settle();
 
         await Assert.That((listening, away)).IsEqualTo((1, 0));
@@ -1410,7 +1410,7 @@ public sealed class ListTests
         await Assert.That(driver.Focused).IsSameReferenceAs(fiftyTwo);
         await Assert.That(driver.Get("line 52")).IsSameReferenceAs(fiftyTwo);
         await Assert.That(fiftyTwo.ViewBounds.Bottom).IsLessThanOrEqualTo(0f);
-        await Assert.That(() => driver.Get("line 2")).Throws<InvalidOperationException>();
+        await Assert.That(driver.Has("line 2")).IsFalse();
     }
 
     [Test]

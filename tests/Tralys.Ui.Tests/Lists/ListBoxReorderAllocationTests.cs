@@ -81,7 +81,7 @@ public sealed class ListBoxReorderAllocationTests
         var frame = await Assert.That(List(driver).Parent).IsNotNull();
         var list = frame.ViewBounds;
         var inside = new Vector2(row.Right - 1, row.Y + row.Height / 2);
-        var path = new Path(inside, new Vector2(list.Right + 1, inside.Y));
+        var path = (Inside: inside, Out: new Vector2(list.Right + 1, inside.Y));
 
         var bytes = driver.WorstFrameBytes(
             path,
@@ -100,11 +100,5 @@ public sealed class ListBoxReorderAllocationTests
     {
         public readonly ObservableList<string> Words = words;
         public int Tick;
-    }
-
-    sealed class Path(Vector2 inside, Vector2 outside)
-    {
-        public readonly Vector2 Inside = inside;
-        public readonly Vector2 Out = outside;
     }
 }

@@ -79,11 +79,11 @@ public sealed class RichTextTests
             using (ui.Text(id: "text"))
             {
                 ui.Span("Read the ");
-                Word(ui, model.Remember, clicks);
+                Word(ui, model.On, clicks);
             }
         });
 
-        model.Remember = true;
+        model.On = true;
         driver.Settle();
         var fill = TextOf(driver.Get("text")).Buffer.Runs[^1].Style.Fill;
         driver.Click(driver.Get("word"));
@@ -261,16 +261,16 @@ public sealed class RichTextTests
             using (ui.Text())
             {
                 ui.Span(model.Name);
-                ui.Link("docs", disabled: model.Remember, id: "link");
+                ui.Link("docs", disabled: model.On, id: "link");
             }
         });
         driver.Hover(driver.Get("link"));
         var hand = driver.Cursor;
 
-        model.Remember = true;
+        model.On = true;
         driver.Settle();
         var disabled = driver.Cursor;
-        model.Remember = false;
+        model.On = false;
         model.Name = "Read the whole manual first, then the ";
         driver.Settle();
         var movedOff = LinkHovered(driver);
@@ -300,7 +300,7 @@ public sealed class RichTextTests
                     direction: Direction.Column,
                     align: Align.Start,
                     fontSize: 16,
-                    letterSpacing: model.Remember ? 0.5f : null
+                    letterSpacing: model.On ? 0.5f : null
                 )
             )
             {
@@ -315,7 +315,7 @@ public sealed class RichTextTests
         var plain = driver.Get("plain").Bounds.Width;
         var spans = driver.Get("spans").Bounds.Width;
 
-        model.Remember = true;
+        model.On = true;
         driver.Settle();
 
         await Assert.That(driver.Get("plain").Bounds.Width - plain).IsEqualTo(16f).Within(0.01f);
@@ -330,17 +330,17 @@ public sealed class RichTextTests
         {
             using (ui.Box(direction: Direction.Column, align: Align.Start))
             {
-                ui.Text("WW", underline: model.Remember);
+                ui.Text("WW", underline: model.On);
                 using (ui.Text())
                 {
                     ui.Span("plain ");
-                    ui.Span("WW", underline: model.Remember);
+                    ui.Span("WW", underline: model.On);
                 }
             }
         });
         var before = Underlines(driver);
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame();
 
         await Assert.That(driver.Stats.Layouts).IsEqualTo(0);

@@ -226,8 +226,7 @@ public sealed class SliderTests
                 ])
         );
         float Lit() => Sliders.Kid(Sliders.Thumb(driver), 1).Visual.Opacity ?? 1f;
-        bool Ringed() =>
-            Sliders.Kids(Sliders.Root(driver)).Any(static c => c.Layout.Border.Left > 0f);
+        bool Ringed() => Kids.Of(Sliders.Root(driver)).Any(static c => c.Layout.Border.Left > 0f);
 
         var resting = Lit();
         driver.Focus(driver.Get("before"));

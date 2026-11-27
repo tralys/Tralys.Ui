@@ -25,6 +25,20 @@ public sealed class ThreadingTests
     }
 
     [Test]
+    public async Task Two_delegates_of_one_function_make_equal_callbacks_as_threads_first_running_one_lambda_at_once_get()
+    {
+        var counter = new Counter();
+        var first = Callback.Of(counter, new Action<Counter>(Bump));
+        var second = Callback.Of(counter, new Action<Counter>(Bump));
+
+        await Assert
+            .That((first == second, first.GetHashCode() == second.GetHashCode()))
+            .IsEqualTo((true, true));
+    }
+
+    static void Bump(Counter counter) => counter.Value++;
+
+    [Test]
     public async Task Changing_an_observed_list_from_another_thread_throws()
     {
         var items = new ObservableList<int> { 1 };

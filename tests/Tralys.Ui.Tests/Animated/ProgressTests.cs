@@ -56,11 +56,11 @@ public sealed class ProgressTests
     {
         var model = new Model { Count = 60 };
         using var driver = UiDriver.Render(ui =>
-            ui.Progress(value: model.Count, indeterminate: model.Remember, width: 200, id: "bar")
+            ui.Progress(value: model.Count, indeterminate: model.On, width: 200, id: "bar")
         );
         var progress = AnimatedLooks.Hex(Themes.Dark.Color(ColorToken.BgProgress));
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame();
         var start = Segment(driver);
         var fills = HasFill(driver);
@@ -70,7 +70,7 @@ public sealed class ProgressTests
         var leaving = Segment(driver);
         driver.Frame(0.02f);
         var again = Segment(driver);
-        model.Remember = false;
+        model.On = false;
         driver.Frame();
         var settled = (HasFill(driver), Fill(driver).Bounds.Width, driver.View.NeedsFrame);
 

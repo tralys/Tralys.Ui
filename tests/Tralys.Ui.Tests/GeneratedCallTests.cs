@@ -20,13 +20,13 @@ public sealed class GeneratedCallTests
     [Test]
     public async Task A_disabled_prop_disables_the_component_until_it_is_dropped()
     {
-        var model = new Model { Remember = true };
+        var model = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
-            ui.Pick(value: "a", disabled: model.Remember, id: "pick")
+            ui.Pick(value: "a", disabled: model.On, id: "pick")
         );
         await Assert.That(driver.Get("pick").States).IsEqualTo(InputStates.Disabled);
 
-        model.Remember = false;
+        model.On = false;
         driver.Settle();
 
         await Assert.That(driver.Get("pick").States).IsEqualTo(InputStates.None);

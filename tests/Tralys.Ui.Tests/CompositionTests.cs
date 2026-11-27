@@ -14,9 +14,9 @@ public sealed class CompositionTests
         using var driver = UiDriver.Render(ui =>
         {
             if (model.Count == 0)
-                ui.Kept(name: "first", log: log, keeper: first);
+                ui.Giver(name: "first", log: log, keeper: first);
             else if (model.Count == 2)
-                ui.Kept(name: "second", log: log, keeper: second);
+                ui.Giver(name: "second", log: log, keeper: second);
         });
         model.Count = 1;
         driver.Settle();
@@ -50,7 +50,7 @@ public sealed class CompositionTests
     {
         using var driver = UiDriver.Render(ui =>
         {
-            using (ui.Disclosure(id: "panel"))
+            using (ui.Foldout(id: "panel"))
                 ui.Text("inside");
         });
         await Assert.That(Texts(driver.Root, "inside")).IsEqualTo(0);
@@ -83,16 +83,16 @@ public sealed class CompositionTests
     public async Task Effects_run_after_layout_children_first_and_unmount_disposes_what_was_remembered()
     {
         var log = EffectParent.NewLog();
-        var shown = new Model { Remember = true };
+        var shown = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
-            if (shown.Remember)
+            if (shown.On)
                 ui.EffectParent(log: log);
         });
 
         await Assert.That(string.Join(", ", log.Lines)).IsEqualTo("child 10x10, parent 30x20");
 
-        shown.Remember = false;
+        shown.On = false;
         driver.Settle();
 
         await Assert
@@ -219,16 +219,16 @@ public sealed class CompositionTests
     }
 }
 
-public readonly record struct DisclosureProps
+public readonly record struct FoldoutProps
 {
     public int Tag { get; init; }
 }
 
 /// <summary>Shows its caller's children only while its own state says it's open.</summary>
 [Children]
-public sealed class Disclosure : Component<DisclosureProps>
+public sealed class Foldout : Component<FoldoutProps>
 {
-    protected override void Render(Ui ui, in DisclosureProps p)
+    protected override void Render(Ui ui, in FoldoutProps p)
     {
         var open = ui.State(false);
         using (ui.Box(direction: Direction.Column, width: 100, height: 40, onClick: open.Toggle()))

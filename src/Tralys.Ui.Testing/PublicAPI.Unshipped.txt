@@ -37,6 +37,8 @@ Tralys.Ui.Testing.UiDriver.CentreOf(Tralys.Ui.Node! target) -> System.Numerics.V
 Tralys.Ui.Testing.UiDriver.Drag(System.Numerics.Vector2 from, System.Numerics.Vector2 by, Tralys.Ui.PointerKind kind = Tralys.Ui.PointerKind.Mouse, bool settle = true) -> void
 Tralys.Ui.Testing.UiDriver.Draw() -> Tralys.Ui.DrawCommandStream!
 Tralys.Ui.Testing.UiDriver.Has(string! id) -> bool
+Tralys.Ui.Testing.UiDriver.ScrollOf(Tralys.Ui.Node! target) -> Tralys.Ui.ScrollHandle
+Tralys.Ui.Testing.UiDriver.SelectionOf(Tralys.Ui.Node! target) -> Tralys.Ui.TextSelection
 Tralys.Ui.Testing.UiDriver.Shows(string! text) -> bool
 static Tralys.Ui.Testing.NodeQueries.Above(this Tralys.Ui.Node! node, System.Func<Tralys.Ui.Node!, bool>! match) -> Tralys.Ui.Node?
 static Tralys.Ui.Testing.NodeQueries.All(this Tralys.Ui.Node! within, System.Func<Tralys.Ui.Node!, bool>! match) -> System.Collections.Generic.IReadOnlyList<Tralys.Ui.Node!>!

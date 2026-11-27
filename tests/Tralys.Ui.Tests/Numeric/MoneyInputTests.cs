@@ -17,29 +17,13 @@ public sealed class MoneyInputTests
                 ui.MoneyInput(value: o.Shown, onValueChange: o.Set, width: 200, id: "field")
         );
 
-        void Retype(string text, bool paste = false)
-        {
-            driver.Focus(driver.TextOf());
-            driver.Press(Key.A, ModifierKeys.Control);
-            if (paste)
-            {
-                driver.Clipboard = text;
-                driver.Press(Key.V, ModifierKeys.Control);
-            }
-            else if (text.Length == 0)
-                driver.Press(Key.BackSpace);
-            else
-                driver.Type(text);
-            driver.Tab();
-        }
-
-        Retype("-1234");
+        driver.Retype("-1234", Key.Tab);
         var unsigned = driver.Shown();
-        Retype("x");
+        driver.Retype("x", Key.Tab);
         var kept = driver.Shown();
-        Retype(Grouped(5678), paste: true);
-        Retype("-9223372036854775808");
-        Retype("");
+        driver.Retype(Grouped(5678), Key.Tab, paste: true);
+        driver.Retype("-9223372036854775808", Key.Tab);
+        driver.Retype("", Key.Tab);
         var emptied = driver.Shown();
         owner.Value.Value = 9876543;
         driver.Settle();

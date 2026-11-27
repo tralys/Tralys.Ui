@@ -38,12 +38,12 @@ public sealed class SpriteTests
             using (ui.Box(align: Align.Start))
             {
                 ui.Image(Sheet, sprite: new Sprite(Frame, 2, 3));
-                if (model.Remember)
+                if (model.On)
                     ui.Image(Sheet, sprite: new Sprite(Frame, 2, 3));
             }
         });
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame(0.03f);
         driver.Frame(0.04f);
 
@@ -53,16 +53,16 @@ public sealed class SpriteTests
     [Test]
     public async Task A_collapsed_sprite_holds_its_frame_asking_for_no_frames_and_plays_again_once_shown()
     {
-        var model = new Model { Remember = true };
+        var model = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
-            using (ui.Box(align: Align.Start, collapsed: model.Remember))
+            using (ui.Box(align: Align.Start, collapsed: model.On))
                 ui.Image(Sheet, sprite: new Sprite(Frame, 2, 3));
         });
 
         driver.Frame(0.2f);
         var held = (driver.View.NeedsFrame, driver.Stats.Paints, driver.Stats.DrawListRebuilt);
-        model.Remember = false;
+        model.On = false;
         driver.Frame();
 
         await Assert.That(held).IsEqualTo((false, 0, false));
@@ -76,16 +76,16 @@ public sealed class SpriteTests
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(align: Align.Start))
-                ui.Image(Sheet, sprite: new Sprite(Frame, 2, 3, Paused: model.Remember));
+                ui.Image(Sheet, sprite: new Sprite(Frame, 2, 3, Paused: model.On));
         });
         driver.Frame(0.1f);
 
-        model.Remember = true;
+        model.On = true;
         driver.Frame(0.1f);
         var paused = Shown(driver)[0];
         driver.Frame(0.2f);
         var held = Shown(driver)[0];
-        model.Remember = false;
+        model.On = false;
         driver.Frame(0.01f);
 
         await Assert.That(paused).IsNotEqualTo("0,0");

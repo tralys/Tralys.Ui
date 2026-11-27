@@ -151,7 +151,7 @@ public sealed class ScrollTests
     [Test]
     public async Task A_container_handed_no_handle_after_one_lets_it_go_and_scrolls_by_its_own()
     {
-        var model = new Model { Remember = true };
+        var model = new Model { On = true };
         var state = new ScrollState();
         using var driver = UiDriver.Render(
             ui =>
@@ -162,7 +162,7 @@ public sealed class ScrollTests
                     ui.Box(
                         direction: Direction.Column,
                         overflow: Overflow.ScrollY,
-                        scroll: model.Remember ? given : default,
+                        scroll: model.On ? given : default,
                         height: 100,
                         id: "box"
                     )
@@ -172,7 +172,7 @@ public sealed class ScrollTests
             View
         );
 
-        model.Remember = false;
+        model.On = false;
         driver.Settle();
         await Assert.That(state.Handle.IsNone).IsFalse();
         state.Handle.ScrollTo(null, 50);

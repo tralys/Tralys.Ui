@@ -379,16 +379,14 @@ public sealed class ListBoxGridTests
         );
         shelf.Filter(static _ => false);
         driver.Settle();
-        var empty = (driver.GetText("Nothing in this category") is not null, range[^1]);
+        var empty = (driver.Shows("Nothing in this category"), range[^1]);
         shelf.Filter(null);
         driver.Settle();
 
         await Assert.That(extent).IsEqualTo(80f * 60f);
         await Assert.That(filtered).IsEqualTo((12f * 60f, 12f * 60f - 200f, 60f));
         await Assert.That(empty).IsEqualTo((true, new ItemRange(0, -1)));
-        await Assert
-            .That(() => driver.GetText("Nothing in this category"))
-            .Throws<InvalidOperationException>();
+        await Assert.That(driver.Shows("Nothing in this category")).IsFalse();
     }
 
     [Test]

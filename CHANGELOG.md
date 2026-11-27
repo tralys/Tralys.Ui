@@ -49,6 +49,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Testing queries: `UiDriver.Has(id)` and `UiDriver.Shows(text)`, which don't throw; `UiDriver.RootOf(node)`, the node
   a component lays out as; `UiDriver.CentreOf(node)`; and `All`, `Single`, `Any` and `Above` on a `Node`, over it and
   the nodes under it, or the nodes above it. `UiDriver.Drag(from, by)` drags from a point and allocates nothing.
+- `UiDriver.ScrollOf(node)`: the scroll of the nearest box at or above a node that scrolls, including one a component
+  keeps to itself; `UiDriver.SelectionOf(node)`: an editable text's anchor and caret.
 - `HeadlessRecorder` and `TestHost` in Tralys.Ui.Testing: a draw list no renderer submits and a window nothing shows,
   for a test or tool that runs a view of its own. `Inspector` is an `IRenderedView`, so either records it.
 - `UiView.HasWork`, whether an update would change anything, which a host settles a view by.
@@ -213,6 +215,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Docking: saving or loading a layout, or changing the dock, inside a render made the render follow the dock's element
   list and its floating windows' bounds.
 - TRL3023 and TRL3024 held a packable library that can't reach the user-code seam to rules it couldn't meet.
+- A callback or slot whose function two threads first ran at once could read as changed on its next render, which
+  rendered again what took it: a `MultiSelect` opened on one of two UI threads could leave its first row unfocused.
+- `UiDriver.Focus` ran focus handlers with no fault sink, so a throwing one escaped the driver instead of reaching
+  `OnFault`.
 
 ## [0.2.0] - 2026-11-24
 

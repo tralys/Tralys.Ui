@@ -94,16 +94,28 @@ internal static class Fields
 
     public static (int Anchor, int Caret) Selection(this UiDriver driver, string? id = null)
     {
-        if (driver.TextOf(id).Payload is not EditorPayload editor)
-            throw new InvalidOperationException("The field holds no editor.");
-        return (editor.Selection.Anchor, editor.Selection.Caret);
+        var selection = driver.SelectionOf(driver.TextOf(id));
+        return (selection.Anchor, selection.Caret);
     }
 
-    public static void Retype(this UiDriver driver, string text, Key? commit = null)
+    public static void Retype(
+        this UiDriver driver,
+        string text,
+        Key? commit = null,
+        bool paste = false
+    )
     {
         driver.Focus(driver.TextOf());
         driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type(text);
+        if (paste)
+        {
+            driver.Clipboard = text;
+            driver.Press(Key.V, ModifierKeys.Control);
+        }
+        else if (text.Length == 0)
+            driver.Press(Key.BackSpace);
+        else
+            driver.Type(text);
         if (commit is { } key)
             driver.Press(key);
     }

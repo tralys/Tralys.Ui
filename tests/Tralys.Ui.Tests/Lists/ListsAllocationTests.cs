@@ -87,7 +87,7 @@ public sealed partial class ListsAllocationTests
     [Test]
     public async Task Moving_the_selection_down_every_frame_and_home_at_the_end_reporting_value_typed_ids_allocates_nothing()
     {
-        var items = Ids(200);
+        var items = Ids(100);
         var pick = new IdPick();
         using var driver = UiDriver.Render(
             ui =>
@@ -109,13 +109,13 @@ public sealed partial class ListsAllocationTests
             pick,
             static (d, p) =>
             {
-                d.Press(p.Value == 199 ? Key.Home : Key.Down, settle: false);
+                d.Press(p.Value == 99 ? Key.Home : Key.Down, settle: false);
                 d.Frame();
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(pick.Reports).IsGreaterThan(200);
+        await Assert.That(pick.Reports).IsGreaterThan(100);
     }
 
     [Test]

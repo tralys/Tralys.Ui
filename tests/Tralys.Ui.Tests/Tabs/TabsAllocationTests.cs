@@ -143,7 +143,8 @@ public sealed class TabsAllocationTests
             }
         );
         seams.Add(TabBoard.Seams(driver));
-        press.MoveBy(moves.Tick % 2 == 0 ? moves.By : -moves.By);
+        moves.Swing();
+        driver.Settle();
         seams.Add(TabBoard.Seams(driver));
 
         await Assert.That(bytes).IsEqualTo(0L);

@@ -50,7 +50,7 @@ public sealed class AnimationAllocationTests
                 );
                 ui.Looper(period: 0.5f, probe: probe);
                 ui.Looper(period: 0.25f, count: 2, alternate: true, probe: probe, key: model.Count);
-                ui.Switch(value: model.Remember, onValueChange: model.SetRemember, label: "Auto");
+                ui.Switch(value: model.On, onValueChange: model.SetOn, label: "Auto");
             }
         });
         var state = new Ticks(model, driver.Get<Switch>());

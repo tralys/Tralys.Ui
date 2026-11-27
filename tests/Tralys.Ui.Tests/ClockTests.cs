@@ -11,12 +11,12 @@ public sealed class ClockTests
     {
         var india = TimeZoneInfo.CreateCustomTimeZone("Test India", IndiaOffset, "India", "India");
         var clock = new ManualClock(new DateTimeOffset(2026, 3, 1, 10, 20, 0, IndiaOffset), india);
-        var model = new Model { Remember = true };
+        var model = new Model { On = true };
         var probe = new ClockProbe();
         using var driver = UiDriver.Render(
             ui =>
             {
-                if (model.Remember)
+                if (model.On)
                     ui.ClockFace(granularity: TimeSpan.FromHours(1), probe: probe);
             },
             context: c => c.Time = clock
@@ -30,7 +30,7 @@ public sealed class ClockTests
         var asks = driver.View.NeedsFrame;
         driver.Frame();
         var turned = (probe.Renders - renders, probe.Shown.Hour, driver.View.NeedsFrame);
-        model.Remember = false;
+        model.On = false;
         driver.Settle();
         clock.Advance(TimeSpan.FromHours(1));
 

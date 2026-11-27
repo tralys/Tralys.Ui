@@ -40,7 +40,7 @@ public sealed class ButtonAllocationTests
         var model = new Model();
         using var driver = UiDriver.Render(ui =>
         {
-            var run = command.With(model.Remember ? 2 : 1);
+            var run = command.With(model.On ? 2 : 1);
             ui.Shortcut(Chord.Of(Key.S, ModifierKeys.Control), run);
             ui.Action(UiAction.Back, run);
             using (ui.Box(direction: Direction.Column, align: Align.Start))
@@ -55,7 +55,7 @@ public sealed class ButtonAllocationTests
             (save, model, frames),
             static (d, s) =>
             {
-                s.model.Remember = !s.model.Remember;
+                s.model.On = !s.model.On;
                 d.Frame();
                 d.Click(s.save, settle: false);
                 d.Press(Key.S, ModifierKeys.Control, settle: false);
@@ -104,7 +104,7 @@ public sealed class ButtonAllocationTests
             ui.Button(
                 text: "Review",
                 variant: Theming.ComponentVariant.Outlined,
-                flashing: !model.Remember
+                flashing: !model.On
             )
         );
 
@@ -114,7 +114,7 @@ public sealed class ButtonAllocationTests
             {
                 m.Count++;
                 if (m.Count % 12 is 0 or 2)
-                    m.Remember = !m.Remember;
+                    m.On = !m.On;
                 d.Frame();
             }
         );

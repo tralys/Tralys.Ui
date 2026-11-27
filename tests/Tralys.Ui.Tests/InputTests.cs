@@ -73,7 +73,7 @@ public sealed class InputTests
                             height: row * 10,
                             onClick: Callback.Of(
                                 clicked,
-                                Boxed.Of(row),
+                                new Boxed<int>(row),
                                 static (c, r) => c.Add(r.Value)
                             ),
                             id: "row" + row,
@@ -599,13 +599,6 @@ public sealed class InputTests
         driver.Settle();
         return taken;
     }
-}
-
-internal sealed class Boxed
-{
-    public required int Value { get; init; }
-
-    public static Boxed Of(int value) => new() { Value = value };
 }
 
 internal sealed class Spot
