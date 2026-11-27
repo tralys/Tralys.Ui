@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hand-written `Rent`/`Dispose` pools.
 - `Dispatcher.Post(Callback)`: a posted tick checks its state's generation, so one posted for an earlier mount does
   nothing.
+- `Dispatcher.PostAt(due, callback)` runs a callback at the first update once `UiContext.Now` reaches `due`. Until
+  then it asks for no frame, and the view's `NeedsFrame` turns true as it comes due.
 - `Tralys.Ui.Core`, the package `Tralys.Ui.Mvvm` and `Tralys.Ui.Engine` build on: `[FramePath]`, `[ColdPath]` and the
   runtime they share. Either brings it.
 - `ScrollGutter` and `GutterMode`, with a `gutter:` parameter on `Box` and `VirtualList`: room a scroller keeps for
@@ -22,8 +24,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   drawn over it covers no content and can't make the content fit and hide itself.
 - `Tralys.Ui.Testing.UiChecks.Enable(context)` turns on the checks every `UiDriver` runs, for a test that drives a
   context of its own.
-- `IsNone` on `State<T>`, `NodeRef` and `ScrollHandle`; equality on them and on `NodeHandle`; `Node.Handle`.
-- `ui.Effect` overloads that take a `State<T>`, `NodeRef` or `ScrollHandle` as their state.
+- `IsNone` and equality on `State<T>`, `NodeRef`, `ScrollHandle` and `NodeHandle`; `Node.Handle`.
+- `ui.Effect` takes any state: a class, a ui handle or a value.
+- `animate:` on `NodeRef.ScrollIntoView`.
 - `TabsVariant.Enclosed` and `variant:` on `Tabs`: a strip on a subtle surface over a rule, its tabs between dividers,
   the selected one open onto its panel with its accent along its top. `trailing:` on `TabsList` shows what follows the
   tabs, outside their scroll.
@@ -50,6 +53,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (TRL3015), so props that took `NodeRef?` or `ScrollHandle?` take the struct and test `IsNone` instead of `null`.
 - **Breaking:** a `Callback`, `Handler<T>` or `Slot` over a handle or a pooled object carries its generation, and one
   made for an earlier mount or a recycled row does nothing when invoked.
+- **Breaking:** `IResettable` is gone, and TRL3011 with it. A recycled row resets only the models it took from
+  `ui.Model`, through `UiModel.Reset`; a value it remembered is disposed and made again.
+- **Breaking:** the `Host<TProps>` overloads of `Callback.Of`, `Callback<TArg>.Of` and `Handler<TEvent>.Of` fold into
+  their one-state `Of`, and `NodeRef.ScrollIntoView` takes `animate`, so code compiled against an earlier Tralys.Ui
+  that calls them has to be rebuilt.
 - **Breaking:** docking. `DockGroup` is gone. The layout is an immutable value the manager changes, one whole
   operation at a time. `DockManager.DockToGroup` is `DockInto(element, DockTabs | FloatingWindow, index)`,
   `DockBySplit` folds into `DockRelativeTo`, and `DockElement.Show`, `Hide`, `Activate` and `Close` are on the
@@ -101,6 +109,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A stale callback, posted tick or kept handler acted on whoever reused its object: a scrollbar's hold-repeat stepped
   the next bar.
+- A slot over a `Host<TProps>`, anything made over a `NodeHandle`, and a callback or handler with either as one of
+  two states threw. Both are ui handles now: what is made over one does nothing once its component or node has
+  unmounted.
 - A node collapsed on an update kept being drawn.
 - A `ScrollArea` allocated the state its wheel handler kept each time it mounted.
 - A patch that shrank what drew a layer's edge kept the layer's old bounds.

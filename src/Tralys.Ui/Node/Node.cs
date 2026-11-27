@@ -13,11 +13,7 @@ public sealed partial class Node : Pooled
     internal int Depth;
     internal UiView? View;
     internal bool IsMounted;
-
-    internal string? File;
-    internal int Line;
-    internal UiKey Key;
-    internal int Occurrence;
+    internal CallSite Site;
 
     internal LayoutStyle Layout;
     internal VisualStyle Visual;
@@ -43,6 +39,8 @@ public sealed partial class Node : Pooled
     internal byte CommandRefusals;
 
     internal Node(NodeKind kind) => Kind = kind;
+
+    internal override bool HandleLive => IsMounted;
 
     public NodeKind Kind { get; }
 
@@ -189,10 +187,7 @@ public sealed partial class Node : Pooled
         Depth = 0;
         View = null;
         IsMounted = false;
-        File = null;
-        Line = 0;
-        Key = default;
-        Occurrence = 0;
+        Site = default;
         Layout = default;
         Visual = default;
         Inherit = default;

@@ -59,47 +59,20 @@ public abstract class UiModel<TData> : UiModel
 [FramePath]
 internal abstract class ModelHook : Hook
 {
-    public bool MountFaulted;
-
-    public override bool SurvivesRecycle => true;
-
-    public abstract void Mount();
-}
-
-[FramePath]
-internal sealed class ModelHook<T> : ModelHook
-    where T : UiModel, new()
-{
-    public T? Model;
-
-    public override void Recycled() => Model?.RecycleModel();
-
-    public override void Mount() => MountFaulted = Model is { } model && !model.MountModel();
-
-    public override void Discard()
-    {
-        if (Model is { } model)
-        {
-            model.ReleaseModel();
-            Pool<T>.Return(model);
-        }
-        Model = null;
-        MountFaulted = false;
-        Pool<ModelHook<T>>.Return(this);
-    }
+    public abstract void Recycle();
 }
 
 [FramePath]
 internal sealed class ModelHook<TDep, T> : ModelHook
     where T : UiModel, new()
 {
-    public TDep? Dep;
-    public HeldText Held;
+    public HeldValue<TDep> Dep;
     public T? Model;
 
-    public override void Recycled() => Model?.RecycleModel();
+    public override void Recycle() => Model?.RecycleModel();
 
-    public override void Mount() => MountFaulted = Model is { } model && !model.MountModel();
+    public override void Completed(UiView view) =>
+        Faulted = Model is { } model && !model.MountModel();
 
     public void Drop()
     {
@@ -109,8 +82,8 @@ internal sealed class ModelHook<TDep, T> : ModelHook
             Pool<T>.Return(model);
         }
         Model = null;
-        Dep = default;
-        MountFaulted = false;
+        Dep.Clear();
+        Faulted = false;
     }
 
     public override void Discard()

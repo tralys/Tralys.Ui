@@ -113,51 +113,52 @@ public readonly ref partial struct Ui
 
     State<T> Cell<T>(T initial, bool byReference, UiKey key, string file, int line)
     {
-        var hook = Builder.UseHook<StateHook<T>>(key, file, line, out _);
+        var hook = Builder.UseHook<CellHook<StateCell<T>>>(key, file, line, out _);
         if (hook.Cell is { } kept)
             return new State<T>(kept);
-        var cell = Pool<StateCell<T>>.TryRent() ?? new StateCell<T>();
+        var cell = Pool.Rent<StateCell<T>>();
         cell.Init(Builder.CurrentHost, initial, byReference);
         hook.Cell = cell;
         return new State<T>(cell);
     }
 
     /// <summary>A value made once, on mount, and kept until unmount; an <see cref="IDisposable"/> is disposed then.</summary>
-    public T Remember<[Held(Holding.Kept | Holding.Reset)] T>(
+    public T Remember<[Held(Holding.Kept)] T>(
         Func<T> create,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
-        where T : class
-    {
-        var hook = Builder.UseHook<RememberHook>(key, file, line, out _);
-        if (hook.Value is { } kept)
-            return Unsafe.As<T>(kept);
-        var made = create();
-        hook.Value = made;
-        return made;
-    }
+        where T : class =>
+        Remembered(default(NoDep), create, static (_, create) => create(), key, file, line);
 
     /// <summary>A value made from <paramref name="dep"/>, made again when it changes.</summary>
-    public T Remember<
-        [Held(Holding.Kept | Holding.Compared)] TDep,
-        [Held(Holding.Kept | Holding.Reset)] T
-    >(
+    public T Remember<[Held(Holding.Kept | Holding.Compared)] TDep, [Held(Holding.Kept)] T>(
         TDep dep,
         Func<TDep, T> create,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
+        where T : class =>
+        Remembered(dep, create, static (dep, create) => create(dep), key, file, line);
+
+    T Remembered<TDep, TCreate, T>(
+        TDep dep,
+        TCreate create,
+        Func<TDep, TCreate, T> make,
+        UiKey key,
+        string file,
+        int line
+    )
         where T : class
     {
         var hook = Builder.UseHook<RememberHook<TDep>>(key, file, line, out _);
-        if (hook.Value is { } kept && EqualityComparer<TDep>.Default.Equals(hook.Dep, dep))
+        if (hook.Value is { } kept && hook.Dep.Is(dep))
             return Unsafe.As<T>(kept);
-        var made = create(dep);
+        var made = make(dep, create);
         var old = hook.Value;
-        hook.Dep = hook.Held.Hold(dep);
+        hook.Dep.Hold(dep);
         hook.Value = made;
         Kept.Dispose(old);
         return made;
@@ -171,16 +172,7 @@ public readonly ref partial struct Ui
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
-        where T : UiModel, new()
-    {
-        var hook = Builder.UseHook<ModelHook<T>>(key, file, line, out _);
-        if (hook.Model is { } kept)
-            return KeptModel(hook, kept);
-        var model = Pool<T>.TryRent() ?? new T();
-        hook.Model = model;
-        Builder.CurrentHost?.PendingMounts.Add(new Held<ModelHook>(hook));
-        return model;
-    }
+        where T : UiModel, new() => Model<NoDep, T>(default, key, file, line);
 
     /// <summary>A model made for <paramref name="dep"/>, rented from the framework's pool of
     /// <typeparamref name="T"/>: a new one each time <paramref name="dep"/> changes, whose <c>Mounted</c> runs once the
@@ -194,23 +186,20 @@ public readonly ref partial struct Ui
         where T : UiModel, new()
     {
         var hook = Builder.UseHook<ModelHook<TDep, T>>(key, file, line, out _);
-        if (hook.Model is { } kept && EqualityComparer<TDep>.Default.Equals(hook.Dep, dep))
-            return KeptModel(hook, kept);
-        hook.Drop();
-        hook.Dep = hook.Held.Hold(dep);
-        var model = Pool<T>.TryRent() ?? new T();
-        hook.Model = model;
-        Builder.CurrentHost?.PendingMounts.Add(new Held<ModelHook>(hook));
-        return model;
-    }
-
-    T KeptModel<T>(ModelHook hook, T model)
-    {
-        if (hook.MountFaulted)
+        if (hook.Model is { } kept && hook.Dep.Is(dep))
         {
-            hook.MountFaulted = false;
-            Builder.CurrentHost?.PendingMounts.Add(new Held<ModelHook>(hook));
+            if (hook.Faulted)
+            {
+                hook.Faulted = false;
+                Builder.AfterRender(hook);
+            }
+            return kept;
         }
+        hook.Drop();
+        hook.Dep.Hold(dep);
+        var model = Pool.Rent<T>();
+        hook.Model = model;
+        Builder.AfterRender(hook);
         return model;
     }
 
@@ -221,8 +210,8 @@ public readonly ref partial struct Ui
         [CallerLineNumber] int line = 0
     )
     {
-        var hook = Builder.UseHook<RefHook>(key, file, line, out _);
-        return (hook.Ref ??= Pool<NodeRefCell>.TryRent() ?? new NodeRefCell()).Handle;
+        var hook = Builder.UseHook<CellHook<NodeRefCell>>(key, file, line, out _);
+        return (hook.Cell ??= Pool.Rent<NodeRefCell>()).Handle;
     }
 
     /// <summary>A handle to pass a scroll container as its <c>scroll</c>, to read and move its offset.</summary>
@@ -232,12 +221,13 @@ public readonly ref partial struct Ui
         [CallerLineNumber] int line = 0
     )
     {
-        var hook = Builder.UseHook<ScrollHandleHook>(key, file, line, out _);
-        return (hook.Cell ??= Pool<ScrollCell>.TryRent() ?? new ScrollCell()).Handle;
+        var hook = Builder.UseHook<CellHook<ScrollCell>>(key, file, line, out _);
+        return (hook.Cell ??= Pool.Rent<ScrollCell>()).Handle;
     }
 
-    /// <summary>Runs <paramref name="run"/> after the update's layout, on mount, whenever <paramref name="dep"/>
-    /// changes and after the next render once a run threw; children run first.</summary>
+    /// <summary>Runs <paramref name="run"/> on <paramref name="state"/>, a class, a ui handle or a value, after the
+    /// update's layout, on mount, whenever <paramref name="dep"/> changes and after the next render once a run threw;
+    /// children run first.</summary>
     public void Effect<TState, [Held(Holding.Kept | Holding.Compared)] TDep>(
         TState state,
         TDep dep,
@@ -246,58 +236,14 @@ public readonly ref partial struct Ui
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
-        where TState : class => UseEffect(state, dep, run, key, file, line);
-
-    /// <summary>Runs <paramref name="run"/> on a state cell after the update's layout, on mount, whenever
-    /// <paramref name="dep"/> changes and after the next render once a run threw; children run first.</summary>
-    public void Effect<T, [Held(Holding.Kept | Holding.Compared)] TDep>(
-        State<T> state,
-        TDep dep,
-        EffectFn<State<T>, TDep> run,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) => UseEffect(state, dep, run, key, file, line);
-
-    /// <summary>Runs <paramref name="run"/> on a node handle after the update's layout, on mount, whenever
-    /// <paramref name="dep"/> changes and after the next render once a run threw; children run first.</summary>
-    public void Effect<[Held(Holding.Kept | Holding.Compared)] TDep>(
-        NodeRef state,
-        TDep dep,
-        EffectFn<NodeRef, TDep> run,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) => UseEffect(state, dep, run, key, file, line);
-
-    /// <summary>Runs <paramref name="run"/> on a scroll handle after the update's layout, on mount, whenever
-    /// <paramref name="dep"/> changes and after the next render once a run threw; children run first.</summary>
-    public void Effect<[Held(Holding.Kept | Holding.Compared)] TDep>(
-        ScrollHandle state,
-        TDep dep,
-        EffectFn<ScrollHandle, TDep> run,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) => UseEffect(state, dep, run, key, file, line);
-
-    void UseEffect<TState, TDep>(
-        TState state,
-        TDep dep,
-        EffectFn<TState, TDep> run,
-        UiKey key,
-        string file,
-        int line
-    )
     {
         var hook = Builder.UseHook<EffectHook<TState, TDep>>(key, file, line, out var created);
-        var changed =
-            created || hook.Faulted || !EqualityComparer<TDep>.Default.Equals(hook.Dep, dep);
+        var changed = created || hook.Faulted || !hook.Dep.Is(dep);
         hook.Bind(Builder.CurrentHost, state, dep, run);
         if (changed && !hook.Pending)
         {
             hook.Pending = true;
-            Builder.CurrentHost?.PendingEffects.Add(hook);
+            Builder.AfterRender(hook);
         }
     }
 

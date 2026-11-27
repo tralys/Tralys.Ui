@@ -311,7 +311,7 @@ public static class LayoutPrimitive
         if (node.Payload is not LayoutPayload<TState> payload)
         {
             node.Payload?.Release(view);
-            payload = Pool<LayoutPayload<TState>>.TryRent() ?? new LayoutPayload<TState>();
+            payload = Pool.Rent<LayoutPayload<TState>>();
             node.Payload = payload;
         }
         var changed = payload.Write(algorithm, state);

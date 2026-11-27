@@ -18,8 +18,6 @@ internal sealed class GridPayload : NodePayload
 
     public GridStyle Style;
 
-    public static GridPayload Rent() => Pool<GridPayload>.TryRent() ?? new GridPayload();
-
     public static ref readonly GridStyle Of(Node grid) =>
         ref grid.Payload is GridPayload payload ? ref payload.Style : ref None;
 

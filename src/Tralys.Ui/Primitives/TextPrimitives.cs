@@ -489,7 +489,7 @@ public static class TextPrimitives
         var view = b.View;
         if (node.Payload is not SpanPayload payload)
         {
-            payload = SpanPayload.Rent();
+            payload = Pool.Rent<SpanPayload>();
             node.Payload = payload;
         }
         var changed = payload.Write(view, node, text, props);

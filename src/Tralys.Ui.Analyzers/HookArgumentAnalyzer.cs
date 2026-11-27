@@ -8,21 +8,14 @@ namespace Tralys.Ui.Analyzers;
 
 /// <summary>Checks the types hooks keep. A <c>State&lt;T&gt;</c>, a canvas's or custom layout's state and a
 /// <c>Remember</c> or <c>Effect</c> dep are compared on every render, so each is <c>IEquatable&lt;T&gt;</c>, an enum
-/// or a class (TRL3012). A <c>ui.Remember</c> in a row slot's render keeps an <c>IResettable</c>, which a recycled row resets
-/// instead of rebuilding (TRL3011, a warning). Outside the assemblies Tralys.Ui shares its internals with, nothing
-/// keeps a pooled object, a <c>Node</c> or a <c>UiModel</c>, past the frame it was found in: no field, auto-property,
-/// hook value or dep holds one, since the framework reuses it once it unmounts (TRL3022). A kept value or dep holds
-/// formatted text only as a bare <c>TextValue</c>, the one shape a hook copies out of the frame's text (TRL3026).
-/// Each hook marks the type parameters it keeps, compares or resets with <c>[Held]</c>, which these read.</summary>
+/// or a class (TRL3012). Outside the assemblies Tralys.Ui shares its internals with, nothing keeps a pooled object, a
+/// <c>Node</c> or a <c>UiModel</c>, past the frame it was found in: no field, auto-property, hook value or dep holds
+/// one, since the framework reuses it once it unmounts (TRL3022). A kept value or dep holds formatted text only as a
+/// bare <c>TextValue</c>, the one shape a hook copies out of the frame's text (TRL3026). Each hook marks the type
+/// parameters it keeps or compares with <c>[Held]</c>, which these read.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class HookArgumentAnalyzer : DiagnosticAnalyzer
 {
-    static readonly DiagnosticDescriptor Unresettable = Descriptors.Hint(
-        "TRL3011",
-        "A row slot remembers what it can't reset",
-        "'{0}' isn't IResettable, so a recycled row disposes and rebuilds it, which allocates"
-    );
-
     static readonly DiagnosticDescriptor Unequatable = Descriptors.Correctness(
         "TRL3012",
         "A hook keeps a value it can only compare by boxing",
@@ -43,10 +36,9 @@ public sealed class HookArgumentAnalyzer : DiagnosticAnalyzer
 
     const int Kept = 1;
     const int Compared = 2;
-    const int Reset = 4;
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [Unresettable, Unequatable, Outlives, NestedText];
+    [Unequatable, Outlives, NestedText];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -112,15 +104,6 @@ public sealed class HookArgumentAnalyzer : DiagnosticAnalyzer
                 && Holds(type, text, (holding & Compared) != 0, [])
             )
                 context.ReportDiagnostic(Diagnostic.Create(NestedText, at, type.ToDisplayString()));
-            if (
-                (holding & Reset) != 0
-                && type is not ITypeParameterSymbol
-                && !Resettable(type, core)
-                && InRowSlot(invocation, core)
-            )
-                context.ReportDiagnostic(
-                    Diagnostic.Create(Unresettable, at, type.ToDisplayString())
-                );
         }
     }
 
@@ -230,31 +213,4 @@ public sealed class HookArgumentAnalyzer : DiagnosticAnalyzer
                 : core.IsEquatable(type)
         )
         || type.NullableOf() is { } inner && Comparable(inner, core);
-
-    static bool Resettable(ITypeSymbol type, UiCore core) =>
-        core.Resettable is null
-        || SymbolEqualityComparer.Default.Equals(type, core.Resettable)
-        || type.AllInterfaces.Any(i => SymbolEqualityComparer.Default.Equals(i, core.Resettable));
-
-    // A row slot is the lambda a Slot<TItem> is made of; a lambda nested inside it renders elsewhere.
-    static bool InRowSlot(IOperation operation, UiCore core)
-    {
-        for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (parent is ILocalFunctionOperation)
-                return false;
-            if (parent is not IAnonymousFunctionOperation lambda)
-                continue;
-            var use = lambda.Parent?.Parent;
-            while (use is IConversionOperation)
-                use = use.Parent;
-            return use is IArgumentOperation { Parent: IInvocationOperation of }
-                && of.TargetMethod.Name == "Of"
-                && SymbolEqualityComparer.Default.Equals(
-                    of.TargetMethod.ContainingType.OriginalDefinition,
-                    core.Slot
-                );
-        }
-        return false;
-    }
 }

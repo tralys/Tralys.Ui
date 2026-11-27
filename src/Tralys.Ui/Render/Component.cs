@@ -25,24 +25,22 @@ public sealed class ChildrenAttribute : Attribute;
 /// reads as unmounted with default props and finds every context key's fallback, and a callback or handler made from
 /// it does nothing.</summary>
 [FramePath]
-public readonly struct Host<TProps> : IEquatable<Host<TProps>>
+public readonly struct Host<TProps> : IEquatable<Host<TProps>>, IHandle
     where TProps : struct, IEquatable<TProps>
 {
     static readonly TProps Unmounted = default;
 
     readonly Held<ComponentHost<TProps>> _host;
 
-    internal Host(ComponentHost<TProps>? host, int generation) => _host = new(host, generation);
-
-    internal ComponentHost<TProps>? Owner => _host.Taken;
-
-    internal int Generation => _host.Generation;
+    internal Host(ComponentHost<TProps> host) => _host = new(host);
 
     /// <summary>The props as of the latest render; default once the handle is stale.</summary>
     public ref readonly TProps Props =>
         ref _host.Item is { } host ? ref host.PropsRef : ref Unmounted;
 
     public bool IsMounted => _host.Item is { IsMounted: true };
+
+    internal UiView? View => _host.Item is { IsMounted: true } host ? host.View : null;
 
     /// <summary>The value of the nearest provider of <paramref name="key"/> above the component, as it is now; the
     /// read is not tracked.</summary>
@@ -89,8 +87,7 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
     internal InputStates StateReads;
     internal ValueList<ProvidedEntry> Provided;
     internal ValueList<object> UsedKeys;
-    internal ValueList<EffectHook> PendingEffects;
-    internal ValueList<Held<ModelHook>> PendingMounts;
+    internal ValueList<Held<Hook>> PendingHooks;
     internal PresenceHook? Presence;
     internal int RenderCount;
     internal long WakeAt = long.MaxValue;
@@ -103,6 +100,8 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
 
     [MemberNotNullWhen(true, nameof(Node), nameof(View))]
     internal bool IsMounted => _mounted;
+
+    internal override bool HandleLive => _mounted;
 
     internal abstract Type ComponentType { get; }
 
@@ -144,8 +143,7 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
             Provided[i].Withdraw();
         Provided.Clear();
         UsedKeys.Clear();
-        PendingEffects.Clear();
-        PendingMounts.Clear();
+        PendingHooks.Clear();
         Root = null;
         Caller = null;
         Outlet = PreviousOutlet = null;
@@ -171,22 +169,22 @@ internal sealed partial class ComponentHost<TProps> : ComponentHost, IPropsHost<
 {
     internal TProps Value;
     internal Component<TProps> Component;
-    internal Type Type;
     internal int Id;
 
-    ComponentHost(Component<TProps> component, Type type, int id)
+    ComponentHost(Component<TProps> component, int id)
     {
         Component = component;
-        Type = type;
         Id = id;
     }
 
-    internal static ComponentHost<TProps> Rent(Component<TProps> component, Type type, int id)
+    internal static ComponentHost<TProps> Rent<TComponent>()
+        where TComponent : Component<TProps>, new()
     {
+        var component = Singleton<TComponent>.Instance;
+        var id = ComponentType<TComponent>.Id;
         if (Pool<ComponentHost<TProps>>.TryRent() is not { } host)
-            return new ComponentHost<TProps>(component, type, id);
+            return new ComponentHost<TProps>(component, id);
         host.Component = component;
-        host.Type = type;
         host.Id = id;
         return host;
     }
@@ -195,11 +193,11 @@ internal sealed partial class ComponentHost<TProps> : ComponentHost, IPropsHost<
 
     internal ref TProps PropsRef => ref Value;
 
-    internal override Type ComponentType => Type;
+    internal override Type ComponentType => Component.GetType();
 
     internal override int TypeId => Id;
 
-    internal Host<TProps> Self => new(this, Generation);
+    internal Host<TProps> Self => new(this);
 
     internal override void Invoke(Ui ui) => Component.RenderBridge(ui, in Value);
 

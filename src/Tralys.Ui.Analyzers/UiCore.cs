@@ -17,8 +17,6 @@ sealed class UiCore
         Scope = compilation.GetTypeByMetadataName("Tralys.Ui.Scope");
         UiKey = compilation.GetTypeByMetadataName("Tralys.Ui.UiKey");
         Stories = compilation.GetTypeByMetadataName(UiShapes.Stories);
-        Slot = compilation.GetTypeByMetadataName("Tralys.Ui.Slot`1");
-        Resettable = compilation.GetTypeByMetadataName("Tralys.Ui.IResettable");
         Equatable = compilation.GetTypeByMetadataName("System.IEquatable`1");
         var handles = ImmutableDictionary.CreateBuilder<INamedTypeSymbol, string>(
             SymbolEqualityComparer.Default
@@ -49,10 +47,6 @@ sealed class UiCore
     public INamedTypeSymbol? UiKey { get; }
 
     public INamedTypeSymbol? Stories { get; }
-
-    public INamedTypeSymbol? Slot { get; }
-
-    public INamedTypeSymbol? Resettable { get; }
 
     public INamedTypeSymbol? Equatable { get; }
 

@@ -45,11 +45,9 @@ public readonly struct State<T> : IEquatable<State<T>>, IHandle
 }
 
 [FramePath]
-internal sealed class StateCell<T> : Pooled, IObservable
+internal sealed class StateCell<T> : Pooled, IObservable, ICell
 {
-    [AllowNull]
-    T _value;
-    HeldText _held;
+    HeldValue<T> _value;
     ObserverSet _observers;
     bool _byReference;
     internal ComponentHost? Owner;
@@ -61,40 +59,36 @@ internal sealed class StateCell<T> : Pooled, IObservable
         get
         {
             Observation.Read(this, 0);
-            return _value;
+            return _value.Value;
         }
     }
 
-    public T Peek => _value;
+    public T Peek => _value.Value;
 
     public void Set(T value)
     {
-        if (
-            _byReference
-                ? ReferenceEquals(
-                    Unsafe.As<T, object?>(ref _value),
-                    Unsafe.As<T, object?>(ref value)
-                )
-                : EqualityComparer<T>.Default.Equals(_value, value)
-        )
+        if (_byReference ? SameReference(_value.Value, value) : _value.Is(value))
             return;
-        _value = _held.Hold(value);
+        _value.Hold(value);
         Owner?.Invalidate();
         _observers.Notify(this, 0);
     }
 
+    static bool SameReference(T a, T b) =>
+        ReferenceEquals(Unsafe.As<T, object?>(ref a), Unsafe.As<T, object?>(ref b));
+
     internal void Init(ComponentHost? owner, T value, bool byReference)
     {
         Owner = owner;
-        _value = _held.Hold(value);
+        _value.Hold(value);
         _byReference = byReference;
     }
 
-    internal void Release()
+    public void Release()
     {
         _observers.Clear();
         Owner = null;
-        _value = default;
+        _value.Clear();
         Pool<StateCell<T>>.Return(this);
     }
 }
@@ -105,14 +99,6 @@ public static class StateExtensions
     [FramePath]
     public static Callback Toggle(this State<bool> state) =>
         Callback.Of(state, static s => s.Value = !s.Value);
-}
-
-/// <summary>A remembered value a recycled row keeps, reset instead of rebuilt.</summary>
-public interface IResettable
-{
-    [FramePath]
-    [UserCode]
-    void Reset();
 }
 
 [FramePath]
@@ -158,11 +144,12 @@ public readonly struct NodeRef : IEquatable<NodeRef>, IHandle
         Node is { View: { } view } node && view.Focus(node, FocusCause.Code, visible);
 
     /// <summary>Scrolls every scroll container around the node, innermost first, as little as
-    /// <paramref name="align"/> allows to show it, at the next layout.</summary>
-    public void ScrollIntoView(ScrollAlign align = default)
+    /// <paramref name="align"/> allows to show it, at the next layout. With <paramref name="animate"/> each glides
+    /// there while the context's <c>SmoothScrolling</c> is on.</summary>
+    public void ScrollIntoView(ScrollAlign align = default, bool animate = false)
     {
         if (Node is { View: { } view } node)
-            view.RequestReveal(node, align, animate: false);
+            view.RequestReveal(node, align, animate);
     }
 
     public bool Equals(NodeRef other) => _cell.Equals(other._cell);
@@ -177,7 +164,7 @@ public readonly struct NodeRef : IEquatable<NodeRef>, IHandle
 }
 
 [FramePath]
-internal sealed class NodeRefCell : Pooled, IObservable
+internal sealed class NodeRefCell : Pooled, IObservable, ICell
 {
     ObserverSet _observers;
     internal Node? _node;
@@ -223,7 +210,7 @@ internal sealed class NodeRefCell : Pooled, IObservable
 
     internal void NotifyLaidOut() => _observers.Notify(this, 0);
 
-    internal void Release()
+    public void Release()
     {
         Bind(null);
         _observers.Clear();
@@ -236,65 +223,53 @@ internal sealed class NodeRefCell : Pooled, IObservable
 [FramePath]
 internal abstract class Hook : Pooled
 {
-    public string File = "";
-    public int Line;
-    public UiKey Key;
-    public int Occurrence;
+    public CallSite Site;
+    public bool Faulted;
 
     public abstract void Discard();
 
-    public virtual bool SurvivesRecycle => false;
+    public virtual void Completed(UiView view) { }
+}
 
-    public virtual void Recycled() { }
+internal interface ICell
+{
+    void Release();
 }
 
 [FramePath]
-internal sealed class StateHook<T> : Hook
+internal sealed class CellHook<TCell> : Hook
+    where TCell : Pooled, ICell
 {
-    public StateCell<T>? Cell;
+    public TCell? Cell;
 
     public override void Discard()
     {
         Cell?.Release();
         Cell = null;
-        Pool<StateHook<T>>.Return(this);
+        Pool<CellHook<TCell>>.Return(this);
     }
 }
 
-[FramePath]
-internal sealed class RememberHook : Hook
+internal readonly struct NoDep : IEquatable<NoDep>
 {
-    public object? Value;
+    public bool Equals(NoDep other) => true;
 
-    public override bool SurvivesRecycle => Value is IResettable;
+    public override bool Equals(object? obj) => obj is NoDep;
 
-    public override void Recycled() => Kept.Reset(Value);
-
-    public override void Discard()
-    {
-        var value = Value;
-        Value = null;
-        Pool<RememberHook>.Return(this);
-        Kept.Dispose(value);
-    }
+    public override int GetHashCode() => 0;
 }
 
 [FramePath]
 internal sealed class RememberHook<TDep> : Hook
 {
-    public TDep? Dep;
-    public HeldText Held;
+    public HeldValue<TDep> Dep;
     public object? Value;
-
-    public override bool SurvivesRecycle => Value is IResettable;
-
-    public override void Recycled() => Kept.Reset(Value);
 
     public override void Discard()
     {
         var value = Value;
         Value = null;
-        Dep = default;
+        Dep.Clear();
         Pool<RememberHook<TDep>>.Return(this);
         Kept.Dispose(value);
     }
@@ -304,12 +279,6 @@ internal sealed class RememberHook<TDep> : Hook
 [FramePath]
 internal static class Kept
 {
-    public static void Reset(object? value)
-    {
-        if (value is IResettable resettable)
-            UserCode.Run(resettable, static r => r.Reset());
-    }
-
     public static void Dispose(object? value)
     {
         if (value is IDisposable disposable)
@@ -318,24 +287,12 @@ internal static class Kept
 }
 
 [FramePath]
-internal sealed class RefHook : Hook
-{
-    public NodeRefCell? Ref;
-
-    public override void Discard()
-    {
-        Ref?.Release();
-        Ref = null;
-        Pool<RefHook>.Return(this);
-    }
-}
-
-[FramePath]
 internal abstract class EffectHook : Hook
 {
     public bool Pending;
-    public bool Faulted;
     public ComponentHost? Host;
+
+    public override void Completed(UiView view) => view.QueueEffect(this);
 
     public abstract void Run(UiView view);
 }
@@ -344,12 +301,11 @@ internal abstract class EffectHook : Hook
 internal sealed class EffectHook<TState, TDep> : EffectHook
 {
     public TState? State;
-    public TDep? Dep;
-    public HeldText Held;
+    public HeldValue<TDep> Dep;
     public EffectFn<TState, TDep>? Fn;
     bool _live;
 
-    [MemberNotNullWhen(true, nameof(State), nameof(Dep), nameof(Fn))]
+    [MemberNotNullWhen(true, nameof(State), nameof(Fn))]
     bool Live => _live;
 
     public void Bind(ComponentHost? host, TState state, TDep dep, EffectFn<TState, TDep> fn)
@@ -357,7 +313,7 @@ internal sealed class EffectHook<TState, TDep> : EffectHook
         _live = true;
         Host = host;
         State = state;
-        Dep = Held.Hold(dep);
+        Dep.Hold(dep);
         Fn = fn;
     }
 
@@ -371,7 +327,7 @@ internal sealed class EffectHook<TState, TDep> : EffectHook
         try
         {
             UserCode.CountRetried();
-            fn(State, Dep, new EffectContext(view));
+            fn(State, Dep.Value, new EffectContext(view));
         }
         catch (Exception fault) when (UserCode.Claim(fault))
         {
@@ -386,14 +342,14 @@ internal sealed class EffectHook<TState, TDep> : EffectHook
         Faulted = false;
         Host = null;
         State = default;
-        Dep = default;
+        Dep.Clear();
         Fn = null;
         Pool<EffectHook<TState, TDep>>.Return(this);
     }
 }
 
 [FramePath]
-internal sealed class HookList
+internal sealed class HookList : Pooled
 {
     public SharedList<Hook> Items;
 
@@ -420,5 +376,6 @@ internal sealed class HookList
     {
         DiscardFrom(0);
         Items.Release();
+        Pool<HookList>.Return(this);
     }
 }

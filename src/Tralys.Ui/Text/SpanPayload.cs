@@ -29,8 +29,6 @@ internal sealed class SpanPayload : NodePayload
 
     internal ReadOnlySpan<char> Text => _chars.AsSpan(0, _length);
 
-    internal static SpanPayload Rent() => Pool<SpanPayload>.TryRent() ?? new SpanPayload();
-
     public override void Release(UiView view)
     {
         SharedArrays<char>.Release(ref _chars);

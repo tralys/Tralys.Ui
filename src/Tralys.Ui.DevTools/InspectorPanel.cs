@@ -273,11 +273,11 @@ internal sealed class SelectionDetails : Component<InspectorProps>
                 if (Names.IdOf(node) is { } id)
                     ui.Text(ui.Format($"#{id}"), color: muted);
             }
-            if (node.File is { } file)
+            if (node.Site.File is { } file)
                 using (ui.Box(align: Align.Center, gap: 6))
                 {
                     ui.Text(
-                        ui.Format($"{Path.GetFileName(file.AsSpan())}:{node.Line}"),
+                        ui.Format($"{Path.GetFileName(file.AsSpan())}:{node.Site.Line}"),
                         color: muted,
                         grow: 1,
                         maxLines: 1

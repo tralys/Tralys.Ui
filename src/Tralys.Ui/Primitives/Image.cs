@@ -114,7 +114,7 @@ public static class ImagePrimitive
         var view = b.View;
         if (node.Payload is not ImagePayload payload)
         {
-            payload = Pool<ImagePayload>.TryRent() ?? new ImagePayload();
+            payload = Pool.Rent<ImagePayload>();
             node.Payload = payload;
         }
         var changed = payload.Write(view, node, source, fit, sourceRect, slice, sprite);

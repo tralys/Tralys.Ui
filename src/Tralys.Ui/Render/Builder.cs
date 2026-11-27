@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui;
@@ -9,8 +8,8 @@ internal sealed class Builder
     const int MaxRendersPerUpdate = 16;
 
     internal readonly UiView View;
-    readonly Stack<Dictionary<Identity, Node>> _maps = new();
-    readonly Stack<List<Node>> _orders = new();
+    readonly SpareStack<Dictionary<CallSite, Node>> _maps = new();
+    readonly SpareStack<List<Node>> _orders = new();
     ValueList<Frame> _frames;
     ValueList<HookFrame> _hookFrames;
     int _faultDepth = int.MaxValue;
@@ -130,13 +129,13 @@ internal sealed class Builder
         if (frame.Order is { } order)
         {
             order.Clear();
-            _orders.Push(order);
+            _orders.Return(order);
             frame.Order = null;
         }
         if (frame.Map is null)
             return;
         frame.Map.Clear();
-        _maps.Push(frame.Map);
+        _maps.Return(frame.Map);
         frame.Map = null;
     }
 
@@ -168,18 +167,10 @@ internal sealed class Builder
                     ref frame,
                     kind,
                     type,
-                    key,
-                    file,
-                    line,
-                    Occurrence(ref frame, key, file, line),
+                    new CallSite(file, line, key, Occurrence(ref frame, key, file, line)),
                     out mounted
                 );
-            else if (
-                cursor.Line == line
-                && cursor.Key == key
-                && SameFile(cursor.File, file)
-                && Matches(cursor, kind, type)
-            )
+            else if (cursor.Site.Is(file, line, key) && Matches(cursor, kind, type))
                 node = cursor;
             else
                 node = ClaimSlow(
@@ -202,7 +193,7 @@ internal sealed class Builder
 
     Node ClaimSlow(
         ref Frame frame,
-        Dictionary<Identity, Node> map,
+        Dictionary<CallSite, Node> map,
         NodeKind kind,
         Type? type,
         UiKey key,
@@ -216,12 +207,13 @@ internal sealed class Builder
         if (key.IsKeyed && occurrence == 0 && HasClaimed(ref frame, key, file, line))
             throw Faults.DuplicateKey(key, file, line);
 #endif
-        if (!map.Remove(new Identity(file, line, key, occurrence), out var hit))
-            return Mount(ref frame, kind, type, key, file, line, occurrence, out mounted);
+        var site = new CallSite(file, line, key, occurrence);
+        if (!map.Remove(site, out var hit))
+            return Mount(ref frame, kind, type, site, out mounted);
         if (!Matches(hit, kind, type))
         {
             View.Unmount(hit);
-            return Mount(ref frame, kind, type, key, file, line, occurrence, out mounted);
+            return Mount(ref frame, kind, type, site, out mounted);
         }
         mounted = false;
         if (LivePrevious(hit) != frame.Prev)
@@ -236,10 +228,6 @@ internal sealed class Builder
     static bool Matches(Node node, NodeKind kind, Type? type) =>
         node.Kind == kind && (kind != NodeKind.Component || node.Host?.ComponentType == type);
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static bool SameFile(string? a, string? b) =>
-        ReferenceEquals(a, b) || string.Equals(a, b, StringComparison.Ordinal);
-
     static int Occurrence(ref Frame frame, UiKey key, string file, int line)
     {
         if (key.IsKeyed)
@@ -247,7 +235,7 @@ internal sealed class Builder
         var count = 0;
         for (var n = frame.Prev; n is not null; n = n._prev)
         {
-            if (n.Line == line && !n.Key.IsKeyed && !n.Exiting && SameFile(n.File, file))
+            if (!n.Exiting && n.Site.IsUnkeyedAt(file, line))
                 count++;
         }
         return count;
@@ -258,33 +246,25 @@ internal sealed class Builder
     {
         for (var n = frame.Prev; n is not null; n = n._prev)
         {
-            if (n.Line == line && n.Key == key && !n.Exiting && SameFile(n.File, file))
+            if (!n.Exiting && n.Site.Is(file, line, key))
                 return true;
         }
         return false;
     }
 #endif
 
-    Dictionary<Identity, Node> EnterSlow(ref Frame frame, Node cursor)
+    Dictionary<CallSite, Node> EnterSlow(ref Frame frame, Node cursor)
     {
-        if (!_maps.TryPop(out var map))
-        {
-            PoolMisses.Add();
-            map = [];
-        }
+        var map = _maps.Rent();
         var start = frame.Prev is null ? frame.Parent._first : frame.Prev._next;
         List<Node>? order = null;
         for (var n = start; n is not null; n = n._next)
         {
             if (!n.Exiting)
-                map.TryAdd(new Identity(n.File, n.Line, n.Key, n.Occurrence), n);
+                map.TryAdd(n.Site, n);
             if (order is null && (n.Exiting || UiView.PresenceOf(n) is not null))
             {
-                if (!_orders.TryPop(out order))
-                {
-                    PoolMisses.Add();
-                    order = [];
-                }
+                order = _orders.Rent();
                 for (var m = start; m is not null && m != n; m = m._next)
                     order.Add(m);
             }
@@ -296,31 +276,18 @@ internal sealed class Builder
         return map;
     }
 
-    Node Mount(
-        ref Frame frame,
-        NodeKind kind,
-        Type? type,
-        UiKey key,
-        string file,
-        int line,
-        int occurrence,
-        out bool mounted
-    )
+    Node Mount(ref Frame frame, NodeKind kind, Type? type, in CallSite site, out bool mounted)
     {
         if (
             kind is NodeKind.Component or NodeKind.Layer
-            && View.Revive(frame.Parent, frame.Prev, kind, type, key, file, line, occurrence)
-                is { } revived
+            && View.Revive(frame.Parent, frame.Prev, kind, type, site) is { } revived
         )
         {
             mounted = false;
             return revived;
         }
         var node = View.RentNode(kind);
-        node.File = file;
-        node.Line = line;
-        node.Key = key;
-        node.Occurrence = occurrence;
+        node.Site = site;
         frame.Parent.InsertAfter(frame.Prev, node);
         View.Mounted(node);
         mounted = true;
@@ -390,11 +357,7 @@ internal sealed class Builder
         var node = Claim(NodeKind.Component, typeof(TComponent), key, file, line, out _);
         if (node.Host is not ComponentHost<TProps> host)
         {
-            host = ComponentHost<TProps>.Rent(
-                Singleton<TComponent>.Instance,
-                typeof(TComponent),
-                ComponentType<TComponent>.Id
-            );
+            host = ComponentHost<TProps>.Rent<TComponent>();
             host.Placement = place;
             host.PassesPlacement = typeof(TComponent) == typeof(RootComponent);
             node.Host = host;
@@ -535,13 +498,9 @@ internal sealed class Builder
         if (!fromCaller && host.Root != oldRoot && host.Node is { } node)
             OwnerOf(node)?.Invalidate();
 
-        for (var i = 0; i < host.PendingMounts.Count; i++)
-            host.PendingMounts[i].Item?.Mount();
-        host.PendingMounts.Clear();
-
-        for (var i = 0; i < host.PendingEffects.Count; i++)
-            View.QueueEffect(host.PendingEffects[i]);
-        host.PendingEffects.Clear();
+        for (var i = 0; i < host.PendingHooks.Count; i++)
+            host.PendingHooks[i].Item?.Completed(View);
+        host.PendingHooks.Clear();
     }
 
     static ComponentHost? OwnerOf(Node node)
@@ -561,7 +520,7 @@ internal sealed class Builder
         ref var frame = ref _frames[_frames.Count - 1];
 #if DEBUG
         if (frame.Prev is { } own)
-            throw Faults.InChildren(host.ComponentType, own.File, own.Line);
+            throw Faults.InChildren(host.ComponentType, own.Site.File, own.Site.Line);
 #endif
         frame.Mode = FrameMode.Outlet;
         host.Outlet = frame.Parent;
@@ -573,19 +532,14 @@ internal sealed class Builder
         if (CurrentHost is not null)
             UserCode.CountReentry();
         ref var frame = ref _hookFrames[_hookFrames.Count - 1];
-        var list = frame.Owner.Hooks ??= View.RentHookList();
+        var list = frame.Owner.Hooks ??= Pool.Rent<HookList>();
         ref var items = ref list.Items;
         var at = frame.Cursor;
         created = false;
         if (at < items.Count)
         {
             var next = items[at];
-            if (
-                next.Line == line
-                && next.Key == key
-                && SameFile(next.File, file)
-                && next is THook typed
-            )
+            if (next.Site.Is(file, line, key) && next is THook typed)
             {
                 frame.Cursor++;
                 return typed;
@@ -597,21 +551,16 @@ internal sealed class Builder
         {
             for (var i = 0; i < at; i++)
             {
-                var claimed = items[i];
-                if (claimed.Line == line && !claimed.Key.IsKeyed && SameFile(claimed.File, file))
+                if (items[i].Site.IsUnkeyedAt(file, line))
                     occurrence++;
             }
         }
 
+        var site = new CallSite(file, line, key, occurrence);
         for (var i = at + 1; i < items.Count; i++)
         {
             var candidate = items[i];
-            if (
-                candidate.Line != line
-                || candidate.Occurrence != occurrence
-                || candidate.Key != key
-                || !SameFile(candidate.File, file)
-            )
+            if (!candidate.Site.Equals(site))
                 continue;
             if (candidate is THook typed)
             {
@@ -624,11 +573,8 @@ internal sealed class Builder
             break;
         }
 
-        var hook = Pool<THook>.TryRent() ?? new THook();
-        hook.File = file;
-        hook.Line = line;
-        hook.Key = key;
-        hook.Occurrence = occurrence;
+        var hook = Pool.Rent<THook>();
+        hook.Site = site;
         items.Insert(at, hook);
         frame.Cursor++;
         created = true;
@@ -636,6 +582,8 @@ internal sealed class Builder
     }
 
     internal void PushHooks(Node owner) => _hookFrames.Add(new HookFrame { Owner = owner });
+
+    internal void AfterRender(Hook hook) => CurrentHost?.PendingHooks.Add(new Held<Hook>(hook));
 
     internal enum FrameMode : byte
     {
@@ -650,7 +598,7 @@ internal sealed class Builder
     {
         public Node Parent;
         public Node? Prev;
-        public Dictionary<Identity, Node>? Map;
+        public Dictionary<CallSite, Node>? Map;
         public List<Node>? Order;
         public Node? SlowStart;
         public FrameMode Mode;
@@ -661,34 +609,12 @@ internal sealed class Builder
         public Node Owner;
         public int Cursor;
     }
-
-    readonly struct Identity(string? file, int line, UiKey key, int occurrence)
-        : IEquatable<Identity>
-    {
-        readonly string? _file = file;
-        readonly int _line = line;
-        readonly UiKey _key = key;
-        readonly int _occurrence = occurrence;
-
-        public bool Equals(Identity other) =>
-            _line == other._line
-            && _occurrence == other._occurrence
-            && _key == other._key
-            && SameFile(_file, other._file);
-
-        public override bool Equals(object? obj) => obj is Identity other && Equals(other);
-
-        public override int GetHashCode() =>
-            HashCode.Combine(_line, _key.GetHashCode(), _occurrence);
-    }
 }
 
 static class Faults
 {
-    [ColdPath]
     public static CheckFailure Broken(Node node, string what) => new($"A {node.Kind} node {what}.");
 
-    [ColdPath]
     public static CheckFailure FrameDiffers(string difference) =>
         new(
             $"The frame kept or patched differs from the frame drawn afresh: {difference}. What some node draws changed without marking it to paint again."
@@ -705,8 +631,8 @@ static class Faults
         var (axis, track, scroll) = horizontal
             ? ("width", "column", "horizontal")
             : ("height", "row", "vertical");
-        var within = owner is { Node: { File: { } at } node }
-            ? $", inside the {NameOf(owner.ComponentType)} at {at}:{node.Line},"
+        var within = owner is { Node.Site: { File: { } at } site }
+            ? $", inside the {NameOf(owner.ComponentType)} at {at}:{site.Line},"
             : "";
         return new(
             $"The virtual list at {file}:{line}{within} is measured with no {axis} limit, so it would realize every row on each layout. Give it a {axis} or a max {axis}, let it grow in a parent of bounded {axis} (a grid {track} of fixed or star size, not auto, and no {scroll} scroll area), or set realizeAll on a short list sized to its rows."

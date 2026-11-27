@@ -551,13 +551,13 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         for (var i = 0; i < _cells.Count; i++)
         {
             if (_cells[i] is { } row)
-                _byKey.TryAdd(row.Key, row);
+                _byKey.TryAdd(row.Site.Key, row);
         }
         for (var i = 0; i < _loose.Count; i++)
-            _byKey.TryAdd(_loose[i].Key, _loose[i]);
+            _byKey.TryAdd(_loose[i].Site.Key, _loose[i]);
         _loose.Clear();
         if (_kept is { } kept)
-            _byKey.TryAdd(kept.Key, kept);
+            _byKey.TryAdd(kept.Site.Key, kept);
         _kept = null;
 
         _nextSizes.Clear();
@@ -662,7 +662,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         }
         else
         {
-            host = Pool<RowHost<TItem>>.TryRent() ?? new RowHost<TItem>();
+            host = Pool.Rent<RowHost<TItem>>();
             row = View.MountRow(ListNode, host, _owner, _file, _line, key);
             host.Stale = true;
         }
@@ -686,7 +686,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
     bool FlagRoot(Node row, RowHost<TItem> host)
     {
         var root = host.Root;
-        if (root is null ? !host.FlaggedRoot.IsEmpty : !host.FlaggedRoot.Is(root))
+        if (!host.FlaggedRoot.Holds(root))
         {
             if (host.FlaggedRoot.Item is { } old)
             {
@@ -698,7 +698,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         if (root is null)
             return false;
         root.RowFocusable = true;
-        var selected = IsSelected(row.Key);
+        var selected = IsSelected(row.Site.Key);
         if (root.RowSelected == selected)
             return false;
         root.SetRowSelected(selected);
@@ -938,7 +938,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         }
         if (_empty is null)
         {
-            var host = Pool<SlotHost>.TryRent() ?? new SlotHost();
+            var host = Pool.Rent<SlotHost>();
             _empty = View.MountRow(ListNode, host, _owner, _file, _line, default);
         }
         var slotHost = _empty.HostOf<SlotHost>();
@@ -966,7 +966,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         Node? target = null;
         for (var i = 0; i < _cells.Count; i++)
         {
-            if (_cells[i] is { } row && row.Key == key)
+            if (_cells[i] is { } row && row.Site.Key == key)
             {
                 target = row;
                 break;
@@ -990,7 +990,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         Node? row = null;
         for (var i = 0; i < _loose.Count; i++)
         {
-            if (_loose[i].Key == key)
+            if (_loose[i].Site.Key == key)
             {
                 row = _loose[i];
                 _loose.RemoveAt(i);
@@ -1009,7 +1009,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
             {
                 var host = HostOf(row);
                 if (host.At < 0)
-                    host.At = IndexOfKey(row.Key);
+                    host.At = IndexOfKey(row.Site.Key);
                 if (host.At >= 0)
                 {
                     _kept = row;
@@ -1044,7 +1044,7 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         var columns = Columns;
         for (var i = 0; i < _cells.Count; i++)
         {
-            if (_cells[i] is { } row && row.Key == key)
+            if (_cells[i] is { } row && row.Site.Key == key)
                 return _first * columns + i;
         }
         var items = _props.Items;
@@ -1128,10 +1128,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         for (var i = 0; i < _cells.Count; i++)
         {
             if (_cells[i] is { } row)
-                HostOf(row).Root?.SetRowSelected(IsSelected(row.Key));
+                HostOf(row).Root?.SetRowSelected(IsSelected(row.Site.Key));
         }
         if (_kept is { } kept)
-            HostOf(kept).Root?.SetRowSelected(IsSelected(kept.Key));
+            HostOf(kept).Root?.SetRowSelected(IsSelected(kept.Site.Key));
     }
 
     public void OnItemsChanged(IItemsSource source, in ItemsChange change)
@@ -1352,13 +1352,13 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         {
             _tapping = true;
             _tapPointer = e.Pointer;
-            _tapKey = row.Key;
+            _tapKey = row.Site.Key;
             _tapStart = e.ViewPosition;
             return;
         }
-        Pick(row.Key, e.Modifiers);
+        Pick(row.Site.Key, e.Modifiers);
         if (e.ClickCount == 2 && !pressable && !_props.OnAction.IsEmpty)
-            View.Report(_props.OnAction, row.Key);
+            View.Report(_props.OnAction, row.Site.Key);
     }
 
     void PointerUp(ref PointerEvent e)
@@ -1369,10 +1369,10 @@ internal sealed class ListPayload<TItem> : ListPayload, IItemsSourceListener, IC
         if (
             RowAt(e.ViewPosition, out _, out var inner) is { } row
             && !inner
-            && row.Key == _tapKey
+            && row.Site.Key == _tapKey
             && Vector2.Distance(e.ViewPosition, _tapStart) <= GestureSlop.Tap
         )
-            Pick(row.Key, e.Modifiers);
+            Pick(row.Site.Key, e.Modifiers);
     }
 
     void PointerCanceled(ref PointerEvent e)

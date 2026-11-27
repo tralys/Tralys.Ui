@@ -183,28 +183,42 @@ internal abstract class RowReorder<TData> : UiModel<Reordered<TData>>, IRowReord
 /// <summary>A row of an <see cref="IRowReorder"/>: its item's key and index, and the handlers its root drags and takes
 /// drops with.</summary>
 [FramePath]
-internal sealed class RowSpot : IResettable
+internal sealed class RowSpot : UiModel<RowSpot.Values>
 {
-    internal readonly Handler<DragEvent> Drag;
-    internal readonly Handler<DropEvent> Over;
-    internal readonly Handler<DropEvent> Drop;
-    internal IRowReorder? List;
-    internal UiKey Key;
-    internal int Index = -1;
-    internal NodeRef Root;
+    internal Handler<DragEvent> Drag =>
+        Handler<DragEvent>.Of(this, static (s, ref e) => s.List?.Dragged(s, ref e));
 
-    public RowSpot()
+    internal Handler<DropEvent> Over =>
+        Handler<DropEvent>.Of(this, static (s, ref e) => s.List?.Over(s, ref e));
+
+    internal Handler<DropEvent> Drop =>
+        Handler<DropEvent>.Of(this, static (s, ref e) => s.List?.Dropped(s, ref e));
+
+    internal IRowReorder? List => Data.List;
+
+    internal UiKey Key => Data.Key;
+
+    internal int Index => Data.Index;
+
+    internal NodeRef Root
     {
-        Drag = Handler<DragEvent>.Of(this, static (s, ref e) => s.List?.Dragged(s, ref e));
-        Over = Handler<DropEvent>.Of(this, static (s, ref e) => s.List?.Over(s, ref e));
-        Drop = Handler<DropEvent>.Of(this, static (s, ref e) => s.List?.Dropped(s, ref e));
+        get => Data.Root;
+        set => Data.Root = value;
     }
 
-    public void Reset()
+    internal void Bind(IRowReorder list, UiKey key, int index)
     {
-        List = null;
-        Key = default;
-        Index = -1;
-        Root = default;
+        ref var d = ref Data;
+        d.List = list;
+        d.Key = key;
+        d.Index = index;
+    }
+
+    internal struct Values
+    {
+        public IRowReorder? List;
+        public UiKey Key;
+        public int Index;
+        public NodeRef Root;
     }
 }

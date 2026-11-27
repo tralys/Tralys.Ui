@@ -442,7 +442,7 @@ public static class Primitives
             overflow >= Overflow.ScrollX
         );
         if (node.Payload is not GridPayload grid)
-            node.Payload = grid = GridPayload.Rent();
+            node.Payload = grid = Pool.Rent<GridPayload>();
         var tracked = grid.Write(
             b.View,
             node,
@@ -825,7 +825,7 @@ public static class Primitives
         if (node.Payload is not CanvasPayload<TState> payload)
         {
             node.Payload?.Release(view);
-            payload = Pool<CanvasPayload<TState>>.TryRent() ?? new CanvasPayload<TState>();
+            payload = Pool.Rent<CanvasPayload<TState>>();
             payload.Attach(view, node);
             node.Payload = payload;
         }

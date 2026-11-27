@@ -195,7 +195,7 @@ internal sealed class LoopHook : Motion
 [FramePath]
 internal sealed class PresenceHook : Motion
 {
-    internal const string Site = "<presence>";
+    internal const string File = "<presence>";
 
     internal Tween<float, FloatBlend> Tween;
     internal Transition Enter;

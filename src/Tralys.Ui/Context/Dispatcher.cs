@@ -12,10 +12,14 @@ public sealed class Dispatcher : IUiDispatcher
     readonly Dictionary<Type, PostQueue> _queues = [];
     readonly Queue<PostQueue> _order = new();
     readonly ConcurrentQueue<CrossPost> _inbox = new();
+    ValueList<TimedPost> _timed;
+    TimeSpan _nextDue = TimeSpan.MaxValue;
 
     internal Dispatcher() { }
 
-    internal bool HasWork => _order.Count > 0 || !_inbox.IsEmpty;
+    internal TimeSpan NextDue => _nextDue;
+
+    internal bool HasWork(TimeSpan now) => _order.Count > 0 || !_inbox.IsEmpty || _nextDue <= now;
 
     /// <summary>Whether the calling thread is the context's.</summary>
     public bool CheckAccess() => Environment.CurrentManagedThreadId == _thread;
@@ -40,6 +44,20 @@ public sealed class Dispatcher : IUiDispatcher
     /// moved on by then does nothing. From the context's thread it allocates nothing.</summary>
     public void Post(Callback callback) => Post(callback, static run => run.InvokeUnguarded());
 
+    /// <summary>Runs <paramref name="callback"/> at the context's first update once its <see cref="UiContext.Now"/>
+    /// has reached <paramref name="due"/>, in post order among the posts due then; one made over a handle or model
+    /// that has moved on by then does nothing. Until then it asks for no frame, and a view's
+    /// <see cref="UiView.NeedsFrame"/> turns true as it comes due. It allocates nothing once the waiting posts have
+    /// fit.</summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the context's.</exception>
+    public void PostAt(TimeSpan due, Callback callback)
+    {
+        VerifyAccess();
+        _timed.Add(new TimedPost(due, callback));
+        if (due < _nextDue)
+            _nextDue = due;
+    }
+
     /// <summary>Runs <paramref name="action"/> with <paramref name="state"/> at the context's next update. From the
     /// context's thread it allocates nothing once its state type has been seen; from another, it allocates there.</summary>
     public void Post<TState>(TState state, Action<TState> action)
@@ -58,7 +76,7 @@ public sealed class Dispatcher : IUiDispatcher
     }
 
     [FramePath]
-    internal void Drain()
+    internal void Drain(TimeSpan now)
     {
         var count = _order.Count;
         for (var i = 0; i < count; i++)
@@ -69,7 +87,34 @@ public sealed class Dispatcher : IUiDispatcher
         var cross = _inbox.Count;
         for (var i = 0; i < cross && _inbox.TryDequeue(out var post); i++)
             UserCode.Run(post, static post => post.Run());
+
+        if (_nextDue <= now)
+            DrainDue(now);
     }
+
+    void DrainDue(TimeSpan now)
+    {
+        var count = _timed.Count;
+        for (var i = 0; i < count; )
+        {
+            if (_timed[i].Due > now)
+            {
+                i++;
+                continue;
+            }
+            var callback = _timed[i].Callback;
+            _timed.RemoveAt(i);
+            count--;
+            UserCode.Run(callback, static run => run.InvokeUnguarded());
+        }
+        var next = TimeSpan.MaxValue;
+        for (var i = 0; i < _timed.Count; i++)
+            if (_timed[i].Due < next)
+                next = _timed[i].Due;
+        _nextDue = next;
+    }
+
+    readonly record struct TimedPost(TimeSpan Due, Callback Callback);
 
     abstract class PostQueue
     {

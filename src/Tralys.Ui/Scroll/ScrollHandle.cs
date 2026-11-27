@@ -90,14 +90,6 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
     public void ScrollToIndex(int index, ScrollAlign align = default, bool animate = false) =>
         Cell?.ScrollToIndex(index, align, animate);
 
-    /// <summary>Scrolls every scroll container around <paramref name="target"/>'s node, innermost first, as little as
-    /// <paramref name="align"/> allows to show it, at the next layout.</summary>
-    public void ScrollIntoView(NodeRef target, ScrollAlign align = default, bool animate = false)
-    {
-        if (target.Node is { View: { } view } node)
-            view.RequestReveal(node, align, animate);
-    }
-
     public bool Equals(ScrollHandle other) => _cell.Equals(other._cell);
 
     public override bool Equals(object? obj) => obj is ScrollHandle other && Equals(other);
@@ -110,7 +102,7 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
 }
 
 [FramePath]
-internal sealed class ScrollCell : Pooled, IObservable
+internal sealed class ScrollCell : Pooled, IObservable, ICell
 {
     ObserverSet _observers;
     internal Node? Node;
@@ -277,7 +269,7 @@ internal sealed class ScrollCell : Pooled, IObservable
 
     internal void Notify() => _observers.Notify(this, 0);
 
-    internal void Release()
+    public void Release()
     {
         Node?.View?.UnbindScroller(this);
         _observers.Clear();
@@ -350,17 +342,4 @@ internal record struct ScrollProps
     public Callback<ScrollChange> OnScrollChange;
 
     public readonly ScrollCell? Lead => FollowScroll.Cell;
-}
-
-[FramePath]
-internal sealed class ScrollHandleHook : Hook
-{
-    public ScrollCell? Cell;
-
-    public override void Discard()
-    {
-        Cell?.Release();
-        Cell = null;
-        Pool<ScrollHandleHook>.Return(this);
-    }
 }

@@ -71,7 +71,7 @@ public sealed partial class UiView
         session.Position = state.Position;
         session.Modifiers = state.Modifiers;
         var target = DropTargetAt(state.Position);
-        if (target is null ? !session.Target.IsEmpty : !session.Target.Is(target))
+        if (!session.Target.Holds(target))
         {
             if (LeaveDropTarget())
                 return;
@@ -188,7 +188,7 @@ public sealed partial class UiView
             on ? target._states | InputStates.DropTarget : target._states & ~InputStates.DropTarget
         );
         var raised = on ? target.LayoutParent : null;
-        if (raised is null ? _dropRaised.IsEmpty : _dropRaised.Is(raised))
+        if (_dropRaised.Holds(raised))
             return;
         _dropRaised = new Held<Node>(raised);
         MarkComposite();

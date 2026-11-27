@@ -16,6 +16,8 @@ public sealed partial class UiView
             throw Faults.Broken(node, "has a host back in its pool");
         if (node.Payload is { IsSpare: true })
             throw Faults.Broken(node, "has a payload back in its pool");
+        if (node.Hooks is { IsSpare: true })
+            throw Faults.Broken(node, "has a hook list back in its pool");
         if (node.Hooks is { } hooks)
         {
             for (var i = 0; i < hooks.Items.Count; i++)

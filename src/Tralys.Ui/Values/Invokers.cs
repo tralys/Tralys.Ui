@@ -1,6 +1,5 @@
 namespace Tralys.Ui;
 
-// A callback names its invoker by an id rather than a reference, which with its stamp keeps it 32 bytes.
 internal static class Invokers<T>
     where T : class
 {

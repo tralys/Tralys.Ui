@@ -3,7 +3,7 @@ namespace Tralys.Ui;
 [FramePath]
 internal sealed class CanRunHook : Hook
 {
-    public const string Site = "<CanRun>";
+    public const string File = "<CanRun>";
 
     public UiView? View;
     public Node? Refusing;

@@ -6,11 +6,14 @@ namespace Tralys.Ui;
 /// takes it: it lets go once the view releases the node or recycles its row, rather than following the node into the
 /// next use the view puts it to. The default handle holds no node.</summary>
 [FramePath]
-public readonly struct NodeHandle : IEquatable<NodeHandle>
+public readonly struct NodeHandle : IEquatable<NodeHandle>, IHandle
 {
     readonly Held<Node> _held;
 
     internal NodeHandle(Node node) => _held = new Held<Node>(node);
+
+    /// <summary>Whether the handle is none: the default, or one whose node has unmounted or been reused.</summary>
+    public bool IsNone => _held.Item is not { IsMounted: true };
 
     /// <summary>The node while it is still the one this handle was taken of and mounted.</summary>
     public bool TryGet([NotNullWhen(true)] out Node? node)

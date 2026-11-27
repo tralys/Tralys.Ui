@@ -238,8 +238,8 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public void Open()
     {
-        if (Selected is { File: { } file } node && OpenSource is { } open)
-            UserCode.Run(open, SourceLink(file, node.Line), static (o, link) => o(link));
+        if (Selected?.Site is { File: { } file } site && OpenSource is { } open)
+            UserCode.Run(open, SourceLink(file, site.Line), static (o, link) => o(link));
     }
 
     public void Toggle(InputStates state)

@@ -23,7 +23,6 @@ TRL3006 | Tralys.Ui | Error | A component is not a sealed, stateless class
 TRL3007 | Tralys.Ui | Error | A ui call argument is not named
 TRL3008 | Tralys.Ui | Error | A component places its own root
 TRL3010 | Tralys.Ui | Error | A Scope is not the resource of a using
-TRL3011 | Tralys.Ui | Warning | A row slot remembers what it can't reset
 TRL3012 | Tralys.Ui | Error | A hook keeps a value it can only compare by boxing
 TRL3014 | Tralys.Ui | Error | A ui handle is made with new
 TRL3015 | Tralys.Ui | Error | A ui handle is nullable

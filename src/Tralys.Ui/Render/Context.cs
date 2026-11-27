@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui;
@@ -40,13 +39,11 @@ internal abstract class ProvidedEntry : Pooled, IObservable
 internal sealed class ProvidedEntry<T> : ProvidedEntry
     where T : IEquatable<T>?
 {
-    [AllowNull]
-    public T Value;
-    public HeldText Held;
+    public HeldValue<T> Value;
 
     protected override void Release()
     {
-        Value = default;
+        Value.Clear();
         Key = null;
         Pool<ProvidedEntry<T>>.Return(this);
     }
@@ -68,7 +65,7 @@ internal static class ContextLookup
                 if (ReferenceEquals(provided[i].Key, key))
                 {
                     entry = (ProvidedEntry<T>)provided[i];
-                    return entry.Value;
+                    return entry.Value.Value;
                 }
             }
         }

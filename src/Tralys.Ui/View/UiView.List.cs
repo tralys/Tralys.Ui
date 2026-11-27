@@ -45,9 +45,7 @@ public sealed partial class UiView
     )
     {
         var node = RentNode(NodeKind.Component);
-        node.File = file;
-        node.Line = line;
-        node.Key = key;
+        node.Site = new CallSite(file, line, key, 0);
         list.InsertAfter(list._last, node);
         Mounted(node);
         node.Host = host;
@@ -87,9 +85,9 @@ public sealed partial class UiView
             ref var items = ref hooks.Items;
             for (var i = items.Count - 1; i >= 0; i--)
             {
-                if (items[i].SurvivesRecycle)
+                if (items[i] is ModelHook model)
                 {
-                    items[i].Recycled();
+                    model.Recycle();
                     continue;
                 }
                 items[i].Discard();
@@ -106,7 +104,7 @@ public sealed partial class UiView
     {
         row.SpareRow = false;
         row.Place = default;
-        row.Key = key;
+        row.Site = row.Site.WithKey(key);
         Reuse(row, caller);
         row.HostOf<ComponentHost>().Caller = caller;
         _compositeDirty = true;

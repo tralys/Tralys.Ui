@@ -96,7 +96,7 @@ public readonly ref partial struct Ui
         var node = b.Claim(NodeKind.ActionScope, null, key, file, line, out _);
         if (node.Payload is not ActionScopeState scope)
         {
-            scope = Pool<ActionScopeState>.TryRent() ?? new ActionScopeState();
+            scope = Pool.Rent<ActionScopeState>();
             scope.View = b.View;
             scope.Node = node;
             scope.Active = false;
@@ -134,7 +134,7 @@ public readonly ref partial struct Ui
         if (!action.IsGated)
             return true;
         var b = Builder;
-        var hook = b.UseHook<CanRunHook>(default, CanRunHook.Site, 0, out _);
+        var hook = b.UseHook<CanRunHook>(default, CanRunHook.File, 0, out _);
         var can = UiView.CanRun(action);
         hook.Refuse(b.View, can ? null : b.CurrentHost?.Node);
         return can;

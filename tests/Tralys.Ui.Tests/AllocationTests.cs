@@ -277,6 +277,34 @@ public sealed class AllocationTests
     }
 
     [Test]
+    public async Task A_tick_posted_for_later_waits_without_work_runs_once_when_due_and_allocates_nothing()
+    {
+        using var driver = UiDriver.Render(static ui => ui.Text("later"));
+        var ticks = new Ticks();
+
+        var bytes = driver.WorstFrameBytes(
+            ticks,
+            static (d, t) =>
+            {
+                var context = d.View.Context;
+                var ran = t.Ran;
+                context.Dispatcher.PostAt(
+                    context.Now + TimeSpan.FromSeconds(0.025),
+                    Callback.Of(t, static t => t.Ran++)
+                );
+                d.Frame();
+                t.Wrong += t.Ran == ran && !d.View.HasWork ? 0 : 1;
+                d.Frame();
+                d.Frame();
+                t.Wrong += t.Ran == ran + 1 ? 0 : 1;
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(ticks.Wrong).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task A_click_that_sets_state_allocates_nothing()
     {
         using var driver = UiDriver.Render(ui => ui.Ticker(id: "ticker"));
@@ -698,6 +726,12 @@ public sealed class AllocationTests
 
         public Node Later => later;
 
+        public int Wrong;
+    }
+
+    sealed class Ticks
+    {
+        public int Ran;
         public int Wrong;
     }
 

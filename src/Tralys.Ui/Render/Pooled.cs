@@ -14,6 +14,8 @@ public abstract class Pooled
 
     internal int Generation => _generation;
 
+    internal virtual bool HandleLive => true;
+
     /// <summary>Whether it waits in its pool, as nothing the view holds ever is.</summary>
     internal bool IsSpare { get; private set; }
 
@@ -71,6 +73,30 @@ internal static class Pool<T>
     public static void Return(T item) => (t_spares ??= new Spares<T>()).Return(item);
 }
 
+internal static class Pool
+{
+    [FramePath]
+    public static T Rent<T>()
+        where T : Pooled, new() => Pool<T>.TryRent() ?? new T();
+}
+
+[FramePath]
+internal sealed class SpareStack<T>
+    where T : class, new()
+{
+    readonly Stack<T> _items = new();
+
+    public T Rent()
+    {
+        if (_items.TryPop(out var item))
+            return item;
+        PoolMisses.Add();
+        return new T();
+    }
+
+    public void Return(T item) => _items.Push(item);
+}
+
 /// <summary>A pooled object held past the frame it was found in: it reads as none once the object takes a new
 /// generation, rather than following it into its next use.</summary>
 [FramePath]
@@ -101,14 +127,10 @@ internal readonly struct Held<T> : IEquatable<Held<T>>
     /// <summary>Whether this was taken of nothing, as against of an object since reused.</summary>
     public bool IsEmpty => _item is null;
 
-    public bool TryGet([NotNullWhen(true)] out T? item)
-    {
-        item = Item;
-        return item is not null;
-    }
-
     public bool Is([NotNullWhen(true)] T? item) =>
         item is not null && ReferenceEquals(_item, item) && item.Generation == _generation;
+
+    public bool Holds(T? item) => item is null ? _item is null : Is(item);
 
     public bool Equals(Held<T> other) =>
         ReferenceEquals(_item, other._item) && _generation == other._generation;
@@ -122,20 +144,13 @@ internal readonly struct Held<T> : IEquatable<Held<T>>
 internal static class CommandBuffers
 {
     [ThreadStatic]
-    static Stack<RenderCommandBuffer>? t_spares;
+    static SpareStack<RenderCommandBuffer>? t_spares;
 
     [FramePath]
-    public static RenderCommandBuffer Rent()
-    {
-        if (t_spares is { Count: > 0 } spares)
-            return spares.Pop();
-        PoolMisses.Add();
-        return new RenderCommandBuffer();
-    }
+    public static RenderCommandBuffer Rent() => (t_spares ??= new()).Rent();
 
     [FramePath]
-    public static void Return(RenderCommandBuffer buffer) =>
-        (t_spares ??= new Stack<RenderCommandBuffer>()).Push(buffer);
+    public static void Return(RenderCommandBuffer buffer) => (t_spares ??= new()).Return(buffer);
 }
 
 /// <summary>A public handle over one <see cref="Held{T}"/> of a pooled cell, which a callback's state packs as the cell

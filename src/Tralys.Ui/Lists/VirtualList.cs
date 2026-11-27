@@ -131,7 +131,7 @@ public static class ListPrimitives
         {
             (node.Payload as ListPayload)?.UnmountRows();
             node.Payload?.Release(view);
-            payload = Pool<ListPayload<TItem>>.TryRent() ?? new ListPayload<TItem>();
+            payload = Pool.Rent<ListPayload<TItem>>();
             payload.Attach(view, node, b.CurrentHost, file, line);
             node.Payload = payload;
         }

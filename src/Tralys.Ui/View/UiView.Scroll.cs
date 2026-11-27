@@ -48,7 +48,7 @@ public sealed partial class UiView
             ReleaseScroller(node);
         if (handle is null)
         {
-            handle = Pool<ScrollCell>.TryRent() ?? new ScrollCell();
+            handle = Pool.Rent<ScrollCell>();
             handle.Implicit = true;
         }
         else if (handle.Node is { } other && other != node)

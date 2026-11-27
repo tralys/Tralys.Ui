@@ -199,7 +199,7 @@ public sealed partial class UiView
     {
         if (builder.CurrentHost is not { } host)
             return 1f;
-        var hook = builder.UseHook<PresenceHook>(default, PresenceHook.Site, 0, out var created);
+        var hook = builder.UseHook<PresenceHook>(default, PresenceHook.File, 0, out var created);
         hook.Enter = enter;
         hook.Exit = exit;
         host.Presence = hook;
@@ -321,16 +321,7 @@ public sealed partial class UiView
         return false;
     }
 
-    internal Node? Revive(
-        Node parent,
-        Node? previous,
-        NodeKind kind,
-        Type? type,
-        UiKey key,
-        string file,
-        int line,
-        int occurrence
-    )
+    internal Node? Revive(Node parent, Node? previous, NodeKind kind, Type? type, in CallSite site)
     {
         for (var i = 0; i < _exiting.Count; i++)
         {
@@ -339,12 +330,9 @@ public sealed partial class UiView
                 !node.Exiting
                 || !node.IsMounted
                 || node._parent != parent
-                || node.Line != line
-                || node.Occurrence != occurrence
-                || node.Key != key
+                || !node.Site.Equals(site)
                 || node.Kind != kind
                 || node.Host?.ComponentType != type
-                || !string.Equals(node.File, file, StringComparison.Ordinal)
             )
                 continue;
 

@@ -232,17 +232,17 @@ public sealed partial class UiView
                 continue;
             var entry = (ProvidedEntry<T>)provided[i];
             entry.Touched = true;
-            if (!EqualityComparer<T>.Default.Equals(entry.Value, value))
+            if (!entry.Value.Is(value))
             {
-                entry.Value = entry.Held.Hold(value);
+                entry.Value.Hold(value);
                 entry._observers.Notify(entry, 0);
             }
             return;
         }
 
-        var added = Pool<ProvidedEntry<T>>.TryRent() ?? new ProvidedEntry<T>();
+        var added = Pool.Rent<ProvidedEntry<T>>();
         added.Key = key;
-        added.Value = added.Held.Hold(value);
+        added.Value.Hold(value);
         added.Touched = true;
         host.Provided.Add(added);
         if (host.Node is { } node)

@@ -44,7 +44,6 @@ internal static class Memos
         set => t_verifies = value;
     }
 
-    [ColdPath]
     public static CheckFailure Stale(Type value) =>
         new(
             $"A kept {value.Name} differs from one worked out again for the same key, so the key leaves out something the work reads."

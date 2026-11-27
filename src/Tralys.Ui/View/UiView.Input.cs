@@ -5,7 +5,7 @@ namespace Tralys.Ui;
 public sealed partial class UiView
 {
     readonly List<PointerState> _pointers = [];
-    readonly Stack<PointerState> _spareStates = new();
+    readonly SpareStack<PointerState> _spareStates = new();
     ValueList<Notice> _notices;
     ValueList<Node> _scratchChain;
     ValueList<KeyTarget> _keyTargets;
@@ -1200,11 +1200,7 @@ public sealed partial class UiView
     {
         if (FindState(pointer) is { } found)
             return found;
-        if (!_spareStates.TryPop(out var state))
-        {
-            PoolMisses.Add();
-            state = new PointerState();
-        }
+        var state = _spareStates.Rent();
         state.Pointer = pointer;
         _pointers.Add(state);
         return state;
@@ -1229,7 +1225,7 @@ public sealed partial class UiView
         state.Buttons = 0;
         state.Gesture = default;
         state.InContact = state.Inside = false;
-        _spareStates.Push(state);
+        _spareStates.Return(state);
     }
 
     sealed class PointerState

@@ -17,8 +17,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
 
     // Per kind, so a recycled node's recording capacity already fits what it records next.
     readonly Spares<Node>?[] _nodes = new Spares<Node>?[KindCount];
-    readonly Stack<HookList> _hookLists = new();
-    readonly Stack<Interaction> _interactions = new();
+    readonly SpareStack<Interaction> _interactions = new();
     ValueList<ComponentHost> _dirtyHosts;
     ValueList<ComponentHost> _deferred;
     ValueList<EffectHook> _effects;
@@ -151,7 +150,10 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         || Context.ClockRang;
 
     internal bool HasWork =>
-        !IsIdle || Context.Dispatcher.HasWork || _paintDirty.Count > 0 || _compositeDirty;
+        !IsIdle
+        || Context.Dispatcher.HasWork(Context.Now)
+        || _paintDirty.Count > 0
+        || _compositeDirty;
 
     /// <summary>Mounts <typeparamref name="TComponent"/> as the root, replacing what was mounted.</summary>
     public void Mount<TComponent, TProps>(in TProps props)
@@ -241,7 +243,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         UpdateStamp++;
         try
         {
-            Context.Dispatcher.Drain();
+            Context.Dispatcher.Drain(Context.Now);
             UpdateSizeClass();
             Arena.Reset();
             FinishExits();
@@ -398,21 +400,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         return node;
     }
 
-    internal HookList RentHookList()
-    {
-        if (_hookLists.TryPop(out var list))
-            return list;
-        PoolMisses.Add();
-        return new HookList();
-    }
-
-    internal Interaction RentInteraction()
-    {
-        if (_interactions.TryPop(out var interaction))
-            return interaction;
-        PoolMisses.Add();
-        return new Interaction();
-    }
+    internal Interaction RentInteraction() => _interactions.Rent();
 
     internal void Mounted(Node node)
     {
@@ -495,15 +483,11 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         node.Host?.Release();
         node.Payload?.Release(this);
         node.Ref?.Bind(null);
-        if (node.Hooks is { } hooks)
-        {
-            hooks.Release();
-            _hookLists.Push(hooks);
-        }
+        node.Hooks?.Release();
         if (node.Interaction is { } interaction)
         {
             interaction.Props = default;
-            _interactions.Push(interaction);
+            _interactions.Return(interaction);
         }
         var kind = node.Kind;
         node.Reset();

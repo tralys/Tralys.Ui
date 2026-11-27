@@ -476,10 +476,8 @@ internal sealed class ListBoxModel<TItem> : RowReorder<ListBoxModel<TItem>.Value
                 RowSpot? spot = null;
                 if (c.Reorder is { } reorder)
                 {
-                    spot = ui.Remember(static () => new RowSpot());
-                    spot.List = reorder;
-                    spot.Key = c.Key(item);
-                    spot.Index = index;
+                    spot = ui.Model<RowSpot>();
+                    spot.Bind(reorder, c.Key(item), index);
                 }
                 using (
                     ui.ListBoxRow(

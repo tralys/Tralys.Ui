@@ -9,6 +9,7 @@ public sealed partial class UiContext
     ValueList<ComponentHost> _clockReaders;
     ITimer? _timer;
     long _scheduledAt = long.MaxValue;
+    TimeSpan _postsDue = TimeSpan.MaxValue;
     bool _wakeDirty;
     int _clockRang;
 
@@ -28,6 +29,7 @@ public sealed partial class UiContext
             _timer?.Dispose();
             _timer = null;
             _scheduledAt = long.MaxValue;
+            _wakeDirty = true;
             for (var i = _clockReaders.Count - 1; i >= 0; i--)
                 Wake(_clockReaders[i]);
         }
@@ -136,15 +138,24 @@ public sealed partial class UiContext
         }
     }
 
+    // A timed post is due on the context's clock, which the host moves at the wall clock's pace.
     [FramePath]
     internal void ScheduleWake()
     {
-        if (!_wakeDirty)
+        var posts = Dispatcher.NextDue;
+        if (!_wakeDirty && posts == _postsDue)
             return;
         _wakeDirty = false;
+        _postsDue = posts;
+        var now = _time.GetUtcNow().UtcTicks;
         var due = long.MaxValue;
         for (var i = 0; i < _clockReaders.Count; i++)
             due = Math.Min(due, _clockReaders[i].WakeAt);
+        if (posts != TimeSpan.MaxValue)
+            due = Math.Min(
+                due,
+                now + (posts <= Now ? 0L : Math.Min((posts - Now).Ticks, MaxWait.Ticks))
+            );
         if (due == _scheduledAt)
             return;
         _scheduledAt = due;
@@ -153,9 +164,7 @@ public sealed partial class UiContext
             _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             return;
         }
-        var wait = TimeSpan.FromTicks(
-            Math.Clamp(due - _time.GetUtcNow().UtcTicks, 0L, MaxWait.Ticks)
-        );
+        var wait = TimeSpan.FromTicks(Math.Clamp(due - now, 0L, MaxWait.Ticks));
         if (_timer is null)
             _timer = _time.CreateTimer(Ring, this, wait, Timeout.InfiniteTimeSpan);
         else

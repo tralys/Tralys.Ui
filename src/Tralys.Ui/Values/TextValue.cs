@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -69,6 +70,22 @@ internal struct HeldText
         var held = new TextValue(_chars, 0, chars.Length);
         return Unsafe.As<TextValue, T>(ref held);
     }
+}
+
+[FramePath]
+internal struct HeldValue<T>
+{
+    [AllowNull]
+    T _value;
+    HeldText _text;
+
+    public readonly T Value => _value;
+
+    public readonly bool Is(T value) => EqualityComparer<T>.Default.Equals(_value, value);
+
+    public void Hold(T value) => _value = _text.Hold(value);
+
+    public void Clear() => _value = default;
 }
 
 /// <summary>Formats an interpolated string into the frame's arena, in the invariant culture, allocating nothing once

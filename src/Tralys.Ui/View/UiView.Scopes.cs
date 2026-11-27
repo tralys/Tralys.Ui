@@ -17,7 +17,7 @@ public sealed partial class UiView
             if (known.Holds(node))
                 return;
         }
-        var scope = Pool<FocusScope>.TryRent() ?? new FocusScope();
+        var scope = Pool.Rent<FocusScope>();
         scope.Init(this, node, null);
         _modalBoxes.Add(scope);
     }

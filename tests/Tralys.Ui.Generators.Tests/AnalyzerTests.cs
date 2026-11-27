@@ -676,7 +676,7 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
-    public async Task Hooks_keep_values_they_can_compare_and_row_slots_remember_what_they_can_reset()
+    public async Task Hooks_keep_values_they_can_compare()
     {
         const string source =
             Preamble
@@ -687,11 +687,6 @@ public sealed partial class AnalyzerTests
                 }
 
                 public sealed class Cache;
-
-                public sealed class Reused : IResettable
-                {
-                    public void Reset() { }
-                }
 
                 public sealed class Spread : LayoutAlgorithm<Spot>
                 {
@@ -709,12 +704,6 @@ public sealed partial class AnalyzerTests
 
                 public sealed class Hooks : Component<CardProps>
                 {
-                    static readonly Slot<string> Row = Slot<string>.Of(static (ui, item, index) =>
-                    {
-                        var rowCache = ui.Remember(static () => new Cache());
-                        var reused = ui.Remember(static () => new Reused());
-                    });
-
                     protected override void Render(Ui ui, in CardProps p)
                     {
                         var count = ui.State(0);
@@ -734,7 +723,6 @@ public sealed partial class AnalyzerTests
         await Assert
             .That(reported)
             .IsEquivalentTo([
-                ("TRL3011", Harness.LineOf(source, "var rowCache")),
                 ("TRL3012", Harness.LineOf(source, "ui.State(new Spot())")),
                 ("TRL3012", Harness.LineOf(source, "ui.Effect(cache, new Spot()")),
                 ("TRL3012", Harness.LineOf(source, "ui.Effect(cache, (Cache: cache, Spot:")),

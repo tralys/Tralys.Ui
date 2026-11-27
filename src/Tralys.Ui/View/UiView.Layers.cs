@@ -32,7 +32,7 @@ public sealed partial class UiView
 
     internal void LayerOpened(Node node)
     {
-        var payload = Pool<LayerPayload>.TryRent() ?? new LayerPayload();
+        var payload = Pool.Rent<LayerPayload>();
         node.Payload = payload;
         payload.Scope.Init(this, node, payload);
         payload.PointerAt = _pointerAt;
