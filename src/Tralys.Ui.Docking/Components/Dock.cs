@@ -77,6 +77,11 @@ public sealed class Dock : Component<DockProps>
         ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
         var manager = p.Manager;
         ui.Effect(model, manager, static (m, manager, _) => m.Attach(manager));
+        ui.Effect(
+            model,
+            manager?.Layout.Floats ?? [],
+            static (m, floats, _) => m.KeepTornOut(floats)
+        );
         ui.Provide(Context, new DockContext(model, model, p.Content));
         var area = model.Root.Size;
         ui.Effect(
@@ -131,11 +136,15 @@ public sealed class Dock : Component<DockProps>
     )
     {
         var layout = manager?.Layout;
-        var left = layout?.Left is not null;
-        var right = layout?.Right is not null;
-        var top = layout?.Top is not null;
-        var bottom = layout?.Bottom is not null;
-        var center = layout?.Center is not null;
+        var leftNode = layout?.Left;
+        var rightNode = layout?.Right;
+        var topNode = layout?.Top;
+        var bottomNode = layout?.Bottom;
+        var centerNode = layout?.Center;
+        var left = leftNode is not null;
+        var right = rightNode is not null;
+        var top = topNode is not null;
+        var bottom = bottomNode is not null;
         var sizes = model.Shown(manager?.PanelSizes ?? default);
         var leftWidth = DockModel.SizeOf(sizes, DockModel.LeftEdge);
         var rightWidth = DockModel.SizeOf(sizes, DockModel.RightEdge);
@@ -173,9 +182,9 @@ public sealed class Dock : Component<DockProps>
         {
             if (layout is null)
                 return;
-            if (top)
+            if (topNode is not null)
             {
-                ui.DockSplitView(node: layout.Top, row: 1, column: 1, columnSpan: 5);
+                DockSplitView.Part(ui, topNode, row: 1, column: 1, columnSpan: 5);
                 ui.ResizeHandle(
                     edge: ResizeEdge.Bottom,
                     value: topHeight,
@@ -191,9 +200,9 @@ public sealed class Dock : Component<DockProps>
                     alignSelf: AlignSelf.Center
                 );
             }
-            if (left)
+            if (leftNode is not null)
             {
-                ui.DockSplitView(node: layout.Left, row: 3, column: 1);
+                DockSplitView.Part(ui, leftNode, row: 3, column: 1);
                 ui.ResizeHandle(
                     edge: ResizeEdge.Right,
                     value: leftWidth,
@@ -219,12 +228,12 @@ public sealed class Dock : Component<DockProps>
                 )
             )
             {
-                if (center)
-                    ui.DockSplitView(node: layout.Center, grow: 1f);
+                if (centerNode is not null)
+                    DockSplitView.Part(ui, centerNode, grow: 1f);
                 else
                     p.EmptyCenter.Render(ui);
             }
-            if (right)
+            if (rightNode is not null)
             {
                 ui.ResizeHandle(
                     edge: ResizeEdge.Left,
@@ -239,9 +248,9 @@ public sealed class Dock : Component<DockProps>
                     column: 4,
                     justifySelf: AlignSelf.Center
                 );
-                ui.DockSplitView(node: layout.Right, row: 3, column: 5);
+                DockSplitView.Part(ui, rightNode, row: 3, column: 5);
             }
-            if (bottom)
+            if (bottomNode is not null)
             {
                 ui.ResizeHandle(
                     edge: ResizeEdge.Top,
@@ -257,7 +266,7 @@ public sealed class Dock : Component<DockProps>
                     columnSpan: 5,
                     alignSelf: AlignSelf.Center
                 );
-                ui.DockSplitView(node: layout.Bottom, row: 5, column: 1, columnSpan: 5);
+                DockSplitView.Part(ui, bottomNode, row: 5, column: 1, columnSpan: 5);
             }
         }
     }

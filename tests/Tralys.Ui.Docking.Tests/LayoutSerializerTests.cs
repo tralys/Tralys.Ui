@@ -92,6 +92,28 @@ public sealed class LayoutSerializerTests
     }
 
     [Test]
+    public async Task Load_SplitsEvenlyASplitWhoseSavedShareIsNoShare()
+    {
+        const string layout = """
+            {
+              "version": "2",
+              "center": {
+                "children": [
+                  { "sizeProportion": 0, "elements": ["a"] },
+                  { "sizeProportion": 1, "elements": ["b"] }
+                ]
+              }
+            }
+            """;
+        var m = DockView.NewManager("a", "b");
+
+        m.LoadLayout(layout);
+
+        var split = await Assert.That(m.Layout.Center as DockSplit).IsNotNull();
+        await Assert.That(m.ShareOf(split)).IsEqualTo(0.5f);
+    }
+
+    [Test]
     public async Task Load_DocksAnOpenDocumentTheLayoutLeavesOut_BackInTheCentre()
     {
         var layout = DockView.Docked(("tool", DockPosition.Left)).SaveLayout();

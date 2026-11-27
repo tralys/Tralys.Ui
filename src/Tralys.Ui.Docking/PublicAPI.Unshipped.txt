@@ -5,6 +5,10 @@ Tralys.Ui.Docking.DockClosed.Element.get -> Tralys.Ui.Docking.DockElement!
 *REMOVED*Tralys.Ui.Docking.DockElement.Close() -> bool
 *REMOVED*Tralys.Ui.Docking.DockElement.Hide() -> void
 *REMOVED*Tralys.Ui.Docking.DockElement.Parent.get -> Tralys.Ui.Docking.DockGroup?
+*REMOVED*Tralys.Ui.Docking.DockElement.PropertyChanged -> System.ComponentModel.PropertyChangedEventHandler?
+Tralys.Ui.Docking.DockElement.SetCanClose.get -> Tralys.Ui.Callback<bool>
+Tralys.Ui.Docking.DockElement.SetIsDirty.get -> Tralys.Ui.Callback<bool>
+Tralys.Ui.Docking.DockElement.SetTitle.get -> Tralys.Ui.Callback<string!>
 *REMOVED*Tralys.Ui.Docking.DockElement.Show() -> void
 *REMOVED*Tralys.Ui.Docking.DockElementsChange
 *REMOVED*Tralys.Ui.Docking.DockElementsChange.Added = 0 -> Tralys.Ui.Docking.DockElementsChange
@@ -50,7 +54,6 @@ Tralys.Ui.Docking.DockFloatPart.Window.init -> void
 *REMOVED*Tralys.Ui.Docking.DockGroup.SizeProportion.set -> void
 *REMOVED*Tralys.Ui.Docking.DockGroup.Window.get -> Tralys.Ui.Docking.FloatingWindow?
 Tralys.Ui.Docking.DockLayout
-Tralys.Ui.Docking.DockLayout.<Clone>$() -> Tralys.Ui.Docking.DockLayout!
 Tralys.Ui.Docking.DockLayout.Bottom.get -> Tralys.Ui.Docking.DockNode?
 Tralys.Ui.Docking.DockLayout.Center.get -> Tralys.Ui.Docking.DockNode?
 Tralys.Ui.Docking.DockLayout.Equals(Tralys.Ui.Docking.DockLayout? other) -> bool
@@ -58,8 +61,10 @@ Tralys.Ui.Docking.DockLayout.Floats.get -> System.Collections.Immutable.Immutabl
 Tralys.Ui.Docking.DockLayout.Left.get -> Tralys.Ui.Docking.DockNode?
 Tralys.Ui.Docking.DockLayout.Region(Tralys.Ui.Docking.DockPosition position) -> Tralys.Ui.Docking.DockNode?
 Tralys.Ui.Docking.DockLayout.Right.get -> Tralys.Ui.Docking.DockNode?
+Tralys.Ui.Docking.DockLayout.TabsOf(Tralys.Ui.Docking.DockElement! element) -> Tralys.Ui.Docking.DockTabs?
 Tralys.Ui.Docking.DockLayout.TabsOf(Tralys.Ui.Docking.FloatingWindow! window) -> Tralys.Ui.Docking.DockTabs?
 Tralys.Ui.Docking.DockLayout.Top.get -> Tralys.Ui.Docking.DockNode?
+Tralys.Ui.Docking.DockLayout.WindowOf(Tralys.Ui.Docking.DockElement! element) -> Tralys.Ui.Docking.FloatingWindow?
 Tralys.Ui.Docking.DockManager.Activate(Tralys.Ui.Docking.DockElement! element) -> void
 Tralys.Ui.Docking.DockManager.ActiveTabOf(Tralys.Ui.Docking.DockTabs! tabs) -> Tralys.Ui.Docking.DockElement!
 *REMOVED*Tralys.Ui.Docking.DockManager.BottomGroup.get -> Tralys.Ui.Docking.DockGroup!
@@ -85,19 +90,16 @@ Tralys.Ui.Docking.DockManager.TabsOf(Tralys.Ui.Docking.DockElement! element) -> 
 *REMOVED*Tralys.Ui.Docking.DockManager.TopGroup.get -> Tralys.Ui.Docking.DockGroup!
 Tralys.Ui.Docking.DockManager.WindowOf(Tralys.Ui.Docking.DockElement! element) -> Tralys.Ui.Docking.FloatingWindow?
 Tralys.Ui.Docking.DockNode
-Tralys.Ui.Docking.DockNode.DockNode(Tralys.Ui.Docking.DockNode! original) -> void
 Tralys.Ui.Docking.DockNode.Id.get -> Tralys.Ui.Docking.DockNodeId
 Tralys.Ui.Docking.DockNodeId
 Tralys.Ui.Docking.DockNodeId.DockNodeId() -> void
 Tralys.Ui.Docking.DockNodeId.Equals(Tralys.Ui.Docking.DockNodeId other) -> bool
 Tralys.Ui.Docking.DockSplit
-Tralys.Ui.Docking.DockSplit.Equals(Tralys.Ui.Docking.DockSplit? other) -> bool
 Tralys.Ui.Docking.DockSplit.First.get -> Tralys.Ui.Docking.DockNode!
 Tralys.Ui.Docking.DockSplit.Orientation.get -> Tralys.Ui.Docking.SplitOrientation
 Tralys.Ui.Docking.DockSplit.Second.get -> Tralys.Ui.Docking.DockNode!
 Tralys.Ui.Docking.DockTabs
 Tralys.Ui.Docking.DockTabs.Elements.get -> System.Collections.Immutable.ImmutableArray<Tralys.Ui.Docking.DockElement!>
-Tralys.Ui.Docking.DockTabs.Equals(Tralys.Ui.Docking.DockTabs? other) -> bool
 Tralys.Ui.Docking.FloatingWindow.ActiveTab.get -> Tralys.Ui.Docking.DockElement?
 *REMOVED*Tralys.Ui.Docking.FloatingWindow.FloatingWindow(Tralys.Ui.Docking.DockGroup! group, float x, float y, float width, float height) -> void
 *REMOVED*Tralys.Ui.Docking.FloatingWindow.Group.get -> Tralys.Ui.Docking.DockGroup!
@@ -106,43 +108,23 @@ Tralys.Ui.Docking.FloatingWindow.Tabs.get -> Tralys.Ui.Docking.DockTabs?
 *REMOVED*Tralys.Ui.Docking.IDockSource.DockElement.set -> void
 *REMOVED*Tralys.Ui.Docking.IDockSource.OnClosed() -> void
 Tralys.Ui.Docking.IDockSource.OnClosed(Tralys.Ui.Docking.DockClosed! closed) -> void
-abstract Tralys.Ui.Docking.DockNode.<Clone>$() -> Tralys.Ui.Docking.DockNode!
+abstract Tralys.Ui.Docking.DockNode.Equals(Tralys.Ui.Docking.DockNode? other) -> bool
 override Tralys.Ui.Docking.DockFloatPart.GetHashCode() -> int
 *REMOVED*override Tralys.Ui.Docking.DockGroup.ToString() -> string!
 override Tralys.Ui.Docking.DockLayout.Equals(object? obj) -> bool
 override Tralys.Ui.Docking.DockLayout.GetHashCode() -> int
-override Tralys.Ui.Docking.DockLayout.ToString() -> string!
-override Tralys.Ui.Docking.DockNode.Equals(object? obj) -> bool
-override Tralys.Ui.Docking.DockNode.GetHashCode() -> int
-override Tralys.Ui.Docking.DockNode.ToString() -> string!
 override Tralys.Ui.Docking.DockNodeId.Equals(object? obj) -> bool
 override Tralys.Ui.Docking.DockNodeId.GetHashCode() -> int
 override Tralys.Ui.Docking.DockNodeId.ToString() -> string!
-override Tralys.Ui.Docking.DockSplit.<Clone>$() -> Tralys.Ui.Docking.DockSplit!
-override Tralys.Ui.Docking.DockSplit.Equals(object? obj) -> bool
-override Tralys.Ui.Docking.DockSplit.GetHashCode() -> int
-override Tralys.Ui.Docking.DockSplit.ToString() -> string!
-override Tralys.Ui.Docking.DockTabs.<Clone>$() -> Tralys.Ui.Docking.DockTabs!
-override Tralys.Ui.Docking.DockTabs.Equals(object? obj) -> bool
-override Tralys.Ui.Docking.DockTabs.GetHashCode() -> int
-override Tralys.Ui.Docking.DockTabs.ToString() -> string!
-override sealed Tralys.Ui.Docking.DockSplit.Equals(Tralys.Ui.Docking.DockNode? other) -> bool
-override sealed Tralys.Ui.Docking.DockTabs.Equals(Tralys.Ui.Docking.DockNode? other) -> bool
+override Tralys.Ui.Docking.DockSplit.Equals(Tralys.Ui.Docking.DockNode? other) -> bool
+override Tralys.Ui.Docking.DockTabs.Equals(Tralys.Ui.Docking.DockNode? other) -> bool
+override sealed Tralys.Ui.Docking.DockNode.Equals(object? obj) -> bool
+override sealed Tralys.Ui.Docking.DockNode.GetHashCode() -> int
 static Tralys.Ui.Docking.DockFloatPart.operator !=(Tralys.Ui.Docking.DockFloatPart left, Tralys.Ui.Docking.DockFloatPart right) -> bool
 static Tralys.Ui.Docking.DockFloatPart.operator ==(Tralys.Ui.Docking.DockFloatPart left, Tralys.Ui.Docking.DockFloatPart right) -> bool
-static Tralys.Ui.Docking.DockLayout.operator !=(Tralys.Ui.Docking.DockLayout? left, Tralys.Ui.Docking.DockLayout? right) -> bool
-static Tralys.Ui.Docking.DockLayout.operator ==(Tralys.Ui.Docking.DockLayout? left, Tralys.Ui.Docking.DockLayout? right) -> bool
-static Tralys.Ui.Docking.DockNode.operator !=(Tralys.Ui.Docking.DockNode? left, Tralys.Ui.Docking.DockNode? right) -> bool
-static Tralys.Ui.Docking.DockNode.operator ==(Tralys.Ui.Docking.DockNode? left, Tralys.Ui.Docking.DockNode? right) -> bool
 static Tralys.Ui.Docking.DockNodeId.operator !=(Tralys.Ui.Docking.DockNodeId left, Tralys.Ui.Docking.DockNodeId right) -> bool
 static Tralys.Ui.Docking.DockNodeId.operator ==(Tralys.Ui.Docking.DockNodeId left, Tralys.Ui.Docking.DockNodeId right) -> bool
-static Tralys.Ui.Docking.DockSplit.operator !=(Tralys.Ui.Docking.DockSplit? left, Tralys.Ui.Docking.DockSplit? right) -> bool
-static Tralys.Ui.Docking.DockSplit.operator ==(Tralys.Ui.Docking.DockSplit? left, Tralys.Ui.Docking.DockSplit? right) -> bool
-static Tralys.Ui.Docking.DockTabs.operator !=(Tralys.Ui.Docking.DockTabs? left, Tralys.Ui.Docking.DockTabs? right) -> bool
-static Tralys.Ui.Docking.DockTabs.operator ==(Tralys.Ui.Docking.DockTabs? left, Tralys.Ui.Docking.DockTabs? right) -> bool
-virtual Tralys.Ui.Docking.DockNode.EqualityContract.get -> System.Type!
-virtual Tralys.Ui.Docking.DockNode.Equals(Tralys.Ui.Docking.DockNode? other) -> bool
-virtual Tralys.Ui.Docking.DockNode.PrintMembers(System.Text.StringBuilder! builder) -> bool
+static Tralys.Ui.Docking.DockPositionExtensions.RootRegions.get -> System.Collections.Immutable.ImmutableArray<Tralys.Ui.Docking.DockPosition>
 *REMOVED*virtual Tralys.Ui.Docking.DockSource.OnClosed() -> void
 virtual Tralys.Ui.Docking.DockSource.OnClosed(Tralys.Ui.Docking.DockClosed! closed) -> void
 ~override Tralys.Ui.Docking.DockFloatPart.Equals(object obj) -> bool

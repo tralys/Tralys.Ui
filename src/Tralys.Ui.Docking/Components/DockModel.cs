@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Numerics;
 using Tralys.Ui.Components;
 
@@ -119,15 +120,6 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     const float TearOutInsetX = 30f;
     const float TearOutInsetY = 12f;
 
-    static readonly DockPosition[] RootPositions =
-    [
-        DockPosition.Left,
-        DockPosition.Right,
-        DockPosition.Top,
-        DockPosition.Bottom,
-        DockPosition.Center,
-    ];
-
     internal static readonly DockDirection[] Directions =
     [
         DockDirection.Left,
@@ -141,8 +133,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     internal readonly List<TabGroupEntry> Groups = [];
     internal readonly Callback<float>[] EdgeChange = new Callback<float>[4];
     internal readonly Callback<float> EdgeCommit;
-    readonly Dictionary<FloatingWindow, TornOut> _tornOut = [];
-    readonly EventHandler<FloatingWindowEventArgs> _onFloatRemoved;
+    readonly List<TornOut> _tornOut = [];
     internal readonly NodeRef Root;
     internal readonly NodeRef Regions;
     internal readonly NodeRef Center;
@@ -185,7 +176,6 @@ internal sealed class DockModel : IDockDragSink, IDisposable
                 static (m, edge, size) => m.EdgeChanged(edge.Index, size)
             );
         EdgeCommit = Callback<float>.Of(this, static (m, _) => m.EdgeCommitted());
-        _onFloatRemoved = DockHandlers.Untearing(this);
     }
 
     internal DockManager? Manager => Host.Props.Manager;
@@ -194,16 +184,13 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     {
         if (ReferenceEquals(manager, _attached))
             return;
-        _attached?.FloatingWindowRemoved -= _onFloatRemoved;
         CloseTornOut();
         _attached = manager;
-        manager?.FloatingWindowRemoved += _onFloatRemoved;
     }
 
     public void Dispose()
     {
         EndDrag();
-        _attached?.FloatingWindowRemoved -= _onFloatRemoved;
         _attached = null;
         CloseTornOut();
     }
@@ -459,7 +446,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         }
         if (rootHit >= 0)
         {
-            _rootHit = RootPositions[rootHit];
+            _rootHit = DockPositionExtensions.RootRegions[rootHit];
             _hover = null;
             var area =
                 rootHit == CenterIndex
@@ -477,19 +464,12 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         }
 
         var hover = HoveredGroup(local);
-        _hover = hover;
         if (hover is null)
         {
-            _look = _look with
-            {
-                RootLit = -1,
-                RootPreview = default,
-                Compass = default,
-                CompassLit = -1,
-                GroupPreview = default,
-            };
+            ClearTargets();
             return;
         }
+        _hover = hover;
 
         var bounds = LocalBounds(hover.Ref);
         var tabsOnly = hover.Floating;
@@ -585,15 +565,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         var first = tabs[0];
 
         if (_rootHit is { } root)
-        {
-            manager.Drop(
-                tabs,
-                element,
-                null,
-                root,
-                static (edit, first, root) => edit.DockIn(first, root)
-            );
-        }
+            manager.Drop(tabs, element, DockDrop.Into(root));
         else if (_stripGroup is { } strip)
         {
             if (strip.Elements.Contains(first))
@@ -602,13 +574,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
                 return;
             }
 
-            manager.Drop(
-                tabs,
-                element,
-                _stripGap,
-                (strip.Id, Gap: _stripGap),
-                static (edit, first, at) => edit.Insert(first, at.Id, at.Gap)
-            );
+            manager.Drop(tabs, element, DockDrop.Beside(strip.Id, DockDirection.Center, _stripGap));
         }
         else if (_compassHit is { } direction && _hover?.Tabs is { } target)
         {
@@ -619,33 +585,14 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             )
                 return;
 
-            manager.Drop(
-                tabs,
-                element,
-                null,
-                (target.Id, direction),
-                static (edit, first, at) =>
-                {
-                    if (at.direction == DockDirection.Center)
-                        edit.Insert(first, at.Id, int.MaxValue);
-                    else
-                        edit.Split(first, at.Id, at.direction);
-                }
-            );
+            manager.Drop(tabs, element, DockDrop.Beside(target.Id, direction));
         }
         else
         {
             if (byTitle || manager.WindowOf(element)?.Tabs is { Elements.Length: <= 1 })
                 return;
 
-            manager.Drop(
-                [element],
-                element,
-                null,
-                local,
-                static (edit, first, at) =>
-                    edit.Float(first, at.X, at.Y, DockManager.FloatWidth, DockManager.FloatHeight)
-            );
+            manager.Drop([element], element, DockDrop.Floating(local));
         }
     }
 
@@ -662,7 +609,36 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         _crossSource = null;
     }
 
-    internal bool IsTornOut(FloatingWindow window) => _tornOut.ContainsKey(window);
+    internal bool IsTornOut(FloatingWindow window) => IndexOfTornOut(window) >= 0;
+
+    int IndexOfTornOut(FloatingWindow window)
+    {
+        for (var i = 0; i < _tornOut.Count; i++)
+        {
+            if (ReferenceEquals(_tornOut[i].Window, window))
+                return i;
+        }
+        return -1;
+    }
+
+    internal void KeepTornOut(ImmutableArray<DockFloatPart> floats)
+    {
+        for (var i = _tornOut.Count - 1; i >= 0; i--)
+        {
+            if (!Holds(floats, _tornOut[i].Window))
+                UntearAt(i);
+        }
+    }
+
+    static bool Holds(ImmutableArray<DockFloatPart> floats, FloatingWindow window)
+    {
+        foreach (var part in floats)
+        {
+            if (ReferenceEquals(part.Window, window))
+                return true;
+        }
+        return false;
+    }
 
     void TearOut(bool byTitle, DockElement element, Vector2 cursor)
     {
@@ -674,16 +650,22 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         var grab = _grab == default ? new Vector2(TearOutInsetX, TearOutInsetY) : _grab;
         var toDesktop = (View?.Scale ?? 1f) / host.MainWindowDensity;
         var torn = new TornOut(this, floating, grab);
-        _tornOut[floating] = torn;
+        _tornOut.Add(torn);
         Torn.Value++;
         torn.Open(host, cursor - grab * toDesktop);
         manager.Activate(element);
     }
 
-    internal void Untear(FloatingWindow window)
+    void Untear(FloatingWindow window)
     {
-        if (!_tornOut.Remove(window, out var torn))
-            return;
+        if (IndexOfTornOut(window) is var at and >= 0)
+            UntearAt(at);
+    }
+
+    void UntearAt(int at)
+    {
+        var torn = _tornOut[at];
+        _tornOut.RemoveAt(at);
         torn.Dispose();
         Torn.Value++;
     }
@@ -692,9 +674,12 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     {
         if (_tornOut.Count == 0)
             return;
-        foreach (var torn in new List<TornOut>(_tornOut.Values))
+        while (_tornOut.Count > 0)
+        {
+            var torn = _tornOut[^1];
+            _tornOut.RemoveAt(_tornOut.Count - 1);
             torn.Dispose();
-        _tornOut.Clear();
+        }
         Torn.Value++;
     }
 
@@ -786,10 +771,6 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
 internal static class DockHandlers
 {
-    [ColdPath]
-    public static EventHandler<FloatingWindowEventArgs> Untearing(DockModel model) =>
-        (_, e) => model.Untear(e.Window);
-
     [ColdPath]
     public static Action Closing(TornOut torn) => () => torn.Closed();
 }

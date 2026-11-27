@@ -377,8 +377,8 @@ static class DockStories
         new("Name", "DockSplitView.cs"),
         new("Folder", "src/Tralys.Ui.Docking/Components"),
         new("Build action", "Compile"),
-        new("Size", "3,979 bytes"),
-        new("Lines", "118"),
+        new("Size", "456 bytes"),
+        new("Lines", "17"),
         new("Encoding", "UTF-8"),
     ];
 
@@ -397,130 +397,100 @@ static class DockStories
 
     static readonly Hit[] Hits =
     [
-        new("Model/DockManager.cs:172", "public float ShareOf(DockSplit split)"),
-        new("Model/DockManager.cs:179", "internal float ShareOfCurrent(DockSplit split) =>"),
-        new("Model/LayoutSerializer.cs:214", "var share = manager.ShareOfCurrent(split);"),
+        new("DockSplitView.cs:8", "public float Share { get; private set; } = 0.5f;"),
         new(
-            "Components/DockSplitView.cs:33",
-            "var first = split.Dock?.Manager?.ShareOf(node) ?? 0.5f;"
+            "DockSplitView.cs:14",
+            "var first = Math.Clamp(Share * width + by, MinPane, width - MinPane);"
         ),
-        new("DockAllocationTests.cs:120", "await Assert.That(dock.Manager.ShareOf(split))"),
-        new("DockViewTests.cs:315", "var mid = dock.Manager.ShareOf(split);"),
-        new(
-            "DockViewTests.cs:321",
-            "await Assert.That(dock.Manager.ShareOf(split)).IsGreaterThan(mid);"
-        ),
+        new("DockSplitView.cs:15", "Share = first / width;"),
     ];
 
     static readonly Source SplitView = new(
         """
-        using Tralys.Ui.Components;
+        namespace Sample.Panels;
 
-        namespace Tralys.Ui.Docking;
-
-        internal readonly record struct DockSplitViewProps
+        /// <summary>Two panes side by side; dragging the bar between them trades their widths.</summary>
+        sealed class SplitView
         {
-            public DockNode? Node { get; init; }
-        }
+            const float MinPane = 48f;
 
-        /// <summary>A part of a dock's layout: a group's tab strip, or a split's two sides beside or above each other with
-        /// a handle between them that trades their shares.</summary>
-        internal sealed class DockSplitView : Component<DockSplitViewProps>
-        {
-            protected override void Render(Ui ui, in DockSplitViewProps p)
+            public float Share { get; private set; } = 0.5f;
+
+            public void Drag(float by, float width)
             {
-                var boxRef = ui.Ref();
-                var liveState = ui.State(float.NaN);
-                var split = ui.Remember(
-                    (boxRef, liveState),
-                    static h => new SplitEntry(h.boxRef, h.liveState)
-                );
-                split.Host = ui.Self(p);
-                split.Dock = ui.Use(Dock.Context).Dock;
-                if (p.Node is DockTabs tabs)
-                {
-                    ui.DockTabGroup(tabs: tabs);
+                if (width <= 2f * MinPane)
                     return;
-                }
-                if (p.Node is not DockSplit node)
-                    return;
-
-                var vertical = node.Orientation == SplitOrientation.Vertical;
-                var first = split.Dock?.Manager?.ShareOf(node) ?? 0.5f;
-                if (split.Live.Value is var live && !float.IsNaN(live))
-                    first = live;
-                var pair = split.Pair(vertical);
+                var first = Math.Clamp(Share * width + by, MinPane, width - MinPane);
+                Share = first / width;
+            }
+        }
         """
     );
 
     static readonly Source TabGroup = new(
         """
-        using Tralys.Ui.Components;
-        using Tralys.Ui.Theming;
+        namespace Sample.Panels;
 
-        namespace Tralys.Ui.Docking;
-
-        internal readonly record struct DockTabGroupProps
+        sealed class TabGroup(params string[] titles)
         {
-            public DockTabs? Tabs { get; init; }
+            readonly List<string> _tabs = [.. titles];
 
-            // A drag over a floating group can only join its tabs.
-            public bool Floating { get; init; }
+            public int Selected { get; private set; }
+
+            public IReadOnlyList<string> Tabs => _tabs;
+
+            public void Close(int index)
+            {
+                _tabs.RemoveAt(index);
+                Selected = Math.Min(Selected, _tabs.Count - 1);
+            }
         }
-
-        internal readonly record struct DockTabGroupContext(TabGroupEntry? Entry);
         """
     );
 
     static readonly Source Model = new(
         """
-        using System.Numerics;
-        using Tralys.Ui.Components;
+        namespace Sample.Panels;
 
-        namespace Tralys.Ui.Docking;
-
-        internal interface IDockDragSink
+        enum Edge
         {
-            void DragStarted(bool byTitle, DockElement element, Vector2 point, Vector2 grab);
-
-            void DragMoved(bool byTitle, Vector2 point, bool overStrip);
-
-            void Dropped(bool byTitle, DockElement element, Vector2 point);
-
-            void DragEnded();
+            Left,
+            Right,
+            Top,
+            Bottom,
         }
+
+        /// <summary>Where a dragged tab would land: along an edge, or into a group.</summary>
+        readonly record struct DropTarget(Edge? Edge, int Group);
         """
     );
 
     static readonly Source Float = new(
         """
-        using System.Numerics;
-        using Tralys.Ui.Components;
-        using Tralys.Ui.Theming;
+        namespace Sample.Panels;
 
-        namespace Tralys.Ui.Docking;
-
-        internal readonly record struct DockFloatProps
+        sealed class FloatingPanel(string title, float x, float y)
         {
-            public FloatingWindow? Window { get; init; }
+            public string Title { get; } = title;
 
-            /// <summary>Fills a window of its own: its title drags the window, and the window's frame resizes it.</summary>
-            public bool HostedAlone { get; init; }
+            public float X { get; private set; } = x;
+
+            public float Y { get; private set; } = y;
+
+            public void MoveBy(float dx, float dy) => (X, Y) = (X + dx, Y + dy);
         }
         """
     );
 
     static readonly Source NotifyPropertyChangedFor = new(
         """
-        namespace Tralys.Ui.Mvvm;
+        namespace Sample.Panels;
 
-        /// <summary>Raises <see cref="ObservableObject.PropertyChanged"/> for <paramref name="propertyName"/> too whenever the
-        /// <see cref="ObservablePropertyAttribute"/> property it is written on changes, as a property computed from it
-        /// needs.</summary>
-        [AttributeUsage(AttributeTargets.Property, AllowMultiple = true, Inherited = false)]
-        public sealed class NotifyPropertyChangedForAttribute(string propertyName) : Attribute
+        /// <summary>Names another property that a change to this one changes too.</summary>
+        [AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
+        sealed class NotifyPropertyChangedForAttribute(string name) : Attribute
         {
-            public string PropertyName { get; } = propertyName;
+            public string Name { get; } = name;
         }
         """
     );

@@ -1,3 +1,4 @@
 #nullable enable
+Tralys.Ui.Testing.HeldPointer.MoveTo(System.Numerics.Vector2 point, bool settle = true) -> void
 Tralys.Ui.Testing.UiChecks
 static Tralys.Ui.Testing.UiChecks.Enable(Tralys.Ui.UiContext! context) -> void

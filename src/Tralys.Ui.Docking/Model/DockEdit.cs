@@ -1,21 +1,18 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Tralys.Ui.Docking;
 
 internal sealed class DockEdit
 {
-    readonly DockNode?[] _regions = new DockNode?[5];
+    readonly DockNode?[] _regions;
     readonly DockManager _manager;
 
     internal DockEdit(DockManager manager)
     {
         _manager = manager;
         var layout = manager.Current;
-        _regions[0] = layout.Left;
-        _regions[1] = layout.Right;
-        _regions[2] = layout.Top;
-        _regions[3] = layout.Bottom;
-        _regions[4] = layout.Center;
+        _regions = [.. layout.Regions];
         Floats = [.. layout.Floats];
         Active = manager.CurrentActive;
     }
@@ -34,67 +31,36 @@ internal sealed class DockEdit
 
     internal List<DockElement>? Handed;
 
-    // A change a saved layout records beyond which tab is active.
-    internal bool Touched;
-
     internal bool Announce;
 
     internal DockPanelSizes? PanelSizes;
 
     internal DockManager Manager => _manager;
 
-    internal DockLayout Build() =>
-        new(_regions[0], _regions[1], _regions[2], _regions[3], _regions[4], [.. Floats]);
+    internal DockLayout Build() => new([.. _regions], [.. Floats]);
 
-    internal static int RegionIndex(DockPosition position) =>
-        position switch
-        {
-            DockPosition.Left => 0,
-            DockPosition.Right => 1,
-            DockPosition.Top => 2,
-            DockPosition.Bottom => 3,
-            DockPosition.Center => 4,
-            _ => throw NotARegion(position),
-        };
+    internal DockNode? Region(DockPosition position) => _regions[DockLayout.RegionIndex(position)];
 
-    static ArgumentOutOfRangeException NotARegion(DockPosition position) =>
-        new(
-            nameof(position),
-            position,
-            "A dock has five root regions: left, right, top, bottom and center."
-        );
-
-    internal static DockPosition RegionAt(int index) =>
-        index switch
-        {
-            0 => DockPosition.Left,
-            1 => DockPosition.Right,
-            2 => DockPosition.Top,
-            3 => DockPosition.Bottom,
-            _ => DockPosition.Center,
-        };
-
-    internal DockNode? Region(DockPosition position) => _regions[RegionIndex(position)];
-
-    internal void SetRegion(DockPosition position, DockNode? node)
-    {
-        Touched = true;
-        _regions[RegionIndex(position)] = node;
-    }
+    internal void SetRegion(DockPosition position, DockNode? node) =>
+        _regions[DockLayout.RegionIndex(position)] = node;
 
     internal DockTabs NewTabs(ImmutableArray<DockElement> elements, DockElement? active)
     {
         var tabs = new DockTabs(_manager.NextId(), elements);
-        SetActive(tabs.Id, active is not null && elements.Contains(active) ? active : elements[0]);
+        SetActive(tabs.Id, ActiveOf(tabs, active));
         return tabs;
     }
 
+    internal static DockElement ActiveOf(DockTabs tabs, DockElement? chosen) =>
+        chosen is not null && tabs.Elements.Contains(chosen) ? chosen : tabs.Elements[0];
+
     internal DockElement ActiveOf(DockTabs tabs) =>
-        ActiveTabs is { } chosen
-        && chosen.TryGetValue(tabs.Id, out var active)
-        && tabs.Elements.Contains(active)
-            ? active
-            : _manager.CurrentActiveTab(tabs);
+        ActiveOf(
+            tabs,
+            ActiveTabs is { } chosen && chosen.TryGetValue(tabs.Id, out var active)
+                ? active
+                : _manager.ChosenTab(tabs.Id)
+        );
 
     void SetActive(DockNodeId tabs, DockElement element) => (ActiveTabs ??= [])[tabs] = element;
 
@@ -110,63 +76,17 @@ internal sealed class DockEdit
         return split;
     }
 
-    internal DockTabs? Locate(DockElement element, out DockPosition position, out int floatAt)
-    {
-        floatAt = -1;
-        for (var i = 0; i < _regions.Length; i++)
-        {
-            if (DockTree.TabsOf(_regions[i], element) is { } tabs)
-            {
-                position = RegionAt(i);
-                return tabs;
-            }
-        }
-        for (var i = 0; i < Floats.Count; i++)
-        {
-            if (Floats[i].Tabs.Elements.Contains(element))
-            {
-                position = DockPosition.Floating;
-                floatAt = i;
-                return Floats[i].Tabs;
-            }
-        }
-        position = DockPosition.None;
-        return null;
-    }
+    internal DockTabs? Locate(DockElement element, out DockPosition position, out int floatAt) =>
+        DockLayout.Locate(
+            _regions,
+            CollectionsMarshal.AsSpan(Floats),
+            element,
+            out position,
+            out floatAt
+        );
 
-    internal DockTabs? FindTabs(DockNodeId id, out DockPosition position, out int floatAt)
-    {
-        floatAt = -1;
-        for (var i = 0; i < _regions.Length; i++)
-        {
-            if (DockTree.FindTabs(_regions[i], id) is { } tabs)
-            {
-                position = RegionAt(i);
-                return tabs;
-            }
-        }
-        for (var i = 0; i < Floats.Count; i++)
-        {
-            if (Floats[i].Tabs.Id == id)
-            {
-                position = DockPosition.Floating;
-                floatAt = i;
-                return Floats[i].Tabs;
-            }
-        }
-        position = DockPosition.None;
-        return null;
-    }
-
-    internal int FloatIndexOf(FloatingWindow window)
-    {
-        for (var i = 0; i < Floats.Count; i++)
-        {
-            if (ReferenceEquals(Floats[i].Window, window))
-                return i;
-        }
-        return -1;
-    }
+    internal DockTabs? FindTabs(DockNodeId id, out DockPosition position, out int floatAt) =>
+        DockLayout.Find(_regions, CollectionsMarshal.AsSpan(Floats), id, out position, out floatAt);
 
     internal bool IsPlaced(DockElement element) => Locate(element, out _, out _) is not null;
 
@@ -175,7 +95,6 @@ internal sealed class DockEdit
     {
         if (Locate(element, out var position, out var floatAt) is not { } tabs)
             return;
-        Touched = true;
         var left = Without(tabs, element);
         if (floatAt >= 0)
         {
@@ -217,7 +136,6 @@ internal sealed class DockEdit
         Remove(element, moving: true);
         if (FindTabs(target, out var position, out var floatAt) is not { } tabs)
             throw new InvalidOperationException("The group of tabs is no longer in the dock.");
-        Touched = true;
         var clamped = Math.Clamp(index, 0, tabs.Elements.Length);
         Put(position, floatAt, new DockTabs(tabs.Id, tabs.Elements.Insert(clamped, element)));
         SetActive(tabs.Id, element);
@@ -229,7 +147,6 @@ internal sealed class DockEdit
         var clamped = Math.Clamp(index, 0, tabs.Elements.Length - 1);
         if (from < 0 || from == clamped)
             return;
-        Touched = true;
         var next = tabs.Elements.RemoveAt(from).Insert(clamped, element);
         if (FindTabs(tabs.Id, out var position, out var floatAt) is not null)
             Put(position, floatAt, new DockTabs(tabs.Id, next));
@@ -245,12 +162,11 @@ internal sealed class DockEdit
 
     internal void DockIn(DockElement element, DockPosition position)
     {
-        var index = RegionIndex(position);
+        var index = DockLayout.RegionIndex(position);
         Remove(element, moving: true);
         var region = _regions[index];
         if (region is null)
         {
-            Touched = true;
             _regions[index] = NewTabs([element], element);
             return;
         }
@@ -276,23 +192,51 @@ internal sealed class DockEdit
             return;
         Remove(element, moving: true);
         tabs = FindTabs(target, out position, out _) ?? tabs;
-        Touched = true;
         var added = NewTabs([element], element);
         var orientation = side is DockDirection.Left or DockDirection.Right
             ? SplitOrientation.Horizontal
             : SplitOrientation.Vertical;
         var before = side is DockDirection.Left or DockDirection.Top;
-        var split = NewSplit(before ? added : tabs, before ? tabs : added, orientation, 0.5f);
+        var split = NewSplit(
+            before ? added : tabs,
+            before ? tabs : added,
+            orientation,
+            DockManager.EvenShare
+        );
         SetRegion(position, DockTree.Replace(Region(position), tabs.Id, split));
     }
 
     internal FloatingWindow Float(DockElement element, float x, float y, float width, float height)
     {
         Remove(element, moving: true);
-        Touched = true;
         var window = new FloatingWindow(x, y, width, height);
         Floats.Add(new DockFloatPart(window, NewTabs([element], element)));
         return window;
+    }
+
+    internal void Land(DockElement element, in DockDrop drop)
+    {
+        switch (drop.Kind)
+        {
+            case DockDrop.Target.Region:
+                DockIn(element, drop.Region);
+                break;
+            case DockDrop.Target.Tabs when drop.Side == DockDirection.Center:
+                Insert(element, drop.Tabs, drop.Gap ?? int.MaxValue);
+                break;
+            case DockDrop.Target.Tabs:
+                Split(element, drop.Tabs, drop.Side);
+                break;
+            default:
+                Float(
+                    element,
+                    drop.At.X,
+                    drop.At.Y,
+                    DockManager.FloatWidth,
+                    DockManager.FloatHeight
+                );
+                break;
+        }
     }
 
     internal void Activate(DockElement element)
@@ -309,30 +253,47 @@ internal sealed class DockEdit
         return true;
     }
 
-    internal void AddFloat(FloatingWindow window, DockTabs tabs)
-    {
-        Touched = true;
+    internal void AddFloat(FloatingWindow window, DockTabs tabs) =>
         Floats.Add(new DockFloatPart(window, tabs));
-    }
 
-    internal void Clear()
+    internal List<DockElement> Clear()
     {
-        Touched = true;
+        var documents = new List<DockElement>();
+        var elements = _manager.Elements;
+        for (var i = 0; i < elements.Count; i++)
+        {
+            var element = elements[i];
+            if (element.DockType == DockType.Document && IsPlaced(element))
+                documents.Add(element);
+            SetPosition(element, DockPosition.None);
+        }
         Array.Clear(_regions);
         Floats.Clear();
         Active = null;
+        return documents;
+    }
+
+    // Unlike a panel, nothing lists a hidden document to show it again.
+    internal void DockBack(List<DockElement> documents)
+    {
+        foreach (var document in documents)
+        {
+            if (!IsPlaced(document) && ReferenceEquals(document.Manager, _manager))
+                DockIn(document, ShowPosition(document));
+        }
     }
 
     internal void SetPosition(DockElement element, DockPosition position) =>
         (Positions ??= [])[element] = position;
 
     // A position this edit set wins over the one the element still reads.
+    internal DockPosition PositionOf(DockElement element) =>
+        Positions is { } positions && positions.TryGetValue(element, out var kept)
+            ? kept
+            : element.Position;
+
     internal DockPosition ShowPosition(DockElement element) =>
-        element.ResolveShowPosition(
-            Positions is { } positions && positions.TryGetValue(element, out var kept)
-                ? kept
-                : element.Position
-        );
+        element.ResolveShowPosition(PositionOf(element));
 }
 
 internal static class DockTree

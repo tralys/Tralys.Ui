@@ -31,19 +31,11 @@ public sealed class DockAllocationTests
             ("e", DockPosition.Right)
         );
 
-    static HeldPointer DragTab(DockView dock, string tab, Vector2 to)
-    {
-        var mouse = dock.Ui.Hold(dock.Tab(tab));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        mouse.MoveBy(to - mouse.Position);
-        return mouse;
-    }
-
     [Test]
     public async Task A_tab_dragged_over_a_root_indicator_allocates_nothing_per_move_and_docks_along_that_edge()
     {
         var dock = Docked();
-        var mouse = DragTab(dock, "a", new Vector2(960f, 350f));
+        var mouse = dock.Drag(dock.Tab("a"), new Vector2(960f, 350f));
 
         var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
         mouse.Release();
@@ -58,7 +50,7 @@ public sealed class DockAllocationTests
         var dock = Docked();
         var window = dock.Manager.Float(dock["e"], 300f, 200f, 400f, 300f);
         dock.Ui.Settle();
-        var mouse = DragTab(dock, "a", DockView.CentreOf(dock.Strip(dock["e"])));
+        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Strip(dock["e"])));
 
         var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
         mouse.Release();
@@ -71,7 +63,7 @@ public sealed class DockAllocationTests
     public async Task A_tab_dragged_over_another_strip_allocates_nothing_per_move_and_joins_that_strip()
     {
         var dock = Docked();
-        var mouse = DragTab(dock, "a", DockView.CentreOf(dock.Tab("c")));
+        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Tab("c")));
 
         var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
         mouse.Release();
@@ -104,9 +96,12 @@ public sealed class DockAllocationTests
     [Test]
     public async Task A_splitter_dragged_between_two_groups_allocates_nothing_per_move_and_commits_its_share()
     {
-        var dock = Docked();
-        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
-        dock.Ui.Settle();
+        var dock = DockView.SideBySide(
+            DockDirection.Right,
+            ("a", DockPosition.Left),
+            ("b", DockPosition.Left),
+            ("e", DockPosition.Right)
+        );
         var split = await Assert
             .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
             .IsNotNull();

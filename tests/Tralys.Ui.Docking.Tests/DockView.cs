@@ -63,19 +63,36 @@ sealed class DockView
 
     public UiDriver Ui { get; }
 
+    /// <summary>A dock with c and d split in the centre, d to <paramref name="side"/> of c, beside
+    /// <paramref name="others"/>.</summary>
+    public static DockView SideBySide(
+        DockDirection side = DockDirection.Right,
+        params (string Id, DockPosition Position)[] others
+    )
+    {
+        var dock = new DockView([
+            .. others,
+            ("c", DockPosition.Center),
+            ("d", DockPosition.Center),
+        ]);
+        dock.Manager.DockRelativeTo(dock["d"], dock["c"], side);
+        dock.Ui.Settle();
+        return dock;
+    }
+
     public static DockManager NewManager(params string[] ids)
     {
         var manager = new DockManager();
         foreach (var id in ids)
-            manager.Register(new DockElement(id, id));
+            manager.Add(id);
         return manager;
     }
 
     public static DockManager Docked(params (string Id, DockPosition Position)[] docked)
     {
-        var manager = NewManager([.. docked.Select(entry => entry.Id)]);
+        var manager = new DockManager();
         foreach (var (id, position) in docked)
-            manager.Dock(manager.Element(id), position);
+            manager.Add(id, position);
         return manager;
     }
 
@@ -85,18 +102,7 @@ sealed class DockView
     public Node Tab(string title) => Tab(Ui.Root, title);
 
     public static Node Tab(Node root, string title) =>
-        RootOf(
-            Single(
-                root,
-                node =>
-                    node.Kind == NodeKind.Component
-                    && node.Component == typeof(Tabs.Tab)
-                    && Any(
-                        node,
-                        text => text.Kind == NodeKind.Text && text.Text.SequenceEqual(title)
-                    )
-            )
-        );
+        RootOf(Single(root, node => IsTabOf(node, title)));
 
     /// <summary>The tab group that shows <paramref name="element"/>: the one holding its tab, or for a panel alone in a
     /// floating window, which shows no tab, the group under the window's title.</summary>
@@ -114,30 +120,38 @@ sealed class DockView
                 )
         );
 
-    static bool IsTabOf(Node node, string title) =>
-        node.Kind == NodeKind.Component
-        && node.Component == typeof(Tabs.Tab)
-        && Any(node, text => text.Kind == NodeKind.Text && text.Text.SequenceEqual(title));
+    /// <summary>Whether <paramref name="node"/> or a node under it is text reading <paramref name="text"/>.</summary>
+    public static bool Shows(Node node, string text) => Any(node, at => IsText(at, text));
+
+    public static bool IsText(Node node, string text) =>
+        node.Kind == NodeKind.Text && node.Text.SequenceEqual(text);
+
+    public static bool IsTabOf(Node node, string title) =>
+        node.Component == typeof(Tabs.Tab) && Shows(node, title);
+
+    /// <summary>Whether <paramref name="node"/> is a floating panel's title bar, the one showing
+    /// <paramref name="title"/> unless that is null.</summary>
+    public static bool IsTitleOf(Node node, string? title) =>
+        node.Component == typeof(DockFloatTitle) && (title is null || Shows(node, title));
 
     /// <summary>The title bar of the one floating panel, or of the one with <paramref name="title"/>.</summary>
     public Node Title(string? title = null) => Title(Ui.Root, title);
 
     public static Node Title(Node root, string? title = null) =>
-        RootOf(
-            Single(
-                root,
-                node =>
-                    node.Kind == NodeKind.Component
-                    && node.Component == typeof(DockFloatTitle)
-                    && (
-                        title is null
-                        || Any(
-                            node,
-                            text => text.Kind == NodeKind.Text && text.Text.SequenceEqual(title)
-                        )
-                    )
-            )
-        );
+        RootOf(Single(root, node => IsTitleOf(node, title)));
+
+    /// <summary>Holds <paramref name="from"/> and drags it past the drag threshold to <paramref name="to"/>, still
+    /// holding.</summary>
+    public HeldPointer Drag(Node from, Vector2 to) => Drag(Ui, from, to);
+
+    /// <inheritdoc cref="Drag(Node, Vector2)"/>
+    public static HeldPointer Drag(UiDriver ui, Node from, Vector2 to)
+    {
+        var mouse = ui.Hold(from);
+        mouse.MoveBy(new Vector2(10f, 0f));
+        mouse.MoveTo(to);
+        return mouse;
+    }
 
     public Node Overlay => RootOf(Single(Ui.Root, node => node.Component == typeof(DockOverlay)));
 
@@ -184,17 +198,7 @@ sealed class DockView
 
     /// <summary>The width of the region <paramref name="element"/>'s group shows in, or 0 while it shows none.</summary>
     public float WidthOf(DockElement element) =>
-        Any(
-            Ui.Root,
-            node =>
-                node.Component == typeof(Tabs.Tab)
-                && Any(
-                    node,
-                    text => text.Kind == NodeKind.Text && text.Text.SequenceEqual(element.Title)
-                )
-        )
-            ? Strip(element).ViewBounds.Width
-            : 0f;
+        Any(Ui.Root, node => IsTabOf(node, element.Title)) ? Strip(element).ViewBounds.Width : 0f;
 
     public static Vector2 CentreOf(Node node) =>
         new(
@@ -269,6 +273,36 @@ sealed class DockView
 
 static class DockManagerLookup
 {
+    /// <summary>Registers an element of <paramref name="id"/>, titled after it, and docks it at
+    /// <paramref name="position"/>, or leaves it hidden.</summary>
+    public static DockElement Add(
+        this DockManager manager,
+        string id,
+        DockPosition position = DockPosition.None,
+        DockType type = DockType.Tool
+    )
+    {
+        var element = new DockElement(id, id, type);
+        manager.Register(element);
+        return manager.Placed(element, position);
+    }
+
+    /// <summary>Registers <paramref name="source"/> and docks its element at <paramref name="position"/>, or leaves
+    /// it hidden.</summary>
+    public static DockElement Add(
+        this DockManager manager,
+        IDockSource source,
+        DockPosition position = DockPosition.None,
+        DockType type = DockType.Tool
+    ) => manager.Placed(manager.Register(source, type), position);
+
+    static DockElement Placed(this DockManager manager, DockElement element, DockPosition position)
+    {
+        if (position != DockPosition.None)
+            manager.Dock(element, position);
+        return element;
+    }
+
     public static DockElement Element(this DockManager manager, string id) =>
         manager.GetElement(id)
         ?? throw new InvalidOperationException($"No element '{id}' is registered.");
@@ -293,4 +327,29 @@ static class DockManagerLookup
     public static DockTabs Tabs(this DockManager manager, DockElement element) =>
         manager.TabsOf(element)
         ?? throw new InvalidOperationException($"'{element.Id}' is in no group.");
+}
+
+/// <summary>A source that counts its element's closes and reopens, and renames itself and marks itself dirty on
+/// demand.</summary>
+sealed class RecordingSource(
+    string id,
+    DockPosition position = DockPosition.Center,
+    string? title = null
+) : DockSource(id, title ?? id)
+{
+    public override DockPosition DefaultPosition => position;
+
+    public int ClosedCalls { get; private set; }
+
+    public int Reopened { get; private set; }
+
+    public override void OnClosed(DockClosed closed) => ClosedCalls++;
+
+    public override void OnReopened() => Reopened++;
+
+    public void Edit(string title)
+    {
+        Title = title;
+        IsDirty = true;
+    }
 }

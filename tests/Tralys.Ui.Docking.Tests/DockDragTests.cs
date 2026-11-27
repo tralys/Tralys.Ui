@@ -1,13 +1,9 @@
 using System.Numerics;
-using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Docking.Tests;
 
 public sealed class DockDragTests
 {
-    static void MoveTo(HeldPointer pointer, Vector2 point) =>
-        pointer.MoveBy(point - pointer.Position);
-
     [Test]
     public async Task The_move_that_starts_a_tab_drag_already_previews_the_group_it_carries_the_tab_over()
     {
@@ -20,7 +16,7 @@ public sealed class DockDragTests
         var before = dock.OverlayShown;
 
         var mouse = dock.Ui.Hold(dock.Tab("a"));
-        MoveTo(mouse, overTheCentreGroup);
+        mouse.MoveTo(overTheCentreGroup);
         var previews = dock.Previews.Count;
         mouse.Release();
 
@@ -64,9 +60,7 @@ public sealed class DockDragTests
         dock.Manager.Float(dock["d"], 300f, 200f, 400f, 300f);
         dock.Ui.Settle();
 
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, DockView.CentreOf(dock.Strip(dock["d"])));
+        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Strip(dock["d"])));
         var compass = dock.Compass.ConvertAll(DockView.CentreOf);
         var floatCentre = DockView.CentreOf(dock.Strip(dock["d"]));
         mouse.Release();
@@ -87,10 +81,8 @@ public sealed class DockDragTests
         var top = dock.Manager.Float(dock["e"], 300f, 150f, 400f, 300f);
         dock.Ui.Settle();
 
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(450f, 300f));
-        MoveTo(mouse, DockView.CentreOf(dock.Compass[0]));
+        var mouse = dock.Drag(dock.Tab("a"), new Vector2(450f, 300f));
+        mouse.MoveTo(DockView.CentreOf(dock.Compass[0]));
         mouse.Release();
 
         await Assert.That(dock.Manager.WindowOf(dock["a"])).IsSameReferenceAs(top);
@@ -101,10 +93,8 @@ public sealed class DockDragTests
     {
         var dock = new DockView(("a", DockPosition.Left), ("c", DockPosition.Center));
 
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, DockView.CentreOf(dock.Strip(dock["c"])));
-        MoveTo(mouse, DockView.CentreOf(dock.Compass[0]));
+        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Strip(dock["c"])));
+        mouse.MoveTo(DockView.CentreOf(dock.Compass[0]));
         var preview = dock.Previews[0].ViewBounds;
         var group = dock.Strip(dock["c"]).ViewBounds;
         mouse.Release();
@@ -123,22 +113,17 @@ public sealed class DockDragTests
     {
         var dock = new DockView(("a", DockPosition.Left), ("c", DockPosition.Center));
 
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(960f, 350f));
+        var mouse = dock.Drag(dock.Tab("a"), new Vector2(960f, 350f));
         var preview = dock.Previews[0].ViewBounds;
         var fills = dock
             .Ui.Draw()
             .Lines.Where(line =>
-                line.Contains("/DockOverlay[", StringComparison.Ordinal)
+                line.Contains($"/{nameof(DockOverlay)}[", StringComparison.Ordinal)
                 && line.Contains(" 40x40 ", StringComparison.Ordinal)
             )
             .Select(line => line.Split(" fill ")[1])
             .ToList();
-        var label = DockView.All(
-            dock.Overlay,
-            node => node.Kind == NodeKind.Text && node.Text.SequenceEqual("a")
-        )[0];
+        var label = DockView.All(dock.Overlay, node => DockView.IsText(node, "a"))[0];
         var labelAt = (await Assert.That(label.Parent).IsNotNull()).ViewBounds;
         mouse.Release();
 
@@ -159,9 +144,7 @@ public sealed class DockDragTests
             ("c", DockPosition.Center)
         );
 
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(500f, 690f));
+        var mouse = dock.Drag(dock.Tab("a"), new Vector2(500f, 690f));
         mouse.Release();
 
         await Assert.That(dock["a"].State).IsEqualTo(DockState.Floating);
@@ -217,9 +200,7 @@ public sealed class DockDragTests
         dock.Manager.Activate(dock["a"]);
         dock.Ui.Settle();
 
-        var mouse = dock.Ui.Hold(dock.Title());
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(960f, 350f));
+        var mouse = dock.Drag(dock.Title(), new Vector2(960f, 350f));
         mouse.Release();
 
         await Assert.That(dock.Manager.Shape(DockPosition.Right)).IsEqualTo("[a* b]");
@@ -240,9 +221,7 @@ public sealed class DockDragTests
         dock.Ui.Settle();
         var c = dock.Tab("c").ViewBounds;
 
-        var mouse = dock.Ui.Hold(dock.Title());
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(c.X + 2f, c.Y + c.Height / 2f));
+        var mouse = dock.Drag(dock.Title(), new Vector2(c.X + 2f, c.Y + c.Height / 2f));
         mouse.Release();
 
         await Assert
@@ -258,9 +237,7 @@ public sealed class DockDragTests
         var window = dock.Manager.Float(dock["a"], 200f, 200f, 300f, 200f);
         dock.Ui.Settle();
 
-        var mouse = dock.Ui.Hold(dock.Title());
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(5000f, 5000f));
+        var mouse = dock.Drag(dock.Title(), new Vector2(5000f, 5000f));
         mouse.Release();
         var dragged = new Vector2(window.X, window.Y);
         dock.Ui.View.Size = new Size(600f, 400f);
@@ -294,9 +271,7 @@ public sealed class DockDragTests
         dock.Manager.Float(dock["a"], 200f, 200f, 300f, 200f);
         dock.Ui.Settle();
 
-        var mouse = dock.Ui.Hold(dock.Title());
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(960f, 350f));
+        var mouse = dock.Drag(dock.Title(), new Vector2(960f, 350f));
         dock.Ui.WindowFocus(false);
 
         await Assert.That(dock.Manager.ElementsAt(DockPosition.Right)).DoesNotContain(dock["a"]);
@@ -307,17 +282,9 @@ public sealed class DockDragTests
     [Test]
     public async Task A_tab_docked_out_of_a_split_side_takes_the_drag_overlay_away()
     {
-        var dock = new DockView(
-            ("a", DockPosition.Left),
-            ("c", DockPosition.Center),
-            ("d", DockPosition.Center)
-        );
-        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
-        dock.Ui.Settle();
+        var dock = DockView.SideBySide(DockDirection.Right, ("a", DockPosition.Left));
 
-        var mouse = dock.Ui.Hold(dock.Tab("d"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, DockView.CentreOf(dock.Tab("a")));
+        var mouse = dock.Drag(dock.Tab("d"), DockView.CentreOf(dock.Tab("a")));
         mouse.Release();
 
         await Assert.That(dock.Manager.ElementsAt(DockPosition.Left)).Contains(dock["d"]);
@@ -389,9 +356,10 @@ public sealed class DockDragTests
         );
         var d = dock.Tab("d").ViewBounds;
 
-        var mouse = dock.Ui.Hold(dock.Tab("c"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(d.X + d.Width * 0.75f, d.Y + d.Height / 2f));
+        var mouse = dock.Drag(
+            dock.Tab("c"),
+            new Vector2(d.X + d.Width * 0.75f, d.Y + d.Height / 2f)
+        );
         mouse.Release();
 
         await Assert

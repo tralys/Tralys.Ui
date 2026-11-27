@@ -56,9 +56,6 @@ public sealed class DockTearOutTests
         public void RequestClose(IReadOnlyList<DockElement> elements) => Asked.AddRange(elements);
     }
 
-    static void MoveTo(HeldPointer pointer, Vector2 point) =>
-        pointer.MoveBy(point - pointer.Position);
-
     internal static (DockView Dock, Desktop Desktop) TornOut()
     {
         var desktop = new Desktop { CursorPosition = new Vector2(1700f, 300f) };
@@ -66,10 +63,7 @@ public sealed class DockTearOutTests
             DockView.Docked(("a", DockPosition.Left), ("c", DockPosition.Center)),
             desktop
         );
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(500f, 690f));
-        mouse.Release();
+        dock.Drag(dock.Tab("a"), new Vector2(500f, 690f)).Release();
         return (dock, desktop);
     }
 
@@ -143,10 +137,7 @@ public sealed class DockTearOutTests
         dock.Manager.DockInto(dock["b"], window);
         dock.Ui.Settle();
 
-        var mouse = dock.Ui.Hold(dock.Tab("a"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(500f, 690f));
-        mouse.Release();
+        dock.Drag(dock.Tab("a"), new Vector2(500f, 690f)).Release();
 
         await Assert.That(desktop.Opened.Count).IsEqualTo(1);
         await Assert.That(window.Shape()).IsEqualTo("[b*]");
@@ -164,9 +155,11 @@ public sealed class DockTearOutTests
         window.Ui.Settle();
         desktop.CursorPosition = new Vector2(1800f, 500f);
 
-        var mouse = window.Ui.Hold(DockView.Tab(window.Ui.Root, "c"));
-        mouse.MoveBy(new Vector2(10f, 0f));
-        MoveTo(mouse, new Vector2(150f, 150f));
+        var mouse = DockView.Drag(
+            window.Ui,
+            DockView.Tab(window.Ui.Root, "c"),
+            new Vector2(150f, 150f)
+        );
         var whileDragging = window.Position;
         mouse.Release();
 
@@ -215,7 +208,7 @@ public sealed class DockTearOutTests
     [Test]
     public async Task A_layout_saved_while_a_panel_is_torn_out_loads_it_as_a_float_at_its_bounds()
     {
-        var (dock, _) = DockTearOutTests.TornOut();
+        var (dock, _) = TornOut();
         var torn = await Assert.That(dock.Manager.WindowOf(dock["a"])).IsNotNull();
         torn.X = 40f;
         var layout = dock.Manager.SaveLayout();

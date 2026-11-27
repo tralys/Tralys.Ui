@@ -22,15 +22,13 @@ internal sealed class DockFloat : Component<DockFloatProps>
     {
         var c = ui.Use(Dock.Context);
         var t = ui.Theme;
-        var panelRef = ui.Ref();
-        var titleRef = ui.Ref();
-        var f = ui.Remember(
-            (panelRef, titleRef),
-            static refs => new FloatEntry(refs.panelRef, refs.titleRef)
-        );
-        f.Host = ui.Self(p);
-        f.Sink = c.Sink;
-        f.Dock = c.Dock;
+        var f = ui.Model<FloatEntry>();
+        ref var d = ref f.Data;
+        d.Panel = ui.Ref();
+        d.Title = ui.Ref();
+        d.Host = ui.Self(p);
+        d.Sink = c.Sink;
+        d.Dock = c.Dock;
         if (p.Window is not { } window)
             return;
 
@@ -44,8 +42,8 @@ internal sealed class DockFloat : Component<DockFloatProps>
                 ui.DockFloatTitle(
                     title: title,
                     onClose: f.Close,
-                    onDrag: f.TitleDrag,
-                    titleRef: f.Title
+                    onDrag: f.Drag,
+                    titleRef: d.Title
                 );
                 ui.DockTabGroup(tabs: tabs, floating: true, grow: 1f);
             }
@@ -66,8 +64,8 @@ internal sealed class DockFloat : Component<DockFloatProps>
         )
         using (Panel(ui, f, p.HostedAlone))
         {
-            using (ui.FloatingHandle(onDrag: f.HandleDrag))
-                ui.DockFloatTitle(title: title, onClose: f.Close, titleRef: f.Title);
+            using (ui.FloatingHandle(onDrag: f.Drag))
+                ui.DockFloatTitle(title: title, onClose: f.Close, titleRef: d.Title);
             ui.DockTabGroup(
                 tabs: tabs,
                 floating: true,
@@ -98,7 +96,7 @@ internal sealed class DockFloat : Component<DockFloatProps>
                 ? default
                 : new BoxShadow(0f, 2f, 10f, 0f, t.Color(ColorToken.BgShadow).WithOpacity(0.6f)),
             overflow: Overflow.Clip,
-            nodeRef: f.Panel,
+            nodeRef: f.Data.Panel,
             key: key,
             file: file,
             line: line
@@ -153,63 +151,52 @@ internal sealed class DockFloatTitle : Component<DockFloatTitleProps>
 }
 
 [FramePath]
-internal sealed class FloatEntry : IDisposable
+internal sealed class FloatEntry : UiModel<FloatEntry.Values>
 {
-    internal readonly Callback<Rect> Bounds;
-    internal readonly Handler<DragEvent> HandleDrag;
-    internal readonly Handler<DragEvent> TitleDrag;
-    internal readonly Callback Close;
-    internal readonly NodeRef Panel;
-    internal readonly NodeRef Title;
-    internal Host<DockFloatProps> Host;
-    internal IDockDragSink? Sink;
-    internal DockModel? Dock;
-    bool _dragging;
+    internal Callback<Rect> Bounds =>
+        Callback<Rect>.Of(this, static (f, bounds) => f.Moved(bounds));
 
-    public FloatEntry(NodeRef panel, NodeRef title)
-    {
-        Panel = panel;
-        Title = title;
-        Bounds = Callback<Rect>.Of(this, static (f, bounds) => f.Moved(bounds));
-        HandleDrag = Handler<DragEvent>.Of(this, static (f, ref e) => f.Dragged(ref e));
-        TitleDrag = Handler<DragEvent>.Of(this, static (f, ref e) => f.Dragged(ref e));
-        Close = Callback.Of(this, static f => f.Host.Props.Window?.RequestClose());
-    }
+    internal Handler<DragEvent> Drag =>
+        Handler<DragEvent>.Of(this, static (f, ref e) => f.Dragged(ref e));
+
+    internal Callback Close =>
+        Callback.Of(this, static f => f.Data.Host.Props.Window?.RequestClose());
 
     void Moved(Rect bounds)
     {
-        if (Host.Props.Window is not { } window)
+        if (Data.Host.Props.Window is not { } window)
             return;
         window.X = bounds.X;
         window.Y = bounds.Y;
         window.Width = bounds.Width;
         window.Height = bounds.Height;
-        Dock?.RaiseResize();
+        Data.Dock?.RaiseResize();
     }
 
     void Dragged(ref DragEvent e)
     {
-        if (Host.Props.Window?.ActiveTab is not { } active)
+        ref var d = ref Data;
+        if (d.Host.Props.Window?.ActiveTab is not { } active)
             return;
-        var title = Title.Node?.ViewBounds ?? default;
+        var title = d.Title.Node?.ViewBounds ?? default;
         var point = new Vector2(title.X + e.Position.X, title.Y + e.Position.Y);
         switch (e.Phase)
         {
             case DragPhase.Start:
-                var panel = Panel.Node?.ViewBounds ?? default;
-                _dragging = true;
-                Sink?.DragStarted(
+                var panel = d.Panel.Node?.ViewBounds ?? default;
+                d.Dragging = true;
+                d.Sink?.DragStarted(
                     true,
                     active,
                     point,
                     point - e.Offset - new Vector2(panel.X, panel.Y)
                 );
                 break;
-            case DragPhase.Move when _dragging:
-                Sink?.DragMoved(true, point, false);
+            case DragPhase.Move when d.Dragging:
+                d.Sink?.DragMoved(true, point, false);
                 break;
-            case DragPhase.End when _dragging:
-                Sink?.Dropped(true, active, point);
+            case DragPhase.End when d.Dragging:
+                d.Sink?.Dropped(true, active, point);
                 EndDrag();
                 break;
             case DragPhase.Cancel:
@@ -219,14 +206,24 @@ internal sealed class FloatEntry : IDisposable
     }
 
     // A drop can close this window, and nothing reports the drag's end after this.
-    public void Dispose() => EndDrag();
+    protected override void Reset() => EndDrag();
 
     void EndDrag()
     {
-        if (!_dragging)
+        if (!Data.Dragging)
             return;
 
-        _dragging = false;
-        Sink?.DragEnded();
+        Data.Dragging = false;
+        Data.Sink?.DragEnded();
+    }
+
+    internal struct Values
+    {
+        public NodeRef Panel;
+        public NodeRef Title;
+        public Host<DockFloatProps> Host;
+        public IDockDragSink? Sink;
+        public DockModel? Dock;
+        public bool Dragging;
     }
 }

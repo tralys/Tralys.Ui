@@ -34,13 +34,12 @@ internal sealed class DockTabGroup : Component<DockTabGroupProps>
         entry.Floating = p.Floating;
         entry.Sink = c.Sink;
         ui.Provide(Context, new DockTabGroupContext(entry));
-        if (p.Tabs is not { } tabs)
+        if (p.Tabs is not { } tabs || entry.Manager is not { } manager)
             return;
         var t = ui.Theme;
         var elements = tabs.Elements;
-        var manager = elements[0].Manager;
-        var active = manager?.ActiveTabOf(tabs) ?? elements[0];
-        var focused = manager?.ActiveElement is { } current && elements.IndexOf(current) >= 0;
+        var active = manager.ActiveTabOf(tabs);
+        var focused = manager.ActiveElement is { } current && elements.IndexOf(current) >= 0;
         var alone = elements.Length == 1;
         var header = alone && !p.Floating && active.DockType == DockType.Tool;
         using (
@@ -123,13 +122,13 @@ internal sealed class DockTab : Component<DockTabProps>
 {
     protected override void Render(Ui ui, in DockTabProps p)
     {
-        var group = ui.Use(DockTabGroup.Context).Entry;
-        var tab = ui.Remember(static () => new TabEntry());
-        tab.Element = p.Element;
-        tab.Group = group;
-        tab.Selected = p.Selected;
-        tab.Header = p.Header;
-        tab.Focused = p.Focused;
+        var tab = ui.Model<TabEntry>();
+        ref var d = ref tab.Data;
+        d.Element = p.Element;
+        d.Group = ui.Use(DockTabGroup.Context).Entry;
+        d.Selected = p.Selected;
+        d.Header = p.Header;
+        d.Focused = p.Focused;
         if (p.Element is not { } element)
             return;
         using (ui.Box(onPointerDown: tab.Down))
@@ -316,9 +315,11 @@ internal sealed class TabGroupEntry : IDisposable
         );
     }
 
+    internal DockManager? Manager => _dock?.Manager;
+
     void CloseShown()
     {
-        if (Shown is { Manager: { } manager } shown)
+        if (Shown is { } shown && Manager is { } manager)
             manager.Close(shown);
     }
 
@@ -329,24 +330,24 @@ internal sealed class TabGroupEntry : IDisposable
         _dock?.Groups.Remove(this);
     }
 
-    DockElement? Shown =>
-        Tabs is { } tabs ? tabs.Elements[0].Manager?.CurrentActiveTab(tabs) : null;
+    DockElement? Shown => Tabs is { } tabs ? Manager?.CurrentActiveTab(tabs) : null;
 
+    // A tab shown since its element left the dock finds nothing.
     DockElement? Find(UiKey key)
     {
-        if (Tabs is not { } tabs)
+        if (Tabs is not { } tabs || Manager is not { } manager)
             return null;
         foreach (var element in tabs.Elements)
         {
             if (key == element.Id)
-                return element;
+                return ReferenceEquals(element.Manager, manager) ? element : null;
         }
         return null;
     }
 
     void Selected(UiKey key)
     {
-        if (Find(key) is { Manager: { } manager } element && !ReferenceEquals(Shown, element))
+        if (Find(key) is { } element && Manager is { } manager && !ReferenceEquals(Shown, element))
             manager.Activate(element);
     }
 
@@ -356,21 +357,23 @@ internal sealed class TabGroupEntry : IDisposable
         Pressed = null;
         if (
             (pressed is null || ReferenceEquals(pressed, Shown))
-            && Shown is { Manager: { } manager } active
+            && Shown is { } active
+            && Manager is { } manager
         )
             manager.Activate(active);
     }
 
     void Reordered(TabReorder reorder)
     {
-        if (Find(reorder.Value) is { Manager: { } manager } element)
+        if (Find(reorder.Value) is { } element && Manager is { } manager)
             manager.MoveTab(element, reorder.To);
     }
 
     void Moved(TabMove move)
     {
         if (
-            Find(move.Value) is not { Manager: { } manager } element
+            Find(move.Value) is not { } element
+            || Manager is not { } manager
             || _dock?.TabsOf(move.Target) is not { } target
         )
             return;
@@ -378,9 +381,7 @@ internal sealed class TabGroupEntry : IDisposable
         manager.Drop(
             [element],
             element,
-            move.Gap,
-            (target.Id, move.Gap),
-            static (edit, first, at) => edit.Insert(first, at.Id, at.Gap)
+            DockDrop.Beside(target.Id, DockDirection.Center, move.Gap)
         );
     }
 
@@ -413,63 +414,57 @@ internal sealed class TabGroupEntry : IDisposable
 }
 
 [FramePath]
-internal sealed class TabEntry
+internal sealed class TabEntry : UiModel<TabEntry.Values>
 {
-    internal readonly Slot Label;
-    internal readonly Slot Menu;
-    internal readonly Handler<PointerEvent> Down;
-    readonly Callback _close;
-    readonly Callback _closeOthers;
-    readonly Callback _closeAll;
-    internal DockElement? Element;
-    internal TabGroupEntry? Group;
-    internal bool Selected;
-    internal bool Header;
-    internal bool Focused;
-
-    public TabEntry()
-    {
-        _close = Callback.Of(
-            this,
-            static t =>
-            {
-                if (t.Element is { Manager: { } manager } element)
-                    manager.Close(element);
-            }
-        );
-        _closeOthers = Callback.Of(this, static t => t.CloseWhere(t.Element));
-        _closeAll = Callback.Of(this, static t => t.CloseWhere(null));
-        Down = Handler<PointerEvent>.Of(this, static (t, ref e) => t.Group?.Pressed = t.Element);
-        Label = Slot.Of(
+    internal Slot Label =>
+        Slot.Of(
             this,
             static (ui, t) =>
                 ui.DockTabLabel(
-                    element: t.Element,
+                    element: t.Data.Element,
                     hovered: ui.IsHovered,
-                    selected: t.Selected,
-                    header: t.Header,
-                    focused: t.Focused,
-                    onClose: t._close
+                    selected: t.Data.Selected,
+                    header: t.Data.Header,
+                    focused: t.Data.Focused,
+                    onClose: t.Close
                 )
         );
-        Menu = Slot.Of(
+
+    internal Slot Menu =>
+        Slot.Of(
             this,
             static (ui, t) =>
             {
                 ui.MenuItem(
                     text: "Close",
-                    disabled: t.Element?.CanClose != true,
-                    onClick: t._close
+                    disabled: t.Data.Element?.CanClose != true,
+                    onClick: t.Close
                 );
-                ui.MenuItem(text: "Close Others", onClick: t._closeOthers);
-                ui.MenuItem(text: "Close All", onClick: t._closeAll);
+                ui.MenuItem(text: "Close Others", onClick: t.CloseOthers);
+                ui.MenuItem(text: "Close All", onClick: t.CloseAll);
             }
         );
-    }
+
+    internal Handler<PointerEvent> Down =>
+        Handler<PointerEvent>.Of(this, static (t, ref e) => t.Data.Group?.Pressed = t.Data.Element);
+
+    Callback Close =>
+        Callback.Of(
+            this,
+            static t =>
+            {
+                if (t.Data.Element is { } element && t.Data.Group?.Manager is { } manager)
+                    manager.Close(element);
+            }
+        );
+
+    Callback CloseOthers => Callback.Of(this, static t => t.CloseWhere(t.Data.Element));
+
+    Callback CloseAll => Callback.Of(this, static t => t.CloseWhere(null));
 
     void CloseWhere(DockElement? spared)
     {
-        if (Group?.Tabs is not { } tabs || tabs.Elements[0].Manager is not { } manager)
+        if (Data.Group is not { Tabs: { } tabs, Manager: { } manager })
             return;
 
         var targets = new List<DockElement>(tabs.Elements.Length);
@@ -479,5 +474,14 @@ internal sealed class TabEntry
                 targets.Add(element);
         }
         manager.Close(targets);
+    }
+
+    internal struct Values
+    {
+        public DockElement? Element;
+        public TabGroupEntry? Group;
+        public bool Selected;
+        public bool Header;
+        public bool Focused;
     }
 }

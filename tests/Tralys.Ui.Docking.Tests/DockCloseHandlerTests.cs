@@ -240,13 +240,11 @@ public sealed class DockCloseHandlerTests
         DockPosition position = DockPosition.Center
     )
     {
-        var source = new CountingSource(id);
-        var element = m.Register(source, type);
-        m.Dock(element, position);
-        return new Panel(source, element);
+        var source = new RecordingSource(id);
+        return new Panel(source, m.Add(source, position, type));
     }
 
-    private sealed record Panel(CountingSource Source, DockElement Element)
+    private sealed record Panel(RecordingSource Source, DockElement Element)
     {
         public int ClosedCalls => Source.ClosedCalls;
     }
@@ -259,14 +257,5 @@ public sealed class DockCloseHandlerTests
 
         public void RequestClose(IReadOnlyList<DockElement> elements) =>
             Requests.Add(string.Join(',', Ids(elements)));
-    }
-
-    private sealed class CountingSource(string id) : DockSource(id, id)
-    {
-        public override DockPosition DefaultPosition => DockPosition.Center;
-
-        public int ClosedCalls { get; private set; }
-
-        public override void OnClosed(DockClosed closed) => ClosedCalls++;
     }
 }

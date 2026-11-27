@@ -39,7 +39,7 @@ internal sealed class SavedPlaces
             return;
         }
 
-        if (HostOf(edit, place) is { } host)
+        if (HostOf(edit.Manager, edit, place) is { } host)
         {
             var active = edit.ActiveOf(host);
             edit.Insert(
@@ -85,7 +85,7 @@ internal sealed class SavedPlaces
             }
 
             var into =
-                HostOf(manager, place) is { } host ? tabs.GetValueOrDefault(host.Id)
+                HostOf(manager, null, place) is { } host ? tabs.GetValueOrDefault(host.Id)
                 : place.Window is null && manager.Current.Region(place.Position) is { } root
                     ? tabs.GetValueOrDefault(DockTree.FirstTabs(root).Id)
                 : null;
@@ -113,29 +113,17 @@ internal sealed class SavedPlaces
         }
     }
 
-    static DockTabs? HostOf(DockEdit edit, SavedPlace place)
+    static DockTabs? HostOf(DockManager manager, DockEdit? edit, SavedPlace place)
     {
         foreach (var id in place.Ids)
         {
-            if (
-                edit.Manager.GetElement(id) is { } element
-                && edit.Locate(element, out var position, out _) is { } tabs
-                && position == place.Position
-            )
-                return tabs;
-        }
-        return null;
-    }
-
-    static DockTabs? HostOf(DockManager manager, SavedPlace place)
-    {
-        foreach (var id in place.Ids)
-        {
-            if (
-                manager.GetElement(id) is { } element
-                && element.Position == place.Position
-                && manager.TabsOf(element) is { } tabs
-            )
+            if (manager.GetElement(id) is not { } element)
+                continue;
+            DockPosition position;
+            var tabs = edit is null
+                ? manager.Current.Locate(element, out position)
+                : edit.Locate(element, out position, out _);
+            if (tabs is not null && position == place.Position)
                 return tabs;
         }
         return null;

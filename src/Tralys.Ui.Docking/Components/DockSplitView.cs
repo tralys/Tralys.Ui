@@ -1,37 +1,31 @@
+using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 
 namespace Tralys.Ui.Docking;
 
 internal readonly record struct DockSplitViewProps
 {
-    public DockNode? Node { get; init; }
+    public DockSplit? Node { get; init; }
 }
 
-/// <summary>A part of a dock's layout: a group's tab strip, or a split's two sides beside or above each other with a
-/// handle between them that trades their shares.</summary>
+/// <summary>A split of a dock's layout: its two sides beside or above each other with a handle between them that trades
+/// their shares.</summary>
 internal sealed class DockSplitView : Component<DockSplitViewProps>
 {
     protected override void Render(Ui ui, in DockSplitViewProps p)
     {
-        var boxRef = ui.Ref();
-        var liveState = ui.State(float.NaN);
-        var split = ui.Remember(
-            (boxRef, liveState),
-            static h => new SplitEntry(h.boxRef, h.liveState)
-        );
-        split.Host = ui.Self(p);
-        split.Dock = ui.Use(Dock.Context).Dock;
-        if (p.Node is DockTabs tabs)
-        {
-            ui.DockTabGroup(tabs: tabs);
-            return;
-        }
-        if (p.Node is not DockSplit node)
+        var split = ui.Model<SplitEntry>();
+        ref var d = ref split.Data;
+        d.Box = ui.Ref();
+        d.Live = ui.State(float.NaN);
+        d.Host = ui.Self(p);
+        d.Dock = ui.Use(Dock.Context).Dock;
+        if (p.Node is not { } node)
             return;
 
         var vertical = node.Orientation == SplitOrientation.Vertical;
-        var first = split.Dock?.Manager?.ShareOf(node) ?? 0.5f;
-        if (split.Live.Value is var live && !float.IsNaN(live))
+        var first = d.Dock?.Manager?.ShareOf(node) ?? DockManager.EvenShare;
+        if (d.Live.Value is var live && !float.IsNaN(live))
             first = live;
         var pair = split.Pair(vertical);
         var halves = new GridTracks(
@@ -46,11 +40,11 @@ internal sealed class DockSplitView : Component<DockSplitViewProps>
                 rows: vertical ? halves : across,
                 minWidth: 0f,
                 minHeight: 0f,
-                nodeRef: split.Box
+                nodeRef: d.Box
             )
         )
         {
-            ui.DockSplitView(node: node.First, key: node.First.Id.Value);
+            Part(ui, node.First, key: node.First.Id.Value);
             ui.ResizeHandle(
                 edge: vertical ? ResizeEdge.Bottom : ResizeEdge.Right,
                 value: first * pair,
@@ -64,55 +58,86 @@ internal sealed class DockSplitView : Component<DockSplitViewProps>
                 alignSelf: vertical ? AlignSelf.Center : default,
                 justifySelf: vertical ? default : AlignSelf.Center
             );
-            ui.DockSplitView(node: node.Second, key: node.Second.Id.Value);
+            Part(ui, node.Second, key: node.Second.Id.Value);
         }
+    }
+
+    [FramePath]
+    internal static void Part(
+        Ui ui,
+        DockNode node,
+        int row = 0,
+        int column = 0,
+        int columnSpan = 0,
+        float grow = 0f,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using var fragment = ui.Fragment(key: key, file: file, line: line);
+        if (node is DockSplit split)
+            ui.DockSplitView(
+                node: split,
+                grow: grow,
+                column: column,
+                row: row,
+                columnSpan: columnSpan
+            );
+        else
+            ui.DockTabGroup(
+                tabs: node as DockTabs,
+                grow: grow,
+                column: column,
+                row: row,
+                columnSpan: columnSpan
+            );
     }
 }
 
 [FramePath]
-internal sealed class SplitEntry
+internal sealed class SplitEntry : UiModel<SplitEntry.Values>
 {
-    internal readonly Callback<float> Change;
-    internal readonly Callback<float> Commit;
-    internal readonly NodeRef Box;
-    internal readonly State<float> Live;
-    internal Host<DockSplitViewProps> Host;
-    internal DockModel? Dock;
+    internal Callback<float> Change =>
+        Callback<float>.Of(this, static (s, size) => s.Changed(size));
 
-    public SplitEntry(NodeRef box, State<float> live)
-    {
-        Box = box;
-        Live = live;
-        Change = Callback<float>.Of(this, static (s, size) => s.Changed(size));
-        Commit = Callback<float>.Of(this, static (s, size) => s.Committed(size));
-    }
+    internal Callback<float> Commit =>
+        Callback<float>.Of(this, static (s, size) => s.Committed(size));
 
     internal float Pair(bool vertical)
     {
-        var size = Box.Size;
+        var size = Data.Box.Size;
         return MathF.Max(0f, (vertical ? size.Height : size.Width) - Docking.Dock.SplitterTrack);
     }
 
-    bool Vertical => Host.Props.Node is DockSplit { Orientation: SplitOrientation.Vertical };
+    bool Vertical => Data.Host.Props.Node is { Orientation: SplitOrientation.Vertical };
 
     void Changed(float size)
     {
         var pair = Pair(Vertical);
         if (pair > 0f)
-            Live.Value = Math.Clamp(size / pair, 0f, 1f);
+            Data.Live.Value = DockManager.ClampShare(size / pair);
     }
 
     void Committed(float size)
     {
         var pair = Pair(Vertical);
-        Live.Value = float.NaN;
+        Data.Live.Value = float.NaN;
         if (
             pair <= 0f
-            || Host.Props.Node is not DockSplit split
-            || Dock?.Manager is not { } manager
+            || Data.Host.Props.Node is not { } split
+            || Data.Dock is not { Manager: { } manager } dock
         )
             return;
-        manager.Resize(split, Math.Clamp(size / pair, 0f, 1f));
-        Dock.RaiseResize();
+        manager.Resize(split, size / pair);
+        dock.RaiseResize();
+    }
+
+    internal struct Values
+    {
+        public NodeRef Box;
+        public State<float> Live;
+        public Host<DockSplitViewProps> Host;
+        public DockModel? Dock;
     }
 }

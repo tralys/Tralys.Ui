@@ -2,26 +2,14 @@ namespace Tralys.Ui.Docking.Tests;
 
 public sealed class DockManagerTests
 {
-    private static DockElement Element(string id) => new(id, id);
-
-    private static (DockManager m, DockElement e) DockedManager(
-        string id,
-        DockPosition pos = DockPosition.Left
-    )
-    {
-        var m = DockView.NewManager(id);
-        var e = m.Element(id);
-        m.Dock(e, pos);
-        return (m, e);
-    }
-
     [Test]
     public async Task NewManager_HasFiveEmptyRootRegions()
     {
         var m = new DockManager();
 
-        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("-");
-        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("-");
+        await Assert
+            .That(DockPositionExtensions.RootRegions.Select(m.Shape))
+            .IsEquivalentTo(["-", "-", "-", "-", "-"]);
         await Assert.That(m.Elements.Count).IsEqualTo(0);
         await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
     }
@@ -29,7 +17,8 @@ public sealed class DockManagerTests
     [Test]
     public async Task Dock_PlacesElement_SetsStateAndPosition()
     {
-        var (m, e) = DockedManager("a", DockPosition.Left);
+        var m = new DockManager();
+        var e = m.Add("a", DockPosition.Left);
 
         await Assert.That(e.State).IsEqualTo(DockState.Docked);
         await Assert.That(e.Position).IsEqualTo(DockPosition.Left);
@@ -40,27 +29,16 @@ public sealed class DockManagerTests
     public async Task Register_DuplicateId_Throws()
     {
         var m = new DockManager();
-        m.Register(Element("dup"));
+        m.Add("dup");
 
-        await Assert.That(() => m.Register(Element("dup"))).Throws<InvalidOperationException>();
-    }
-
-    [Test]
-    public async Task ReorderingATab_RaisesLayoutChanged()
-    {
-        var m = DockView.Docked(("a", DockPosition.Left), ("b", DockPosition.Left));
-        var changes = 0;
-        m.LayoutChanged += (_, _) => changes++;
-
-        m.MoveTab(m.Element("b"), 0);
-
-        await Assert.That(changes).IsEqualTo(1);
+        await Assert.That(() => m.Add("dup")).Throws<InvalidOperationException>();
     }
 
     [Test]
     public async Task Unregister_RemovesFromGroupAndRegistry()
     {
-        var (m, e) = DockedManager("a", DockPosition.Right);
+        var m = new DockManager();
+        var e = m.Add("a", DockPosition.Right);
 
         var removed = m.Unregister(e);
 
@@ -73,9 +51,9 @@ public sealed class DockManagerTests
     [Test]
     public async Task DockRelativeTo_Center_TabsIntoSameGroup()
     {
-        var (m, a) = DockedManager("a", DockPosition.Left);
-        var b = Element("b");
-        m.Register(b);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
+        var b = m.Add("b");
 
         m.DockRelativeTo(b, a, DockDirection.Center);
 
@@ -85,9 +63,9 @@ public sealed class DockManagerTests
     [Test]
     public async Task DockRelativeTo_Right_CreatesHorizontalSplit_ExistingFirst_NewSecond()
     {
-        var (m, a) = DockedManager("a", DockPosition.Left);
-        var b = Element("b");
-        m.Register(b);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
+        var b = m.Add("b");
 
         m.DockRelativeTo(b, a, DockDirection.Right);
 
@@ -97,9 +75,9 @@ public sealed class DockManagerTests
     [Test]
     public async Task DockRelativeTo_Bottom_CreatesVerticalSplit()
     {
-        var (m, a) = DockedManager("a", DockPosition.Center);
-        var b = Element("b");
-        m.Register(b);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Center);
+        var b = m.Add("b");
 
         m.DockRelativeTo(b, a, DockDirection.Bottom);
 
@@ -109,7 +87,8 @@ public sealed class DockManagerTests
     [Test]
     public async Task Float_MovesElementIntoFloatingWindow()
     {
-        var (m, a) = DockedManager("a", DockPosition.Left);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
 
         var fw = m.Float(a, 10, 20, 300, 200);
 
@@ -124,7 +103,8 @@ public sealed class DockManagerTests
     [Test]
     public async Task FloatingWindow_BoundsChanged_FiresOnlyOnRealChanges()
     {
-        var (m, a) = DockedManager("a");
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
         var window = m.Float(a, x: 10, y: 20, width: 300, height: 200);
         var changes = 0;
         window.BoundsChanged += (_, _) => changes++;
@@ -147,10 +127,10 @@ public sealed class DockManagerTests
     [Test]
     public async Task ClosingOneSideOfSplit_CollapsesSynchronously()
     {
-        var (m, a) = DockedManager("a", DockPosition.Left);
-        var b = Element("b");
-        m.Register(b);
-        m.DockRelativeTo(b, a, DockDirection.Right); // LeftGroup → [a | b]
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
+        var b = m.Add("b");
+        m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
 
         m.Hide(b);
 
@@ -160,11 +140,10 @@ public sealed class DockManagerTests
     [Test]
     public async Task ClosingDeepestPaneInNestedSplit_CollapsesOnlyThatLevel()
     {
-        var (m, a) = DockedManager("a", DockPosition.Center);
-        var b = Element("b");
-        var c = Element("c");
-        m.Register(b);
-        m.Register(c);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Center);
+        var b = m.Add("b");
+        var c = m.Add("c");
         m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
         m.DockRelativeTo(c, b, DockDirection.Bottom); // [a | (b / c)]
 
@@ -176,13 +155,11 @@ public sealed class DockManagerTests
     [Test]
     public async Task ClosingLeafInThreeLevelNestedSplit_CollapsesAllRedundantWrappers()
     {
-        var (m, a) = DockedManager("a", DockPosition.Center);
-        var b = Element("b");
-        var c = Element("c");
-        var d = Element("d");
-        m.Register(b);
-        m.Register(c);
-        m.Register(d);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Center);
+        var b = m.Add("b");
+        var c = m.Add("c");
+        var d = m.Add("d");
         m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
         m.DockRelativeTo(c, b, DockDirection.Bottom); // [a | (b / c)]
         m.DockRelativeTo(d, c, DockDirection.Right); // [a | (b / (c | d))]
@@ -196,9 +173,58 @@ public sealed class DockManagerTests
     }
 
     [Test]
+    public async Task Showing_a_hidden_element_docks_it_where_it_last_sat_else_its_sources_region_else_by_its_type()
+    {
+        var manager = new DockManager();
+        var tool = manager.Add("tool");
+        var document = manager.Add("doc", type: DockType.Document);
+        var moved = manager.Add("moved");
+        var sourced = manager.Add(new RecordingSource("src", DockPosition.Bottom));
+        manager.Dock(moved, DockPosition.Top);
+        manager.Hide(moved);
+        manager.Activate(tool);
+
+        manager.Show(tool);
+        manager.Show(document);
+        manager.Show(sourced);
+        manager.Show(moved);
+
+        await Assert.That(tool.Position).IsEqualTo(DockPosition.Right);
+        await Assert.That(document.Position).IsEqualTo(DockPosition.Center);
+        await Assert.That(sourced.Position).IsEqualTo(DockPosition.Bottom);
+        await Assert.That(moved.Position).IsEqualTo(DockPosition.Top);
+        await Assert.That(manager.ActiveElement).IsSameReferenceAs(moved);
+    }
+
+    [Test]
+    public async Task Moving_a_tab_past_either_end_clamps_and_moving_it_onto_its_own_slot_reports_nothing()
+    {
+        var manager = DockView.Docked(
+            ("a", DockPosition.Left),
+            ("b", DockPosition.Left),
+            ("c", DockPosition.Left)
+        );
+        var a = manager.Element("a");
+        var changes = 0;
+        manager.LayoutChanged += (_, _) => changes++;
+
+        manager.MoveTab(a, 99);
+        var last = manager.ElementsAt(DockPosition.Left)[^1];
+        manager.MoveTab(a, 2);
+        var unchanged = changes;
+        manager.MoveTab(a, -5);
+
+        await Assert.That(last).IsSameReferenceAs(a);
+        await Assert.That(unchanged).IsEqualTo(1);
+        await Assert.That(manager.ElementsAt(DockPosition.Left)[0]).IsSameReferenceAs(a);
+        await Assert.That(changes).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task ResetLayout_EmptiesRegions_KeepsElementsRegistered()
     {
-        var (m, a) = DockedManager("a", DockPosition.Left);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
 
         m.ResetLayout();
 
@@ -211,15 +237,10 @@ public sealed class DockManagerTests
     public async Task ResetLayout_DocksTheOpenDocumentsBackInTheCentre_StillActive_LeavingAClosedOneClosed()
     {
         var m = new DockManager();
-        var docked = new DockElement("docked", "docked", DockType.Document);
-        var floating = new DockElement("floating", "floating", DockType.Document);
-        var closed = new DockElement("closed", "closed", DockType.Document);
-        m.Register(docked);
-        m.Register(floating);
-        m.Register(closed);
-        m.Dock(docked, DockPosition.Right);
+        var docked = m.Add("docked", DockPosition.Right, DockType.Document);
+        var floating = m.Add("floating", type: DockType.Document);
+        var closed = m.Add("closed", DockPosition.Center, DockType.Document);
         m.Float(floating);
-        m.Dock(closed, DockPosition.Center);
         m.Close(closed);
         m.Activate(docked);
 
@@ -234,7 +255,7 @@ public sealed class DockManagerTests
     public async Task RegisteringAndUnregistering_ReportEachChangeOnElements()
     {
         var m = new DockManager();
-        var a = Element("a");
+        var a = new DockElement("a", "a");
         var changes = new List<string>();
         using var subscription = m.Elements.Subscribe(
             (_, in e) =>
@@ -251,12 +272,9 @@ public sealed class DockManagerTests
     public async Task Dock_RootIsSplit_RoutesToActiveLeaf()
     {
         var m = new DockManager();
-        var a = Element("a");
-        var b = Element("b");
-        var c = Element("c");
-        m.Register(a);
-        m.Register(b);
-        m.Register(c);
+        var a = m.Add("a");
+        var b = m.Add("b");
+        var c = m.Add("c");
 
         m.Dock(a, DockPosition.Center);
         m.DockRelativeTo(b, a, DockDirection.Right); // splits Center: [a | b]
@@ -272,12 +290,9 @@ public sealed class DockManagerTests
     public async Task Dock_RootIsSplit_NoActiveElement_RoutesToFirstLeaf()
     {
         var m = new DockManager();
-        var a = Element("a");
-        var b = Element("b");
-        var c = Element("c");
-        m.Register(a);
-        m.Register(b);
-        m.Register(c);
+        var a = m.Add("a");
+        var b = m.Add("b");
+        var c = m.Add("c");
 
         m.Dock(a, DockPosition.Center);
         m.DockRelativeTo(b, a, DockDirection.Right);
@@ -291,13 +306,11 @@ public sealed class DockManagerTests
     [Test]
     public async Task DockingIntoASplitRoot_LandsInALeaf()
     {
-        var (m, a) = DockedManager("a", DockPosition.Center);
-        var b = Element("b");
-        var c = Element("c");
-        var d = Element("d");
-        m.Register(b);
-        m.Register(c);
-        m.Register(d);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Center);
+        var b = m.Add("b");
+        var c = m.Add("c");
+        var d = m.Add("d");
         m.DockRelativeTo(b, a, DockDirection.Right);
 
         m.Dock(c, DockPosition.Center);
@@ -327,7 +340,8 @@ public sealed class DockManagerTests
     [Test]
     public async Task AWindowClosedAgain_LeavesATabDockedSinceWhereItIs()
     {
-        var (m, a) = DockedManager("a");
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
         var window = m.Float(a);
         window.RequestClose();
         m.Dock(a, DockPosition.Right);
@@ -340,7 +354,8 @@ public sealed class DockManagerTests
     [Test]
     public async Task MovingAnElement_NeverReportsItHidden()
     {
-        var (m, a) = DockedManager("a");
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
         var states = new List<DockState>();
         a.PropertyChanged += (_, e) =>
         {
@@ -370,9 +385,9 @@ public sealed class DockManagerTests
     [Test]
     public async Task A_tab_docked_into_a_floating_window_reads_floating()
     {
-        var (m, a) = DockedManager("a", DockPosition.Left);
-        var b = Element("b");
-        m.Register(b);
+        var m = new DockManager();
+        var a = m.Add("a", DockPosition.Left);
+        var b = m.Add("b");
         var window = m.Float(a);
         var changes = 0;
         b.PropertyChanged += (_, e) =>

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Tralys.Ui.Docking;
 
 /// <summary>A side of a panel another panel docks against, or its centre to join its tabs.</summary>
@@ -24,6 +26,17 @@ public enum DockPosition
 
 public static class DockPositionExtensions
 {
+    /// <summary>The five regions a panel can dock into, in the order a <see cref="DockLayout"/> keeps them: left, right,
+    /// top, bottom and center.</summary>
+    public static ImmutableArray<DockPosition> RootRegions { get; } =
+    [
+        DockPosition.Left,
+        DockPosition.Right,
+        DockPosition.Top,
+        DockPosition.Bottom,
+        DockPosition.Center,
+    ];
+
     /// <summary>Whether <paramref name="position"/> is one of the five regions a panel can dock into.</summary>
     public static bool IsRootRegion(this DockPosition position) =>
         position

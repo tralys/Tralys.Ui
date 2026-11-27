@@ -49,6 +49,10 @@ public sealed class HeldPointer
     public void MoveTo(Node target, bool settle = true) =>
         MoveBy(_driver.CentreOf(target) - Position, settle: settle);
 
+    /// <summary>Moves at once to <paramref name="point"/>, in layout units, still holding, whatever is there.</summary>
+    public void MoveTo(Vector2 point, bool settle = true) =>
+        MoveBy(point - Position, settle: settle);
+
     /// <summary>Releases the button, or lifts the finger or pen, where it is.</summary>
     public void Release(bool settle = true)
     {

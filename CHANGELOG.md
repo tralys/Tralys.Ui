@@ -34,6 +34,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   read through `Region`, `ElementsAt`, `TabsOf`, `WindowOf`, `ActiveTabOf` and `ShareOf`, and changed through `Show`,
   `Hide`, `Activate`, `Close`, `CloseWindow`, `MoveTab`, `DockInto` and `Resize`. `IDockSource.OnClosed` takes a
   `DockClosed`.
+- Docking: `DockLayout.TabsOf(element)` and `DockLayout.WindowOf(element)` find an element in a layout, and
+  `DockPositionExtensions.RootRegions` lists the five root regions in the order a layout keeps them.
+- `HeldPointer.MoveTo(Vector2)` moves a held pointer to a point.
 - Correctness rules, which can't be suppressed:
   - TRL0002: a suppression names a correctness rule.
   - TRL3014 and TRL3015: a ui handle made with `new`, or a nullable ui handle.
@@ -63,6 +66,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   manager. `IDockSource.DockElement` is gone. Dock events fire once, after each operation, and a tab docked into the
   group showing the active element becomes the active element. The saved layout keeps format "2", and a split saves
   its share pair.
+- `DockElement` is an `ObservableObject`: `Title`, `IsDirty` and `CanClose` are observable properties with
+  `SetTitle`, `SetIsDirty` and `SetCanClose` callbacks, and a write to one from another thread lands on the thread its
+  readers render on.
 - **Breaking:** `FramePathAttribute` and `ColdPathAttribute` moved to Tralys.Ui.Core, and Tralys.Ui.Engine forwards
   them. Tralys.Ui.Engine no longer brings Tralys.Ui.Mvvm with it.
 - **Breaking:** the item sources (`IItemsSource`, `ItemsSource`, `ItemsSourceListeners`, `RowList<T>`, `TreeRows<T>`,

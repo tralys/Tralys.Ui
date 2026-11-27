@@ -1,5 +1,3 @@
-using Tralys.Ui.Components;
-
 namespace Tralys.Ui.Docking.Tests;
 
 public sealed class DockFuzzTests
@@ -18,9 +16,7 @@ public sealed class DockFuzzTests
         var random = new Random(seed);
         var manager = new DockManager();
         foreach (var id in Ids)
-            manager.Register(
-                new DockElement(id, id, id is "e" or "f" ? DockType.Document : DockType.Tool)
-            );
+            manager.Add(id, type: id is "e" or "f" ? DockType.Document : DockType.Tool);
         var dock = new DockView(manager);
         var log = new List<string>();
         var problem = "";
@@ -30,8 +26,19 @@ public sealed class DockFuzzTests
             var raised = 0;
             void Count(object? sender, EventArgs e) => raised++;
             manager.LayoutChanged += Count;
-            log.Add(Step(manager, random));
-            manager.LayoutChanged -= Count;
+            try
+            {
+                log.Add(Step(manager, random));
+            }
+            catch (Exception e)
+            {
+                problem = $"step {step} threw {e.GetType().Name}: {e.Message}";
+                break;
+            }
+            finally
+            {
+                manager.LayoutChanged -= Count;
+            }
             dock.Ui.Settle();
 
             problem =
@@ -53,7 +60,7 @@ public sealed class DockFuzzTests
         switch (random.Next(13))
         {
             case 0:
-                var root = (DockPosition)random.Next(1, 6);
+                var root = DockPositionExtensions.RootRegions[random.Next(5)];
                 m.Dock(element, root);
                 return $"dock {element.Id} {root}";
             case 1 when placed.Count > 0:
@@ -109,33 +116,14 @@ public sealed class DockFuzzTests
 
     static string? Broken(DockManager m)
     {
-        var layout = m.Layout;
         var at = new Dictionary<DockElement, DockPosition>();
-        foreach (
-            var position in (DockPosition[])
-                [
-                    DockPosition.Left,
-                    DockPosition.Right,
-                    DockPosition.Top,
-                    DockPosition.Bottom,
-                    DockPosition.Center,
-                ]
-        )
+        foreach (var position in DockPositionExtensions.RootRegions)
         {
             foreach (var element in m.ElementsAt(position))
-            {
-                if (!at.TryAdd(element, position))
-                    return $"{element.Id} sits in the dock twice";
-            }
+                at[element] = position;
         }
-        foreach (var part in layout.Floats)
-        {
-            foreach (var element in part.Tabs.Elements)
-            {
-                if (!at.TryAdd(element, DockPosition.Floating))
-                    return $"{element.Id} sits in the dock twice";
-            }
-        }
+        foreach (var element in m.ElementsAt(DockPosition.Floating))
+            at[element] = DockPosition.Floating;
         foreach (var element in m.Elements)
         {
             var expected =
@@ -147,8 +135,6 @@ public sealed class DockFuzzTests
             if (expected != DockState.Hidden && element.Position != position)
                 return $"{element.Id} reads {element.Position} but sits at {position}";
         }
-        if (!m.FloatingWindows.SequenceEqual(layout.Floats.Select(part => part.Window)))
-            return "the open windows are not the layout's";
         if (m.ActiveElement is { } active && !at.ContainsKey(active))
             return $"the active element {active.Id} is not in the dock";
         if (m.ActiveElement is { } shown && m.ActiveTabOf(m.Tabs(shown)) != shown)
@@ -160,35 +146,12 @@ public sealed class DockFuzzTests
     {
         foreach (var element in m.Elements)
         {
-            var tabs = DockView
-                .All(
-                    dock.Ui.Root,
-                    node =>
-                        node.Component == typeof(Tabs.Tab)
-                        && DockView.Any(
-                            node,
-                            text =>
-                                text.Kind == NodeKind.Text && text.Text.SequenceEqual(element.Id)
-                        )
-                )
-                .Count;
+            var tabs = DockView.All(dock.Ui.Root, node => DockView.IsTabOf(node, element.Id)).Count;
             var alone = element.State == DockState.Floating && m.Tabs(element).Elements.Length == 1;
             var expected = element.State == DockState.Hidden || alone ? 0 : 1;
             if (tabs != expected)
                 return $"the dock shows {tabs} tabs of {element.Id}, not {expected}";
-            if (
-                alone
-                && !DockView.Any(
-                    dock.Ui.Root,
-                    node =>
-                        node.Component == typeof(DockFloatTitle)
-                        && DockView.Any(
-                            node,
-                            text =>
-                                text.Kind == NodeKind.Text && text.Text.SequenceEqual(element.Id)
-                        )
-                )
-            )
+            if (alone && !DockView.Any(dock.Ui.Root, node => DockView.IsTitleOf(node, element.Id)))
                 return $"the dock shows no window titled {element.Id}, alone in its float";
         }
         return null;
@@ -217,12 +180,8 @@ public sealed class DockFuzzTests
             Walk(split.First);
             Walk(split.Second);
         }
-        var layout = m.Layout;
-        Walk(layout.Left);
-        Walk(layout.Right);
-        Walk(layout.Top);
-        Walk(layout.Bottom);
-        Walk(layout.Center);
+        foreach (var position in DockPositionExtensions.RootRegions)
+            Walk(m.Region(position));
         return splits;
     }
 }

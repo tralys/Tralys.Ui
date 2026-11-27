@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
@@ -15,17 +14,6 @@ public sealed class DockViewTests
         var manager = DockView.Docked(("a", DockPosition.Left), ("b", DockPosition.Center));
         manager.ResizePanels(new DockPanelSizes { LeftWidth = width });
         return manager.SaveLayout();
-    }
-
-    sealed class Source(string id, string title) : DockSource(id, title)
-    {
-        public override DockPosition DefaultPosition => DockPosition.Center;
-
-        public void Edit(string title)
-        {
-            Title = title;
-            IsDirty = true;
-        }
     }
 
     [Test]
@@ -174,23 +162,13 @@ public sealed class DockViewTests
                 ),
             size: new Size(1000f, 700f)
         );
-        var empty = DockView.Any(
-            ui.Root,
-            node => node.Kind == NodeKind.Text && node.Text.SequenceEqual("Nothing open")
-        );
+        var empty = DockView.Shows(ui.Root, "Nothing open");
 
         manager.Dock(manager.Element("c"), DockPosition.Center);
         ui.Settle();
 
         await Assert.That(empty).IsTrue();
-        await Assert
-            .That(
-                DockView.Any(
-                    ui.Root,
-                    node => node.Kind == NodeKind.Text && node.Text.SequenceEqual("Nothing open")
-                )
-            )
-            .IsFalse();
+        await Assert.That(DockView.Shows(ui.Root, "Nothing open")).IsFalse();
     }
 
     [Test]
@@ -225,15 +203,6 @@ public sealed class DockViewTests
         IObservable[] sources = [manager, window, manager.Element("a"), manager.Element("c")];
 
         await Assert.That(sources.Sum(source => source.Observers.Count)).IsEqualTo(0);
-        var removed = await Assert
-            .That(
-                typeof(DockManager).GetField(
-                    nameof(DockManager.FloatingWindowRemoved),
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )
-            )
-            .IsNotNull();
-        await Assert.That(removed.GetValue(manager)).IsNull();
     }
 
     sealed class Reader : IChangeObserver
@@ -283,9 +252,7 @@ public sealed class DockViewTests
     [Test]
     public async Task Setting_a_splits_share_resizes_its_halves_in_the_dock()
     {
-        var dock = new DockView(("c", DockPosition.Center), ("d", DockPosition.Center));
-        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
-        dock.Ui.Settle();
+        var dock = DockView.SideBySide();
         var split = await Assert
             .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
             .IsNotNull();
@@ -299,9 +266,7 @@ public sealed class DockViewTests
     [Test]
     public async Task A_group_split_to_the_bottom_stacks_its_halves_and_its_handle_trades_their_shares()
     {
-        var dock = new DockView(("c", DockPosition.Center), ("d", DockPosition.Center));
-        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Bottom);
-        dock.Ui.Settle();
+        var dock = DockView.SideBySide(DockDirection.Bottom);
         var split = await Assert
             .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
             .IsNotNull();
@@ -326,20 +291,14 @@ public sealed class DockViewTests
     [Test]
     public async Task A_hovered_splits_handle_lights_muted_where_an_edges_lights_in_the_border_colour()
     {
-        var dock = new DockView(
-            ("a", DockPosition.Left),
-            ("c", DockPosition.Center),
-            ("d", DockPosition.Center)
-        );
-        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
-        dock.Ui.Settle();
+        var dock = DockView.SideBySide(DockDirection.Right, ("a", DockPosition.Left));
         static string Fill(DockView dock, bool nested) =>
             dock
                 .Ui.Draw()
                 .Lines.Single(line =>
                     line.Contains("/ResizeHandle[", StringComparison.Ordinal)
                     && line.Contains(": box", StringComparison.Ordinal)
-                    && line.Contains("DockSplit", StringComparison.Ordinal) == nested
+                    && line.Contains(nameof(DockSplitView), StringComparison.Ordinal) == nested
                     && !line.Contains("fill #00", StringComparison.Ordinal)
                     && !line.Contains("fill none", StringComparison.Ordinal)
                 )
@@ -356,9 +315,7 @@ public sealed class DockViewTests
     [Test]
     public async Task An_arrow_key_on_a_splits_handle_trades_its_groups_shares()
     {
-        var dock = new DockView(("c", DockPosition.Center), ("d", DockPosition.Center));
-        dock.Manager.DockRelativeTo(dock["d"], dock["c"], DockDirection.Right);
-        dock.Ui.Settle();
+        var dock = DockView.SideBySide();
         var split = await Assert
             .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
             .IsNotNull();
@@ -403,12 +360,10 @@ public sealed class DockViewTests
     public async Task A_tools_panel_is_inset_8_and_a_documents_is_not()
     {
         var manager = new DockManager();
-        var tool = new DockElement("t", "t") { Content = "Tool" };
-        var document = new DockElement("d", "d", DockType.Document) { Content = "Document" };
-        manager.Register(tool);
-        manager.Register(document);
-        manager.Dock(tool, DockPosition.Left);
-        manager.Dock(document, DockPosition.Center);
+        var tool = manager.Add("t", DockPosition.Left);
+        var document = manager.Add("d", DockPosition.Center, DockType.Document);
+        tool.Content = "Tool";
+        document.Content = "Document";
 
         var dock = new DockView(manager);
         var frame = dock.Ui.GetText("Document").ViewBounds.X - dock.Strip(document).ViewBounds.X;
@@ -423,8 +378,8 @@ public sealed class DockViewTests
     public async Task A_source_renamed_and_edited_after_registering_shows_both_on_its_tab()
     {
         var manager = new DockManager();
-        var source = new Source("s", "Before");
-        manager.Dock(manager.Register(source), DockPosition.Center);
+        var source = new RecordingSource("s", title: "Before");
+        manager.Add(source, DockPosition.Center);
         var dock = new DockView(manager);
 
         source.Edit("Renamed");
@@ -478,18 +433,12 @@ public sealed class DockViewTests
         var window = dock.Manager.Float(dock["a"], 200f, 200f, 300f, 200f);
         dock.Manager.DockInto(dock["b"], window);
         dock.Ui.Settle();
-        var titled = DockView.Any(
-            dock.Title(),
-            node => node.Kind == NodeKind.Text && node.Text.SequenceEqual("b")
-        );
+        var titled = DockView.Shows(dock.Title(), "b");
 
         dock.Manager.Activate(dock["a"]);
         dock["a"].Title = "Renamed";
         dock.Ui.Settle();
-        var renamed = DockView.Any(
-            dock.Title(),
-            node => node.Kind == NodeKind.Text && node.Text.SequenceEqual("Renamed")
-        );
+        var renamed = DockView.Shows(dock.Title(), "Renamed");
         dock.Ui.Click(
             DockView.Laid(
                 DockView.All(dock.Title(), node => node.Component == typeof(IconButton))[0]

@@ -6,9 +6,8 @@ public sealed class DockSourceTests
     public async Task ASourcesElementHiddenAndShown_ReportsItsVisibilityEachTime()
     {
         var m = new DockManager();
-        var panel = new Panel("panel");
-        var element = m.Register(panel);
-        m.Dock(element, DockPosition.Left);
+        var panel = new RecordingSource("panel");
+        var element = m.Add(panel, DockPosition.Left);
         var seen = new List<bool>();
         panel.PropertyChanged += (_, e) =>
         {
@@ -26,9 +25,8 @@ public sealed class DockSourceTests
     public async Task AnUnregisteredSource_LetsGoOfItsElement_AndPushesItNothingMore()
     {
         var m = new DockManager();
-        var panel = new Panel("panel");
-        var element = m.Register(panel);
-        m.Dock(element, DockPosition.Left);
+        var panel = new RecordingSource("panel");
+        var element = m.Add(panel, DockPosition.Left);
 
         m.Unregister(element);
         panel.Edit("Renamed");
@@ -41,21 +39,47 @@ public sealed class DockSourceTests
     public async Task ASourceWhoseIdIsTaken_ThrowsOnRegistering_AndHoldsNoElement()
     {
         var m = new DockManager();
-        m.Register(new Panel("panel"));
-        var second = new Panel("panel");
+        m.Add(new RecordingSource("panel"));
+        var second = new RecordingSource("panel");
 
         await Assert.That(() => m.Register(second)).Throws<InvalidOperationException>();
         await Assert.That(second.DockElement).IsNull();
     }
 
-    private sealed class Panel(string id) : DockSource(id, id)
+    [Test]
+    public async Task A_closed_source_reopens_once_whichever_path_brings_it_back()
     {
-        public override DockPosition DefaultPosition => DockPosition.Left;
+        var manager = new DockManager();
+        var source = new RecordingSource("s", DockPosition.Left);
+        var element = manager.Add(source, DockPosition.Left);
 
-        public void Edit(string title)
-        {
-            Title = title;
-            IsDirty = true;
-        }
+        manager.Close(element);
+        manager.Float(element);
+        manager.Close(element);
+        manager.Show(element);
+        manager.Hide(element);
+        manager.Show(element);
+
+        await Assert.That(source.Reopened).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_sources_visibility_follows_its_element_and_setting_it_shows_or_hides_without_closing()
+    {
+        var manager = new DockManager();
+        var source = new RecordingSource("s", DockPosition.Left);
+        var unregistered = new RecordingSource("u", DockPosition.Left);
+        var element = manager.Add(source);
+
+        source.IsVisible = true;
+        var shown = (element.State, manager.ActiveElement, source.IsVisible);
+        source.IsVisible = false;
+        unregistered.IsVisible = true;
+
+        await Assert.That(shown).IsEqualTo((DockState.Docked, (DockElement?)element, true));
+        await Assert.That(element.State).IsEqualTo(DockState.Hidden);
+        await Assert.That(source.IsVisible).IsFalse();
+        await Assert.That(source.Reopened).IsEqualTo(0);
+        await Assert.That(unregistered.IsVisible).IsFalse();
     }
 }
