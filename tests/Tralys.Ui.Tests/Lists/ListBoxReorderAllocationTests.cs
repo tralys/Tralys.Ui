@@ -87,18 +87,7 @@ public sealed class ListBoxReorderAllocationTests
             path,
             static (d, p) =>
             {
-                var view = d.View;
-                view.PointerMove(
-                    Pointer.Mouse,
-                    p.Inside,
-                    MouseButtons.None,
-                    false,
-                    default,
-                    default
-                );
-                view.PointerDown(Pointer.Mouse, p.Inside, MouseButton.Left, default, default);
-                view.PointerMove(Pointer.Mouse, p.Out, MouseButtons.Left, true, default, default);
-                view.PointerUp(Pointer.Mouse, p.Out, MouseButton.Left, default, default);
+                d.Drag(p.Inside, p.Out - p.Inside, settle: false);
                 d.Frame();
             }
         );

@@ -13,7 +13,7 @@ public static class AllocationGate
     /// <summary>The worst single-frame allocation of <paramref name="frames"/> consecutive runs, taken as the least
     /// across <paramref name="windows"/> windows: a cost every frame pays shows in every window, while a one-off
     /// runtime disturbance such as a tier-up lands in only one. The checks a test driver runs are held off while it
-    /// measures, so it measures the path an app runs.</summary>
+    /// measures, so it measures the path an app runs, then on for one more run, so they check where it ended.</summary>
     /// <exception cref="InvalidOperationException">The process collects garbage in the background, which counts the
     /// unused rest of the calling thread's allocation context as allocated; the project running the gate must set
     /// <c>ConcurrentGarbageCollection</c> to false.</exception>
@@ -36,13 +36,13 @@ public static class AllocationGate
                     + "kilobytes. Set ConcurrentGarbageCollection to false in the project that runs the gate."
             );
 
+        var least = long.MaxValue;
         t_measuring++;
         try
         {
             for (var i = 0; i < warmup; i++)
                 frame();
 
-            var least = long.MaxValue;
             for (var window = 0; window < windows && least > 0; window++)
             {
                 var worst = 0L;
@@ -54,11 +54,12 @@ public static class AllocationGate
                 }
                 least = Math.Min(least, worst);
             }
-            return least;
         }
         finally
         {
             t_measuring--;
         }
+        frame();
+        return least;
     }
 }

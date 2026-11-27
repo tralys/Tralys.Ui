@@ -272,10 +272,10 @@ public sealed class ButtonTests
     {
         var faults = new List<Exception>();
         var command = new Command(Boom);
-        using var driver = UiDriver.Render(ui =>
-            ui.Button(text: "Save", onClick: command, id: "save")
+        using var driver = UiDriver.Render(
+            ui => ui.Button(text: "Save", onClick: command, id: "save"),
+            onFault: faults.Add
         );
-        driver.View.Context.OnFault = faults.Add;
         var save = driver.Get("save");
 
         driver.Click(save);
@@ -356,31 +356,33 @@ public sealed class ButtonTests
     [Test]
     public async Task A_button_drawn_filled_primary_wears_the_skins_primary_art_and_its_hover_art()
     {
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(align: Align.Start, gap: 8))
+        using var driver = UiDriver.Render(
+            ui =>
             {
-                ui.Button(
-                    text: "Active",
-                    scheme: ColorScheme.Secondary,
-                    variant: ComponentVariant.Ghost,
-                    active: true,
-                    id: "active"
-                );
-                ui.Button(text: "Outlined", variant: ComponentVariant.Outlined, id: "outlined");
-            }
-        });
-        driver.View.Context.Skin = new Skin([
-            new(
-                SkinPart.ButtonPrimary,
-                new SkinPartImage(new TestTexture(24, 24), new Thickness(8))
-            ),
-            new(
-                SkinPart.ButtonPrimaryHover,
-                new SkinPartImage(new TestTexture(24, 24), new Thickness(8))
-            ),
-        ]);
-        driver.Settle();
+                using (ui.Box(align: Align.Start, gap: 8))
+                {
+                    ui.Button(
+                        text: "Active",
+                        scheme: ColorScheme.Secondary,
+                        variant: ComponentVariant.Ghost,
+                        active: true,
+                        id: "active"
+                    );
+                    ui.Button(text: "Outlined", variant: ComponentVariant.Outlined, id: "outlined");
+                }
+            },
+            context: c =>
+                c.Skin = new Skin([
+                    new(
+                        SkinPart.ButtonPrimary,
+                        new SkinPartImage(new TestTexture(24, 24), new Thickness(8))
+                    ),
+                    new(
+                        SkinPart.ButtonPrimaryHover,
+                        new SkinPartImage(new TestTexture(24, 24), new Thickness(8))
+                    ),
+                ])
+        );
         var active = driver.Get("active");
 
         var resting = (ButtonLooks.Images(active), active.Visual.Background);

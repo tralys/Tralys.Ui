@@ -15,8 +15,7 @@ internal sealed class InspectorRow : TreeRow
     internal int Key;
     internal int ChildrenStamp = -1;
     internal readonly List<InspectorRow> Children = [];
-    internal char[] Shown = new char[16];
-    internal int ShownLength;
+    internal CharBuffer Shown = new(16);
 
     public InspectorRow(InspectorModel model, Node node, int key)
     {
@@ -44,19 +43,11 @@ internal sealed class InspectorRow : TreeRow
         Key = key;
         ChildrenStamp = -1;
         Children.Clear();
-        ShownLength = -1;
+        Shown.Clear();
         NotifyObservers(NodeProperty);
     }
 
     internal void Touch() => NotifyObservers(NodeProperty);
-
-    internal void Show(ReadOnlySpan<char> text)
-    {
-        if (Shown.Length < text.Length)
-            Shown = new char[Math.Max(text.Length, Shown.Length * 2)];
-        text.CopyTo(Shown);
-        ShownLength = text.Length;
-    }
 
     internal void HoverChanged(bool hovered)
     {
@@ -117,7 +108,7 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
 
     public InspectorRow? RowOf(Node node)
     {
-        if (Collapses(node) || !InspectorModel.IsWithin(node, _model.Root) || node == _model.Root)
+        if (Collapses(node) || !_model.Inspects(node))
             return null;
         return RowFor(node);
     }
@@ -147,8 +138,7 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
         var node = row.Peek;
         if (node.Kind != NodeKind.Text)
             return;
-        var text = node.Text;
-        if (row.ShownLength != text.Length || !text.SequenceEqual(row.Shown.AsSpan(0, text.Length)))
+        if (!node.Text.SequenceEqual(row.Shown.Chars))
             row.Touch();
     }
 
@@ -178,6 +168,8 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
     {
         foreach (var child in node.Children)
         {
+            if (child.IsSpareRow)
+                continue;
             if (Collapses(child))
                 Collect(child, into);
             else
@@ -202,6 +194,4 @@ internal sealed class ElementTree : ITreeChildren<InspectorRow>
         _rows[node] = row;
         return row;
     }
-
-    public void Invalidate() => _stamp++;
 }

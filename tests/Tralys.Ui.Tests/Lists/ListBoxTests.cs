@@ -312,9 +312,9 @@ public sealed class ListBoxTests
                     width: 200,
                     height: 100
                 ),
-            new Size(400, 300)
+            new Size(400, 300),
+            context: c => c.SmoothScrolling = false
         );
-        hidden.View.Context.SmoothScrolling = false;
         var bar = Bars.Root(shown.All<Scrollbar>().Single()).ViewBounds;
         var list = List(shown).ViewBounds;
         var row = Of(shown, "0").ViewBounds;

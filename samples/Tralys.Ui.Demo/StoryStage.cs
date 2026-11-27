@@ -36,15 +36,19 @@ sealed class StoryStage : IDisposable
     public StoryStage(ITextureFactory glyphs, ITextureProvider images, Action<UiView>? draw)
     {
         _fonts = new GalleryFonts(glyphs);
-        Context = new UiContext(_fonts.Services, images)
-        {
-            SmoothScrolling = false,
-            Icons = Icons.Set,
-        };
+        Context = new UiContext(_fonts.Services, images);
+        Configure(Context);
         UiChecks.Enable(Context);
-        View = new UiView(Context, new StageHost()) { Size = new Size(Width, Height) };
-        _draw = draw ?? new Recorder().Record;
+        View = new UiView(Context, new TestHost()) { Size = new Size(Width, Height) };
+        _draw = draw ?? Recorded(new HeadlessRecorder());
         Context.Advance(_now);
+    }
+
+    /// <summary>Sets <paramref name="context"/> up as a stage's: no smooth scrolling, and the gallery's icons.</summary>
+    public static void Configure(UiContext context)
+    {
+        context.SmoothScrolling = false;
+        context.Icons = Icons.Set;
     }
 
     public UiContext Context { get; }
@@ -80,22 +84,30 @@ sealed class StoryStage : IDisposable
         _draw(View);
     }
 
-    /// <summary>Shows <paramref name="story"/> and runs frames until two in a row leave the view idle.</summary>
+    /// <summary>Shows <paramref name="story"/> and runs frames until it is <see cref="Settled"/>.</summary>
     /// <exception cref="InvalidOperationException">The story was still busy after 600 frames.</exception>
     public void Settle(Story story)
     {
         Show(story);
+        if (!Settled())
+            throw new InvalidOperationException(
+                $"{story.Key} was still busy after {MostFrames} frames."
+            );
+    }
+
+    /// <summary>Runs frames until two in a row leave the view without work (<see cref="UiView.HasWork"/>).</summary>
+    /// <returns>Whether that took no more than <paramref name="maxFrames"/>.</returns>
+    public bool Settled(int maxFrames = MostFrames)
+    {
         var idle = 0;
-        for (var i = 0; i < MostFrames; i++)
+        for (var i = 0; i < maxFrames; i++)
         {
             Frame();
-            idle = View.IsIdle ? idle + 1 : 0;
+            idle = View.HasWork ? 0 : idle + 1;
             if (idle == 2)
-                return;
+                return true;
         }
-        throw new InvalidOperationException(
-            $"{story.Key} was still busy after {MostFrames} frames."
-        );
+        return false;
     }
 
     /// <summary>The shown story's layout.</summary>
@@ -111,34 +123,5 @@ sealed class StoryStage : IDisposable
         _fonts.Dispose();
     }
 
-    sealed class Recorder
-    {
-        readonly GradientRampAtlas _ramps = new();
-        readonly DrawList _list;
-
-        public Recorder() => _list = new DrawList(_ramps);
-
-        [FramePath]
-        public void Record(UiView view)
-        {
-            _ramps.BeginFrame();
-            _list.ClearPatchedRanges();
-            view.Render(_list);
-        }
-    }
-
-    sealed class StageHost : IViewHost
-    {
-        string? _clipboard;
-
-        public void SetCursor(Cursor? cursor) { }
-
-        public string? GetClipboardText() => _clipboard;
-
-        public void SetClipboardText(ReadOnlySpan<char> text) => _clipboard = text.ToString();
-
-        public void StartTextInput(TextInputKind kind, Rect area, bool byContact) { }
-
-        public void StopTextInput() { }
-    }
+    static Action<UiView> Recorded(HeadlessRecorder recorder) => view => recorder.Record(view);
 }

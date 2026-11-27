@@ -14,16 +14,17 @@ public sealed class TableAllocationTests
     [Test]
     public async Task Wheeling_a_ten_thousand_row_table_down_every_frame_allocates_nothing()
     {
-        using var driver = UiDriver.Render(static ui =>
-            ui.Table(
-                items: TenThousand,
-                itemKey: Team.ByName,
-                columns: Columns,
-                width: 380,
-                height: 320
-            )
+        using var driver = UiDriver.Render(
+            static ui =>
+                ui.Table(
+                    items: TenThousand,
+                    itemKey: Team.ByName,
+                    columns: Columns,
+                    width: 380,
+                    height: 320
+                ),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var list = Walk(driver.Root).First(n => n.Kind == NodeKind.VirtualList);
 
         var bytes = driver.WorstFrameBytes(
@@ -69,16 +70,17 @@ public sealed class TableAllocationTests
     [Test]
     public async Task A_sideways_wheel_over_a_wide_tables_header_every_frame_allocates_nothing()
     {
-        using var driver = UiDriver.Render(static ui =>
-            ui.Table(
-                items: TenThousand,
-                itemKey: Team.ByName,
-                columns: Team.Columns(name: 400, role: 400),
-                width: 380,
-                height: 320
-            )
+        using var driver = UiDriver.Render(
+            static ui =>
+                ui.Table(
+                    items: TenThousand,
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(name: 400, role: 400),
+                    width: 380,
+                    height: 320
+                ),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var walk = new Steps(Header(driver, "Name"));
 
         var bytes = driver.WorstFrameBytes(

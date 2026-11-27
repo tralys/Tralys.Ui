@@ -60,19 +60,21 @@ public sealed class CanvasTests
     public async Task A_canvas_hit_test_that_throws_reports_the_fault_and_takes_no_hit()
     {
         var faults = new List<Exception>();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(align: Align.Start))
-                ui.Canvas(
-                    state: 0,
-                    draw: RingAndDisc,
-                    hitTest: static (_, _, _) => throw new InvalidOperationException("hit"),
-                    width: 100,
-                    height: 40,
-                    id: "canvas"
-                );
-        });
-        driver.View.Context.OnFault = faults.Add;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(align: Align.Start))
+                    ui.Canvas(
+                        state: 0,
+                        draw: RingAndDisc,
+                        hitTest: static (_, _, _) => throw new InvalidOperationException("hit"),
+                        width: 100,
+                        height: 40,
+                        id: "canvas"
+                    );
+            },
+            onFault: faults.Add
+        );
 
         var hit = HitAt(driver, 20, 20);
 

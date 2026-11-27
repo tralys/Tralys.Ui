@@ -4,19 +4,6 @@ using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.DevTools.Tests;
 
-sealed class NullHost : IViewHost
-{
-    public void SetCursor(Cursor? cursor) { }
-
-    public string? GetClipboardText() => null;
-
-    public void SetClipboardText(ReadOnlySpan<char> text) { }
-
-    public void StartTextInput(TextInputKind kind, Rect area, bool byContact) { }
-
-    public void StopTextInput() { }
-}
-
 sealed class Counter
 {
     public int Value;

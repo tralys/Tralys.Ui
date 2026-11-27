@@ -334,8 +334,10 @@ public sealed class InputAllocationTests
     public async Task Window_focus_auto_focus_and_letting_go_of_press_focus_allocate_nothing()
     {
         var gate = new Model();
-        using var driver = UiDriver.Render(ui => ui.AutoFocusProbe(gate: gate));
-        driver.View.Context.PressKeepsFocus = false;
+        using var driver = UiDriver.Render(
+            ui => ui.AutoFocusProbe(gate: gate),
+            context: c => c.PressKeepsFocus = false
+        );
         var button = driver.Get("button");
 
         var bytes = driver.WorstFrameBytes(

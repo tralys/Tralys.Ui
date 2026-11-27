@@ -21,9 +21,9 @@ public sealed class ListAllocationTests
                     height: 400,
                     id: "list"
                 ),
-            new Size(300, 400)
+            new Size(300, 400),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var list = driver.Get("list");
 
         var bytes = driver.WorstFrameBytes(
@@ -58,9 +58,9 @@ public sealed class ListAllocationTests
                     height: 400,
                     id: "list"
                 ),
-            new Size(300, 400)
+            new Size(300, 400),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var list = driver.Get("list");
 
         var bytes = driver.WorstFrameBytes(
@@ -439,9 +439,9 @@ public sealed class ListAllocationTests
                     height: 300,
                     id: "list"
                 ),
-            new Size(200, 300)
+            new Size(200, 300),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var sweep = new Sweep(driver.Get("list"), scroll);
         for (var i = 0; i < 2000 && sweep.Turns < 2; i++)
             Sweep.Step(driver, sweep);

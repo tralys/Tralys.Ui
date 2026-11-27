@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -10,24 +11,11 @@ internal sealed class PropRow
     const int MostSlots = 8;
 
     public string Name = "";
-    public char[] Value = new char[32];
-    public int Length;
+    public CharBuffer Value = new(32);
     public bool IsDefault;
     public bool Shown;
     public PropSlot? Last;
     readonly List<PropSlot> _slots = [];
-
-    public TextValue Text => new(Value, 0, Length);
-
-    public ReadOnlySpan<char> Chars => Value.AsSpan(0, Length);
-
-    public void Show(ReadOnlySpan<char> text)
-    {
-        if (Value.Length < text.Length)
-            Value = new char[Math.Max(text.Length, Value.Length * 2)];
-        text.CopyTo(Value);
-        Length = text.Length;
-    }
 
     // A row keeps the text of the last few values it showed, so a selection going back and forth formats nothing.
     public PropSlot<T>? Find<T>(in T value, int stamp)
@@ -71,17 +59,8 @@ internal sealed class PropRow
 
 internal abstract class PropSlot
 {
-    public char[] Text = new char[16];
-    public int Length;
+    public CharBuffer Text = new(16);
     public int Used;
-
-    public void Keep(ReadOnlySpan<char> text)
-    {
-        if (Text.Length < text.Length)
-            Text = new char[Math.Max(text.Length, Text.Length * 2)];
-        text.CopyTo(Text);
-        Length = text.Length;
-    }
 }
 
 internal sealed class PropSlot<T>(T value) : PropSlot
@@ -147,10 +126,10 @@ internal sealed class PropertyTable : IPropsVisitor
         {
             // A borrowed text's chars belong to its host, which writes over them, so it is compared as text.
             var text = Format(in value);
-            if (again && text.SequenceEqual(row.Chars))
+            if (again && text.SequenceEqual(row.Value.Chars))
                 return;
             row.Last = null;
-            row.Show(text);
+            row.Value.Set(text);
         }
         else
         {
@@ -165,10 +144,10 @@ internal sealed class PropertyTable : IPropsVisitor
             if (slot is null)
             {
                 slot = row.Make(in value, stamp);
-                slot.Keep(Format(in value));
+                slot.Text.Set(Format(in value));
             }
             row.Last = slot;
-            row.Show(slot.Text.AsSpan(0, slot.Length));
+            row.Value.Set(slot.Text.Chars);
         }
         row.Name = name;
         row.Shown = true;
@@ -250,12 +229,9 @@ internal static class ValueText
                 Quoted(a, text.Span);
         }
         else if (typeof(T) == typeof(Thickness))
-            Sides(a, Unsafe.As<T, Thickness>(ref v));
+            a.AppendFormatted(new FourText(Unsafe.As<T, Thickness>(ref v)), default);
         else if (typeof(T) == typeof(CornerRadius))
-        {
-            var r = Unsafe.As<T, CornerRadius>(ref v);
-            Four(a, r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft);
-        }
+            a.AppendFormatted(new FourText(Unsafe.As<T, CornerRadius>(ref v)), default);
         else if (typeof(T) == typeof(Color))
             Hex(a, Unsafe.As<T, Color>(ref v));
         else if (typeof(T) == typeof(Size))
@@ -273,36 +249,41 @@ internal static class ValueText
             Number(a, vector.Y);
         }
         else if (typeof(T) == typeof(Rect))
-            Box(a, Unsafe.As<T, Rect>(ref v));
+            a.AppendFormatted(new BoxText(Unsafe.As<T, Rect>(ref v)), default);
         else if (!typeof(T).IsEnum || !EnumText<T>.TryAppend(a, value, default))
             a.Append(value?.ToString() ?? "");
     }
 
-    public static void Number(FrameArena a, float value)
+    const string NumberFormat = "0.##";
+
+    static void Number(FrameArena a, float value) =>
+        a.AppendFormatted(WithoutSign(value), NumberFormat);
+
+    public static bool TryNumber(Span<char> destination, ref int at, float value)
     {
-        if (value == 0f)
-            value = 0f;
-        a.AppendFormatted(value, "0.##");
+        if (
+            !WithoutSign(value)
+                .TryFormat(
+                    destination[at..],
+                    out var written,
+                    NumberFormat,
+                    CultureInfo.InvariantCulture
+                )
+        )
+            return false;
+        at += written;
+        return true;
     }
 
-    public static void Sides(FrameArena a, Thickness t)
+    public static bool TryText(Span<char> destination, ref int at, ReadOnlySpan<char> text)
     {
-        if (t.Left == t.Top && t.Top == t.Right && t.Right == t.Bottom)
-            Number(a, t.Left);
-        else
-            Four(a, t.Left, t.Top, t.Right, t.Bottom);
+        if (!text.TryCopyTo(destination[at..]))
+            return false;
+        at += text.Length;
+        return true;
     }
 
-    public static void Box(FrameArena a, Rect r)
-    {
-        Number(a, r.X);
-        a.Append(",");
-        Number(a, r.Y);
-        a.Append(" ");
-        Number(a, r.Width);
-        a.Append("×");
-        Number(a, r.Height);
-    }
+    static float WithoutSign(float value) => value == 0f ? 0f : value;
 
     static void Nullable(FrameArena a, float? value)
     {
@@ -310,22 +291,6 @@ internal static class ValueText
             Number(a, f);
         else
             a.Append("null");
-    }
-
-    static void Four(FrameArena a, float first, float second, float third, float fourth)
-    {
-        if (first == second && second == third && third == fourth)
-        {
-            Number(a, first);
-            return;
-        }
-        Number(a, first);
-        a.Append(",");
-        Number(a, second);
-        a.Append(",");
-        Number(a, third);
-        a.Append(",");
-        Number(a, fourth);
     }
 
     static void Hex(FrameArena a, Color c)
@@ -358,4 +323,69 @@ internal static class ValueText
                 return tick < 0 ? name : name[..tick];
             }
         );
+}
+
+internal readonly struct FourText(float first, float second, float third, float fourth)
+    : ISpanFormattable
+{
+    public FourText(Thickness t)
+        : this(t.Left, t.Top, t.Right, t.Bottom) { }
+
+    public FourText(CornerRadius r)
+        : this(r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft) { }
+
+    public bool TryFormat(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider
+    )
+    {
+        charsWritten = 0;
+        if (first == second && second == third && third == fourth)
+            return ValueText.TryNumber(destination, ref charsWritten, first);
+        return ValueText.TryNumber(destination, ref charsWritten, first)
+            && ValueText.TryText(destination, ref charsWritten, ",")
+            && ValueText.TryNumber(destination, ref charsWritten, second)
+            && ValueText.TryText(destination, ref charsWritten, ",")
+            && ValueText.TryNumber(destination, ref charsWritten, third)
+            && ValueText.TryText(destination, ref charsWritten, ",")
+            && ValueText.TryNumber(destination, ref charsWritten, fourth);
+    }
+
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        Span<char> chars = stackalloc char[64];
+        return TryFormat(chars, out var written, default, null) ? new string(chars[..written]) : "";
+    }
+
+    public override string ToString() => ToString(null, null);
+}
+
+internal readonly struct BoxText(Rect box, bool spaced = false) : ISpanFormattable
+{
+    public bool TryFormat(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider
+    )
+    {
+        charsWritten = 0;
+        return ValueText.TryNumber(destination, ref charsWritten, box.X)
+            && ValueText.TryText(destination, ref charsWritten, spaced ? ", " : ",")
+            && ValueText.TryNumber(destination, ref charsWritten, box.Y)
+            && ValueText.TryText(destination, ref charsWritten, spaced ? "  " : " ")
+            && ValueText.TryNumber(destination, ref charsWritten, box.Width)
+            && ValueText.TryText(destination, ref charsWritten, spaced ? " × " : "×")
+            && ValueText.TryNumber(destination, ref charsWritten, box.Height);
+    }
+
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        Span<char> chars = stackalloc char[96];
+        return TryFormat(chars, out var written, default, null) ? new string(chars[..written]) : "";
+    }
+
+    public override string ToString() => ToString(null, null);
 }

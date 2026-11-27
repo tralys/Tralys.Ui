@@ -67,17 +67,4 @@ public sealed partial class UiDriver
 
     Pointer Contact(PointerKind kind) =>
         kind == PointerKind.Mouse ? Pointer.Mouse : new Pointer(kind, ++_contacts);
-
-    Vector2 Aim(Node target)
-    {
-        View.VerifyAccess();
-        var node = Acted(target);
-        var visible = VisibleBounds(node);
-        var point = new Vector2(visible.X + visible.Width / 2f, visible.Y + visible.Height / 2f);
-        if (View.HitTest(Pixels(point)) is { } hit && !Related(hit, node))
-            throw new InvalidOperationException(
-                $"Input at {point} on {Describe(node)} would land on {Describe(hit)}, which is neither it nor its ancestor or descendant."
-            );
-        return point;
-    }
 }

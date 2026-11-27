@@ -95,8 +95,7 @@ public sealed class InspectorPanelTests
         var hovered = h.Model.HoverBox;
         h.Panel.Unhover();
 
-        var dial = await Assert.That(InspectorModel.Boxed(app.Get<Dial>())).IsNotNull();
-        await Assert.That(hovered).IsEqualTo(dial.ViewBounds);
+        await Assert.That(hovered).IsEqualTo(UiDriver.RootOf(app.Get<Dial>()).ViewBounds);
         await Assert.That(h.Model.HoverBox).IsNull();
     }
 

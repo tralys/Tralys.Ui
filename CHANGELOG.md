@@ -42,6 +42,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Docking: `DockLayout.TabsOf(element)` and `DockLayout.WindowOf(element)` find an element in a layout, and
   `DockPositionExtensions.RootRegions` lists the five root regions in the order a layout keeps them.
 - `HeldPointer.MoveTo(Vector2)` moves a held pointer to a point.
+- `UiDriver.Render` and `UiDriver.Run` take `context:`, which sets the context up for the driver's view and for each
+  view its sweep mounts afresh, and `onFault:`, the context's `OnFault` from the first frame on.
+- Testing queries: `UiDriver.Has(id)` and `UiDriver.Shows(text)`, which don't throw; `UiDriver.RootOf(node)`, the node
+  a component lays out as; `UiDriver.CentreOf(node)`; and `All`, `Single`, `Any` and `Above` on a `Node`, over it and
+  the nodes under it, or the nodes above it. `UiDriver.Drag(from, by)` drags from a point and allocates nothing.
+- `HeadlessRecorder` and `TestHost` in Tralys.Ui.Testing: a draw list no renderer submits and a window nothing shows,
+  for a test or tool that runs a view of its own. `Inspector` is an `IRenderedView`, so either records it.
+- `UiView.HasWork`, whether an update would change anything, which a host settles a view by.
+- `Node.IsSpareRow`: a row a virtual list keeps to reuse. Testing's queries, `LayoutDump` and the inspector leave
+  spare rows out.
+- `DrawCommandStream.Commands`: each command's node path, name and operands as a `DrawCommand`.
 - Correctness rules, which can't be suppressed:
   - TRL0002: a suppression names a correctness rule.
   - TRL3014 and TRL3015: a ui handle made with `new`, or a nullable ui handle.
@@ -82,6 +93,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** `ScrollArea` draws its bars over room its scroller keeps. `Padding` sits inside the viewport and
   scrolls with the children. The area clips, so like any scroll container it shrinks to nothing in a flex line or a
   grid's auto track.
+- **Breaking:** `DrawCommandStream` moved from Tralys.Ui.Testing to Tralys.Ui, in namespace `Tralys.Ui` beside
+  `LayoutDump`, and `UiDriver.Render` and `UiDriver.Run` take two more optional parameters, so code compiled against
+  an earlier Tralys.Ui.Testing has to be rebuilt.
+- `UiDriver.Settle` also waits for a post timed to run within its frames (`Dispatcher.PostAt`), moving the clock on
+  to it in one frame. `AllocationGate` runs the frame once more after it measures, with the checks on.
 - **Breaking:** `ScrollAreaBar.Shows` with `ScrollbarVisibility.Auto` follows the scroller's gutter where it keeps
   one, and its overflow where it doesn't. A bar that takes room beside its scroller must be backed by a `gutter:`
   and drawn over it, as `ListBox`, `Table`, `Tree` and the menus now do; a bar decided from overflow and placed in
@@ -162,6 +178,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A gamepad button's release went to the row its press went to even once that row was recycled for another item.
 - A canvas `HitTest` that called the view's `HitTest` threw off where the rest of that hit test looked for the layers
   a box holds.
+- The inspector listed the rows a virtual list keeps spare, and wrote a selected node's position as `-0`.
 
 ## [0.2.0] - 2026-11-24
 

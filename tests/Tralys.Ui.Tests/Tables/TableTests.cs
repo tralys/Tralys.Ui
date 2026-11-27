@@ -460,19 +460,21 @@ public sealed class TableTests
     public async Task A_wheel_turn_over_the_header_row_scrolls_the_rows_down_and_sideways_with_the_headers_over_their_cells()
     {
         var rows = new ScrollHolder();
-        using var driver = UiDriver.Render(ui =>
-        {
-            rows.Handle = ui.ScrollHandle();
-            ui.Table(
-                items: ItemsSource.From(Team.Many(40)),
-                itemKey: Team.ByName,
-                columns: Team.Columns(role: 600),
-                scroll: rows.Handle,
-                width: 380,
-                height: 200
-            );
-        });
-        driver.View.Context.SmoothScrolling = false;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                rows.Handle = ui.ScrollHandle();
+                ui.Table(
+                    items: ItemsSource.From(Team.Many(40)),
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(role: 600),
+                    scroll: rows.Handle,
+                    width: 380,
+                    height: 200
+                );
+            },
+            context: c => c.SmoothScrolling = false
+        );
         var handle = rows.Handle;
         await Assert.That(handle.IsNone).IsFalse();
 
@@ -777,16 +779,17 @@ public sealed class TableTests
         using var shown = UiDriver.Render(ui =>
             ui.Table(items: many, itemKey: Team.ByName, columns: Team.Columns(), height: 200)
         );
-        using var hidden = UiDriver.Render(ui =>
-            ui.Table(
-                items: many,
-                itemKey: Team.ByName,
-                columns: Team.Columns(),
-                verticalScrollbar: ScrollbarVisibility.Hidden,
-                height: 200
-            )
+        using var hidden = UiDriver.Render(
+            ui =>
+                ui.Table(
+                    items: many,
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(),
+                    verticalScrollbar: ScrollbarVisibility.Hidden,
+                    height: 200
+                ),
+            context: c => c.SmoothScrolling = false
         );
-        hidden.View.Context.SmoothScrolling = false;
         var bar = Root(shown.All<Scrollbar>().Single()).ViewBounds;
         var header = Root(shown.Get<Table.HeaderRow<Member>>()).ViewBounds;
         var row = Root(Row(shown, "Member 00001")).ViewBounds;
@@ -809,16 +812,17 @@ public sealed class TableTests
     [Test]
     public async Task Its_horizontal_bar_runs_under_columns_wider_than_the_table_up_to_its_vertical_bar_and_scrolls_them()
     {
-        using var driver = UiDriver.Render(ui =>
-            ui.Table(
-                items: ItemsSource.From(Team.Many(40)),
-                itemKey: Team.ByName,
-                columns: Team.Columns(name: 800),
-                width: 200,
-                height: 200
-            )
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Table(
+                    items: ItemsSource.From(Team.Many(40)),
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(name: 800),
+                    width: 200,
+                    height: 200
+                ),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var table = Root(driver.Get<Table<Member>>()).ViewBounds;
         var down = Root(driver.All<Scrollbar>()[0]).ViewBounds;
         var across = Root(driver.All<Scrollbar>()[1]).ViewBounds;
@@ -833,16 +837,17 @@ public sealed class TableTests
     [Test]
     public async Task An_empty_table_wider_than_itself_still_scrolls_its_header_row_sideways()
     {
-        using var driver = UiDriver.Render(ui =>
-            ui.Table(
-                items: ItemsSource.From<Member>([]),
-                itemKey: Team.ByName,
-                columns: Team.Columns(name: 800),
-                width: 200,
-                height: 200
-            )
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Table(
+                    items: ItemsSource.From<Member>([]),
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(name: 800),
+                    width: 200,
+                    height: 200
+                ),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var before = Root(Header(driver, "Name")).ViewBounds.X;
 
         driver.Wheel(Header(driver, "Name"), new Vector2(1f, 0f));

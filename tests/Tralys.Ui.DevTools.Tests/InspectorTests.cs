@@ -28,7 +28,7 @@ public sealed class InspectorTests
 
     static Inspector Beside(UiDriver driver)
     {
-        var inspector = new Inspector(driver.View, new NullHost());
+        var inspector = new Inspector(driver.View, new TestHost());
         inspector.Resize(new Size(800f + Inspector.PanelWidth, 600f));
         driver.Settle();
         inspector.Update();
@@ -484,7 +484,7 @@ public sealed class InspectorTests
     {
         var probe = new HoverProbe();
         using var driver = UiDriver.Render(ui => ui.Lamp(probe: probe));
-        using var inspector = new Inspector(driver.View, new NullHost());
+        using var inspector = new Inspector(driver.View, new TestHost());
 
         inspector.Selected = driver.GetText("lamp");
         inspector.Held = InputStates.Hovered;
@@ -503,7 +503,7 @@ public sealed class InspectorTests
         var probe = new HoverProbe();
         using var driver = UiDriver.Render(ui => ui.Lamp(probe: probe));
         driver.ForceStates(driver.Get<Lamp>(), InputStates.Hovered);
-        using var inspector = new Inspector(driver.View, new NullHost());
+        using var inspector = new Inspector(driver.View, new TestHost());
 
         inspector.Selected = driver.GetText("lamp");
         inspector.Held = InputStates.Pressed;
@@ -568,8 +568,10 @@ public sealed class InspectorTests
     [Test]
     public async Task The_speed_button_steps_the_targets_animations_down_to_paused_then_back_and_closing_restores_its_own()
     {
-        using var driver = UiDriver.Render(ui => ui.Text("app"));
-        driver.View.Context.AnimationSpeed = 0.75f;
+        using var driver = UiDriver.Render(
+            ui => ui.Text("app"),
+            context: c => c.AnimationSpeed = 0.75f
+        );
         var speeds = new float[5];
         var panels = new float[5];
         using (var inspector = Beside(driver))

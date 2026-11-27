@@ -13,13 +13,14 @@ public sealed class ClockTests
         var clock = new ManualClock(new DateTimeOffset(2026, 3, 1, 10, 20, 0, IndiaOffset), india);
         var model = new Model { Remember = true };
         var probe = new ClockProbe();
-        using var driver = UiDriver.Render(ui =>
-        {
-            if (model.Remember)
-                ui.ClockFace(granularity: TimeSpan.FromHours(1), probe: probe);
-        });
-        driver.View.Context.Time = clock;
-        driver.Settle();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                if (model.Remember)
+                    ui.ClockFace(granularity: TimeSpan.FromHours(1), probe: probe);
+            },
+            context: c => c.Time = clock
+        );
         var renders = probe.Renders;
 
         clock.Advance(new TimeSpan(0, 0, 39, 59, 999));
@@ -47,11 +48,10 @@ public sealed class ClockTests
             ManualClock.Eastern
         );
         var probe = new ClockProbe();
-        using var driver = UiDriver.Render(ui =>
-            ui.ClockFace(granularity: TimeSpan.FromDays(1), probe: probe)
+        using var driver = UiDriver.Render(
+            ui => ui.ClockFace(granularity: TimeSpan.FromDays(1), probe: probe),
+            context: c => c.Time = clock
         );
-        driver.View.Context.Time = clock;
-        driver.Settle();
         var renders = probe.Renders;
 
         clock.Advance(TimeSpan.FromHours(22) - TimeSpan.FromMilliseconds(1));
@@ -75,11 +75,10 @@ public sealed class ClockTests
             ManualClock.Eastern
         );
         var probe = new ClockProbe();
-        using var driver = UiDriver.Render(ui =>
-            ui.ClockFace(granularity: TimeSpan.FromMinutes(1), probe: probe)
+        using var driver = UiDriver.Render(
+            ui => ui.ClockFace(granularity: TimeSpan.FromMinutes(1), probe: probe),
+            context: c => c.Time = clock
         );
-        driver.View.Context.Time = clock;
-        driver.Settle();
         var renders = probe.Renders;
 
         clock.Advance(TimeSpan.FromMinutes(1));

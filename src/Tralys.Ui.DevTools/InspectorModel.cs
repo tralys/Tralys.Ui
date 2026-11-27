@@ -66,8 +66,6 @@ internal sealed partial class InspectorModel : ObservableObject
     readonly UiView? _target;
     readonly NodeRef _rootRef;
     float _speedBefore = 1f;
-    readonly Dictionary<int, string> _stateNames = [];
-    readonly Dictionary<int, string> _envNames = [];
     readonly char[] _bits = new char[256];
     readonly long[] _recent = new long[RecentFrames];
     readonly List<Flash> _flashes = [];
@@ -189,7 +187,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public void Select(Node? node, bool reveal = true)
     {
-        if (node is not null && (node.View != Target || !IsWithin(node, Root) || node == Root))
+        if (node is not null && (node.View != Target || !Inspects(node)))
             node = null;
         if (_selection.Is(node))
             return;
@@ -276,7 +274,7 @@ internal sealed partial class InspectorModel : ObservableObject
     {
         if (
             Selected is { } selected
-            && (!selected.IsMounted || !_selection.Is(selected) || !IsWithin(selected, Root))
+            && (!selected.IsMounted || !_selection.Is(selected) || !Inspects(selected))
         )
             Select(null);
         if (Target.TreeStamp != _treeStamp)
@@ -308,7 +306,7 @@ internal sealed partial class InspectorModel : ObservableObject
             for (var i = 0; i < recorded.Count; i++)
             {
                 var node = recorded[i];
-                if (!node.IsMounted || node.ViewBounds.IsEmpty || !IsWithin(node, root))
+                if (!node.IsMounted || node.ViewBounds.IsEmpty || !root.IsAncestorOrSelfOf(node))
                     continue;
                 AddFlash(node, Relative(node.ViewBounds));
                 changed = true;
@@ -358,7 +356,7 @@ internal sealed partial class InspectorModel : ObservableObject
     public Node? Pick(Vector2 point)
     {
         var picked = Target.PickAt(point);
-        return picked is not null && IsWithin(picked, Root) && picked != Root ? picked : null;
+        return picked is not null && Inspects(picked) ? picked : null;
     }
 
     public void Release()
@@ -373,26 +371,20 @@ internal sealed partial class InspectorModel : ObservableObject
             Target.Context.AnimationSpeed = _speedBefore;
     }
 
+    public bool Inspects(Node node) => node != Root && Root.IsAncestorOrSelfOf(node);
+
     static Node? Find(Node node, string id)
     {
         foreach (var child in node.Children)
         {
+            if (child.IsSpareRow)
+                continue;
             if (child.Id == id)
                 return child;
             if (Find(child, id) is { } found)
                 return found;
         }
         return null;
-    }
-
-    public static bool IsWithin(Node node, Node root)
-    {
-        for (var n = node; n is not null; n = n.Parent)
-        {
-            if (n == root)
-                return true;
-        }
-        return false;
     }
 
     public static Node? ComponentOf(Node? node)
@@ -421,24 +413,6 @@ internal sealed partial class InspectorModel : ObservableObject
         }
         return path.Append(':').Append(line.ToString(CultureInfo.InvariantCulture)).ToString();
     }
-
-    public string Names(InputStates states)
-    {
-        if (!_stateNames.TryGetValue((int)states, out var names))
-            _stateNames[(int)states] = names = Spelled(states);
-        return names;
-    }
-
-    public string Names(EnvReads reads)
-    {
-        if (!_envNames.TryGetValue((int)reads, out var names))
-            _envNames[(int)reads] = names = Spelled(reads);
-        return names;
-    }
-
-    [ColdPath]
-    static string Spelled<T>(T flags)
-        where T : struct, Enum => flags.ToString();
 
     public ReadOnlySpan<char> Bits(ulong mask)
     {
@@ -493,7 +467,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     void UpdateBoxes()
     {
-        var node = Boxed(Selected);
+        var node = Selected?.Boxed;
         Trace(node);
         var shown = node is not null && !Collapsed(node) ? node : null;
         SelectedBox = shown is null
@@ -552,7 +526,7 @@ internal sealed partial class InspectorModel : ObservableObject
     {
         if (_rowHovered.Item is not { IsMounted: true })
             _rowHovered = default;
-        var shown = Boxed(Picking && _pickAt is { } at ? Pick(at) : _rowHovered.Item);
+        var shown = (Picking && _pickAt is { } at ? Pick(at) : _rowHovered.Item)?.Boxed;
         HoverBox = shown is null || Collapsed(shown) ? null : Relative(shown.ViewBounds);
     }
 
@@ -578,7 +552,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     Shown Snapshot(Node? selected)
     {
-        if (Boxed(selected) is not { } node)
+        if (selected?.Boxed is not { } node)
             return default;
         var host = ComponentOf(node)?.Host;
         return new Shown(
@@ -592,13 +566,6 @@ internal sealed partial class InspectorModel : ObservableObject
             host?.RenderCount ?? 0,
             host?.Dependencies.Count ?? 0
         );
-    }
-
-    public static Node? Boxed(Node? node)
-    {
-        while (node?.Host is { } host)
-            node = host.Root;
-        return node;
     }
 
     static bool Collapsed(Node node)

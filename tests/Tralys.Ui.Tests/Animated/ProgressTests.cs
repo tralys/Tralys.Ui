@@ -85,17 +85,24 @@ public sealed class ProgressTests
     [Test]
     public async Task A_skins_progress_track_art_replaces_the_plain_track_with_the_fill_inside_its_slice_under_its_overlay_art()
     {
-        using var driver = UiDriver.Render(ui =>
-            ui.Progress(value: 50, width: 200, height: 12, id: "bar")
+        using var driver = UiDriver.Render(
+            ui => ui.Progress(value: 50, width: 200, height: 12, id: "bar"),
+            context: c =>
+                c.Skin = new Skin([
+                    new(
+                        SkinPart.ProgressTrack,
+                        new SkinPartImage(
+                            new TestTexture(16, 8),
+                            new Thickness(4, 2, 4, 2),
+                            Scale: 0.5f
+                        )
+                    ),
+                    new(
+                        SkinPart.ProgressFillOverlay,
+                        new SkinPartImage(new TestTexture(4, 4), default)
+                    ),
+                ])
         );
-        driver.View.Context.Skin = new Skin([
-            new(
-                SkinPart.ProgressTrack,
-                new SkinPartImage(new TestTexture(16, 8), new Thickness(4, 2, 4, 2), Scale: 0.5f)
-            ),
-            new(SkinPart.ProgressFillOverlay, new SkinPartImage(new TestTexture(4, 4), default)),
-        ]);
-        driver.Settle();
         var bar = driver.Get("bar");
         var fill = Fill(driver);
 

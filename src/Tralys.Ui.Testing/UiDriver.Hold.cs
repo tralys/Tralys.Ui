@@ -78,12 +78,6 @@ public sealed partial class UiDriver
             Settle();
     }
 
-    internal Vector2 CentreOf(Node target)
-    {
-        var visible = VisibleBounds(Acted(target));
-        return new Vector2(visible.X + visible.Width / 2f, visible.Y + visible.Height / 2f);
-    }
-
     internal void MoveHeld(HeldPointer held)
     {
         var mouse = held.Pointer.Kind == PointerKind.Mouse;

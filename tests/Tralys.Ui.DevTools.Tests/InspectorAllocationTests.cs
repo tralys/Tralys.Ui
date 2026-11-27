@@ -1,4 +1,3 @@
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.DevTools.Tests;
@@ -70,14 +69,12 @@ public sealed class InspectorAllocationTests
 
     sealed class Host : IDisposable
     {
-        readonly GradientRampAtlas _ramps = new();
-        readonly DrawList _list;
+        readonly HeadlessRecorder _recorder = new();
 
         Host(Inspector inspector, Gauge gauge)
         {
             Inspector = inspector;
             Gauge = gauge;
-            _list = new DrawList(_ramps);
         }
 
         public Inspector Inspector { get; }
@@ -86,7 +83,7 @@ public sealed class InspectorAllocationTests
 
         public static Host Over(UiDriver app, Gauge gauge)
         {
-            var inspector = new Inspector(app.View, new NullHost());
+            var inspector = new Inspector(app.View, new TestHost());
             inspector.Resize(new Size(800f + Inspector.PanelWidth, 600f));
             app.Settle();
             return new Host(inspector, gauge);
@@ -96,9 +93,7 @@ public sealed class InspectorAllocationTests
         {
             app.Frame();
             Inspector.Update();
-            _ramps.BeginFrame();
-            _list.ClearPatchedRanges();
-            Inspector.Render(_list);
+            _recorder.Record(Inspector);
         }
 
         public void Dispose() => Inspector.Dispose();

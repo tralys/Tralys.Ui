@@ -244,3 +244,31 @@ static Tralys.Ui.Components.MultiSelectCalls.MultiSelect<TItem>(this Tralys.Ui.U
 static Tralys.Ui.Components.SelectCalls.Select<TItem>(this Tralys.Ui.Ui ui, Tralys.Ui.IItemsSource<TItem>! items, Tralys.Ui.KeyOf<TItem>! itemKey, Tralys.Ui.UiKey value = default(Tralys.Ui.UiKey), Tralys.Ui.Callback<Tralys.Ui.UiKey> onValueChange = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), bool? open = null, bool defaultOpen = false, Tralys.Ui.Callback<bool> onOpenChange = default(Tralys.Ui.Callback<bool>), Tralys.Ui.TextOf<TItem>? itemText = null, Tralys.Ui.Slot<TItem> item = default(Tralys.Ui.Slot<TItem>), Tralys.Ui.Slot<TItem> valueContent = default(Tralys.Ui.Slot<TItem>), System.Func<TItem, bool>? itemDisabled = null, bool searchable = false, bool realizeAll = false, int columns = 0, Tralys.Ui.TextValue placeholder = default(Tralys.Ui.TextValue), Tralys.Ui.TextValue sublabel = default(Tralys.Ui.TextValue), bool? hasArrow = null, Tralys.Ui.Theming.FieldVariant variant = Tralys.Ui.Theming.FieldVariant.Default, Tralys.Ui.Theming.ComponentSize? size = null, Tralys.Ui.Length width = default(Tralys.Ui.Length), float popupMinWidth = 0, bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.Components.ScrollAreaBar.Edge(bool vertical, float start = 0, float end = 0) -> Tralys.Ui.Placement
 static Tralys.Ui.Components.ScrollAreaBar.Gutter(Tralys.Ui.Components.ScrollbarVisibility vertical, Tralys.Ui.Components.ScrollbarVisibility horizontal = Tralys.Ui.Components.ScrollbarVisibility.Hidden) -> Tralys.Ui.ScrollGutter
+Tralys.Ui.DrawCommand
+Tralys.Ui.DrawCommand.Deconstruct(out string! Path, out string! Name, out string! Operands) -> void
+Tralys.Ui.DrawCommand.DrawCommand() -> void
+Tralys.Ui.DrawCommand.DrawCommand(string! Path, string! Name, string! Operands) -> void
+Tralys.Ui.DrawCommand.Equals(Tralys.Ui.DrawCommand other) -> bool
+Tralys.Ui.DrawCommand.Name.get -> string!
+Tralys.Ui.DrawCommand.Name.init -> void
+Tralys.Ui.DrawCommand.Operands.get -> string!
+Tralys.Ui.DrawCommand.Operands.init -> void
+Tralys.Ui.DrawCommand.Path.get -> string!
+Tralys.Ui.DrawCommand.Path.init -> void
+Tralys.Ui.DrawCommandStream
+Tralys.Ui.DrawCommandStream.Commands.get -> System.Collections.Generic.IReadOnlyList<Tralys.Ui.DrawCommand>!
+Tralys.Ui.DrawCommandStream.Equals(Tralys.Ui.DrawCommandStream? other) -> bool
+Tralys.Ui.DrawCommandStream.Lines.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tralys.Ui.Node.IsSpareRow.get -> bool
+Tralys.Ui.UiView.HasWork.get -> bool
+override Tralys.Ui.DrawCommand.GetHashCode() -> int
+override Tralys.Ui.DrawCommand.ToString() -> string!
+override Tralys.Ui.DrawCommandStream.Equals(object? obj) -> bool
+override Tralys.Ui.DrawCommandStream.GetHashCode() -> int
+override Tralys.Ui.DrawCommandStream.ToString() -> string!
+static Tralys.Ui.DrawCommand.operator !=(Tralys.Ui.DrawCommand left, Tralys.Ui.DrawCommand right) -> bool
+static Tralys.Ui.DrawCommand.operator ==(Tralys.Ui.DrawCommand left, Tralys.Ui.DrawCommand right) -> bool
+static Tralys.Ui.DrawCommandStream.Of(Tralys.Ui.UiView! view) -> Tralys.Ui.DrawCommandStream!
+static Tralys.Ui.DrawCommandStream.operator !=(Tralys.Ui.DrawCommandStream? a, Tralys.Ui.DrawCommandStream? b) -> bool
+static Tralys.Ui.DrawCommandStream.operator ==(Tralys.Ui.DrawCommandStream? a, Tralys.Ui.DrawCommandStream? b) -> bool
+~override Tralys.Ui.DrawCommand.Equals(object obj) -> bool

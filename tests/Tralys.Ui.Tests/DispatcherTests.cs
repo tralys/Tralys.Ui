@@ -31,8 +31,7 @@ public sealed class DispatcherTests
     {
         var log = new List<string>();
         var faults = new List<Exception>();
-        using var driver = UiDriver.Render(static _ => { });
-        driver.View.Context.OnFault = faults.Add;
+        using var driver = UiDriver.Render(static _ => { }, onFault: faults.Add);
         var dispatcher = driver.View.Context.Dispatcher;
 
         dispatcher.Post(log, static _ => throw new InvalidOperationException("boom"));

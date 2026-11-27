@@ -182,7 +182,7 @@ public sealed class AnimationTests
         var probe = new Probe();
         using var fonts = UiDriver.Render(static _ => { });
         using var context = new UiContext(fonts.View.Context.Text);
-        var view = new UiView(context, new NoHost()) { Size = new Size(100, 100) };
+        var view = new UiView(context, new TestHost()) { Size = new Size(100, 100) };
         view.Mount(
             Slot.Of(
                 Tuple.Create(model, probe),
@@ -247,19 +247,6 @@ public sealed class AnimationTests
         await Assert.That(half.Item3).IsEqualTo(-37.5f).Within(0.01f);
         await Assert.That(quarter).IsEqualTo(6.25f).Within(0.01f);
         await Assert.That(threeQuarters).IsEqualTo(93.75f).Within(0.01f);
-    }
-
-    sealed class NoHost : IViewHost
-    {
-        public void SetCursor(Cursor? cursor) { }
-
-        public string? GetClipboardText() => null;
-
-        public void SetClipboardText(ReadOnlySpan<char> text) { }
-
-        public void StartTextInput(TextInputKind kind, Rect area, bool byContact) { }
-
-        public void StopTextInput() { }
     }
 
     [Test]
@@ -361,12 +348,14 @@ public sealed class AnimationTests
     {
         var model = new Model();
         var probe = new Probe();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(hidden: model.Remember))
-                ui.BrittleLooper(model: model, probe: probe);
-        });
-        driver.View.Context.OnFault = static _ => { };
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(hidden: model.Remember))
+                    ui.BrittleLooper(model: model, probe: probe);
+            },
+            onFault: static _ => { }
+        );
 
         float RestedThenShownAgain(Action hide, Action show)
         {

@@ -196,6 +196,8 @@ public sealed class NumericAllocationTests
             () => Filtering.Frame(driver, cycle),
             warmup: 1000
         );
+        source.Suggest("d", rows);
+        driver.Frame();
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(Suggests.Rows(driver).Count).IsGreaterThan(0);

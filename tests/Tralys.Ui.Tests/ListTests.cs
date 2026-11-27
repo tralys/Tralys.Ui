@@ -905,9 +905,9 @@ public sealed class ListTests
                     );
                 }
             },
-            View
+            View,
+            onFault: faults.Add
         );
-        driver.View.Context.OnFault = faults.Add;
         shown = true;
         driver.Rerender();
         driver.View.Size = new Size(320, 200);
@@ -938,9 +938,9 @@ public sealed class ListTests
                         item: Squares
                     );
             },
-            View
+            View,
+            onFault: faults.Add
         );
-        driver.View.Context.OnFault = faults.Add;
         shown = true;
         driver.Rerender();
         driver.Settle();

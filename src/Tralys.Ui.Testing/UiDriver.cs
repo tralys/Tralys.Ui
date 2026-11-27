@@ -12,44 +12,53 @@ namespace Tralys.Ui.Testing;
 /// framework broke under them.</summary>
 public sealed partial class UiDriver : IDisposable
 {
-    const int MostFrames = 600;
-    const int FaultRuns = 8;
+    internal const int MostFrames = 600;
+    static readonly TimeSpan FrameTime = TimeSpan.FromSeconds(1f / 60f);
 
     readonly Setup _setup;
     readonly bool _sweeps;
     readonly UiContext _context;
     readonly TestHost _host = new();
-    readonly GradientRampAtlas _ramps = new();
-    readonly DrawList _list;
+    readonly HeadlessRecorder _recorder = new();
     TimeSpan _time;
     int _frame;
     bool _disposed;
 
-    UiDriver(Setup setup, Action<Exception>? onFault, bool sweeps, TimeProvider? time = null)
+    UiDriver(
+        Setup setup,
+        Action<UiContext>? configure,
+        Action<Exception>? onFault,
+        TimeProvider? frozen
+    )
     {
         _setup = setup;
-        _sweeps = sweeps;
+        _sweeps = frozen is null;
         _context = new UiContext(
             setup.Text ?? TestFonts.ForThisThread(),
             setup.Textures,
             setup.Theme,
             setup.Density
-        )
+        );
+        configure?.Invoke(_context);
+        if (frozen is not null)
         {
-            OnFault = onFault,
-            ReducedMotion = !sweeps,
-        };
-        if (time is not null)
-            _context.Time = time;
+            _context.OnFault = onFault;
+            _context.ReducedMotion = true;
+            _context.Time = frozen;
+        }
+        else if (onFault is not null)
+            _context.OnFault = onFault;
         UiChecks.Enable(_context);
         View = new UiView(_context, _host, setup.Scale)
         {
             Size = setup.Size == default ? new Size(800f, 600f) : setup.Size,
         };
-        _list = new DrawList(_ramps);
         _context.Advance(_time);
         View.Mount(Slot.Of(setup.Root));
     }
+
+    internal static UiDriver Twin(Setup setup, Action<Exception> onFault, TimeProvider frozen) =>
+        new(setup, setup.Context, onFault, frozen);
 
     /// <summary>Mounts <paramref name="root"/>, lays it out and settles before returning.</summary>
     /// <param name="root">The root's content; it may capture, since it runs only on mount and on <see cref="Rerender"/>.</param>
@@ -60,6 +69,10 @@ public sealed partial class UiDriver : IDisposable
     /// <param name="textures">What the context resolves image keys through; none by default.</param>
     /// <param name="text">The app's fonts, so text lays out to its metrics; by default the test face, Inter. The driver
     /// uses it on its own thread and leaves it undisposed.</param>
+    /// <param name="context">Sets the context up before the root mounts, for the driver's view and for each one the
+    /// sweep in <see cref="Dispose"/> mounts afresh, so they run the tree the test runs.</param>
+    /// <param name="onFault">The context's <see cref="UiContext.OnFault"/> from the first frame on; the views the sweep
+    /// mounts report to sinks of their own.</param>
     public static UiDriver Render(
         Action<Ui> root,
         Size size = default,
@@ -67,14 +80,17 @@ public sealed partial class UiDriver : IDisposable
         Density density = default,
         float scale = 1f,
         ITextureProvider? textures = null,
-        TextServices? text = null
+        TextServices? text = null,
+        Action<UiContext>? context = null,
+        Action<Exception>? onFault = null
     )
     {
         ArgumentNullException.ThrowIfNull(root);
         var driver = new UiDriver(
-            new Setup(root, size, theme, density, scale, textures, text),
-            onFault: null,
-            sweeps: true
+            new Setup(root, size, theme, density, scale, textures, text, context),
+            context,
+            onFault,
+            frozen: null
         );
         driver.Settle();
         return driver;
@@ -90,7 +106,9 @@ public sealed partial class UiDriver : IDisposable
         Density density = default,
         float scale = 1f,
         ITextureProvider? textures = null,
-        TextServices? text = null
+        TextServices? text = null,
+        Action<UiContext>? context = null,
+        Action<Exception>? onFault = null
     )
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -102,7 +120,19 @@ public sealed partial class UiDriver : IDisposable
             SynchronizationContext.SetSynchronizationContext(pump);
             try
             {
-                using (var driver = Render(root, size, theme, density, scale, textures, text))
+                using (
+                    var driver = Render(
+                        root,
+                        size,
+                        theme,
+                        density,
+                        scale,
+                        textures,
+                        text,
+                        context,
+                        onFault
+                    )
+                )
                 {
                     var running = test(driver);
                     running.ContinueWith(
@@ -173,16 +203,16 @@ public sealed partial class UiDriver : IDisposable
     }
 
     /// <summary>One host frame: moves the clock on by <paramref name="seconds"/>, updates the view and renders it.</summary>
-    public void Frame(float seconds = 1f / 60f)
+    public void Frame(float seconds = 1f / 60f) => Step(TimeSpan.FromSeconds(seconds));
+
+    void Step(TimeSpan by)
     {
         View.VerifyAccess();
-        _time += TimeSpan.FromSeconds(seconds);
+        _time += by;
         _context.Advance(_time);
         View.Stats.Clear();
         View.Update();
-        _ramps.BeginFrame();
-        _list.ClearPatchedRanges();
-        View.Render(_list);
+        _recorder.Record(View);
         var stats = View.Stats;
         Stats = new FrameStats(
             stats.Renders,
@@ -199,7 +229,9 @@ public sealed partial class UiDriver : IDisposable
         };
     }
 
-    /// <summary>Runs frames until two in a row leave nothing to do; a forever loop doesn't hold it up.</summary>
+    /// <summary>Runs frames until two in a row leave the view without work (<see cref="UiView.HasWork"/>); a forever
+    /// loop doesn't hold it up, while a post timed to run within the frames left (<see cref="Dispatcher.PostAt"/>)
+    /// does: the clock moves on to it in one frame, which counts as the frames it passes over.</summary>
     /// <exception cref="InvalidOperationException">The view was still busy after <paramref name="maxFrames"/>.</exception>
     public void Settle(int maxFrames = MostFrames)
     {
@@ -209,53 +241,91 @@ public sealed partial class UiDriver : IDisposable
             );
     }
 
-    bool Settled(int maxFrames)
+    internal bool Settled(int maxFrames)
     {
         var idle = 0;
-        for (var i = 0; i < maxFrames; i++)
+        for (var frame = 0; frame < maxFrames; frame++)
         {
-            Frame();
-            idle = !View.HasWork ? idle + 1 : 0;
+            var step = FrameTime;
             if (idle == 2)
-                return true;
+            {
+                var wait = _context.Dispatcher.NextDue - _context.Now;
+                if (wait / FrameTime > maxFrames - frame)
+                    return true;
+                step = wait;
+                frame += (int)Math.Ceiling(wait / FrameTime) - 1;
+                idle = 0;
+            }
+            Step(step);
+            idle = View.HasWork ? 0 : idle + 1;
         }
-        return false;
+        return idle == 2;
     }
 
     /// <summary>The one node whose id is <paramref name="id"/>.</summary>
     public Node Get(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
-        return Single(Root, static (node, id) => node.Id == id, id, $"id '{id}'");
+        return NodeQueries.Single(Root, static (node, id) => node.Id == id, id, $"with id '{id}'");
     }
 
     /// <summary>The one text node whose text is exactly <paramref name="text"/>.</summary>
     public Node GetText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Single(
-            Root,
-            static (node, text) => node.Kind == NodeKind.Text && node.Text.SequenceEqual(text),
-            text,
-            $"text '{text}'"
-        );
+        return NodeQueries.Single(Root, IsText, text, $"with text '{text}'");
     }
 
     /// <summary>The one component node of <typeparamref name="TComponent"/> whose root has <paramref name="id"/>, or
     /// the one there is.</summary>
     public Node Get<TComponent>(string? id = null) =>
-        Single(
+        NodeQueries.Single(
             Root,
             static (node, id) => IsComponent<TComponent>(node, id),
             id,
-            $"{typeof(TComponent).Name} '{id}'"
+            $"with {typeof(TComponent).Name} '{id}'"
         );
 
     public IReadOnlyList<Node> All<TComponent>()
     {
         var found = new List<Node>();
-        Collect(Root, static (node, id) => IsComponent<TComponent>(node, id), (string?)null, found);
+        NodeQueries.Collect(
+            Root,
+            static (node, id) => IsComponent<TComponent>(node, id),
+            (string?)null,
+            found
+        );
         return found;
+    }
+
+    /// <summary>Whether any node's id is <paramref name="id"/>, where <see cref="Get(string)"/> would throw for
+    /// none.</summary>
+    public bool Has(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return NodeQueries.Any(Root, static (node, id) => node.Id == id, id);
+    }
+
+    /// <summary>Whether a text node that nothing hides (<see cref="Node.IsShown"/>) reads exactly
+    /// <paramref name="text"/>.</summary>
+    public bool Shows(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return NodeQueries.Any(
+            Root,
+            static (node, text) => IsText(node, text) && node.IsShown,
+            text
+        );
+    }
+
+    /// <summary>The node <paramref name="node"/> lays out as: for a component, the first node its render made, past
+    /// any component it renders in turn; any other node itself.</summary>
+    /// <exception cref="InvalidOperationException">The component rendered no node.</exception>
+    public static Node RootOf(Node node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.Boxed
+            ?? throw new InvalidOperationException($"{Describe(node)} rendered no node.");
     }
 
     /// <summary>An id for a mounted component that stays while it stays mounted; a remount gets a new one.</summary>
@@ -288,38 +358,32 @@ public sealed partial class UiDriver : IDisposable
         MouseButton button = MouseButton.Left,
         ModifierKeys modifiers = default,
         bool settle = true
-    )
-    {
-        var node = Acted(target);
-        var visible = VisibleBounds(node);
-        ClickAt(
-            node,
-            new Vector2(visible.X + visible.Width / 2f, visible.Y + visible.Height / 2f),
-            button,
-            modifiers,
-            settle
-        );
-    }
+    ) => ClickAt(Aim(target), button, modifiers, settle);
 
     /// <summary>Clicks <paramref name="offset"/> from the top left of <paramref name="target"/>'s view bounds.</summary>
+    /// <exception cref="InvalidOperationException">The press would land on a node unrelated to the target.</exception>
     public void Click(Node target, Vector2 offset, bool settle = true)
     {
         var node = Acted(target);
         var bounds = node.ViewBounds;
-        ClickAt(node, new Vector2(bounds.X, bounds.Y) + offset, MouseButton.Left, default, settle);
+        ClickAt(
+            Aimed(node, new Vector2(bounds.X, bounds.Y) + offset),
+            MouseButton.Left,
+            default,
+            settle
+        );
     }
 
     /// <summary>Clicks at <paramref name="viewPoint"/>, in layout units, whatever is there.</summary>
     public void Click(Vector2 viewPoint, bool settle = true) =>
-        ClickAt(null, viewPoint, MouseButton.Left, default, settle);
+        ClickAt(viewPoint, MouseButton.Left, default, settle);
 
-    /// <summary>Moves the mouse to the centre of <paramref name="target"/>'s visible bounds.</summary>
+    /// <summary>Moves the mouse to the centre of <paramref name="target"/>'s visible bounds, whatever is there.</summary>
     public void Hover(Node target, bool settle = true)
     {
-        var visible = VisibleBounds(Acted(target));
         View.PointerMove(
             Pointer.Mouse,
-            Pixels(new Vector2(visible.X + visible.Width / 2f, visible.Y + visible.Height / 2f)),
+            Pixels(CentreOf(target)),
             MouseButtons.None,
             false,
             default,
@@ -366,6 +430,11 @@ public sealed partial class UiDriver : IDisposable
         return focused;
     }
 
+    /// <summary>The centre of <paramref name="target"/>'s visible bounds, in layout units: its view bounds clipped by
+    /// what clips it above, up to its layer; for a component, its root's.</summary>
+    /// <exception cref="InvalidOperationException">The target shows nothing.</exception>
+    public Vector2 CentreOf(Node target) => Centre(VisibleBounds(Acted(target)));
+
     /// <summary>What the view draws as it stands, for goldens and comparisons.</summary>
     public DrawCommandStream Draw()
     {
@@ -381,20 +450,10 @@ public sealed partial class UiDriver : IDisposable
             Settle();
     }
 
-    void ClickAt(
-        Node? target,
-        Vector2 point,
-        MouseButton button,
-        ModifierKeys modifiers,
-        bool settle
-    )
+    void ClickAt(Vector2 point, MouseButton button, ModifierKeys modifiers, bool settle)
     {
         View.VerifyAccess();
         var pixels = Pixels(point);
-        if (target is not null && View.HitTest(pixels) is { } hit && !Related(hit, target))
-            throw new InvalidOperationException(
-                $"A click at {point} on {Describe(target)} would land on {Describe(hit)}, which is neither it nor its ancestor or descendant."
-            );
         View.PointerMove(Pointer.Mouse, pixels, MouseButtons.None, false, modifiers, _time);
         View.PointerDown(Pointer.Mouse, pixels, button, modifiers, _time);
         View.PointerUp(Pointer.Mouse, pixels, button, modifiers, _time);
@@ -404,16 +463,32 @@ public sealed partial class UiDriver : IDisposable
 
     Vector2 Pixels(Vector2 point) => point * View.Scale;
 
+    Vector2 Aim(Node target)
+    {
+        var node = Acted(target);
+        return Aimed(node, Centre(VisibleBounds(node)));
+    }
+
+    Vector2 Aimed(Node node, Vector2 point)
+    {
+        View.VerifyAccess();
+        if (View.HitTest(Pixels(point)) is { } hit && !Related(hit, node))
+            throw new InvalidOperationException(
+                $"Input at {point} on {Describe(node)} would land on {Describe(hit)}, which is neither it nor its ancestor or descendant."
+            );
+        return point;
+    }
+
+    static Vector2 Centre(Rect bounds) =>
+        new(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
+
     static bool Related(Node hit, Node target) =>
         hit.IsAncestorOrSelfOf(target) || target.IsAncestorOrSelfOf(hit);
 
     static Node Acted(Node target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var node = target;
-        while (node.Kind == NodeKind.Component && node.Host?.Root is { } root)
-            node = root;
-        return node;
+        return target.Boxed ?? target;
     }
 
     static Rect VisibleBounds(Node node)
@@ -444,33 +519,8 @@ public sealed partial class UiDriver : IDisposable
         && node.Component == typeof(TComponent)
         && (id is null || node.Host?.Root?.Id == id);
 
-    static Node Single<TState>(Node root, Func<Node, TState, bool> match, TState state, string what)
-    {
-        var found = new List<Node>();
-        Collect(root, match, state, found);
-        return found.Count == 1
-            ? found[0]
-            : throw new InvalidOperationException(
-                $"Expected one node with {what}, found {found.Count}."
-            );
-    }
-
-    static void Collect<TState>(
-        Node node,
-        Func<Node, TState, bool> match,
-        TState state,
-        List<Node> found
-    )
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.SpareRow)
-                continue;
-            if (match(child, state))
-                found.Add(child);
-            Collect(child, match, state, found);
-        }
-    }
+    static bool IsText(Node node, string text) =>
+        node.Kind == NodeKind.Text && node.Text.SequenceEqual(text);
 
     /// <summary>Unmounts the root, then mounts it afresh on views of its own, once as it is and then with faults
     /// injected in place of calls of user code, and throws if the framework broke under them, or if once the faults
@@ -486,122 +536,18 @@ public sealed partial class UiDriver : IDisposable
         View.Dispose();
         _context.Dispose();
         if (_sweeps)
-            SweepFaults();
+            FaultSweep.Run(_setup, _context.Time);
     }
 
-    // A fault injected into the test's own run would skip code its asserts read, so the sweep mounts afresh.
-    void SweepFaults()
-    {
-        var faulted = false;
-        long calls;
-        long retried;
-        string clean;
-        var time = new FrozenTime(_context.Time.GetUtcNow(), _context.Time.LocalTimeZone);
-        try
-        {
-            UserCode.Inject(0, 0);
-            using (var twin = new UiDriver(_setup, _ => faulted = true, sweeps: false, time))
-            {
-                twin.Settled(MostFrames);
-                clean = twin.Shown();
-            }
-            calls = UserCode.Calls;
-            retried = UserCode.RetriedCalls;
-        }
-        catch (CheckFailure broken)
-        {
-            throw new InvalidOperationException(
-                $"Mounted afresh with no fault injected, the framework broke: {broken.Message}",
-                broken
-            );
-        }
-        catch (Exception)
-        {
-            return;
-        }
-        if (faulted)
-            return;
-        SweepFaults(calls, retriedOnly: false, clean: null, time);
-        SweepFaults(retried, retriedOnly: true, clean, time);
-    }
-
-    // Only a call the framework makes again can promise the view comes back once the faults stop.
-    void SweepFaults(long calls, bool retriedOnly, string? clean, TimeProvider time)
-    {
-        var runs = (int)Math.Min(calls, FaultRuns);
-        var which = retriedOnly ? "retried call" : "call";
-        for (var first = 1; first <= runs; first++)
-        {
-            UserCode.Inject(first, runs, retriedOnly);
-            string? differs = null;
-            try
-            {
-                using var faulty = new UiDriver(_setup, static _ => { }, sweeps: false, time);
-                faulty.Settled(MostFrames);
-                UserCode.Inject(0, 0);
-                if (clean is not null)
-                {
-                    faulty.View.RerenderAll();
-                    faulty.View.RelayoutAll();
-                    faulty.Settled(MostFrames);
-                    differs = FirstDifference(clean, faulty.Shown());
-                }
-            }
-            catch (Exception broken)
-            {
-                throw new InvalidOperationException(
-                    $"Mounted afresh with a fault injected in place of {which} {first} of user code and of every {runs}th after it, the framework broke: {broken.Message}",
-                    broken
-                );
-            }
-            finally
-            {
-                UserCode.Inject(0, 0);
-            }
-            if (differs is not null)
-                throw new InvalidOperationException(
-                    $"Mounted afresh with a fault injected in place of {which} {first} of user code and of every {runs}th after it, then rendered again with none, the view differs from one mounted without faults: {differs}"
-                );
-        }
-    }
-
-    string Shown()
-    {
-        View.ForgetHistory();
-        Settled(MostFrames);
-        return $"{LayoutDump.Of(View).ToJson()}\n{DrawCommandStream.Of(View)}";
-    }
-
-    static string? FirstDifference(string expected, string actual)
-    {
-        var want = expected.Split('\n');
-        var got = actual.Split('\n');
-        for (var i = 0; i < Math.Max(want.Length, got.Length); i++)
-        {
-            var w = i < want.Length ? want[i] : "(nothing)";
-            var g = i < got.Length ? got[i] : "(nothing)";
-            if (w != g)
-                return $"line {i + 1} is '{g.Trim()}' where it was '{w.Trim()}'";
-        }
-        return null;
-    }
-
-    // Every twin reads one wall clock that never moves, so a view drawn from the time compares equal.
-    sealed class FrozenTime(DateTimeOffset now, TimeZoneInfo zone) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-
-        public override TimeZoneInfo LocalTimeZone => zone;
-    }
-
-    sealed record Setup(
+    internal sealed record Setup(
         Action<Ui> Root,
         Size Size,
         Theme? Theme,
         Density Density,
         float Scale,
         ITextureProvider? Textures,
-        TextServices? Text
+        TextServices? Text,
+        Action<UiContext>? Context
     );
 
     sealed class Pump : SynchronizationContext

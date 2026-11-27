@@ -1,5 +1,5 @@
 using Tralys.Ui;
-using Tralys.Ui.Rendering;
+using Tralys.Ui.Testing;
 
 namespace Bench;
 
@@ -9,8 +9,7 @@ abstract class ViewScene : Scene
     static readonly BenchFonts Fonts = new();
 
     readonly UiContext _context = new(Fonts.Services);
-    readonly GradientRampAtlas _ramps = new();
-    readonly DrawList _list;
+    readonly HeadlessRecorder _recorder = new();
     readonly Size _size;
     UiView? _view;
     TimeSpan _now;
@@ -18,7 +17,6 @@ abstract class ViewScene : Scene
     protected ViewScene(int width, int height)
     {
         _size = new Size(width, height);
-        _list = new DrawList(_ramps);
         _context.Advance(_now);
     }
 
@@ -26,8 +24,7 @@ abstract class ViewScene : Scene
         _view
         ?? throw new InvalidOperationException("A scene has its view from Prepare to Unmount.");
 
-    public override void Prepare() =>
-        _view = new UiView(_context, new BenchHost()) { Size = _size };
+    public override void Prepare() => _view = new UiView(_context, new TestHost()) { Size = _size };
 
     public override void Mount()
     {
@@ -50,9 +47,7 @@ abstract class ViewScene : Scene
         _now += FrameTime;
         _context.Advance(_now);
         View.Update();
-        _ramps.BeginFrame();
-        _list.ClearPatchedRanges();
-        View.Render(_list);
+        _recorder.Record(View);
     }
 
     static int CountNodes(Node node)

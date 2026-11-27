@@ -458,12 +458,6 @@ public sealed class AllocationTests
             }
         );
 
-        for (var i = 0; i < 2; i++)
-        {
-            model.Count++;
-            driver.Frame();
-        }
-
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(frames.Wrong).IsEqualTo(0);
     }
@@ -558,11 +552,10 @@ public sealed class AllocationTests
             ManualClock.Eastern
         );
         var probe = new ClockProbe();
-        using var driver = UiDriver.Render(ui =>
-            ui.ClockFace(granularity: TimeSpan.FromSeconds(1), probe: probe)
+        using var driver = UiDriver.Render(
+            ui => ui.ClockFace(granularity: TimeSpan.FromSeconds(1), probe: probe),
+            context: c => c.Time = clock
         );
-        driver.View.Context.Time = clock;
-        driver.Settle();
         var renders = probe.Renders;
 
         var bytes = driver.WorstFrameBytes(

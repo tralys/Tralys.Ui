@@ -1,1 +1,3 @@
 #nullable enable
+Tralys.Ui.DevTools.Inspector.PixelHeight.get -> int
+Tralys.Ui.DevTools.Inspector.PixelWidth.get -> int

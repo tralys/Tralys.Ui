@@ -54,7 +54,7 @@ public sealed class PayloadWriteSweepTests
             try
             {
                 stage.View.RerenderAll();
-                if (!Idle(stage))
+                if (!stage.Settled())
                 {
                     stale.Add($"{FieldNudge.Name(field)} (never settles)");
                     continue;
@@ -63,7 +63,7 @@ public sealed class PayloadWriteSweepTests
                     continue;
                 var (layout, drawn) = (stage.Layout().ToJson(), stage.Draw().ToString());
                 stage.View.RelayoutAll();
-                if (!Idle(stage))
+                if (!stage.Settled())
                 {
                     stale.Add($"{FieldNudge.Name(field)} (never settles laid out afresh)");
                     continue;
@@ -112,17 +112,6 @@ public sealed class PayloadWriteSweepTests
         await Assert
             .That(string.Join(", ", swept.Where(t => !seen.Types.Contains(t)).Select(t => t.Name)))
             .IsEqualTo("");
-    }
-
-    static bool Idle(StoryStage stage)
-    {
-        var idle = 0;
-        for (var i = 0; i < 600 && idle < 2; i++)
-        {
-            stage.Frame();
-            idle = stage.View.IsIdle ? idle + 1 : 0;
-        }
-        return idle == 2;
     }
 
     static bool IsUnread(Type type)

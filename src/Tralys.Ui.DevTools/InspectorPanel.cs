@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
@@ -74,6 +73,24 @@ internal sealed class InspectorPanel : Component<InspectorProps>
             variant: TextVariant.Caption,
             color: ui.Theme.Color(ColorToken.FgMuted),
             margin: new Thickness(8f, 6f, 8f, 2f),
+            file: file,
+            line: line
+        );
+
+    [FramePath]
+    internal static void Title(
+        Ui ui,
+        Node node,
+        Paint component,
+        Paint kind,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    ) =>
+        ui.Text(
+            node.Host is { } host
+                ? ui.Format($"{ValueText.ShortName(host.ComponentType)}")
+                : ui.Format($"{node.Kind}"),
+            color: node.Host is null ? kind : component,
             file: file,
             line: line
         );
@@ -182,16 +199,13 @@ internal sealed class ElementRow : Component<ElementRowProps>
             ui.Box(align: Align.Center, gap: 6, onHoverChange: row.Hover, file: file, line: line)
         )
         {
-            if (node.Host is { } host)
-                ui.Text(ui.Format($"{ValueText.ShortName(host.ComponentType)}"));
-            else
-                ui.Text(Names.Kind(node.Kind), color: muted);
+            InspectorPanel.Title(ui, node, component: default, kind: muted);
             if (Names.IdOf(node) is { } id)
                 ui.Text(ui.Format($"#{id}"), color: muted);
             if (node.Kind == NodeKind.Text)
             {
                 var text = node.Text;
-                row.Show(text);
+                row.Shown.Set(text);
                 ui.Text(
                     ui.Format($"\"{text[..Math.Min(text.Length, 40)]}\""),
                     color: t.Color(ColorToken.FgAccent)
@@ -247,6 +261,14 @@ internal sealed class ShownRow : UiModel<ShownRow.Values>
 
 internal sealed class SelectionDetails : Component<InspectorProps>
 {
+    static readonly Hold[] Holds =
+    [
+        new("Hover", InputStates.Hovered),
+        new("Pressed", InputStates.Pressed),
+        new("Focused", InputStates.Focused),
+        new("Disabled", InputStates.Disabled),
+    ];
+
     protected override void Render(Ui ui, in InspectorProps p)
     {
         var model = p.Model;
@@ -263,13 +285,8 @@ internal sealed class SelectionDetails : Component<InspectorProps>
 
             using (ui.Box(align: Align.Center, gap: 6))
             {
-                if (node.Host is { } own)
-                    ui.Text(
-                        ui.Format($"{ValueText.ShortName(own.ComponentType)}"),
-                        color: t.Color(ColorToken.FgStrong)
-                    );
-                else
-                    ui.Text(Names.Kind(node.Kind), color: t.Color(ColorToken.FgStrong));
+                var strong = t.Color(ColorToken.FgStrong);
+                InspectorPanel.Title(ui, node, component: strong, kind: strong);
                 if (Names.IdOf(node) is { } id)
                     ui.Text(ui.Format($"#{id}"), color: muted);
             }
@@ -290,63 +307,37 @@ internal sealed class SelectionDetails : Component<InspectorProps>
                             onClick: Callback.Of(model, static m => m.Open())
                         );
                 }
-            var boxed = InspectorModel.Boxed(node) ?? node;
-            var bounds = boxed.ViewBounds;
+            var boxed = node.Boxed ?? node;
+            ui.Text(ui.Format($"at {new BoxText(boxed.ViewBounds, spaced: true)}"));
             ui.Text(
                 ui.Format(
-                    $"at {bounds.X:0.##}, {bounds.Y:0.##}  {bounds.Width:0.##} × {bounds.Height:0.##}"
-                )
-            );
-            ui.Text(
-                ui.Format(
-                    $"margin {new SidesText(boxed.Place.Margin)} · border {new SidesText(boxed.Layout.Border)} · padding {new SidesText(boxed.Layout.Padding)}"
+                    $"margin {new FourText(boxed.Place.Margin)} · border {new FourText(boxed.Layout.Border)} · padding {new FourText(boxed.Layout.Padding)}"
                 ),
                 color: muted
             );
             if (node.Place.Collapsed || node.Place.Hidden)
                 ui.Text(node.Place.Collapsed ? "collapsed" : "hidden", color: muted);
             if (node.States != InputStates.None)
-                ui.Text(ui.Format($"states {model.Names(node.States)}"), color: muted);
+                ui.Text(ui.Format($"states {node.States}"), color: muted);
 
             using (ui.Box(gap: 10, padding: new Thickness(0f, 4f, 0f, 4f)))
             {
                 var held = model.Held;
-                ui.Checkbox(
-                    label: "Hover",
-                    value: (held & InputStates.Hovered) != 0,
-                    onValueChange: Callback<bool>.Of(
-                        model,
-                        static (m, _) => m.Toggle(InputStates.Hovered)
-                    ),
-                    size: ComponentSize.Xs
-                );
-                ui.Checkbox(
-                    label: "Pressed",
-                    value: (held & InputStates.Pressed) != 0,
-                    onValueChange: Callback<bool>.Of(
-                        model,
-                        static (m, _) => m.Toggle(InputStates.Pressed)
-                    ),
-                    size: ComponentSize.Xs
-                );
-                ui.Checkbox(
-                    label: "Focused",
-                    value: (held & InputStates.Focused) != 0,
-                    onValueChange: Callback<bool>.Of(
-                        model,
-                        static (m, _) => m.Toggle(InputStates.Focused)
-                    ),
-                    size: ComponentSize.Xs
-                );
-                ui.Checkbox(
-                    label: "Disabled",
-                    value: (held & InputStates.Disabled) != 0,
-                    onValueChange: Callback<bool>.Of(
-                        model,
-                        static (m, _) => m.Toggle(InputStates.Disabled)
-                    ),
-                    size: ComponentSize.Xs
-                );
+                for (var i = 0; i < Holds.Length; i++)
+                {
+                    var hold = Holds[i];
+                    ui.Checkbox(
+                        label: hold.Label,
+                        value: (held & hold.State) != 0,
+                        onValueChange: Callback<bool>.Of(
+                            model,
+                            hold,
+                            static (m, h, _) => m.Toggle(h.State)
+                        ),
+                        size: ComponentSize.Xs,
+                        key: i
+                    );
+                }
             }
 
             if (InspectorModel.ComponentOf(node) is not { Host: { } host })
@@ -381,9 +372,9 @@ internal sealed class SelectionDetails : Component<InspectorProps>
             ref var dependencies = ref host.Dependencies;
             ui.Text(ui.Format($"Reads {dependencies.Count} sources"), color: muted);
             if (host.EnvReads != EnvReads.None)
-                ui.Text(ui.Format($"  environment {model.Names(host.EnvReads)}"), color: muted);
+                ui.Text(ui.Format($"  environment {host.EnvReads}"), color: muted);
             if (host.StateReads != InputStates.None)
-                ui.Text(ui.Format($"  states {model.Names(host.StateReads)}"), color: muted);
+                ui.Text(ui.Format($"  states {host.StateReads}"), color: muted);
             using (ui.Box(direction: Direction.Column))
             {
                 for (var i = 0; i < dependencies.Count; i++)
@@ -397,12 +388,14 @@ internal sealed class SelectionDetails : Component<InspectorProps>
             }
             using (ui.Box(direction: Direction.Column))
             {
-                var keys = HostInfo.ContextKeys(host);
+                var keys = host.UsedKeys.AsSpan();
                 for (var i = 0; i < keys.Length; i++)
                     ui.Text(ui.Format($"  context {keys[i].ToString()}"), color: muted, key: i);
             }
         }
     }
+
+    sealed record Hold(string Label, InputStates State);
 }
 
 internal sealed class PropertyList : Component<InspectorProps>
@@ -441,7 +434,7 @@ internal sealed class PropertyList : Component<InspectorProps>
                         maxLines: 1,
                         key: 0
                     );
-                    ui.Text(row.Text, grow: 1, maxLines: 1, key: 1);
+                    ui.Text(row.Value.Text, grow: 1, maxLines: 1, key: 1);
                 }
             }
         }
@@ -450,25 +443,6 @@ internal sealed class PropertyList : Component<InspectorProps>
 
 internal static class Names
 {
-    public static string Kind(NodeKind kind) =>
-        kind switch
-        {
-            NodeKind.Root => "Root",
-            NodeKind.Box => "Box",
-            NodeKind.Grid => "Grid",
-            NodeKind.Text => "Text",
-            NodeKind.Span => "Span",
-            NodeKind.EditableText => "EditableText",
-            NodeKind.Image => "Image",
-            NodeKind.Canvas => "Canvas",
-            NodeKind.Layout => "Layout",
-            NodeKind.VirtualList => "VirtualList",
-            NodeKind.Layer => "Layer",
-            NodeKind.Component => "Component",
-            NodeKind.Fragment => "Fragment",
-            _ => "ActionScope",
-        };
-
     public static string? IdOf(Node node) => node.Host is { Root: { } root } ? root.Id : node.Id;
 
     public static string Layer(Node layer) =>
@@ -478,59 +452,4 @@ internal static class Names
             LayerPayload { Props.Tier: LayerTier.Tooltip } => "layer · tooltip",
             _ => "layer",
         };
-}
-
-internal readonly struct SidesText(Thickness t) : ISpanFormattable
-{
-    public bool TryFormat(
-        Span<char> destination,
-        out int charsWritten,
-        ReadOnlySpan<char> format,
-        IFormatProvider? provider
-    )
-    {
-        charsWritten = 0;
-        if (t.Left == t.Top && t.Top == t.Right && t.Right == t.Bottom)
-            return Number(destination, ref charsWritten, t.Left);
-        return Number(destination, ref charsWritten, t.Left)
-            && Comma(destination, ref charsWritten)
-            && Number(destination, ref charsWritten, t.Top)
-            && Comma(destination, ref charsWritten)
-            && Number(destination, ref charsWritten, t.Right)
-            && Comma(destination, ref charsWritten)
-            && Number(destination, ref charsWritten, t.Bottom);
-    }
-
-    public string ToString(string? format, IFormatProvider? formatProvider)
-    {
-        Span<char> chars = stackalloc char[64];
-        return TryFormat(chars, out var written, default, null) ? new string(chars[..written]) : "";
-    }
-
-    public override string ToString() => ToString(null, null);
-
-    static bool Number(Span<char> destination, ref int at, float value)
-    {
-        if (value == 0f)
-            value = 0f;
-        if (
-            !value.TryFormat(
-                destination[at..],
-                out var written,
-                "0.##",
-                CultureInfo.InvariantCulture
-            )
-        )
-            return false;
-        at += written;
-        return true;
-    }
-
-    static bool Comma(Span<char> destination, ref int at)
-    {
-        if (at >= destination.Length)
-            return false;
-        destination[at++] = ',';
-        return true;
-    }
 }

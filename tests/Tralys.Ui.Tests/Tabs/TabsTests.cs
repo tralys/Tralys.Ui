@@ -92,9 +92,9 @@ public sealed class TabsTests
                     for (var i = 0; i < 8; i++)
                         ui.TabsTab(value: i, text: "Tab", key: i, id: i == 0 ? "first" : null);
             },
-            new Size(300, 100)
+            new Size(300, 100),
+            context: c => c.SmoothScrolling = false
         );
-        driver.View.Context.SmoothScrolling = false;
         var handle = strip.Scroll;
         await Assert.That(handle.IsNone).IsFalse();
         var overflows = handle.Extent.Width > handle.Viewport.Width;
@@ -456,12 +456,20 @@ public sealed class TabsTests
     [Test]
     public async Task With_tab_art_the_selected_tab_draws_it_on_accent_and_an_unselected_one_its_hover_art_under_a_hand()
     {
-        using var driver = UiDriver.Render(static ui => TabLog.Three(ui));
-        driver.View.Context.Skin = new Skin([
-            new(SkinPart.TabActive, new SkinPartImage(new TestTexture(16, 16), new Thickness(4))),
-            new(SkinPart.TabHover, new SkinPartImage(new TestTexture(16, 16), new Thickness(4))),
-        ]);
-        driver.Settle();
+        using var driver = UiDriver.Render(
+            static ui => TabLog.Three(ui),
+            context: c =>
+                c.Skin = new Skin([
+                    new(
+                        SkinPart.TabActive,
+                        new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
+                    ),
+                    new(
+                        SkinPart.TabHover,
+                        new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
+                    ),
+                ])
+        );
         var one = driver.Get("1");
         var two = driver.Get("2");
 

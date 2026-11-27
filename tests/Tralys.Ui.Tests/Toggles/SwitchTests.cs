@@ -146,13 +146,15 @@ public sealed class SwitchTests
     public async Task A_skins_off_track_and_thumb_replace_the_switch_track_and_knob_and_its_on_track_shows_while_on()
     {
         var on = false;
-        using var driver = UiDriver.Render(ui => ui.Switch(value: on, id: "switch"));
-        driver.View.Context.Skin = new Skin([
-            new(SkinPart.ToggleTrackOff, new SkinPartImage(Art, new Thickness(4))),
-            new(SkinPart.ToggleTrackOn, new SkinPartImage(Art, new Thickness(4))),
-            new(SkinPart.ToggleThumb, new SkinPartImage(Art, new Thickness(0))),
-        ]);
-        driver.Settle();
+        using var driver = UiDriver.Render(
+            ui => ui.Switch(value: on, id: "switch"),
+            context: c =>
+                c.Skin = new Skin([
+                    new(SkinPart.ToggleTrackOff, new SkinPartImage(Art, new Thickness(4))),
+                    new(SkinPart.ToggleTrackOn, new SkinPartImage(Art, new Thickness(4))),
+                    new(SkinPart.ToggleThumb, new SkinPartImage(Art, new Thickness(0))),
+                ])
+        );
         var root = driver.Get("switch");
         float OnArt() => Images(root)[1].Visual.Opacity ?? 1f;
 

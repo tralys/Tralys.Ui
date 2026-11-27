@@ -151,12 +151,14 @@ public sealed class ToastTests
         var faults = new List<Exception>();
         float? toaster = 1f;
         float? toast = null;
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Toaster(duration: toaster))
-                ui.Toast(title: "Saved", duration: toast);
-        });
-        driver.View.Context.OnFault = faults.Add;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Toaster(duration: toaster))
+                    ui.Toast(title: "Saved", duration: toast);
+            },
+            onFault: faults.Add
+        );
 
         toaster = 0f;
         driver.Rerender();
@@ -175,14 +177,18 @@ public sealed class ToastTests
     [Test]
     public async Task A_toast_on_the_skins_toast_frame_sits_inside_its_slice_with_no_card_of_its_own()
     {
-        using var driver = UiDriver.Render(ui => ui.Toast(title: "Saved", id: "toast")).WithIcons();
-        driver.View.Context.Skin = new Skin([
-            new(
-                SkinPart.ToastFrame,
-                new SkinPartImage(new TestTexture(24, 24), new Thickness(6), Scale: 2f)
-            ),
-        ]);
-        driver.Settle();
+        using var driver = UiDriver
+            .Render(
+                ui => ui.Toast(title: "Saved", id: "toast"),
+                context: c =>
+                    c.Skin = new Skin([
+                        new(
+                            SkinPart.ToastFrame,
+                            new SkinPartImage(new TestTexture(24, 24), new Thickness(6), Scale: 2f)
+                        ),
+                    ])
+            )
+            .WithIcons();
         var toast = driver.Get("toast");
         var card = Nodes.Find(toast, NodeKind.Box);
 

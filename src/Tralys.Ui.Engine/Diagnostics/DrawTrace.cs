@@ -5,13 +5,14 @@ using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui.Diagnostics;
 
-/// <summary>Writes each push and primitive a <see cref="DrawList"/> is given as one line in local space, handed with the
-/// drawer flattening it, or null for what the view pushes itself. A translation placing a drawer is left out, since a
-/// layout dump records where it is, as is what a drawer pops at its end, since its children close inside it; a
-/// translation or pop recorded in a drawer's own drawing is written.</summary>
-sealed class DrawTrace(Action<object?, string> line)
+/// <summary>Writes each push and primitive a <see cref="DrawList"/> is given in local space, its name and its operands
+/// handed apart with the drawer flattening it, or null for what the view pushes itself. A translation placing a drawer
+/// is left out, since a layout dump records where it is, as is what a drawer pops at its end, since its children close
+/// inside it; a translation or pop recorded in a drawer's own drawing is written.</summary>
+sealed class DrawTrace(Action<object?, string, string> line)
 {
     readonly StringBuilder _text = new();
+    string _name = "";
     object? _drawer;
 
     /// <returns>The drawer flattening before <paramref name="drawer"/>, for <see cref="Leave"/>.</returns>
@@ -211,11 +212,13 @@ sealed class DrawTrace(Action<object?, string> line)
 
     DrawTrace Start(string op)
     {
-        _text.Clear().Append(op);
+        _name = op;
+        _text.Clear();
         return this;
     }
 
-    void End() => line(_drawer, _text.ToString());
+    void End() =>
+        line(_drawer, _name, _text.Length == 0 ? "" : _text.ToString(1, _text.Length - 1));
 
     DrawTrace Word(string word)
     {

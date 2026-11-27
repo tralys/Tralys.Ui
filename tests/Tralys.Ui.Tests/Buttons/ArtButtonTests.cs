@@ -53,15 +53,22 @@ public sealed class ArtButtonTests
     [Test]
     public async Task A_close_button_wears_the_skins_close_art_in_place_of_its_disc_and_its_hover_art_while_hovered()
     {
-        using var driver = UiDriver.Render(ui => ui.CloseButton(id: "close")).WithIcons();
-        driver.View.Context.Skin = new Skin([
-            new(SkinPart.CloseButton, new SkinPartImage(new TestTexture(16, 16), new Thickness(4))),
-            new(
-                SkinPart.CloseButtonHover,
-                new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
-            ),
-        ]);
-        driver.Settle();
+        using var driver = UiDriver
+            .Render(
+                ui => ui.CloseButton(id: "close"),
+                context: c =>
+                    c.Skin = new Skin([
+                        new(
+                            SkinPart.CloseButton,
+                            new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
+                        ),
+                        new(
+                            SkinPart.CloseButtonHover,
+                            new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
+                        ),
+                    ])
+            )
+            .WithIcons();
         var close = driver.Get("close");
 
         var resting = (

@@ -76,7 +76,7 @@ public sealed class LayoutDump
     {
         foreach (var node in parent.Children)
         {
-            if (node.SpareRow)
+            if (node.IsSpareRow)
                 continue;
             var step = NodePath.Step(node, parent);
             ReadNode(node, parentPath.Length == 0 ? step : $"{parentPath}/{step}", nodes);

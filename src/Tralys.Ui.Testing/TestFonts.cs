@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Rendering;
 
@@ -70,44 +69,5 @@ internal static class TestFonts
         }
 
         public override void Dispose() { }
-    }
-}
-
-internal sealed class TestHost : IViewHost
-{
-    public Cursor? Cursor { get; private set; }
-
-    public string? Clipboard { get; set; }
-
-    public TextInputState? TextInput { get; private set; }
-
-    public void SetCursor(Cursor? cursor) => Cursor = cursor;
-
-    public string? GetClipboardText() => Clipboard;
-
-    public void SetClipboardText(ReadOnlySpan<char> text) => Clipboard = text.ToString();
-
-    public void StartTextInput(TextInputKind kind, Rect area, bool byContact) =>
-        TextInput = new TextInputState(kind, area, byContact, (TextInput?.Starts ?? 0) + 1);
-
-    public void MoveTextInput(Rect area)
-    {
-        if (TextInput is { } input)
-            TextInput = input with { Area = area };
-    }
-
-    public void StopTextInput() => TextInput = null;
-
-    readonly List<Rect> _exclusions = [];
-
-    public ReadOnlySpan<Rect> Exclusions => CollectionsMarshal.AsSpan(_exclusions);
-
-    public int ExclusionsSent { get; private set; }
-
-    public void SetSystemGestureExclusions(ReadOnlySpan<Rect> rects)
-    {
-        _exclusions.Clear();
-        _exclusions.AddRange(rects);
-        ExclusionsSent++;
     }
 }

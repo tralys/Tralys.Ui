@@ -12,18 +12,20 @@ public sealed class UserCodeFaultTests
         var second = new Gate { Fails = true };
         var gate = first;
         var shown = new List<Lease>();
-        using var driver = UiDriver.Render(ui =>
-        {
-            _ = model.Count;
-            shown.Add(
-                ui.Remember(
-                    gate,
-                    static g => g.Fails ? throw new InvalidOperationException() : new Lease()
-                )
-            );
-        });
         var faults = new List<Exception>();
-        driver.View.Context.OnFault = faults.Add;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                _ = model.Count;
+                shown.Add(
+                    ui.Remember(
+                        gate,
+                        static g => g.Fails ? throw new InvalidOperationException() : new Lease()
+                    )
+                );
+            },
+            onFault: faults.Add
+        );
 
         gate = second;
         model.Count = 1;
@@ -42,15 +44,17 @@ public sealed class UserCodeFaultTests
     {
         var model = new Model { Remember = true };
         var kept = new Lease();
-        using var driver = UiDriver.Render(ui =>
-        {
-            if (!model.Remember)
-                return;
-            ui.Remember(kept, static k => k);
-            ui.Remember(static () => new Throwing());
-        });
         var faults = new List<Exception>();
-        driver.View.Context.OnFault = faults.Add;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                if (!model.Remember)
+                    return;
+                ui.Remember(kept, static k => k);
+                ui.Remember(static () => new Throwing());
+            },
+            onFault: faults.Add
+        );
 
         model.Remember = false;
         driver.Settle();

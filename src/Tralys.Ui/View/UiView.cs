@@ -148,7 +148,10 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         || InputNeedsFrame
         || Context.ClockRang;
 
-    internal bool HasWork =>
+    /// <summary>Whether an update would change anything: the view isn't <see cref="IsIdle"/>, posted work is due, or
+    /// something is left to record or composite. A post timed for later, a caret blinking and forever loops and
+    /// sprites don't count, so a host settles a view by running frames until two in a row leave it without work.</summary>
+    public bool HasWork =>
         !IsIdle
         || Context.Dispatcher.HasWork(Context.Now)
         || _paintDirty.Count > 0

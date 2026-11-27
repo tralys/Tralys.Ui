@@ -316,8 +316,7 @@ public sealed class ReconcileTests
     {
         var model = new Model();
         var faults = new List<Exception>();
-        using var driver = UiDriver.Render(ui => ui.Thrower(model: model));
-        driver.View.Context.OnFault = faults.Add;
+        using var driver = UiDriver.Render(ui => ui.Thrower(model: model), onFault: faults.Add);
         driver.Click(driver.Get("ticker"));
         var mount = driver.MountId(driver.Get<Ticker>("ticker"));
         var bounds = driver.Get("ticker").ViewBounds;

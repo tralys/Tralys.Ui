@@ -9,8 +9,10 @@ public sealed class FaultBoxTests
     public async Task A_faulted_component_draws_an_error_box_over_its_space_instead_of_its_content()
     {
         var model = new Model();
-        using var driver = UiDriver.Render(ui => ui.Thrower(model: model));
-        driver.View.Context.OnFault = static _ => { };
+        using var driver = UiDriver.Render(
+            ui => ui.Thrower(model: model),
+            onFault: static _ => { }
+        );
         var drawn = driver.Draw().Lines;
 
         model.Count = 1;

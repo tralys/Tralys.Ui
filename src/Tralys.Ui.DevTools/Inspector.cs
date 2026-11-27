@@ -11,7 +11,7 @@ namespace Tralys.Ui.DevTools;
 /// environment, the node a press would pick, and what repainted. Its view spans the window both share, drawn over the
 /// target, which gets all but <see cref="PanelWidth"/> on the left; the window's input goes through the inspector,
 /// which sends each release to the view its press went to.</summary>
-public sealed class Inspector : IDisposable
+public sealed class Inspector : IRenderedView, IDisposable
 {
     /// <summary>The panel's width, in layout units.</summary>
     public const float PanelWidth = 360f;
@@ -62,6 +62,12 @@ public sealed class Inspector : IDisposable
     /// the overlays, which take no input.</summary>
     public UiView View { get; }
 
+    /// <summary>The window's width in device pixels: its view's.</summary>
+    public int PixelWidth => View.PixelWidth;
+
+    /// <summary>The window's height in device pixels: its view's.</summary>
+    public int PixelHeight => View.PixelHeight;
+
     /// <summary>Opens a node's source, handed as a <c>vscode://file</c> link to the file and line it was written at;
     /// the panel's Open button shows only while it is set.</summary>
     public Action<string>? OpenSource
@@ -77,7 +83,7 @@ public sealed class Inspector : IDisposable
         get => _model.Selected;
         set
         {
-            if (value is not null && !InspectorModel.IsWithin(value, Target.Root))
+            if (value is not null && !Target.Root.IsAncestorOrSelfOf(value))
                 throw new ArgumentException(
                     "The node is not in the inspected view.",
                     nameof(value)

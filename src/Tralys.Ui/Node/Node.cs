@@ -79,6 +79,10 @@ public sealed partial class Node : Pooled
     /// placement stays as written.</summary>
     public bool IsLayoutHidden => LayoutHidden;
 
+    /// <summary>Whether the node is a row a virtual list keeps collapsed, bound to no item, to show its next row in; it
+    /// and what it holds show nothing. <see cref="Children"/> still walks it.</summary>
+    public bool IsSpareRow => SpareRow;
+
     /// <summary>A text node's text, all its runs included; a span's or link's own text; an editable text's text as
     /// edited.</summary>
     public ReadOnlySpan<char> Text =>
@@ -138,6 +142,21 @@ public sealed partial class Node : Pooled
 
     internal T HostOf<T>()
         where T : ComponentHost => Host as T ?? throw Faults.Missing(Kind, typeof(T));
+
+    internal Node? Boxed
+    {
+        get
+        {
+            var node = this;
+            while (node.Host is { } host)
+            {
+                if (host.Root is not { } root)
+                    return null;
+                node = root;
+            }
+            return node;
+        }
+    }
 
     internal Node? LayoutParent
     {

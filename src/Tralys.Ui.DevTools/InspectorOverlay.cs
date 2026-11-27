@@ -162,14 +162,13 @@ internal sealed class EnvironmentTag : Component<InspectorProps>
         using (ui.Layout(algorithm: TagPlacement.Instance, state: box?.MarginBox ?? default))
         {
             if (box is not null && environment is { } shown)
-                Tag(ui, model, shown);
+                Tag(ui, shown);
         }
     }
 
     [FramePath]
     static void Tag(
         Ui ui,
-        InspectorModel model,
         in ResolvedEnvironment environment,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -233,7 +232,7 @@ internal sealed class EnvironmentTag : Component<InspectorProps>
             if (environment.Disabled)
                 Row(ui, "Disabled", "true");
             if (environment.Held != InputStates.None)
-                Row(ui, "Held", model.Names(environment.Held));
+                Row(ui, "Held", ui.Format($"{environment.Held}"));
             if (environment.Exiting)
                 Row(ui, "Exiting", "true");
         }

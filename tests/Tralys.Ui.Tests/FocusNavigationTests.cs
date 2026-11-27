@@ -234,31 +234,33 @@ public sealed class FocusNavigationTests
     public async Task With_press_keeping_focus_off_a_clicked_button_lets_it_go_while_a_field_and_a_button_in_an_open_layer_keep_it()
     {
         var typed = new ObservableText("field");
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 10))
+        using var driver = UiDriver.Render(
+            ui =>
             {
-                using (
-                    ui.Box(
-                        width: 20,
-                        height: 20,
-                        onClick: Callback.Of(static () => { }),
-                        id: "button"
-                    )
-                ) { }
-                ui.EditableText(text: typed, width: 80, id: "field");
-                using (ui.Layer(justify: Justify.End, align: Align.End))
-                using (
-                    ui.Box(
-                        width: 20,
-                        height: 20,
-                        onClick: Callback.Of(static () => { }),
-                        id: "inside"
-                    )
-                ) { }
-            }
-        });
-        driver.View.Context.PressKeepsFocus = false;
+                using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 10))
+                {
+                    using (
+                        ui.Box(
+                            width: 20,
+                            height: 20,
+                            onClick: Callback.Of(static () => { }),
+                            id: "button"
+                        )
+                    ) { }
+                    ui.EditableText(text: typed, width: 80, id: "field");
+                    using (ui.Layer(justify: Justify.End, align: Align.End))
+                    using (
+                        ui.Box(
+                            width: 20,
+                            height: 20,
+                            onClick: Callback.Of(static () => { }),
+                            id: "inside"
+                        )
+                    ) { }
+                }
+            },
+            context: c => c.PressKeepsFocus = false
+        );
 
         driver.Click(driver.Get("button"));
         var button = driver.Focused;

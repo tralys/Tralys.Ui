@@ -151,16 +151,3 @@ sealed class BenchFonts : IDisposable
         public override void Dispose() { }
     }
 }
-
-sealed class BenchHost : IViewHost
-{
-    public void SetCursor(Cursor? cursor) { }
-
-    public string? GetClipboardText() => null;
-
-    public void SetClipboardText(ReadOnlySpan<char> text) { }
-
-    public void StartTextInput(TextInputKind kind, Rect area, bool byContact) { }
-
-    public void StopTextInput() { }
-}

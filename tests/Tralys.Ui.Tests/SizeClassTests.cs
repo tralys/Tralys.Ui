@@ -10,7 +10,7 @@ public sealed class SizeClassTests
     {
         using var fonts = UiDriver.Render(static _ => { });
         using var context = new UiContext(fonts.View.Context.Text);
-        using var view = new UiView(context, new NoHost())
+        using var view = new UiView(context, new TestHost())
         {
             Size = new Size(1000, 500),
             SafeInsets = new Thickness(0f, 30f, 0f, 0f),
@@ -137,19 +137,6 @@ public sealed class SizeClassTests
 
     internal static SizeClass Bar(UiDriver driver) =>
         (SizeClass)(driver.Get("bar").Bounds.Width / 10f - 1f);
-
-    sealed class NoHost : IViewHost
-    {
-        public void SetCursor(Cursor? cursor) { }
-
-        public string? GetClipboardText() => null;
-
-        public void SetClipboardText(ReadOnlySpan<char> text) { }
-
-        public void StartTextInput(TextInputKind kind, Rect area, bool byContact) { }
-
-        public void StopTextInput() { }
-    }
 }
 
 public readonly record struct ClassReaderProps

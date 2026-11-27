@@ -6,7 +6,7 @@ namespace Tralys.Ui;
 public sealed partial class UiView
 {
     // A list of its own, with no spans recorded, so the view's list and the spans it patches stay as they were.
-    internal void Trace(Action<object?, string> line)
+    internal void Trace(Action<object?, string, string> line)
     {
         VerifyAccess();
         DrawFrame(

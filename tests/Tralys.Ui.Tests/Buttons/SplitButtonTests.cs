@@ -131,14 +131,16 @@ public sealed class SplitButtonTests
     [Test]
     public async Task Its_parts_round_only_their_outer_corners_around_a_faint_divider_and_never_wear_the_skins_art()
     {
-        using var driver = UiDriver.Render(ui => ui.SplitButton(text: "Sell", id: "split"));
-        driver.View.Context.Skin = new Skin([
-            new(
-                SkinPart.ButtonPrimary,
-                new SkinPartImage(new TestTexture(24, 24), new Thickness(8))
-            ),
-        ]);
-        driver.Settle();
+        using var driver = UiDriver.Render(
+            ui => ui.SplitButton(text: "Sell", id: "split"),
+            context: c =>
+                c.Skin = new Skin([
+                    new(
+                        SkinPart.ButtonPrimary,
+                        new SkinPartImage(new TestTexture(24, 24), new Thickness(8))
+                    ),
+                ])
+        );
         var t = Themes.Dark;
         var r = t.Dimensions(Density.Pointer).Radius(RadiusToken.Md);
         var look = t.Colors(ColorScheme.Primary, ComponentVariant.Filled, ComponentState.Normal);
