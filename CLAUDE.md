@@ -92,6 +92,8 @@ consumer-facing, and relative links break there. This file covers working in the
   `Directory.Build.props`.
 - Each packable project lists its public API in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`; a public
   change that isn't in them fails the build (RS0016/RS0017), and its code fix writes the line.
-- Release: give `CHANGELOG.md` a section for the version and move every `PublicAPI.Unshipped.txt` entry into
-  `PublicAPI.Shipped.txt`, then push `v<version>` from `master`. `release.yml` tests, packs, publishes to nuget.org
-  and cuts the GitHub Release from that section; a `-` in the tag makes a prerelease.
+- Release: give `CHANGELOG.md` a section for the version, move every `PublicAPI.Unshipped.txt` entry into
+  `PublicAPI.Shipped.txt` (a `*REMOVED*` entry deletes the line it names) and each `AnalyzerReleases.Unshipped.md`'s
+  rows into its `AnalyzerReleases.Shipped.md` under `## Release <version>`, then push `v<version>` from `master`.
+  `release.yml` tests, packs, publishes to nuget.org and cuts the GitHub Release from the `CHANGELOG.md` section; a
+  `-` in the tag makes a prerelease.

@@ -163,7 +163,6 @@ internal struct RovingList<T>
         return -1;
     }
 
-    // Insertion sort by tree order: the rows are in order but for the few that moved or mounted since.
     public readonly void Order()
     {
         var items = _items.AsSpan();

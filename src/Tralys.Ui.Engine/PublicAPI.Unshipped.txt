@@ -1,4 +1,6 @@
 #nullable enable
+*REMOVED*Tralys.Ui.FramePathAttribute
+*REMOVED*Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void
 Tralys.Ui.FramePathAttribute (forwarded, contained in Tralys.Ui.Core)
 Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
 *REMOVED*Tralys.Ui.ColdPathAttribute
