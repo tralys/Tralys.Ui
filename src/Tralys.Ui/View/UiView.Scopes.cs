@@ -5,7 +5,7 @@ public sealed partial class UiView
     ValueList<FocusScope> _modalBoxes;
     ValueList<FocusScope> _activeModals;
     ValueList<FocusScope> _entering;
-    ValueList<Held<Node>> _returnAncestors;
+    SharedList<Held<Node>> _returnAncestors;
     FocusReturn _return;
     bool _layersInactive;
 
@@ -230,7 +230,7 @@ public sealed partial class UiView
     void FocusMoved()
     {
         _return = default;
-        _returnAncestors.Clear();
+        _returnAncestors.Release();
         CheckFocusOutside();
     }
 
@@ -312,7 +312,7 @@ public sealed partial class UiView
                 target = Returnable(_returnAncestors[i]);
         }
         _return = default;
-        _returnAncestors.Clear();
+        _returnAncestors.Release();
         return target;
     }
 

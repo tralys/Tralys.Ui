@@ -500,7 +500,7 @@ internal sealed class Builder
 
         for (var i = 0; i < host.PendingHooks.Count; i++)
             host.PendingHooks[i].Item?.Completed(View);
-        host.PendingHooks.Clear();
+        host.PendingHooks.Release();
     }
 
     static ComponentHost? OwnerOf(Node node)

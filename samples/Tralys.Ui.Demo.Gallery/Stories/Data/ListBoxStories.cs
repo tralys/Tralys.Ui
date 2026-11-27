@@ -713,8 +713,10 @@ sealed record GridEntry(string Name, IconGlyph Icon)
 
 /// <summary>Words a filter hides in place: the list keeps every word, and a toggle changes only the rows it
 /// shows.</summary>
-sealed partial class FilteredWords : ObservableObject
+sealed partial class FilteredWords : ObservableObject, IDisposable
 {
+    readonly ObservableListView<string, string> _view;
+
     [ObservableProperty]
     public partial bool ShortOnly { get; set; }
 
@@ -734,9 +736,10 @@ sealed partial class FilteredWords : ObservableObject
             "Eta",
             "Theta",
         ]);
-        Shown = ItemsSource.Matching<string>(
-            words.ToView().Filter(word => !ShortOnly || word.Length <= 4)
-        );
+        _view = words.ToView().Filter(word => !ShortOnly || word.Length <= 4);
+        Shown = ItemsSource.Matching<string>(_view);
         Toggled = Callback<bool>.Of(this, static (model, on) => model.ShortOnly = on);
     }
+
+    public void Dispose() => _view.Dispose();
 }

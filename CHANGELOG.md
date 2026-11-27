@@ -219,6 +219,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rendered again what took it: a `MultiSelect` opened on one of two UI threads could leave its first row unfocused.
 - `UiDriver.Focus` ran focus handlers with no fault sink, so a throwing one escaped the driver instead of reaching
   `OnFault`.
+- A `MultiSelect` whose first row rendered again as its dropdown opened left that row unfocused.
+- A `TreeRows` laid out inside a render made the render follow every row's `IsExpanded`.
+- A virtual list, a component's host, a focus or action scope, a dock's tab strips, a grouped list's folds and the
+  text a picker or field edits kept the storage they grew while they waited in their pools.
 
 ## [0.2.0] - 2026-11-24
 

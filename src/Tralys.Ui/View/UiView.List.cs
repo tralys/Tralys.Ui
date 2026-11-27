@@ -4,6 +4,8 @@ public sealed partial class UiView
 {
     Node? _rowBarrier;
 
+    internal readonly SpareStack<Dictionary<UiKey, Node>> RowKeys = new();
+
     RowsScope Rows(Node list)
     {
         var outer = _rowBarrier;

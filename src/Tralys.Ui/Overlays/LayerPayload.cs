@@ -84,7 +84,7 @@ internal sealed class FocusScope : Pooled
     public UiView? View;
     public LayerPayload? Layer;
     public Held<Node> Opener;
-    public ValueList<Held<Node>> OpenerAncestors;
+    public SharedList<Held<Node>> OpenerAncestors;
     public Held<Node> Deferred;
     public bool Shown;
     public bool Active;
@@ -112,7 +112,7 @@ internal sealed class FocusScope : Pooled
         SnapshotAncestors(opener, ref OpenerAncestors);
     }
 
-    public static void SnapshotAncestors(Node? node, ref ValueList<Held<Node>> into)
+    public static void SnapshotAncestors(Node? node, ref SharedList<Held<Node>> into)
     {
         into.Clear();
         for (var a = node?._parent; a is not null; a = a._parent)
@@ -127,7 +127,7 @@ internal sealed class FocusScope : Pooled
         _node = default;
         View = null;
         Layer = null;
-        OpenerAncestors.Clear();
+        OpenerAncestors.Release();
         Opener = Deferred = default;
         AutoFocusPending = false;
         Shown = Active = EnterPending = false;

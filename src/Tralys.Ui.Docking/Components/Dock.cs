@@ -85,8 +85,6 @@ public sealed class Dock : Component<DockProps>
             new FloatArea(area, manager?.FloatingWindows.Count ?? 0),
             static (m, at, _) => m.KeepFloatsWithin(at.Area)
         );
-        _ = sizing.Value;
-        _ = torn.Value;
 
         using (
             ui.Box(

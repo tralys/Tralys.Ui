@@ -118,7 +118,7 @@ public sealed class Editable : Component<EditableProps>
 [FramePath]
 internal sealed class EditableModel : UiModel<EditableModel.Values>
 {
-    internal readonly ObservableText Draft = new();
+    internal readonly ObservableText Draft = new(pooled: true);
 
     internal Callback Begin => Callback.Of(this, static m => m.Start());
 
@@ -203,6 +203,8 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
             Data.Own.Value = editing;
         Props.OnEditingChange.Invoke(editing);
     }
+
+    protected override void Reset() => Draft.Release();
 
     internal struct Values
     {

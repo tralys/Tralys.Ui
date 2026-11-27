@@ -406,6 +406,17 @@ public sealed partial class UiView
         }
     }
 
+    internal static void CollectChildren(Node parent, ref SharedList<Node> into)
+    {
+        for (var child = parent._first; child is not null; child = child._next)
+        {
+            if (child.IsTransparent)
+                CollectChildren(child, ref into);
+            else if (InLayout(child))
+                into.Add(child);
+        }
+    }
+
     // The parent sets the basis along its own axes, which a quarter turn swaps for the node's.
     static Vector2 PctBasisFor(Node node) => Own(node, node.PctBasis);
 

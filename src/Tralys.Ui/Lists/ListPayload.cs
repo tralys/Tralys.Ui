@@ -24,7 +24,6 @@ internal sealed class ListPayload<TItem>
 {
     const float FirstEstimate = 25f;
 
-    readonly Dictionary<UiKey, Node> _byKey = [];
     UiView? _view;
     Node? _node;
     ComponentHost? _owner;
@@ -36,13 +35,13 @@ internal sealed class ListPayload<TItem>
     bool _selectionStale = true;
 
     WindowState _window = new();
-    ValueList<float> _sizes;
-    ValueList<Node?> _cells;
-    ValueList<float> _nextSizes;
-    ValueList<Node?> _nextCells;
-    ValueList<Node> _loose;
-    ValueList<Node> _spares;
-    ValueList<Node> _rowNodes;
+    SharedList<float> _sizes;
+    SharedList<Node?> _cells;
+    SharedList<float> _nextSizes;
+    SharedList<Node?> _nextCells;
+    SharedList<Node> _loose;
+    SharedList<Node> _spares;
+    SharedList<Node> _rowNodes;
     Node? _kept;
     Node? _empty;
     FocusState _focus;
@@ -546,17 +545,17 @@ internal sealed class ListPayload<TItem>
         var holds = settles && AnchorFor(g, start, viewStart, out anchor, out anchorU);
         anchor = Math.Clamp(anchor, 0, Math.Max(0, g.Lines - 1));
 
-        _byKey.Clear();
+        var byKey = View.RowKeys.Rent();
         for (var i = 0; i < _cells.Count; i++)
         {
             if (_cells[i] is { } row)
-                _byKey.TryAdd(row.Site.Key, row);
+                byKey.TryAdd(row.Site.Key, row);
         }
         for (var i = 0; i < _loose.Count; i++)
-            _byKey.TryAdd(_loose[i].Site.Key, _loose[i]);
+            byKey.TryAdd(_loose[i].Site.Key, _loose[i]);
         _loose.Clear();
         if (_kept is { } kept)
-            _byKey.TryAdd(kept.Site.Key, kept);
+            byKey.TryAdd(kept.Site.Key, kept);
         _kept = null;
 
         _nextSizes.Clear();
@@ -565,7 +564,7 @@ internal sealed class ListPayload<TItem>
         var u = anchorU;
         do
         {
-            u += RealizeLine(ref g, line, append: true) + g.Gap;
+            u += RealizeLine(ref g, byKey, line, append: true) + g.Gap;
             line++;
         } while (u < end && line < g.Lines);
         var nextLast = line - 1;
@@ -574,7 +573,7 @@ internal sealed class ListPayload<TItem>
         u = anchorU;
         while (u > start && line >= 0)
         {
-            u -= RealizeLine(ref g, line, append: false) + g.Gap;
+            u -= RealizeLine(ref g, byKey, line, append: false) + g.Gap;
             line--;
         }
         var nextFirst = line + 1;
@@ -597,9 +596,10 @@ internal sealed class ListPayload<TItem>
         (_cells, _nextCells) = (_nextCells, _cells);
         _window.First = nextFirst;
         _window.StartU = u + startMoved;
-        foreach (var left in _byKey)
+        foreach (var left in byKey)
             _loose.Add(left.Value);
-        _byKey.Clear();
+        byKey.Clear();
+        View.RowKeys.Return(byKey);
 
         if (!settles)
             return;
@@ -612,7 +612,7 @@ internal sealed class ListPayload<TItem>
         ShiftOffset(grown + slide);
     }
 
-    float RealizeLine(ref Geometry g, int line, bool append)
+    float RealizeLine(ref Geometry g, Dictionary<UiKey, Node> byKey, int line, bool append)
     {
         var size = 0f;
         var columns = g.Columns;
@@ -622,7 +622,7 @@ internal sealed class ListPayload<TItem>
             Node? row = null;
             if (index < g.Count)
             {
-                row = Claim(index);
+                row = Claim(byKey, index);
                 size = MathF.Max(size, MeasureRow(ref g, row));
             }
             if (append)
@@ -639,11 +639,11 @@ internal sealed class ListPayload<TItem>
         return size;
     }
 
-    Node Claim(int index)
+    Node Claim(Dictionary<UiKey, Node> byKey, int index)
     {
         var item = _props.Items.ItemAt(index);
         var key = _props.ItemKey(item);
-        _byKey.Remove(key, out var row);
+        byKey.Remove(key, out var row);
         return Show(index, item, key, row);
     }
 
@@ -1653,14 +1653,13 @@ internal sealed class ListPayload<TItem>
         _dependencies.Clear();
         _props = default;
         _selectionStale = true;
-        _sizes.Clear();
-        _cells.Clear();
-        _nextSizes.Clear();
-        _nextCells.Clear();
-        _loose.Clear();
-        _spares.Clear();
-        _rowNodes.Clear();
-        _byKey.Clear();
+        _sizes.Release();
+        _cells.Release();
+        _nextSizes.Release();
+        _nextCells.Release();
+        _loose.Release();
+        _spares.Release();
+        _rowNodes.Release();
         _kept = _empty = null;
         _window = new();
         _focus = default;

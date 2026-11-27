@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Controls;
+using Tralys.Ui.Mvvm;
 using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Tests;
@@ -41,6 +42,18 @@ public sealed class TreeRowsTests
             .That(collapsed)
             .IsEquivalentTo(["Fleet", "Depot", "Crate"], CollectionOrdering.Matching);
         await Assert.That(Names(rows)).IsEquivalentTo(all, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task LayingTheRowsOut_ReadsNoRowTracked_SoARenderThatLaysThemOutDependsOnNone()
+    {
+        var forest = Forest.Fleet();
+        var render = new Render();
+
+        using (Observation.Track(render))
+            forest.Rows();
+
+        await Assert.That(render.Dependencies.Count).IsEqualTo(0);
     }
 
     [Test]
@@ -132,6 +145,15 @@ public sealed class TreeRowsTests
     sealed class Deaf : IItemsSourceListener
     {
         public void OnItemsChanged(IItemsSource source, in ItemsChange change) { }
+    }
+
+    sealed class Render : IChangeObserver
+    {
+        Dependencies _dependencies;
+
+        public ref Dependencies Dependencies => ref _dependencies;
+
+        public void OnChanged(object source, int property) { }
     }
 
     /// <summary>A node of a test tree, holding its children.</summary>

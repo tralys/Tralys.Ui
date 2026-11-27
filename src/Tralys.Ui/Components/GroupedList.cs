@@ -277,7 +277,7 @@ internal sealed class GroupedListModel<TGroup, TItem>
     protected override void Reset()
     {
         Rows.Unbind();
-        OwnFolds.Clear();
+        OwnFolds.Release();
         _one.Id = -1;
         _other.Id = -1;
         _shown = _one;

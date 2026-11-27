@@ -193,6 +193,7 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
         CloseTornOut();
         _groups.Release();
         _tornOut.Release();
+        Strips.Release();
     }
 
     internal void Join(TabGroupEntry entry) => _groups.Add(entry);

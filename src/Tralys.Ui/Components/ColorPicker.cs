@@ -614,7 +614,7 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
 
     static readonly HsvColor Unset = new(60f, 0f, 0f, 255);
 
-    internal readonly ObservableText HexDraft = new();
+    internal readonly ObservableText HexDraft = new(pooled: true);
 
     internal Handler<PointerEvent> SquareDown =>
         Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Square));
@@ -734,6 +734,8 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
         if (color != Props.Value)
             Props.OnValueChange.Invoke(color);
     }
+
+    protected override void Reset() => HexDraft.Release();
 
     internal struct Values
     {

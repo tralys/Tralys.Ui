@@ -1,7 +1,6 @@
 using Tralys.Ui.Components;
 using Tralys.Ui.Docking;
 using Tralys.Ui.Fonts;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Gallery.Stories;
@@ -40,10 +39,7 @@ static class DockStories
         using var fragment = ui.Fragment(file: file, line: line);
         var t = ui.Theme;
         var opened = ui.State(0);
-        var desk = ui.Remember(
-            (opened, layout),
-            static a => Observation.Untracked(a, static a => new Desk(a.opened, a.layout))
-        );
+        var desk = ui.Remember((opened, layout), static a => new Desk(a.opened, a.layout));
         using (ui.Box(direction: Direction.Column, width: 1000f))
         {
             using (ui.Box(align: Align.Center, padding: new Thickness(6f, 4f, 10f, 4f)))

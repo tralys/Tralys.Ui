@@ -124,6 +124,27 @@ public sealed class MultiSelectTests
     }
 
     [Test]
+    public async Task Its_first_row_rendering_again_as_it_opens_still_takes_the_focus()
+    {
+        var pick = new ListPick();
+        using var driver = Render(
+            pick,
+            item: Slot<string>.Of(
+                static (ui, text, _) =>
+                {
+                    var settled = ui.State(false);
+                    ui.Effect(settled, 0, static (s, _, _) => s.Value = true);
+                    ui.Text(text);
+                }
+            )
+        );
+
+        driver.Click(FieldOf(driver));
+
+        await Assert.That(driver.Focused).IsSameReferenceAs(Of(driver, "a"));
+    }
+
+    [Test]
     public async Task A_press_on_a_row_ticks_or_unticks_it_leaving_it_open_and_the_field_shows_the_first_ticked_and_how_many_more()
     {
         var items = Words.Of("Read", "Write", "Review", "Deploy", "Admin");

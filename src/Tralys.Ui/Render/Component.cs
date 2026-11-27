@@ -85,9 +85,9 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
     internal int Renders;
     internal EnvReads EnvReads;
     internal InputStates StateReads;
-    internal ValueList<ProvidedEntry> Provided;
-    internal ValueList<object> UsedKeys;
-    internal ValueList<Held<Hook>> PendingHooks;
+    internal SharedList<ProvidedEntry> Provided;
+    internal SharedList<object> UsedKeys;
+    internal SharedList<Held<Hook>> PendingHooks;
     internal PresenceHook? Presence;
     internal int RenderCount;
     internal long WakeAt = long.MaxValue;
@@ -143,7 +143,7 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
             Provided[i].Withdraw();
         Provided.Clear();
         UsedKeys.Clear();
-        PendingHooks.Clear();
+        PendingHooks.Release();
         Root = null;
         Caller = null;
         Outlet = PreviousOutlet = null;
@@ -160,6 +160,8 @@ internal abstract partial class ComponentHost : Pooled, IChangeObserver
     {
         Node = null;
         View = null;
+        Provided.Release();
+        UsedKeys.Release();
         ReleaseKept();
     }
 }

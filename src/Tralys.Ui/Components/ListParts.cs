@@ -579,6 +579,12 @@ internal sealed class KeySet : ObservableObject, ISelection
         Changed();
     }
 
+    public void Release()
+    {
+        Clear();
+        _keys.TrimExcess();
+    }
+
     public bool SetEquals(KeySet other)
     {
         Observation.Read(this, 0);

@@ -85,6 +85,8 @@ public abstract class TreeRow : ObservableObject
         }
     }
 
+    internal bool PeekExpanded => _isExpanded;
+
     internal ITreeRowsOwner? Owner { get; set; }
 }
 

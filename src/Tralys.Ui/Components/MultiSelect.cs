@@ -77,6 +77,11 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         d.Open = disclosure;
         d.Changes = ui.State(0);
         d.Items.Switch(items, model);
+        if (open != d.WasOpen)
+        {
+            d.WasOpen = open;
+            d.Opening = open;
+        }
         var first = -1;
         var ticked = 0;
         if (p.Value is { } value)
@@ -152,9 +157,8 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
             if (props.ItemDisabled is not { } off || !off(items.ItemAt(i)))
                 d.FirstEnabled = i;
         }
-        var shown = ui.State(false);
-        d.Opening = !shown.Peek;
-        ui.Effect(shown, 0, static (s, _, _) => s.Value = true);
+        if (ui.IsFocusWithin)
+            d.Opening = false;
         var most = PickerParts.MaxDropdownHeight - Overlay.Frame.ListChrome;
         var extent = scroll.Extent.Height;
         var height = MathF.Min(extent > 0f ? extent : items.Count * t.Metrics(p.Size).Height, most);
@@ -335,6 +339,7 @@ internal sealed class MultiSelectModel<TItem>
         public int FirstEnabled;
         public int First;
         public int Ticked;
+        public bool WasOpen;
         public bool Opening;
     }
 }

@@ -12,7 +12,7 @@ namespace Tralys.Ui.Components;
 [FramePath]
 public sealed class TabDragGroup
 {
-    readonly List<TabsModel> _strips = [];
+    SharedList<TabsModel> _strips;
     TabsModel? _hinted;
 
     internal int Count => _strips.Count;
@@ -35,15 +35,25 @@ public sealed class TabDragGroup
 
     internal void Join(TabsModel strip)
     {
-        if (!_strips.Contains(strip))
+        if (_strips.IndexOf(strip) < 0)
             _strips.Add(strip);
     }
 
     internal void Leave(TabsModel strip)
     {
-        _strips.Remove(strip);
+        var at = _strips.IndexOf(strip);
+        if (at >= 0)
+            _strips.RemoveAt(at);
+        if (_strips.Count == 0)
+            _strips.Release();
         if (ReferenceEquals(_hinted, strip))
             _hinted = null;
+    }
+
+    internal void Release()
+    {
+        _strips.Release();
+        _hinted = null;
     }
 
     internal TabsModel? Find(UiView view, Vector2 point, Node? exclude, out int gap)
@@ -52,8 +62,9 @@ public sealed class TabDragGroup
         gap = 0;
         TabsModel? found = null;
         var candidates = 0;
-        foreach (var strip in _strips)
+        for (var i = 0; i < _strips.Count; i++)
         {
+            var strip = _strips[i];
             if (!Covers(strip, view, point, exclude))
                 continue;
             candidates++;
@@ -63,8 +74,9 @@ public sealed class TabDragGroup
         if (candidates > 1 && view.HitTest(point * view.Scale) is { } hit)
         {
             TabsModel? reached = null;
-            foreach (var strip in _strips)
+            for (var i = 0; i < _strips.Count; i++)
             {
+                var strip = _strips[i];
                 if (
                     Covers(strip, view, point, exclude)
                     && Within(hit, strip.Root.Node)
@@ -89,10 +101,10 @@ public sealed class TabDragGroup
 
     TabsModel? Named(UiKey key)
     {
-        foreach (var strip in _strips)
+        for (var i = 0; i < _strips.Count; i++)
         {
-            if (strip.Props.GroupKey == key)
-                return strip;
+            if (_strips[i].Props.GroupKey == key)
+                return _strips[i];
         }
         return null;
     }

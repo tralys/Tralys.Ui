@@ -107,6 +107,15 @@ struct SharedList<T>
         Truncate(_count - 1);
     }
 
+    public T Pop()
+    {
+        var item = this[_count - 1];
+        Truncate(_count - 1);
+        return item;
+    }
+
+    public readonly int IndexOf(T item) => _count == 0 ? -1 : Array.IndexOf(Items, item, 0, _count);
+
     public readonly void Move(int from, int to)
     {
         var items = Items;

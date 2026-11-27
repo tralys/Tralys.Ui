@@ -525,7 +525,7 @@ public sealed class InputEditingTests
         {
             if (shown)
                 ui.Input(text: entry.Text, width: 200);
-            ui.EditCommands(probe: probe);
+            ui.CommandReader(probe: probe);
         });
         driver.CaretAt(0);
         var focused = probe.Can;

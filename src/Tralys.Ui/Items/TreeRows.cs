@@ -223,7 +223,7 @@ public sealed class TreeRows<T>
             row.Depth = step.Depth;
             row.HasChildren = step.HasChildren;
             _rows.Add(row);
-            i = row.IsExpanded ? i + 1 : step.End;
+            i = row.PeekExpanded ? i + 1 : step.End;
         }
 
         Array.Clear(_steps, 0, _stepCount);
@@ -263,7 +263,7 @@ public sealed class TreeRows<T>
             Matched = _filter?.Matches(row) ?? true,
         };
 
-        if (_filter is not null || row.IsExpanded)
+        if (_filter is not null || row.PeekExpanded)
         {
             _steps[index].ChildrenWalked = true;
             WalkChildren(row, index, depth + 1);

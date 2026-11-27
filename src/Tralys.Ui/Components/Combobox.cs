@@ -268,7 +268,7 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
     internal const int Rows = 8;
 
     internal readonly TextMatches<TItem> Shown = new();
-    internal readonly ObservableText Search = new();
+    internal readonly ObservableText Search = new(pooled: true);
 
     internal Callback<UiKey> Select =>
         Callback<UiKey>.Of(this, static (m, key) => m.Pick(key, close: true));
@@ -455,7 +455,11 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
 
     void SetOpen(bool open) => Data.Open?.Set(open);
 
-    protected override void Reset() => Shown.Release();
+    protected override void Reset()
+    {
+        Shown.Release();
+        Search.Release();
+    }
 
     internal struct Values
     {

@@ -264,7 +264,7 @@ internal sealed class CollectionPickerModel<TItem>
         IItemsSourceListener
 {
     internal readonly TextMatches<TItem> Shown = new();
-    internal readonly ObservableText Query = new();
+    internal readonly ObservableText Query = new(pooled: true);
 
     internal static EffectFn<CollectionPickerModel<TItem>, bool> ShutWhenDisabled =>
         static (m, disabled, _) =>
@@ -384,6 +384,7 @@ internal sealed class CollectionPickerModel<TItem>
     {
         Data.Items.Switch(null, this);
         Shown.Release();
+        Query.Release();
     }
 
     internal struct Values

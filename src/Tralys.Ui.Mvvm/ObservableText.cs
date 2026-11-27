@@ -8,6 +8,7 @@ public sealed class ObservableText : IObservable
 {
     const int Content = 0;
 
+    readonly bool _pooled;
     char[] _chars;
     int _length;
     int _version;
@@ -17,6 +18,9 @@ public sealed class ObservableText : IObservable
     ObserverSet _observers;
 
     public ObservableText() => _chars = [];
+
+    internal ObservableText(bool pooled)
+        : this() => _pooled = pooled;
 
     public ObservableText(ReadOnlySpan<char> text)
     {
@@ -96,7 +100,9 @@ public sealed class ObservableText : IObservable
             throw new InvalidOperationException(
                 "An observed ObservableText changes only on its UI thread; post the change there with Dispatcher.Post."
             );
-        if (_chars.Length < text.Length)
+        if (_pooled)
+            SharedArrays<char>.Reserve(ref _chars, text.Length);
+        else if (_chars.Length < text.Length)
             _chars = new char[Math.Max(text.Length, Math.Max(16, _chars.Length * 2))];
         text.CopyTo(_chars);
         _length = text.Length;
@@ -106,5 +112,13 @@ public sealed class ObservableText : IObservable
         _observers.Notify(this, Content, ref held);
         UserCode.Raise(ref held, Changed);
         held.Rethrow();
+    }
+
+    internal void Release()
+    {
+        SharedArrays<char>.Release(ref _chars);
+        _length = 0;
+        _caret = null;
+        _version++;
     }
 }

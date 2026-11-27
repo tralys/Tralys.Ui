@@ -385,7 +385,7 @@ internal sealed class SelectModel<TItem>
 
     internal Slot Face => Slot.Of(this, static (ui, m) => m.RenderFace(ui));
 
-    internal readonly ObservableText Query = new();
+    internal readonly ObservableText Query = new(pooled: true);
     Typeahead _typeahead;
 
     ref readonly SelectProps<TItem> Props => ref Data.Host.Props;
@@ -663,6 +663,7 @@ internal sealed class SelectModel<TItem>
     {
         Data.Items.Switch(null, this);
         Shown.Release();
+        Query.Release();
         _typeahead = default;
     }
 

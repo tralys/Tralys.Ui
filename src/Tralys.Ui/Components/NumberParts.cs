@@ -94,7 +94,7 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
     where T : struct, INumber<T>
     where TProps : struct, IEquatable<TProps>
 {
-    internal readonly ObservableText Draft = new();
+    internal readonly ObservableText Draft = new(pooled: true);
     char[]? _buffer;
     char[]? _synced;
 
@@ -374,6 +374,7 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
     {
         SharedArrays<char>.Release(ref _buffer);
         SharedArrays<char>.Release(ref _synced);
+        Draft.Release();
     }
 
     [FramePath]

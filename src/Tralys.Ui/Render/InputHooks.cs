@@ -108,7 +108,7 @@ internal sealed class ActionScopeState : NodePayload
     public UiView? View;
     public Node? Node;
     public bool Active;
-    public ValueList<ActionHook> Actions;
+    public SharedList<ActionHook> Actions;
 
     [FramePath]
     public void Add(ActionHook hook)
@@ -132,7 +132,7 @@ internal sealed class ActionScopeState : NodePayload
         view.SetScopeActive(this, false);
         for (var i = 0; i < Actions.Count; i++)
             Actions[i].Scope = null;
-        Actions.Clear();
+        Actions.Release();
         View = null;
         Node = null;
         Pool<ActionScopeState>.Return(this);
