@@ -207,8 +207,7 @@ public sealed class DockManager : IObservable
             Content = source.Content,
             IsDirty = source.IsDirty,
         };
-        Register(element);
-        (source as DockSource)?.Bind(element);
+        Add(element, source as DockSource);
         return element;
     }
 
@@ -218,6 +217,11 @@ public sealed class DockManager : IObservable
     public void Register(DockElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
+        Add(element, null);
+    }
+
+    void Add(DockElement element, DockSource? source)
+    {
         if (element.Manager is not null || _elementsById.ContainsKey(element.Id))
             throw new InvalidOperationException(
                 $"An element with ID '{element.Id}' is already registered."
@@ -227,10 +231,13 @@ public sealed class DockManager : IObservable
         element.Manager = this;
         element.Lifecycle = DockLifecycle.Open;
         _registered.Add(element);
-        _elements.Add(element);
+        Hold((_elements, element), static s => s._elements.Add(s.element));
         var edit = new DockEdit(this);
         Unplaced.Place(edit, element);
-        Finish(edit);
+        Finish(edit, drain: false);
+        if (source is not null)
+            Hold((source, element), static s => s.source.Bind(s.element));
+        Drain();
     }
 
     // Kept until each element registers, or the next load or reset forgets them.
@@ -262,10 +269,11 @@ public sealed class DockManager : IObservable
         _elementsById.Remove(element.Id);
         var at = _registered.IndexOf(element);
         _registered.RemoveAt(at);
-        _elements.RemoveAt(at);
+        Hold((_elements, at), static s => s._elements.RemoveAt(s.at));
         element.Manager = null;
         element.Lifecycle = DockLifecycle.Unregistered;
-        (element.Source as DockSource)?.Bind(null);
+        if (element.Source is DockSource source)
+            Hold(source, static s => s.Bind(null));
         Drain();
         return true;
     }
@@ -712,12 +720,15 @@ public sealed class DockManager : IObservable
 
     void Queue(in Pending pending) => _pending.Enqueue(pending);
 
+    void Notify(int bit) =>
+        Hold((Dock: this, Bit: bit), static s => s.Dock._observers.Notify(s.Dock, s.Bit));
+
     // Held to the operation's end, so a throw no sink claims leaves the dock whole and everyone told.
-    void Notify(int bit)
+    void Hold<T>(T state, Action<T> tell)
     {
         try
         {
-            _observers.Notify(this, bit);
+            tell(state);
         }
         catch (Exception fault)
         {

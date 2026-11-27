@@ -442,6 +442,24 @@ public sealed class DockManagerTests
         await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a*]");
     }
 
+    [Test]
+    public async Task With_no_sink_an_elements_subscriber_throwing_leaves_each_registration_whole_then_throws()
+    {
+        var m = new DockManager();
+        var a = m.Add("a");
+        using var failing = m.Elements.Subscribe(
+            static (_, in _) => throw new InvalidOperationException("The subscriber failed.")
+        );
+
+        await Assert.That(() => m.Unregister(a)).Throws<InvalidOperationException>();
+        var unregistered = (a.Manager, a.Lifecycle);
+        await Assert.That(() => m.Register(a)).Throws<InvalidOperationException>();
+
+        await Assert.That(unregistered).IsEqualTo((null, DockLifecycle.Unregistered));
+        await Assert.That(a.Manager).IsSameReferenceAs(m);
+        await Assert.That(m.Elements).IsEquivalentTo([a]);
+    }
+
     sealed class Failing : IChangeObserver
     {
         Dependencies _dependencies;
