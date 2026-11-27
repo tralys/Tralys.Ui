@@ -1,9 +1,10 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed partial class OverlayFrameTests
 {
@@ -85,9 +86,9 @@ public sealed partial class OverlayFrameTests
         await Assert
             .That(Offset(driver, "block"))
             .IsEqualTo(Grown(sizes.Size(ComponentSize.Lg).Inset));
-        await Assert.That(driver.GetText(nameof(ComponentSize.Md))).IsNotNull();
-        await Assert.That(driver.GetText(nameof(ComponentSize.Sm))).IsNotNull();
-        await Assert.That(driver.GetText(nameof(ComponentSize.Lg))).IsNotNull();
+        driver.GetText(nameof(ComponentSize.Md));
+        driver.GetText(nameof(ComponentSize.Sm));
+        driver.GetText(nameof(ComponentSize.Lg));
     }
 
     static Thickness Grown(Thickness padding) =>

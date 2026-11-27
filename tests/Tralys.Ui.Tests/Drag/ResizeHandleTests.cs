@@ -5,13 +5,12 @@ using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 using TUnit.Assertions.Enums;
+using static Tralys.Ui.Tests.Paints;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class ResizeHandleTests
 {
-    static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
     [Test]
     public async Task A_drag_trades_the_width_of_the_column_before_the_handle_with_the_one_after_on_every_move_stopping_at_the_range_and_landing_on_the_drag_step()
     {
@@ -182,7 +181,7 @@ public sealed class ResizeHandleTests
         var midDrag = driver.Get("first").Bounds.Height;
         var shade = Shade(driver);
         var shaded = (shade.ViewBounds, shade.Visual.Background);
-        var hit = driver.View.HitTest(Centre(shade.ViewBounds));
+        var hit = driver.View.HitTest(shade.ViewBounds.Centre());
         mouse.MoveBy(new Vector2(0f, 100f));
         var held = Shade(driver).ViewBounds.Y - top;
         mouse.MoveBy(new Vector2(0f, -100f));
@@ -364,8 +363,6 @@ public sealed class ResizeHandleTests
     static Node? At(UiDriver driver, Node node, float x, float y) =>
         driver.View.HitTest(new Vector2(node.ViewBounds.X + x, node.ViewBounds.Y + y));
 
-    static Vector2 Centre(Rect rect) => new(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f);
-
     static Rect Inset(Rect rect, float right) =>
         new(rect.X, rect.Y, rect.Width - right, rect.Height);
 
@@ -406,94 +403,5 @@ public sealed class ResizeHandleTests
                     key: (int)edge
                 );
             }
-    }
-}
-
-/// <summary>A grid of two columns, or rows, with a <see cref="ResizeHandle"/> between them that sizes the first, or,
-/// on a left or top edge, the second; a third shares what is left with the second.</summary>
-internal sealed class SplitBoard
-{
-    public float Value;
-    public ResizeEdge Edge = ResizeEdge.Right;
-    public bool Preview;
-    public float? Max;
-    public float? Step;
-    public float? DragStep;
-    public float Size = 306f;
-    public bool Third;
-    public bool Next;
-    public ResizeHandleVariant Variant;
-    public int Commits;
-    public readonly List<float> Committed = [];
-    State<float> _state;
-    readonly Callback<float> _change;
-    readonly Callback<float> _commit;
-
-    public SplitBoard()
-    {
-        _change = Callback<float>.Of(
-            this,
-            static (b, v) =>
-            {
-                if (b._state.IsNone)
-                    throw new InvalidOperationException("The board changed before it rendered.");
-                b._state.Value = v;
-            }
-        );
-        _commit = Callback<float>.Of(
-            this,
-            static (b, v) =>
-            {
-                b.Commits++;
-                b.Committed.Add(v);
-            }
-        );
-    }
-
-    [FramePath]
-    public void Render(Ui ui, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        using (ui.Fragment(file: file, line: line))
-        {
-            var state = _state = ui.State(Value);
-            var across = Edge is ResizeEdge.Left or ResizeEdge.Right;
-            var after = Edge is ResizeEdge.Left or ResizeEdge.Top;
-            var sized = Track.Px(state.Value);
-            var tracks =
-                after ? new GridTracks(Track.Fr(1f), Track.Px(6f), sized)
-                : Third ? new GridTracks(sized, Track.Px(6f), Track.Fr(1f), Track.Fr(1f))
-                : new GridTracks(sized, Track.Px(6f), Track.Fr(1f));
-            using (ui.Box(direction: Direction.Column, align: Align.Start))
-            {
-                using (
-                    ui.Grid(
-                        columns: across ? tracks : default,
-                        rows: across ? default : tracks,
-                        width: across ? Size : 400f,
-                        height: across ? 100f : Size
-                    )
-                )
-                {
-                    using (ui.Box(id: "first")) { }
-                    ui.ResizeHandle(
-                        edge: Edge,
-                        value: state.Value,
-                        max: Max,
-                        step: Step,
-                        dragStep: DragStep,
-                        preview: Preview,
-                        variant: Variant,
-                        onValueChange: _change,
-                        onValueCommit: _commit,
-                        id: "handle"
-                    );
-                    using (ui.Box(id: "second")) { }
-                    if (Third)
-                        using (ui.Box(id: "third")) { }
-                }
-                if (Next)
-                    ui.Button(text: "Next", id: "next");
-            }
-        }
     }
 }

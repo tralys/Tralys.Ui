@@ -24,8 +24,8 @@ public sealed class MenuButtonTests
     public async Task A_menu_button_is_one_stop_that_opens_on_a_click_or_down_focusing_its_menu_and_closes_for_good_on_a_press_on_it()
     {
         var opens = new Opens();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
@@ -39,8 +39,9 @@ public sealed class MenuButtonTests
                     );
                     ui.Button(text: "After", id: "after");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var menu = driver.Get("menu");
         driver.Tab();
         driver.Tab();

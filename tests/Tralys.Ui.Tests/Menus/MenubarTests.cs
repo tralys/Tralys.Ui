@@ -23,8 +23,8 @@ public sealed class MenubarTests
     });
 
     static UiDriver Bar(Log log) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
@@ -36,8 +36,9 @@ public sealed class MenubarTests
                     }
                     ui.Button(text: "Below", id: "below");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
     [Test]
     public async Task A_press_toggles_a_headers_dropdown_and_while_one_is_open_the_pointer_switches_to_another_at_once()
@@ -116,13 +117,14 @@ public sealed class MenubarTests
                 ui.MenuItem(text: "Open recent", items: Recent, id: "recent");
             }
         );
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Menubar())
                     ui.MenuItem(text: "View", items: rows, id: "view");
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         var press = driver.Hold(driver.Get("view"));
         press.MoveTo(driver.Get("grid"));
@@ -197,8 +199,8 @@ public sealed class MenubarTests
             ui.MenuItem(text: "Undo", onClick: ui.Command(EditCommand.Undo), id: "undo")
         );
         var file = Slot.Of(static ui => ui.MenuItem(text: "New map", id: "new"));
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 ui.Shortcut(
                     Chord.Of(Key.Z, ModifierKeys.Control),
@@ -214,8 +216,9 @@ public sealed class MenubarTests
                     }
                     ui.Input(text: board.Field, id: "field");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var field = driver.Get("field");
         driver.Click(field);
         driver.Type("map");

@@ -10,16 +10,9 @@ internal static class Menus
 {
     /// <summary>The focusable frame of the <paramref name="level"/>th open menu panel, the menu's own first.</summary>
     public static Node Panel(UiDriver driver, int level = 0) =>
-        RootOf(driver.All<MenuPanel>()[level]);
+        UiDriver.RootOf(driver.All<MenuPanel>()[level]);
 
     public static int Panels(UiDriver driver) => driver.All<MenuPanel>().Count;
-
-    public static Node RootOf(Node component)
-    {
-        foreach (var child in component.Children)
-            return child;
-        throw new InvalidOperationException("The component rendered nothing.");
-    }
 
     public static Callback Logs(Log log, string what) =>
         Callback.Of(log, what, static (l, w) => l.Add(w));

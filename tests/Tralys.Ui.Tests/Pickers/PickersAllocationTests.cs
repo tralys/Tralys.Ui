@@ -1,8 +1,8 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed partial class PickersAllocationTests
 {
@@ -18,21 +18,22 @@ public sealed partial class PickersAllocationTests
     }
 
     static UiDriver Towns(Picked picked) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start))
                     ui.Combobox(
                         items: Towns10k,
-                        itemKey: Components.Tests.Towns.ByName,
-                        itemText: Components.Tests.Towns.Named,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
                         value: picked.Value,
                         onValueChange: picked.OnValueChange,
                         onOpenChange: picked.OnOpenChange,
                         width: 200
                     );
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
     static void FocusText(UiDriver driver) =>
         driver.Focus(Nodes.Find(driver.Get<Combobox<string>>(), NodeKind.EditableText));
@@ -248,8 +249,8 @@ public sealed partial class PickersAllocationTests
             using (ui.Box(align: Align.Start))
                 ui.CollectionPicker(
                     items: Towns10k,
-                    itemKey: Components.Tests.Towns.ByName,
-                    itemText: Components.Tests.Towns.Named,
+                    itemKey: Tests.Towns.ByName,
+                    itemText: Tests.Towns.Named,
                     value: picked.Value,
                     onValueChange: picked.OnValueChange,
                     defaultLayout: ListLayout.Rows,
@@ -281,8 +282,8 @@ public sealed partial class PickersAllocationTests
             using (ui.Box(align: Align.Start))
                 ui.CollectionPicker(
                     items: Towns10k,
-                    itemKey: Components.Tests.Towns.ByName,
-                    itemText: Components.Tests.Towns.Named,
+                    itemKey: Tests.Towns.ByName,
+                    itemText: Tests.Towns.Named,
                     value: picked.Value,
                     onValueChange: picked.OnValueChange,
                     defaultLayout: ListLayout.Rows,
@@ -357,8 +358,8 @@ public sealed partial class PickersAllocationTests
         using var driver = UiDriver.Render(ui =>
             ui.ColorPicker(value: colors.Value, onValueChange: colors.OnValueChange, width: 300)
         );
-        var square = Kids.Of(Kids.Of(Menus.RootOf(driver.Get<ColorPicker>()))[^1])[0];
-        var centre = square.ViewBounds.Center();
+        var square = Kids.Of(Kids.Of(UiDriver.RootOf(driver.Get<ColorPicker>()))[^1])[0];
+        var centre = square.ViewBounds.Centre();
         var radius = 0.4f * MathF.Min(square.ViewBounds.Width, square.ViewBounds.Height);
         var held = driver.Hold(square);
 
@@ -384,7 +385,7 @@ public sealed partial class PickersAllocationTests
         using var driver = UiDriver.Render(ui =>
             ui.ColorPicker(value: colors.Value, onValueChange: colors.OnValueChange, width: 300)
         );
-        var hue = Kids.Of(Kids.Of(Menus.RootOf(driver.Get<ColorPicker>()))[^1])[1];
+        var hue = Kids.Of(Kids.Of(UiDriver.RootOf(driver.Get<ColorPicker>()))[^1])[1];
         var held = driver.Hold(hue);
 
         var bytes = driver.WorstFrameBytes(
@@ -437,13 +438,14 @@ public sealed partial class PickersAllocationTests
     public async Task A_filter_buttons_dot_toggled_every_frame_and_its_icon_clicked_every_8_frames_allocates_nothing()
     {
         var active = new Switches();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(padding: 120, align: Align.Start))
                     ui.FilterButton(content: Body, active: active.A);
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var button = driver.Get<IconButton>();
         var frames = new Counter();
 
@@ -466,17 +468,17 @@ public sealed partial class PickersAllocationTests
     public async Task A_pagination_stepped_forward_and_back_every_few_frames_allocates_nothing()
     {
         var page = new Paging();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.Pagination(
                     value: page.Value,
                     onValueChange: page.Set,
                     total: 95,
                     pageSize: 10,
                     width: 320
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         var buttons = driver.All<IconButton>();
 
         var bytes = driver.WorstFrameBytes(

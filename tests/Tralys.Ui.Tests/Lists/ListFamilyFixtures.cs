@@ -1,7 +1,5 @@
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -90,10 +88,6 @@ internal static class Words
 
 internal static class Rows
 {
-    public static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
-    public static Paint Dark(ComponentColor token) => Themes.Dark.Color(token);
-
     /// <summary>The node a list flags for the row showing <paramref name="text"/>.</summary>
     public static Node Of(UiDriver driver, string text)
     {
@@ -110,6 +104,20 @@ internal static class Rows
 
     public static Node List(UiDriver driver) => Nodes.Find(driver.Root, NodeKind.VirtualList);
 
+    public static List<Node> Realized(Node list)
+    {
+        var rows = new List<Node>();
+        foreach (var row in list.Children)
+        {
+            if (!row.IsSpareRow)
+                rows.Add(row);
+        }
+        return rows;
+    }
+
+    public static List<string?> Ids(Node list) =>
+        [.. Realized(list).Select(static row => row.Host?.Root?.Id)];
+
     /// <summary>The texts the realized rows show, in order, spares left out.</summary>
     public static List<string> Shown(UiDriver driver)
     {
@@ -122,7 +130,7 @@ internal static class Rows
     {
         foreach (var child in node.Children)
         {
-            if (child.SpareRow)
+            if (child.IsSpareRow)
                 continue;
             if (child.Kind == NodeKind.Text)
                 texts.Add(child.Text.ToString());
@@ -180,4 +188,24 @@ internal sealed class Shelf : IItemsSource<string>
         }
         _listeners.Raise(this, ItemsChange.Reset);
     }
+}
+
+/// <summary>A group of a grouped list test, keyed and headed by its name.</summary>
+internal sealed class Crew(string name, IItemsSource<string> members)
+{
+    public Crew(string name, params string[] members)
+        : this(name, Words.Of(members)) { }
+
+    public Crew(string name, ObservableList<string> members)
+        : this(name, ItemsSource.From(members)) { }
+
+    public string Name { get; } = name;
+
+    public IItemsSource<string> People { get; } = members;
+
+    public static readonly KeyOf<Crew> ByName = static crew => crew.Name;
+
+    public static readonly TextOf<Crew> Named = static crew => crew.Name;
+
+    public static readonly Func<Crew, IItemsSource<string>?> Members = static crew => crew.People;
 }

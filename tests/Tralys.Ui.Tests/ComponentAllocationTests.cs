@@ -149,14 +149,7 @@ public sealed class ComponentAllocationTests
         );
         var asked = textures.Asked;
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(textures.Asked).IsEqualTo(asked);

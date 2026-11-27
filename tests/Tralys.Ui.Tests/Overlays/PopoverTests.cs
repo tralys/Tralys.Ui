@@ -1,8 +1,8 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class PopoverTests
 {

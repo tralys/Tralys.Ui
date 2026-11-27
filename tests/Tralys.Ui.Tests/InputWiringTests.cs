@@ -48,11 +48,11 @@ public sealed class InputWiringTests
             }
         });
         var view = driver.View;
-        var to = Centre(driver.Get("target"));
+        var to = driver.CentreOf(driver.Get("target"));
 
         view.PointerDown(
             Pointer.Mouse,
-            Centre(driver.Get("source")),
+            driver.CentreOf(driver.Get("source")),
             MouseButton.Left,
             default,
             default
@@ -113,7 +113,7 @@ public sealed class InputWiringTests
                     using (ui.Box(width: 20, height: 20, focusable: true, id: "outside")) { }
                 }
                 using (
-                    ui.Dialog(
+                    ui.SpecDialog(
                         open: open.A,
                         onOpenChange: Callback<bool>.Of(open, static (s, v) => s.A = v)
                     )
@@ -349,26 +349,20 @@ public sealed class InputWiringTests
 
         view.PointerDown(
             Pointer.Mouse,
-            Centre(driver.Get("source")),
+            driver.CentreOf(driver.Get("source")),
             MouseButton.Left,
             default,
             default
         );
         view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
         driver.Settle();
-        var ghost = Centre(driver.GetText("ghost"));
+        var ghost = driver.GetText("ghost").ViewBounds.Centre();
         view.PointerUp(Pointer.Mouse, to, MouseButton.Left, default, default);
         driver.Settle();
 
         await Assert.That(Vector2.Distance(ghost, to)).IsLessThan(1f);
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
     }
-
-    static Vector2 Centre(Node node) =>
-        new(
-            node.ViewBounds.X + node.ViewBounds.Width / 2,
-            node.ViewBounds.Y + node.ViewBounds.Height / 2
-        );
 }
 
 public readonly record struct CopyProbeProps

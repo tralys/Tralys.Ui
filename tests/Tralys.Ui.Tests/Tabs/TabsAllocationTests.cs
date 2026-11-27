@@ -113,7 +113,7 @@ public sealed class TabsAllocationTests
             moves,
             static (d, m) =>
             {
-                m.Press.MoveBy(m.Tick++ % 2 == 0 ? m.By : -m.By, settle: false);
+                m.Swing();
                 d.Frame();
             }
         );
@@ -138,7 +138,7 @@ public sealed class TabsAllocationTests
             moves,
             static (d, m) =>
             {
-                m.Press.MoveBy(m.Tick++ % 2 == 0 ? m.By : -m.By, settle: false);
+                m.Swing();
                 d.Frame();
             }
         );
@@ -164,7 +164,7 @@ public sealed class TabsAllocationTests
             moves,
             static (d, m) =>
             {
-                m.Press.MoveBy(m.Tick++ % 2 == 0 ? m.By : -m.By, settle: false);
+                m.Swing();
                 d.Frame();
             }
         );
@@ -199,12 +199,5 @@ public sealed class TabsAllocationTests
             for (var i = 0; i < ids.Length; i++)
                 Tabs[i] = driver.Get(ids[i]);
         }
-    }
-
-    sealed class Moves(HeldPointer press, Vector2 by)
-    {
-        public readonly HeldPointer Press = press;
-        public readonly Vector2 By = by;
-        public int Tick;
     }
 }

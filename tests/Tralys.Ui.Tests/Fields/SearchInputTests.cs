@@ -10,9 +10,10 @@ public sealed class SearchInputTests
     public async Task A_search_input_leads_with_a_search_glass_and_shows_its_clear_button_only_while_it_has_text()
     {
         var entry = new Entry();
-        using var driver = UiDriver
-            .Render(ui => ui.SearchInput(text: entry.Text, width: 200))
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.SearchInput(text: entry.Text, width: 200),
+            context: TestIcons.Use
+        );
         var glyph = Nodes.Glyph(driver.Get<SearchInput>());
         var empty = driver.All<InputClear>().Count;
 
@@ -30,21 +31,20 @@ public sealed class SearchInputTests
     public async Task A_small_touch_field_keeps_its_height_while_its_clear_button_shows()
     {
         var entry = new Entry();
-        using var driver = UiDriver
-            .Render(
-                ui =>
-                {
-                    using (ui.Box(align: Align.Start))
-                        ui.SearchInput(
-                            text: entry.Text,
-                            size: ComponentSize.Sm,
-                            width: 200,
-                            id: "search"
-                        );
-                },
-                density: Density.Touch
-            )
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(align: Align.Start))
+                    ui.SearchInput(
+                        text: entry.Text,
+                        size: ComponentSize.Sm,
+                        width: 200,
+                        id: "search"
+                    );
+            },
+            density: Density.Touch,
+            context: TestIcons.Use
+        );
         var empty = driver.Get("search").ViewBounds.Height;
 
         entry.Value = "abc";
@@ -60,8 +60,8 @@ public sealed class SearchInputTests
         var entry = new Entry("abc");
         var log = new List<(string, string)>();
         var go = new Counter();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.SearchInput(
                     text: entry.Text,
                     onSubmit: Fields.Into(log, "search", entry.Text),
@@ -82,9 +82,9 @@ public sealed class SearchInputTests
                             ) { }
                         }
                     )
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         driver.CaretAt(1);
 
         driver.Click(driver.Get("go"));

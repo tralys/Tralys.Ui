@@ -9,7 +9,7 @@ public sealed class NumberPadTests
     [Test]
     public async Task Its_keys_clear_append_step_within_bounds_and_drop_a_digit_reporting_each_and_its_tick_lets_the_focus_go()
     {
-        var owner = new NumberOwner { Max = 500 };
+        var owner = new FieldOwner<double> { Max = 500 };
         using var driver = owner.Render(
             7.0,
             static (ui, o) =>
@@ -22,7 +22,7 @@ public sealed class NumberPadTests
                 ),
             Density.Touch
         );
-        driver.Tap(Numbers.Text(driver));
+        driver.Tap(driver.TextOf());
 
         foreach (
             var key in (NumberPadKeyKind[])
@@ -38,7 +38,7 @@ public sealed class NumberPadTests
                 ]
         )
             driver.Tap(Pads.Key(driver, key));
-        var open = (driver.All<NumberPad>().Count, driver.Focused == Numbers.Text(driver));
+        var open = (driver.All<NumberPad>().Count, driver.Focused == driver.TextOf());
         driver.Tap(Pads.Key(driver, NumberPadKeyKind.Done));
 
         await Assert.That(owner.Reports).IsEquivalentTo([0.0, 4.0, 42.0, 43.0, 4.0, 49.0, 499.0]);
@@ -50,7 +50,7 @@ public sealed class NumberPadTests
     [Test]
     public async Task Digits_append_to_what_the_pad_typed_not_to_a_value_the_app_clamped_and_a_step_stays_within_bounds()
     {
-        var owner = new NumberOwner { Min = 85, Max = 90 };
+        var owner = new FieldOwner<double> { Min = 85, Max = 90 };
         using var driver = owner.Render(
             85.0,
             static (ui, o) =>
@@ -72,7 +72,7 @@ public sealed class NumberPadTests
                 ),
             Density.Touch
         );
-        driver.Tap(Numbers.Text(driver));
+        driver.Tap(driver.TextOf());
 
         driver.Tap(Pads.Key(driver, NumberPadKeyKind.Clear));
         driver.Tap(Pads.Key(driver, NumberPadKeyKind.Digit8));
@@ -87,14 +87,14 @@ public sealed class NumberPadTests
     [Test]
     public async Task A_value_past_a_whole_numbers_range_stays_as_a_step_cannot_move_it()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             1e30,
             static (ui, o) =>
                 ui.NumberInput(value: o.Shown, onValueChange: o.Set, width: 200, id: "field"),
             Density.Touch
         );
-        driver.Tap(Numbers.Text(driver));
+        driver.Tap(driver.TextOf());
 
         driver.Tap(Pads.Key(driver, NumberPadKeyKind.Up));
 
@@ -144,7 +144,7 @@ public sealed class NumberPadTests
     [Test]
     public async Task A_money_fields_pad_scales_an_amount_to_its_bound_and_opens_right_of_the_field()
     {
-        var owner = new MoneyOwner { Max = 10_000 };
+        var owner = new FieldOwner<long> { Max = 10_000 };
         using var driver = owner.Render(
             0,
             static (ui, o) =>
@@ -157,7 +157,7 @@ public sealed class NumberPadTests
                 ),
             Density.Touch
         );
-        driver.Tap(Numbers.Text(driver));
+        driver.Tap(driver.TextOf());
         var keyboard = driver.TextInput;
 
         driver.Tap(Pads.Key(driver, NumberPadKeyKind.Digit5));
@@ -170,26 +170,5 @@ public sealed class NumberPadTests
         await Assert.That(owner.Reports).IsEquivalentTo([5L, 5000L, 10_000L]);
         await Assert.That(driver.All<NumberPad>().Count).IsEqualTo(1);
         await Assert.That(pad.X).IsEqualTo(field.Right);
-    }
-}
-
-internal static class Pads
-{
-    public static Node Key(UiDriver driver, NumberPadKeyKind kind)
-    {
-        foreach (var key in driver.All<NumberPad.Key>())
-        {
-            if (key.Props<NumberPadKeyProps>().Kind == kind)
-                return key;
-        }
-        throw new InvalidOperationException($"No {kind} key.");
-    }
-
-    public static List<NumberPadKeyKind> Shown(UiDriver driver)
-    {
-        var shown = new List<NumberPadKeyKind>();
-        foreach (var key in driver.All<NumberPad.Key>())
-            shown.Add(key.Props<NumberPadKeyProps>().Kind);
-        return shown;
     }
 }

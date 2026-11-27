@@ -1,6 +1,5 @@
 using System.Numerics;
 using Tralys.Ui.Components;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -17,25 +16,20 @@ public sealed class OverlayTests
     [Test]
     public async Task A_layer_that_opens_with_nothing_to_focus_takes_the_focus_once_its_content_has_a_stop()
     {
-        var content = new Readiness();
+        var content = new Switches();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Layer(autoFocus: true))
-                if (content.Ready)
+                if (content.A)
                     using (ui.Box(focusable: true, width: 40, height: 20, id: "stop")) { }
         });
         var before = driver.Focused;
 
-        content.Ready = true;
-        driver.Rerender();
+        content.A = true;
+        driver.Settle();
 
         await Assert.That(before).IsNull();
         await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("stop"));
-    }
-
-    sealed class Readiness
-    {
-        public bool Ready;
     }
 
     [Test]
@@ -102,7 +96,7 @@ public sealed class OverlayTests
                 ) { }
             }
             using (
-                ui.Dialog(
+                ui.SpecDialog(
                     open: open.A,
                     onOpenChange: Callback<bool>.Of(
                         open,
@@ -116,12 +110,12 @@ public sealed class OverlayTests
                 )
             )
             {
-                ui.DialogTitle(text: "Delete 3 files?");
-                using (ui.DialogFooter())
-                    ui.DialogClose(text: "Cancel", id: "cancel");
+                ui.SpecDialogTitle(text: "Delete 3 files?");
+                using (ui.SpecDialogFooter())
+                    ui.SpecDialogClose(text: "Cancel", id: "cancel");
             }
         });
-        var under = Centre(driver.Get("beneath"));
+        var under = driver.CentreOf(driver.Get("beneath"));
 
         driver.Click(driver.Get("open"));
         await Assert.That(driver.View.Layers.Length).IsEqualTo(1);
@@ -146,7 +140,9 @@ public sealed class OverlayTests
         using var driver = UiDriver.Render(ui =>
         {
             var open = ui.State(false);
-            using (ui.Popover(open: open.Value, onOpenChange: open.Setter, content: PopoverBody))
+            using (
+                ui.SpecPopover(open: open.Value, onOpenChange: open.Setter, content: PopoverBody)
+            )
             {
                 using (
                     ui.Box(
@@ -382,7 +378,7 @@ public sealed class OverlayTests
             {
                 using (ui.Box(position: Position.Absolute, left: 100, top: 270))
                 {
-                    using (ui.Popover(open: open.A, content: SizedBody))
+                    using (ui.SpecPopover(open: open.A, content: SizedBody))
                     {
                         using (ui.Box(width: 60, height: 20)) { }
                     }
@@ -396,7 +392,7 @@ public sealed class OverlayTests
                 }
                 using (ui.Box(position: Position.Absolute, right: 0, top: 100))
                 {
-                    using (ui.Menu(open: open.A))
+                    using (ui.SpecMenu(open: open.A))
                     {
                         using (ui.Box(width: 30, height: 20)) { }
                     }
@@ -773,7 +769,7 @@ public sealed class OverlayTests
                 }
             }
         });
-        var under = Centre(driver.Get("beneath"));
+        var under = driver.CentreOf(driver.Get("beneath"));
         driver.Focus(driver.Get("field"));
 
         modal.A = true;
@@ -866,22 +862,4 @@ public sealed class OverlayTests
 
         await Assert.That(heard).IsEquivalentTo(["modal", "page"]);
     }
-
-    static Vector2 Centre(Node node)
-    {
-        var bounds = node.ViewBounds;
-        return new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
-    }
-}
-
-public sealed partial class Switches : ObservableObject
-{
-    [ObservableProperty]
-    public partial bool A { get; set; }
-
-    [ObservableProperty]
-    public partial bool B { get; set; }
-
-    [ObservableProperty]
-    public partial bool C { get; set; }
 }

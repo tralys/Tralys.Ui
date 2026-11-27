@@ -33,13 +33,13 @@ public sealed class ListBoxReorderAllocationTests
         var press = driver.Hold(Of(driver, "a"));
         press.MoveBy(new Vector2(0, 10));
         press.MoveBy(new Vector2(b.X + 10, b.Y + b.Height / 4) - press.Position);
-        var jump = new Jump(press, new Vector2(0, c.Y + c.Height * 3 / 4 - press.Position.Y));
+        var jump = new Moves(press, new Vector2(0, c.Y + c.Height * 3 / 4 - press.Position.Y));
 
         var bytes = driver.WorstFrameBytes(
             jump,
             static (d, j) =>
             {
-                j.Press.MoveBy(j.Tick++ % 2 == 0 ? j.By : -j.By, settle: false);
+                j.Swing();
                 d.Frame();
             }
         );
@@ -94,13 +94,6 @@ public sealed class ListBoxReorderAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(driver.View.DragDropActive).IsFalse();
-    }
-
-    sealed class Jump(HeldPointer press, Vector2 by)
-    {
-        public readonly HeldPointer Press = press;
-        public readonly Vector2 By = by;
-        public int Tick;
     }
 
     sealed class Churn(ObservableList<string> words)

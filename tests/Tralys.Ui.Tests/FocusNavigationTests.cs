@@ -290,7 +290,7 @@ public sealed class FocusNavigationTests
         driver.Click(new Vector2(400, 300));
 
         await Assert.That(driver.Focused).IsNull();
-        await Assert.That(driver.Get("inside")).IsNotNull();
+        driver.Get("inside");
     }
 
     [Test]

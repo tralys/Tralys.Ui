@@ -10,36 +10,6 @@ public sealed class ListTests
 {
     static readonly Size View = new(300, 200);
 
-    static UiDriver Render(
-        ObservableList<Line> lines,
-        ListState state,
-        SelectionMode mode = default,
-        float rowHeight = 0
-    ) =>
-        UiDriver.Render(
-            ui =>
-            {
-                var scroll = ui.ScrollHandle();
-                state.Scroll = scroll;
-                ui.VirtualList(
-                    items: ItemsSource.From(lines),
-                    itemKey: Line.ById,
-                    item: LineSlots.Rows,
-                    rowHeight: rowHeight,
-                    scroll: scroll,
-                    selectionMode: mode,
-                    selection: state.Selection,
-                    onSelectionChange: Callback<SelectionChange>.Of(
-                        state,
-                        static (s, change) => s.Apply(change)
-                    ),
-                    height: 200,
-                    id: "list"
-                );
-            },
-            View
-        );
-
     [Test]
     public async Task A_render_reading_a_row_list_or_an_adapted_collection_renders_again_as_it_changes()
     {
@@ -78,14 +48,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    item: Slot<Line>.Of(
-                        seen,
-                        static (ui, s, line, _) =>
-                        {
-                            s.Add(line.Id);
-                            ui.LineRow(item: line, id: line.Name);
-                        }
-                    ),
+                    item: LineSlots.Seen(seen),
                     height: 200
                 ),
             View
@@ -100,7 +63,7 @@ public sealed class ListTests
     {
         var lines = Line.Many(10_000);
         var seen = new HashSet<int>();
-        var requested = new ListState();
+        var requested = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
             {
@@ -113,14 +76,7 @@ public sealed class ListTests
                 ui.VirtualList(
                     items: ItemsSource.From(lines),
                     itemKey: Line.ById,
-                    item: Slot<Line>.Of(
-                        seen,
-                        static (ui, s, line, _) =>
-                        {
-                            s.Add(line.Id);
-                            ui.LineRow(item: line, id: line.Name);
-                        }
-                    ),
+                    item: LineSlots.Seen(seen),
                     scroll: scroll,
                     height: 200
                 );
@@ -138,8 +94,8 @@ public sealed class ListTests
     public async Task A_recycled_row_is_a_new_identity_with_fresh_state()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var mounts = new Dictionary<Node, long>();
         for (var i = 0; i < 10; i++)
         {
@@ -150,7 +106,6 @@ public sealed class ListTests
         driver.Focus(driver.Get("list"));
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
         scroll.ScrollTo(null, 4400);
@@ -159,7 +114,7 @@ public sealed class ListTests
         var reused = 0;
         for (var i = 220; i < 230; i++)
         {
-            await Assert.That(Texts(driver.Get(lines[i].Name))[1]).IsEqualTo("clicks 0");
+            await Assert.That(Nodes.Texts(driver.Get(lines[i].Name))[1]).IsEqualTo("clicks 0");
             var row = driver.Get<LineRow>(lines[i].Name);
             if (mounts.TryGetValue(row, out var before))
             {
@@ -174,11 +129,10 @@ public sealed class ListTests
     public async Task A_retired_rows_item_notifies_nothing()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
         lines[0].Name = "renamed";
@@ -188,15 +142,15 @@ public sealed class ListTests
         driver.Frame();
 
         await Assert.That(retired).IsEqualTo(0);
-        await Assert.That(driver.GetText("shown")).IsNotNull();
+        driver.GetText("shown");
     }
 
     [Test]
     public async Task Selection_follows_keys_as_items_come_and_move()
     {
         var lines = Line.Many(20);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Single);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
         driver.Click(driver.Get("line 3"));
 
         lines.Insert(0, new Line { Id = 100, Name = "line 100" });
@@ -231,7 +185,7 @@ public sealed class ListTests
                 Height = 30,
             },
         };
-        using var driver = Render(lines, new ListState());
+        using var driver = new ListState(lines).Render();
 
         lines.Move(2, 0);
         driver.Settle();
@@ -241,21 +195,20 @@ public sealed class ListTests
         await Assert.That(driver.Get("line 2").ViewBounds).IsEqualTo(new Rect(0, 0, 300, 30));
         await Assert.That(driver.Get("line 0").ViewBounds).IsEqualTo(new Rect(0, 30, 300, 10));
         await Assert.That(driver.Get("line 1").ViewBounds).IsEqualTo(new Rect(0, 40, 300, 20));
-        await Assert.That(Texts(driver.Get("line 2"))[1]).IsEqualTo("clicks 1");
-        await Assert.That(Texts(driver.Get("line 0"))[1]).IsEqualTo("clicks 1");
+        await Assert.That(Nodes.Texts(driver.Get("line 2"))[1]).IsEqualTo("clicks 1");
+        await Assert.That(Nodes.Texts(driver.Get("line 0"))[1]).IsEqualTo("clicks 1");
     }
 
     [Test]
     public async Task A_focused_row_scrolled_away_stays_until_its_item_goes()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var row = driver.Get("line 1");
         driver.Focus(row);
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
 
@@ -273,11 +226,10 @@ public sealed class ListTests
     public async Task A_focused_row_scrolled_away_goes_as_its_list_is_emptied()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         driver.Focus(driver.Get("line 1"));
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
 
@@ -292,11 +244,10 @@ public sealed class ListTests
     public async Task A_focused_row_scrolled_away_whose_item_is_replaced_hands_focus_to_the_row_now_there()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         driver.Focus(driver.Get("line 1"));
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
 
@@ -320,10 +271,9 @@ public sealed class ListTests
     public async Task A_row_above_the_view_growing_leaves_the_rows_in_view_still()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 400);
         driver.Settle();
         var top = driver.Get("line 20").ViewBounds;
@@ -339,10 +289,9 @@ public sealed class ListTests
     public async Task Items_inserted_above_the_realized_rows_leave_the_rows_in_view_still()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 2000);
         driver.Settle();
 
@@ -360,11 +309,10 @@ public sealed class ListTests
         var lines = Line.Many(1000);
         for (var i = 590; i <= 610; i++)
             lines[i].Height = 80;
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollToIndex(600);
         driver.Settle();
 
@@ -377,8 +325,8 @@ public sealed class ListTests
     public async Task Arrows_and_End_move_the_selection_and_hand_the_focus_on_even_far()
     {
         var lines = Line.Many(1000);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Single);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
         driver.Focus(driver.Get("line 0"));
 
         driver.Press(Key.Down);
@@ -397,7 +345,7 @@ public sealed class ListTests
     public async Task Tab_enters_a_list_once_on_its_selected_row()
     {
         var lines = Line.Many(20);
-        var state = new ListState { Items = ItemsSource.From(lines) };
+        var state = new ListState(lines);
         state.Apply(new SelectionChange(SelectionAction.Replace, 5, 5));
         using var driver = UiDriver.Render(
             ui =>
@@ -433,8 +381,8 @@ public sealed class ListTests
     public async Task Control_toggles_and_shift_ranges_in_multiple_selection()
     {
         var lines = Line.Many(20);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Multiple);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Multiple);
 
         driver.Click(driver.Get("line 2"));
         driver.Click(driver.Get("line 5"), modifiers: ModifierKeys.Control);
@@ -474,7 +422,7 @@ public sealed class ListTests
     public async Task Space_on_a_pressable_in_a_multiple_selection_row_presses_it_and_leaves_the_selection()
     {
         var lines = Line.Many(3);
-        var state = new ListState { Items = ItemsSource.From(lines) };
+        var state = new ListState(lines);
         var log = new Log();
         using var driver = UiDriver.Render(
             ui =>
@@ -499,10 +447,7 @@ public sealed class ListTests
                     ),
                     selectionMode: SelectionMode.Multiple,
                     selection: state.Selection,
-                    onSelectionChange: Callback<SelectionChange>.Of(
-                        state,
-                        static (s, change) => s.Apply(change)
-                    ),
+                    onSelectionChange: state.OnSelectionChange,
                     height: 200
                 ),
             View
@@ -519,7 +464,7 @@ public sealed class ListTests
     public async Task A_press_on_a_pressable_inside_a_row_leaves_the_selection_while_one_beside_it_selects()
     {
         var lines = Line.Many(3);
-        var state = new ListState { Items = ItemsSource.From(lines) };
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
@@ -528,10 +473,7 @@ public sealed class ListTests
                     item: SpaceOnlyRows,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
-                    onSelectionChange: Callback<SelectionChange>.Of(
-                        state,
-                        static (s, change) => s.Apply(change)
-                    ),
+                    onSelectionChange: state.OnSelectionChange,
                     height: 200
                 ),
             View
@@ -566,7 +508,6 @@ public sealed class ListTests
             },
             View
         );
-        driver.Settle();
 
         await Assert.That(driver.Get("grid").ViewBounds.Width).IsEqualTo(3 * 20f + 2 * 4f);
     }
@@ -598,13 +539,13 @@ public sealed class ListTests
     public async Task A_matching_source_builds_no_row_for_what_doesnt_match_and_scrolls_by_source_index()
     {
         var source = new PickSource(200);
-        var state = new ListState();
+        var state = new Seen<ScrollHandle>();
         var seen = new HashSet<int>();
         using var driver = UiDriver.Render(
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Scroll = scroll;
+                state.Value = scroll;
                 ui.VirtualList(
                     items: ItemsSource.Matching<Pick>(source),
                     itemKey: Pick.ById,
@@ -624,8 +565,7 @@ public sealed class ListTests
             View
         );
 
-        var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
+        var scroll = state.Value;
         scroll.ScrollToIndex(150);
         driver.Settle();
 
@@ -670,7 +610,7 @@ public sealed class ListTests
     {
         var lines = Line.Many(1000, height: 100);
         lines[0].Height = 300;
-        var state = new ListState();
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
             {
@@ -748,14 +688,7 @@ public sealed class ListTests
                     ui.VirtualList(
                         items: ItemsSource.From(lines),
                         itemKey: Line.ById,
-                        item: Slot<Line>.Of(
-                            seen,
-                            static (ui, s, line, _) =>
-                            {
-                                s.Add(line.Id);
-                                ui.LineRow(item: line, id: line.Name);
-                            }
-                        )
+                        item: LineSlots.Seen(seen)
                     );
                 }
             },
@@ -880,7 +813,6 @@ public sealed class ListTests
     {
         var lines = Line.Many(200);
         var seen = new HashSet<int>();
-        var faults = new List<Exception>();
         var shown = false;
         using var driver = UiDriver.Render(
             ui =>
@@ -905,8 +837,7 @@ public sealed class ListTests
                     );
                 }
             },
-            View,
-            onFault: faults.Add
+            View
         );
         shown = true;
         driver.Rerender();
@@ -915,7 +846,6 @@ public sealed class ListTests
 
         driver.Frame();
 
-        await Assert.That(faults.Count).IsEqualTo(0);
         await Assert.That(seen.Max()).IsLessThan(20);
         await Assert.That(driver.Stats.Layouts).IsEqualTo(0);
     }
@@ -954,8 +884,8 @@ public sealed class ListTests
     public async Task A_single_selection_reports_no_click_or_space_on_its_selected_row_nor_a_modified_arrow_and_an_arrow_on_the_focused_list_keeps_the_focus_there()
     {
         var lines = Line.Many(20);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Single);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
 
         driver.Click(driver.Get("line 2"));
         driver.Click(driver.Get("line 2"));
@@ -975,7 +905,7 @@ public sealed class ListTests
     public async Task A_horizontal_list_steps_on_left_and_right_and_leaves_up_and_down_alone()
     {
         var lines = Line.Many(10);
-        var state = new ListState { Items = ItemsSource.From(lines) };
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
@@ -990,10 +920,7 @@ public sealed class ListTests
                     horizontal: true,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
-                    onSelectionChange: Callback<SelectionChange>.Of(
-                        state,
-                        static (s, change) => s.Apply(change)
-                    ),
+                    onSelectionChange: state.OnSelectionChange,
                     height: 20
                 ),
             View
@@ -1014,8 +941,8 @@ public sealed class ListTests
     public async Task Page_down_and_up_go_to_the_last_or_first_whole_row_in_view_then_a_page_further()
     {
         var lines = Line.Many(10_000);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Single);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
         driver.Click(driver.Get("line 0"));
         var steps = new List<UiKey?>();
 
@@ -1033,13 +960,12 @@ public sealed class ListTests
     public async Task A_selected_rows_container_recycled_for_another_item_shows_it_unselected_and_the_selection_returns_with_its_item()
     {
         var lines = Line.Many(100);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Single);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
         driver.Click(driver.Get("line 2"));
         driver.Focus(driver.Get("list"));
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 1500);
         driver.Settle();
         var far = Selected(driver.Get("list"));
@@ -1072,9 +998,7 @@ public sealed class ListTests
             var expected = new List<string?>();
             foreach (var line in lines)
                 expected.Add(line.Name);
-            shown.Add(
-                ListAllocationTests.Shown(driver.Get("list")).SequenceEqual(expected) ? "ok" : "off"
-            );
+            shown.Add(Rows.Ids(driver.Get("list")).SequenceEqual(expected) ? "ok" : "off");
         }
 
         lines.Insert(1, new Line { Id = 10, Name = "line 10" });
@@ -1093,8 +1017,8 @@ public sealed class ListTests
     public async Task A_list_refilled_in_a_new_order_keeps_each_staying_items_row_and_the_selection_on_its_item()
     {
         var lines = Line.Many(10);
-        var state = new ListState { Items = ItemsSource.From(lines) };
-        using var driver = Render(lines, state, SelectionMode.Single);
+        var state = new ListState(lines);
+        using var driver = state.Render(SelectionMode.Single);
         driver.Click(driver.Get("line 8"));
         var rows = new Dictionary<string, long>();
         foreach (var line in lines)
@@ -1117,7 +1041,7 @@ public sealed class ListTests
         foreach (var line in lines)
             expected.Add(line.Name);
         await Assert
-            .That(ListAllocationTests.Shown(driver.Get("list")))
+            .That(Rows.Ids(driver.Get("list")))
             .IsEquivalentTo(expected, CollectionOrdering.Matching);
         await Assert.That(moved).IsEqualTo(0);
         await Assert.That(Selected(driver.Get("list"))).IsEquivalentTo(["line 8"]);
@@ -1153,7 +1077,7 @@ public sealed class ListTests
 
         await Assert.That((listening, away)).IsEqualTo((1, 0));
         await Assert
-            .That(string.Join(", ", ListAllocationTests.Shown(driver.Get("list"))))
+            .That(string.Join(", ", Rows.Ids(driver.Get("list"))))
             .IsEqualTo("line 0, line 1");
     }
 
@@ -1189,10 +1113,9 @@ public sealed class ListTests
     public async Task The_extent_counts_rows_never_realized_at_the_estimate_so_items_appended_past_them_grow_it()
     {
         var lines = Line.Many(50);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         var before = scroll.Extent.Height;
 
         for (var i = 50; i < 60; i++)
@@ -1206,7 +1129,7 @@ public sealed class ListTests
     public async Task A_horizontal_list_lays_its_items_in_a_row_and_realizes_only_those_in_reach()
     {
         var lines = Line.Many(100);
-        var state = new ListState();
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
             {
@@ -1232,24 +1155,22 @@ public sealed class ListTests
         );
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(1000, null);
         driver.Settle();
 
         await Assert.That(scroll.Extent.Width).IsEqualTo(10_000f);
         await Assert.That(driver.Get("line 10").ViewBounds).IsEqualTo(new Rect(0, 0, 100, 20));
         await Assert.That(driver.Get("line 11").ViewBounds.X).IsEqualTo(100f);
-        await Assert.That(ListAllocationTests.Shown(driver.Get("list")).Count).IsLessThan(6);
+        await Assert.That(Rows.Ids(driver.Get("list")).Count).IsLessThan(6);
     }
 
     [Test]
     public async Task A_row_in_view_growing_leaves_the_rows_above_it_still()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 2000);
         driver.Settle();
         var top = driver.Get("line 100");
@@ -1269,7 +1190,7 @@ public sealed class ListTests
         for (var i = 50; i < lines.Count; i++)
             lines[i].Height = 60;
         var items = new CountedLines(lines);
-        var state = new ListState();
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
             {
@@ -1287,7 +1208,6 @@ public sealed class ListTests
             View
         );
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 3000);
         driver.Settle();
         var name = InView(driver);
@@ -1337,13 +1257,9 @@ public sealed class ListTests
 
     static string InView(UiDriver driver)
     {
-        foreach (var child in driver.Get("list").Children)
+        foreach (var row in Rows.Realized(driver.Get("list")))
         {
-            if (
-                !child.SpareRow
-                && child.Host?.Root is { Id: { } id } root
-                && root.ViewBounds.Y >= 20f
-            )
+            if (row.Host?.Root is { Id: { } id } root && root.ViewBounds.Y >= 20f)
                 return id;
         }
         throw new InvalidOperationException("No row shows.");
@@ -1351,9 +1267,9 @@ public sealed class ListTests
 
     static int FirstShown(UiDriver driver, ObservableList<Line> lines)
     {
-        foreach (var child in driver.Get("list").Children)
+        foreach (var row in Rows.Realized(driver.Get("list")))
         {
-            if (child.SpareRow || child.Host?.Root?.Id is not { } id)
+            if (row.Host?.Root?.Id is not { } id)
                 continue;
             for (var i = 0; i < lines.Count; i++)
             {
@@ -1368,7 +1284,7 @@ public sealed class ListTests
     public async Task An_item_added_or_replaced_and_scrolled_to_in_the_same_frame_shows_whole()
     {
         var all = Line.Many(10);
-        var allState = new ListState();
+        var allState = new ListState(all);
         using var stack = UiDriver.Render(
             ui =>
             {
@@ -1386,7 +1302,7 @@ public sealed class ListTests
             View
         );
         var lines = Line.Many(100);
-        var state = new ListState();
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
             {
@@ -1404,9 +1320,7 @@ public sealed class ListTests
         );
 
         var allScroll = allState.Scroll;
-        await Assert.That(allScroll.IsNone).IsFalse();
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         all.Add(new Line { Id = 10, Name = "line 10" });
         allScroll.ScrollToIndex(10);
         stack.Settle();
@@ -1424,13 +1338,12 @@ public sealed class ListTests
     public async Task A_focused_row_is_kept_through_a_scroll_while_the_window_is_away_and_one_row_at_a_time()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         driver.Click(driver.Get("line 2"));
         var two = driver.Get("line 2");
 
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         driver.WindowFocus(false);
         scroll.ScrollTo(null, 1000);
         driver.Settle();
@@ -1458,10 +1371,9 @@ public sealed class ListTests
         var lines = Line.Many(1000);
         for (var i = 50; i < lines.Count; i++)
             lines[i].Height = 60;
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 700);
         driver.Settle();
         var row = driver.Get("line 40");
@@ -1484,8 +1396,8 @@ public sealed class ListTests
     public async Task A_focused_rows_item_moved_in_and_out_of_the_realized_run_or_in_a_list_showing_every_row_keeps_the_same_focused_row()
     {
         var lines = Line.Many(200);
-        var state = new ListState();
-        using var driver = Render(lines, state);
+        var state = new ListState(lines);
+        using var driver = state.Render();
         driver.Click(driver.Get("line 2"));
         var row = driver.Get("line 2");
         var followed = new List<bool>();
@@ -1518,17 +1430,6 @@ public sealed class ListTests
         await Assert.That(stacked.ViewBounds.Y).IsEqualTo(y + 20f);
     }
 
-    static List<string> Texts(Node node)
-    {
-        var texts = new List<string>();
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.Text)
-                texts.Add(child.Text.ToString());
-        }
-        return texts;
-    }
-
     static List<string> Selected(Node list)
     {
         var names = new List<string>();
@@ -1554,22 +1455,6 @@ internal sealed class Everything : ISelection
     public bool Contains(UiKey key) => true;
 
     public int Version => 0;
-}
-
-internal sealed class ListState
-{
-    public ScrollHandle Scroll;
-    public IItemsSource<Line>? Items;
-    public readonly SelectionSet Selection = new();
-    public int Reports;
-
-    public void Apply(in SelectionChange change)
-    {
-        Reports++;
-        if (Items is not { } items)
-            throw new InvalidOperationException("A list that selects needs its items.");
-        Selection.Apply(change, items, Line.ById);
-    }
 }
 
 internal sealed class Pick(int id)
@@ -1608,12 +1493,12 @@ internal sealed class CountedLines(ObservableList<Line> lines)
     : IItemsSource<Line>,
         IItemsSourceListener
 {
-    readonly List<IItemsSourceListener> _listeners = [];
     readonly IItemsSource<Line> _lines = ItemsSource.From(lines);
+    ItemsSourceListeners _listeners;
 
     public ObservableList<Line> Lines { get; } = lines;
 
-    public int Listeners => _listeners.Count;
+    public int Listeners { get; private set; }
 
     public int Count => Lines.Count;
 
@@ -1625,7 +1510,7 @@ internal sealed class CountedLines(ObservableList<Line> lines)
 
     public void AddListener(IItemsSourceListener listener)
     {
-        if (_listeners.Count == 0)
+        if (Listeners++ == 0)
             _lines.AddListener(this);
         _listeners.Add(listener);
     }
@@ -1633,21 +1518,14 @@ internal sealed class CountedLines(ObservableList<Line> lines)
     public void RemoveListener(IItemsSourceListener listener)
     {
         _listeners.Remove(listener);
-        if (_listeners.Count == 0)
+        if (--Listeners == 0)
             _lines.RemoveListener(this);
     }
 
-    public void Reset()
-    {
-        for (var i = 0; i < _listeners.Count; i++)
-            _listeners[i].OnItemsChanged(this, ItemsChange.Reset);
-    }
+    public void Reset() => _listeners.Raise(this, ItemsChange.Reset);
 
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change)
-    {
-        for (var i = 0; i < _listeners.Count; i++)
-            _listeners[i].OnItemsChanged(this, change);
-    }
+    public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
+        _listeners.Raise(this, change);
 }
 
 public readonly record struct SourceCountProps

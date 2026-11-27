@@ -14,31 +14,26 @@ public sealed class NumberInputTests
     [Test]
     public async Task Each_edit_reports_the_number_it_reads_grouped_as_typed_and_half_typed_text_stands_until_it_settles()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             5.0,
             static (ui, o) =>
                 ui.NumberInput(value: o.Shown, onValueChange: o.Set, width: 200, id: "field")
         );
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-
-        driver.Type("-");
-        var minus = (owner.Reports.Count, Numbers.Shown(driver));
+        driver.Retype("-");
+        var minus = (owner.Reports.Count, driver.Shown());
         driver.Press(Key.BackSpace);
         var typed = new List<string>();
         foreach (var digit in (string[])["1", "2", "3", "4", "5"])
         {
             driver.Type(digit);
-            typed.Add(Numbers.Shown(driver));
+            typed.Add(driver.Shown());
         }
         driver.Type("x");
-        var halfTyped = (owner.Reports.Count, Numbers.Shown(driver));
+        var halfTyped = (owner.Reports.Count, driver.Shown());
         driver.Tab();
-        var putBack = Numbers.Shown(driver);
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type("999");
+        var putBack = driver.Shown();
+        driver.Retype("999");
         driver.Press(Key.Home);
         driver.Press(Key.Right);
         driver.Type("1");
@@ -50,14 +45,14 @@ public sealed class NumberInputTests
         await Assert.That(typed).IsEquivalentTo(["1", "12", "123", Grouped(1234), Grouped(12345)]);
         await Assert.That(halfTyped).IsEqualTo((6, Grouped(12345) + "x"));
         await Assert.That(putBack).IsEqualTo(Grouped(12345));
-        await Assert.That(Numbers.Shown(driver)).IsEqualTo(Grouped(9199));
-        await Assert.That(Numbers.Caret(driver)).IsEqualTo(Grouped(9199).Length - 2);
+        await Assert.That(driver.Shown()).IsEqualTo(Grouped(9199));
+        await Assert.That(driver.Selection().Caret).IsEqualTo(Grouped(9199).Length - 2);
     }
 
     [Test]
     public async Task A_capped_field_refuses_a_digit_past_its_length_and_counts_what_it_holds()
     {
-        var owner = new NumberOwner { Format = "0" };
+        var owner = new FieldOwner<double> { Format = "0" };
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -70,18 +65,18 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
 
         driver.Type("12345");
 
-        await Assert.That((owner.Shown, Numbers.Shown(driver))).IsEqualTo((1234.0, "1234"));
-        await Assert.That(driver.GetText("4/4")).IsNotNull();
+        await Assert.That((owner.Shown, driver.Shown())).IsEqualTo((1234.0, "1234"));
+        driver.GetText("4/4");
     }
 
     [Test]
     public async Task It_commits_the_value_it_settles_to_once_as_the_focus_leaves_and_nothing_for_a_visit_without_a_change()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         var commits = new List<double>();
         using var driver = owner.Render(
             5.0,
@@ -94,13 +89,10 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-
-        driver.Type("42");
+        driver.Retype("42");
         var typing = commits.Count;
         driver.Focus(driver.Get("after"));
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
         driver.Focus(driver.Get("after"));
 
         await Assert.That(typing).IsEqualTo(0);
@@ -110,7 +102,7 @@ public sealed class NumberInputTests
     [Test]
     public async Task A_decimal_or_formatted_number_reported_as_typed_stands_as_typed_until_it_settles()
     {
-        var owner = new NumberOwner { Mode = NumberMode.Decimal };
+        var owner = new FieldOwner<double> { Mode = NumberMode.Decimal };
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -124,15 +116,15 @@ public sealed class NumberInputTests
                 )
         );
         var typed = 1.5.ToString(Culture);
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
 
         driver.Type(typed);
-        var standing = Numbers.Shown(driver);
+        var standing = driver.Shown();
         driver.Tab();
 
         await Assert.That(owner.Reports).IsEquivalentTo([1.5]);
         await Assert.That(standing).IsEqualTo(typed);
-        await Assert.That(Numbers.Shown(driver)).IsEqualTo(1.5.ToString("N2", Culture));
+        await Assert.That(driver.Shown()).IsEqualTo(1.5.ToString("N2", Culture));
     }
 
     [Test]
@@ -140,7 +132,7 @@ public sealed class NumberInputTests
     {
         static double? Read(string? format, NumberMode mode, string typed, double start = 0.0)
         {
-            var owner = new NumberOwner { Format = format, Mode = mode };
+            var owner = new FieldOwner<double> { Format = format, Mode = mode };
             using var driver = owner.Render(
                 start,
                 static (ui, o) =>
@@ -153,10 +145,7 @@ public sealed class NumberInputTests
                         id: "field"
                     )
             );
-            driver.Focus(Numbers.Text(driver));
-            driver.Press(Key.A, ModifierKeys.Control);
-            driver.Type(typed);
-            driver.Tab();
+            driver.Retype(typed, Key.Tab);
             return owner.Reports.Count == 0 ? null : owner.Reports[^1];
         }
 
@@ -178,7 +167,7 @@ public sealed class NumberInputTests
     [Test]
     public async Task It_settles_into_its_range_and_kind_as_the_focus_leaves_or_on_enter_which_hands_on_the_settled_value()
     {
-        var owner = new NumberOwner { Max = 100 };
+        var owner = new FieldOwner<double> { Max = 100 };
         using var driver = owner.Render(
             12.7,
             static (ui, o) =>
@@ -191,30 +180,24 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
         driver.Tab();
         var truncated = owner.Value.Peek;
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type("500");
-        driver.Tab();
-        var left = Numbers.Shown(driver);
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type("250");
-        driver.Press(Key.Enter);
+        driver.Retype("500", Key.Tab);
+        var left = driver.Shown();
+        driver.Retype("250", Key.Enter);
 
         await Assert.That(truncated).IsEqualTo(12.0);
         await Assert.That(owner.Reports).IsEquivalentTo([12.0, 500.0, 100.0, 250.0, 100.0]);
         await Assert.That(left).IsEqualTo("100");
         await Assert.That(owner.Submits).IsEquivalentTo([100.0]);
-        await Assert.That(Numbers.Shown(driver)).IsEqualTo("100");
+        await Assert.That(driver.Shown()).IsEqualTo("100");
     }
 
     [Test]
     public async Task An_integer_field_with_fractional_bounds_settles_to_the_whole_numbers_inside_them()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             5.0,
             static (ui, o) =>
@@ -227,15 +210,9 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type("0");
-        driver.Tab();
+        driver.Retype("0", Key.Tab);
         var low = owner.Value.Peek;
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type("9");
-        driver.Tab();
+        driver.Retype("9", Key.Tab);
 
         await Assert.That((low, owner.Value.Peek)).IsEqualTo((1.0, 7.0));
     }
@@ -243,7 +220,7 @@ public sealed class NumberInputTests
     [Test]
     public async Task A_minimum_past_the_maximum_wins_and_a_decimal_field_settles_to_its_places()
     {
-        var past = new NumberOwner();
+        var past = new FieldOwner<double>();
         using (
             var driver = past.Render(
                 0.0,
@@ -259,11 +236,11 @@ public sealed class NumberInputTests
             )
         )
         {
-            driver.Focus(Numbers.Text(driver));
+            driver.Focus(driver.TextOf());
             driver.Type("5");
             driver.Tab();
         }
-        var places = new NumberOwner();
+        var places = new FieldOwner<double>();
         using var decimals = places.Render(
             0.0,
             static (ui, o) =>
@@ -276,20 +253,20 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        var empty = Numbers.Shown(decimals);
-        decimals.Focus(Numbers.Text(decimals));
+        var empty = decimals.Shown();
+        decimals.Focus(decimals.TextOf());
         decimals.Type(1.5.ToString(Culture));
         decimals.Tab();
 
         await Assert.That(past.Reports).IsEquivalentTo([5.0, 1.0]);
         await Assert.That(empty).IsEqualTo("");
-        await Assert.That(Numbers.Shown(decimals)).IsEqualTo(1.5.ToString("N3", Culture));
+        await Assert.That(decimals.Shown()).IsEqualTo(1.5.ToString("N3", Culture));
     }
 
     [Test]
     public async Task Up_and_down_step_from_the_typed_number_tenfold_with_shift_within_its_range_but_not_with_ctrl_or_read_only()
     {
-        var owner = new NumberOwner { Max = 25 };
+        var owner = new FieldOwner<double> { Max = 25 };
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -302,7 +279,7 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
 
         driver.Press(Key.Up);
         for (var i = 0; i < 3; i++)
@@ -312,7 +289,7 @@ public sealed class NumberInputTests
         driver.Press(Key.A, ModifierKeys.Control);
         driver.Type("12");
         driver.Press(Key.Up);
-        var shown = Numbers.Shown(driver);
+        var shown = driver.Shown();
         owner.ReadOnly = true;
         driver.Rerender();
         var taken = driver.KeyDown(Key.Up);
@@ -326,7 +303,7 @@ public sealed class NumberInputTests
     [Test]
     public async Task Its_steppers_step_tenfold_with_shift_disable_at_its_bounds_and_leave_a_read_only_field_alone()
     {
-        var owner = new NumberOwner { Max = 12 };
+        var owner = new FieldOwner<double> { Max = 12 };
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -368,8 +345,8 @@ public sealed class NumberInputTests
             ui.NumberInput(value: 1e120, width: 200, id: "field")
         );
 
-        await Assert.That(Numbers.Shown(driver)).IsEqualTo(1e120.ToString("N0", Culture));
-        await Assert.That(Numbers.Shown(driver).Length).IsGreaterThan(128);
+        await Assert.That(driver.Shown()).IsEqualTo(1e120.ToString("N0", Culture));
+        await Assert.That(driver.Shown().Length).IsGreaterThan(128);
     }
 
     [Test]
@@ -382,7 +359,7 @@ public sealed class NumberInputTests
             bool readOnly = false
         )
         {
-            var owner = new NumberOwner
+            var owner = new FieldOwner<double>
             {
                 Mode = mode,
                 Min = min,
@@ -402,7 +379,7 @@ public sealed class NumberInputTests
                     ),
                 density
             );
-            driver.Tap(Numbers.Text(driver));
+            driver.Tap(driver.TextOf());
             return (driver.TextInput?.Kind, driver.All<NumberPad>().Count);
         }
 
@@ -421,74 +398,5 @@ public sealed class NumberInputTests
         await Assert
             .That(Focused(Density.Touch, NumberMode.Integer, readOnly: true))
             .IsEqualTo(((TextInputKind?)null, 0));
-    }
-}
-
-internal sealed class NumberOwner
-{
-    public State<double> Value;
-
-    public readonly List<double> Reports = [];
-    public readonly List<double> Submits = [];
-    public NumberMode Mode;
-    public string? Format;
-    public double Min;
-    public double? Max;
-    public bool ReadOnly;
-
-    public double Shown => Value.Value;
-
-    public Callback<double> Set =>
-        Callback<double>.Of(
-            this,
-            static (o, v) =>
-            {
-                o.Reports.Add(v);
-                o.Value.Value = v;
-            }
-        );
-
-    public Callback<double> Submit => Callback<double>.Of(this, static (o, v) => o.Submits.Add(v));
-
-    public UiDriver Render(
-        double start,
-        Action<Ui, NumberOwner> field,
-        Density density = default,
-        float width = 0f
-    ) =>
-        UiDriver.Render(
-            ui =>
-            {
-                Value = ui.State(start);
-                using (
-                    ui.Box(
-                        direction: Direction.Column,
-                        align: width > 0f ? Align.Stretch : Align.Start,
-                        gap: 8,
-                        width: width > 0f ? width : Length.Auto
-                    )
-                )
-                {
-                    field(ui, this);
-                    using (ui.Box(width: 40, height: 20, focusable: true, id: "after")) { }
-                }
-            },
-            density: density
-        );
-}
-
-internal static class Numbers
-{
-    public static Node Text(UiDriver driver, string id = "field") =>
-        Nodes.Find(driver.Get(id), NodeKind.EditableText);
-
-    public static string Shown(UiDriver driver, string id = "field") =>
-        Text(driver, id).Text.ToString();
-
-    public static int Caret(UiDriver driver, string id = "field")
-    {
-        if (Text(driver, id).Payload is not EditorPayload editor)
-            throw new InvalidOperationException("The field holds no editor.");
-        return editor.Selection.Caret;
     }
 }

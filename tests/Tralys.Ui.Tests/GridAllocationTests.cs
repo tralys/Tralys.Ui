@@ -29,14 +29,7 @@ public sealed class GridAllocationTests
             }
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -75,14 +68,7 @@ public sealed class GridAllocationTests
             }
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(driver.Get("star").Bounds.Height).IsEqualTo(60f + model.Count % 7);
@@ -109,14 +95,7 @@ public sealed class GridAllocationTests
             }
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(driver.Get("bounded").Bounds.Width).IsEqualTo(80f + model.Count % 7);

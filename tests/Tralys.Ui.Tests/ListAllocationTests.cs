@@ -79,7 +79,7 @@ public sealed class ListAllocationTests
     public async Task Arrows_moving_a_lists_selection_and_focus_allocate_nothing()
     {
         var lines = Line.Many(10_000);
-        var state = new ListState { Items = ItemsSource.From(lines) };
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
@@ -88,10 +88,7 @@ public sealed class ListAllocationTests
                     item: LineSlots.Rows,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
-                    onSelectionChange: Callback<SelectionChange>.Of(
-                        state,
-                        static (s, change) => s.Apply(change)
-                    ),
+                    onSelectionChange: state.OnSelectionChange,
                     height: 400
                 ),
             new Size(300, 400)
@@ -113,7 +110,7 @@ public sealed class ListAllocationTests
         var lines = Line.Many(1000);
         for (var i = 20; i < lines.Count; i++)
             lines[i].Height = 60;
-        var state = new ListState { Items = ItemsSource.From(lines) };
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(
@@ -122,10 +119,7 @@ public sealed class ListAllocationTests
                     item: LineSlots.Rows,
                     selectionMode: SelectionMode.Single,
                     selection: state.Selection,
-                    onSelectionChange: Callback<SelectionChange>.Of(
-                        state,
-                        static (s, change) => s.Apply(change)
-                    ),
+                    onSelectionChange: state.OnSelectionChange,
                     height: 200
                 ),
             new Size(300, 200)
@@ -176,14 +170,7 @@ public sealed class ListAllocationTests
             new Size(300, 200)
         );
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -277,10 +264,10 @@ public sealed class ListAllocationTests
             names.Add(line.Name);
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert
-            .That(Shown(driver.Get("virtual")))
+            .That(Rows.Ids(driver.Get("virtual")))
             .IsEquivalentTo(names, CollectionOrdering.Matching);
         await Assert
-            .That(Shown(driver.Get("all")))
+            .That(Rows.Ids(driver.Get("all")))
             .IsEquivalentTo(names, CollectionOrdering.Matching);
     }
 
@@ -288,7 +275,7 @@ public sealed class ListAllocationTests
     public async Task A_focused_rows_item_replaced_then_removed_every_frame_hands_the_focus_to_the_new_row_then_the_list_and_allocates_nothing()
     {
         var lines = Line.Many(20);
-        using var driver = Render(lines, new ListState(), new Size(200, 300));
+        using var driver = new ListState(lines).Render(size: new Size(200, 300));
         var fourth = driver.Get("line 3").ViewBounds;
         var hops = new Handoffs(
             lines,
@@ -312,23 +299,21 @@ public sealed class ListAllocationTests
                 d.Frame();
                 if (d.Focused != h.List)
                     h.Missed++;
-                h.Steps++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That((hops.Steps > 0, hops.Missed)).IsEqualTo((true, 0));
+        await Assert.That(hops.Missed).IsEqualTo(0);
     }
 
     [Test]
     public async Task A_focused_row_scrolled_away_whose_item_is_replaced_every_frame_hands_the_focus_on_and_allocates_nothing()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state, new Size(200, 300));
+        var state = new ListState(lines);
+        using var driver = state.Render(size: new Size(200, 300));
         driver.Focus(driver.Get("line 1"));
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 4000);
         driver.Settle();
         var kept = new Replacements(lines, new LinePool(64, 5000));
@@ -341,22 +326,20 @@ public sealed class ListAllocationTests
                 d.Frame();
                 if (d.Focused?.Id != k.Lines[1].Name || d.Focused.ViewBounds.Bottom > 0f)
                     k.Missed++;
-                k.Steps++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That((kept.Steps > 0, kept.Missed)).IsEqualTo((true, 0));
+        await Assert.That(kept.Missed).IsEqualTo(0);
     }
 
     [Test]
     public async Task A_row_above_the_view_growing_and_shrinking_every_frame_holds_the_rows_in_view_still_and_allocates_nothing()
     {
         var lines = Line.Many(1000);
-        var state = new ListState();
-        using var driver = Render(lines, state, new Size(300, 200));
+        var state = new ListState(lines);
+        using var driver = state.Render(size: new Size(300, 200));
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollTo(null, 2000);
         driver.Settle();
         var above = driver.Get("line 98").ViewBounds.Bottom;
@@ -396,10 +379,9 @@ public sealed class ListAllocationTests
         var lines = new ObservableList<Line>(65);
         for (var i = 0; i < 64; i++)
             lines.Add(pool.Next());
-        var state = new ListState();
-        using var driver = Render(lines, state, new Size(300, 244));
+        var state = new ListState(lines);
+        using var driver = state.Render(size: new Size(300, 244));
         var scroll = state.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         scroll.ScrollToEnd();
         driver.Settle();
         var ring = new Ring(lines, pool, driver.Get("list"), scroll);
@@ -416,7 +398,7 @@ public sealed class ListAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That((ring.Checks > 0, ring.Off)).IsEqualTo((true, 0));
+        await Assert.That(ring.Off).IsEqualTo(0);
         await Assert.That(ring.Census.Built).IsLessThan(32);
     }
 
@@ -466,35 +448,6 @@ public sealed class ListAllocationTests
         }
     );
 
-    static UiDriver Render(ObservableList<Line> lines, ListState state, Size size) =>
-        UiDriver.Render(
-            ui =>
-            {
-                var scroll = ui.ScrollHandle();
-                state.Scroll = scroll;
-                ui.VirtualList(
-                    items: ItemsSource.From(lines),
-                    itemKey: Line.ById,
-                    item: LineSlots.Rows,
-                    scroll: scroll,
-                    height: size.Height,
-                    id: "list"
-                );
-            },
-            size
-        );
-
-    internal static List<string?> Shown(Node list)
-    {
-        var ids = new List<string?>();
-        foreach (var row in list.Children)
-        {
-            if (!row.SpareRow)
-                ids.Add(row.Host?.Root?.Id);
-        }
-        return ids;
-    }
-
     sealed class LinePool
     {
         readonly Line[] _lines;
@@ -538,7 +491,7 @@ public sealed class ListAllocationTests
             foreach (var row in list.Children)
             {
                 _built.Add(row);
-                if (row.SpareRow)
+                if (row.IsSpareRow)
                     continue;
                 realized++;
                 last = row;
@@ -554,7 +507,6 @@ public sealed class ListAllocationTests
         public readonly LinePool Pool = pool;
         public readonly Node List = list;
         public readonly Vector2 Fourth = fourth;
-        public int Steps;
         public int Missed;
     }
 
@@ -562,7 +514,6 @@ public sealed class ListAllocationTests
     {
         public readonly ObservableList<Line> Lines = lines;
         public readonly LinePool Pool = pool;
-        public int Steps;
         public int Missed;
     }
 
@@ -581,12 +532,10 @@ public sealed class ListAllocationTests
         public readonly ObservableList<Line> Lines = lines;
         public readonly LinePool Pool = pool;
         public readonly Census Census = new();
-        public int Checks;
         public int Off;
 
         public void Check()
         {
-            Checks++;
             var end = scroll.Extent.Height - scroll.Viewport.Height;
             var newest = Census.Take(list)?.Host?.Root;
             if (

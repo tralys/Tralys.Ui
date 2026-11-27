@@ -1,15 +1,15 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class ComboboxTests
 {
     static UiDriver Render(Picked picked, IItemsSource<string>? items = null) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start, gap: 8))
                 {
@@ -24,8 +24,9 @@ public sealed class ComboboxTests
                     );
                     using (ui.Box(width: 40, height: 20, focusable: true, id: "after")) { }
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
     static Node Text(UiDriver driver) =>
         Nodes.Find(driver.Get<Combobox<string>>(), NodeKind.EditableText);
@@ -41,7 +42,9 @@ public sealed class ComboboxTests
             .Single(n => n.Props<ComboboxItemProps>().Text.ToString() == text);
 
     static Paint Fill(Node item) =>
-        Menus.RootOf(Menus.RootOf(Menus.RootOf(Menus.RootOf(item)))).Visual.Background;
+        UiDriver
+            .RootOf(item.Single(static n => n.Component == typeof(ListBox.Row)))
+            .Visual.Background;
 
     [Test]
     public async Task Typing_filters_the_rows_and_enter_picks_the_lit_one_then_the_popup_fades_out()
@@ -304,7 +307,7 @@ public sealed class ComboboxTests
         driver.Press(Key.Down);
 
         var field = driver.RootOf<Combobox<string>>().ViewBounds;
-        var first = Menus.RootOf(Row(driver, "Apple")).ViewBounds;
+        var first = UiDriver.RootOf(Row(driver, "Apple")).ViewBounds;
         driver.Click(Row(driver, "Cherry"));
 
         await Assert.That(first.X - field.X).IsBetween(0f, 16f);

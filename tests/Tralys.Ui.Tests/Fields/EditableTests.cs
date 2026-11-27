@@ -2,13 +2,12 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class EditableTests
 {
-    static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
     static UiDriver Render(
         Entry entry,
         bool disabled = false,
@@ -169,7 +168,7 @@ public sealed class EditableTests
         driver.Type("#3399ff");
         driver.Press(Key.Enter);
 
-        await Assert.That(driver.GetText("#3399FF")).IsNotNull();
+        driver.GetText("#3399FF");
     }
 
     [Test]

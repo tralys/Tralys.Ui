@@ -3,6 +3,7 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.ToggleLooks;
 
 namespace Tralys.Ui.Tests;

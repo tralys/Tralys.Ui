@@ -170,8 +170,8 @@ public sealed class ButtonTests
         var ran = new List<string>();
         var command = new Command<string>(ran.Add, static p => p is not (null or "locked"));
         var locked = false;
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start, gap: 8))
                 {
@@ -204,8 +204,9 @@ public sealed class ButtonTests
                         id: "split"
                     );
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var buttons = new List<Node>();
         foreach (var id in new[] { "icon", "close", "image", "toggle", "repeat" })
             buttons.Add(driver.Get(id));

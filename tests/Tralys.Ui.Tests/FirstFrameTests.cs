@@ -1,15 +1,13 @@
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class FirstFrameTests
 {
-    static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
     [Test]
     public async Task What_a_click_mounts_wears_its_autofocus_and_the_hover_of_the_pointer_over_it_on_its_first_frame()
     {

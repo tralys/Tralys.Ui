@@ -19,14 +19,15 @@ public sealed class ContextMenuTests
     public async Task A_right_click_opens_the_menu_at_the_pointer_reporting_with_the_state_it_was_given()
     {
         var log = new Log();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(padding: 40))
                 using (ui.ContextMenu(menu: Rows, onOpenChange: Reports(log, "report")))
                 using (ui.Box(width: 200, height: 100, id: "area")) { }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var area = driver.Get("area").ViewBounds;
 
         driver.Click(driver.Get("area"), MouseButton.Right);
@@ -43,8 +44,8 @@ public sealed class ContextMenuTests
     public async Task A_held_finger_opens_the_menu_without_clicking_what_it_held_and_one_slid_off_opens_nothing()
     {
         var log = new Log();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 40))
                 {
@@ -53,8 +54,9 @@ public sealed class ContextMenuTests
                     using (ui.ContextMenu(menu: Rows, onOpenChange: Reports(log, "area")))
                     using (ui.Box(width: 200, height: 100, id: "area")) { }
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         driver.LongPress(driver.Get("button"));
         var held = (log.ToString(), driver.View.Layers.Length);
@@ -73,15 +75,16 @@ public sealed class ContextMenuTests
     public async Task A_context_menu_with_no_rows_leaves_the_request_to_the_one_around_it()
     {
         var log = new Log();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.ContextMenu(menu: Rows, onOpenChange: Reports(log, "outer")))
                 using (ui.Box(padding: 20))
                 using (ui.ContextMenu(onOpenChange: Reports(log, "inner")))
                 using (ui.Box(width: 100, height: 60, id: "inner")) { }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         driver.Click(driver.Get("inner"), MouseButton.Right);
 

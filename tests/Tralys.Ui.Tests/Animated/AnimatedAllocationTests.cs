@@ -9,8 +9,8 @@ public sealed class AnimatedAllocationTests
     [Test]
     public async Task A_turning_spinner_a_sweeping_progress_and_a_scrolling_marquee_advanced_every_frame_allocate_nothing()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
@@ -19,8 +19,9 @@ public sealed class AnimatedAllocationTests
                     using (ui.Marquee(width: 100))
                     using (ui.Box(width: 300, height: 10)) { }
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         var bytes = driver.WorstFrameBytes(static d => d.Frame(0.1f));
 
@@ -56,8 +57,8 @@ public sealed class AnimatedAllocationTests
     public async Task A_toast_shown_every_10_frames_for_half_a_second_aging_fading_and_leaving_allocates_nothing()
     {
         var feed = new Feed();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Toaster(duration: 0.5f))
                     for (var i = 0; i < feed.Shown.Count; i++)
@@ -70,8 +71,9 @@ public sealed class AnimatedAllocationTests
                             key: note.Id
                         );
                     }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         var bytes = driver.WorstFrameBytes(
             feed,

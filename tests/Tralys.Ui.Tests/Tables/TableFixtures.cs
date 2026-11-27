@@ -1,9 +1,7 @@
 using System.Globalization;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -77,7 +75,7 @@ internal static class Team
 }
 
 /// <summary>What a table reported, fed back as its props the way an app's state would be.</summary>
-internal sealed partial class TableState : ObservableObject
+internal partial class TableState : ObservableObject
 {
     public readonly List<UiKey> Values = [];
     public readonly List<TableSort> Sorts = [];
@@ -120,17 +118,46 @@ internal sealed partial class TableState : ObservableObject
     public partial TableSort Sort { get; set; }
 }
 
+/// <summary>What a data table reported, fed back as its props the way an app's state would be.</summary>
+internal sealed partial class DataTableState : TableState
+{
+    public readonly List<int> Pages = [];
+
+    public DataTableState() =>
+        OnPageChange = Callback<int>.Of(
+            this,
+            static (s, page) =>
+            {
+                s.Reports++;
+                if (s.Records)
+                    s.Pages.Add(page);
+                s.Page = page;
+            }
+        );
+
+    public Callback<int> OnPageChange { get; }
+
+    [ObservableProperty]
+    public partial int Page { get; set; }
+
+    [ObservableProperty]
+    public partial int? PageSize { get; set; }
+
+    [ObservableProperty]
+    public partial string? Search { get; set; }
+
+    [ObservableProperty]
+    public partial Predicate<Member>? Filter { get; set; }
+
+    [ObservableProperty]
+    public partial bool Loading { get; set; }
+
+    [ObservableProperty]
+    public partial IItemsSource<Member>? Items { get; set; }
+}
+
 internal static class TableNodes
 {
-    public static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
-    public static Node Root(Node component)
-    {
-        foreach (var child in component.Children)
-            return child;
-        throw new InvalidOperationException("The component rendered nothing.");
-    }
-
     public static Node Header(UiDriver driver, string text) =>
         driver
             .All<TableHeaderCell>()
@@ -140,7 +167,7 @@ internal static class TableNodes
         [
             .. driver
                 .All<TableHeaderCell>()
-                .OrderBy(n => Root(n).ViewBounds.X)
+                .OrderBy(n => UiDriver.RootOf(n).ViewBounds.X)
                 .Select(n => n.Props<TableHeaderCellProps>().Header.ToString()),
         ];
 
@@ -150,19 +177,21 @@ internal static class TableNodes
         return driver.All<TableGripper>().Single(n => n.Props<TableGripperProps>().Index == index);
     }
 
-    public static Node Row<TItem>(UiDriver driver, Func<TItem, bool> which) =>
-        driver.All<Table.Row<TItem>>().Single(n => which(n.Props<TableRowProps<TItem>>().Item));
-
     public static Node Row(UiDriver driver, string name) =>
-        Row<Member>(driver, m => m.Name == name);
+        driver
+            .All<Table.Row<Member>>()
+            .Single(n => n.Props<TableRowProps<Member>>().Item.Name == name);
+
+    public static Node Step(UiDriver driver, IconRole icon) =>
+        driver.All<IconButton>().Single(n => n.Props<IconButtonProps>().Icon.Role == icon);
 
     /// <summary>The names of the rows shown, top to bottom.</summary>
     public static string[] Shown(UiDriver driver) =>
         [
             .. driver
                 .All<Table.Row<Member>>()
-                .Where(n => !Root(n).Place.Collapsed)
-                .OrderBy(n => Root(n).ViewBounds.Y)
+                .Where(n => !UiDriver.RootOf(n).Placement.Collapsed)
+                .OrderBy(n => UiDriver.RootOf(n).ViewBounds.Y)
                 .Select(n => n.Props<TableRowProps<Member>>().Item.Name),
         ];
 
@@ -170,7 +199,7 @@ internal static class TableNodes
     /// list writes it, or null while none shows.</summary>
     public static (float X, string Color)? DropLine(UiDriver driver)
     {
-        var row = Root(driver.Get<Table.HeaderRow<Member>>()).ViewBounds;
+        var row = UiDriver.RootOf(driver.Get<Table.HeaderRow<Member>>()).ViewBounds;
         foreach (var line in driver.Draw().Lines)
         {
             var at = line.IndexOf(": line ", StringComparison.Ordinal);
@@ -196,7 +225,7 @@ internal static class TableNodes
     /// <summary>The box scrolling a table's columns sideways.</summary>
     public static ScrollHandle Sideways(UiDriver driver)
     {
-        if (Root(Root(driver.Get<Table<Member>>())).Scroller is not { } sideways)
+        if (Kids.Of(UiDriver.RootOf(driver.Get<Table<Member>>()))[0].Scroller is not { } sideways)
             throw new InvalidOperationException("The table scrolls no columns sideways.");
         return sideways.Handle;
     }

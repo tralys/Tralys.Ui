@@ -1,8 +1,8 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class OverlaysAllocationTests
 {

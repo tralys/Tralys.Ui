@@ -3,7 +3,7 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
-using static Tralys.Ui.Tests.Rows;
+using static Tralys.Ui.Tests.Paints;
 
 namespace Tralys.Ui.Tests;
 
@@ -75,29 +75,9 @@ public sealed class MultiSelectTests
 
     static Node FieldOf(UiDriver driver) => driver.Get<MultiSelect<string>>();
 
-    static Node Root(UiDriver driver)
-    {
-        foreach (var child in FieldOf(driver).Children)
-            return child;
-        throw new InvalidOperationException("No field.");
-    }
+    static Node Root(UiDriver driver) => UiDriver.RootOf(FieldOf(driver));
 
-    static string Summary(UiDriver driver)
-    {
-        var texts = new List<string>();
-        Collect(Root(driver), texts);
-        return string.Join(" ", texts);
-    }
-
-    static void Collect(Node node, List<string> texts)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.Text)
-                texts.Add(child.Text.ToString());
-            Collect(child, texts);
-        }
-    }
+    static string Summary(UiDriver driver) => string.Join(" ", Nodes.Texts(Root(driver)));
 
     static Node Of(UiDriver driver, string text)
     {
@@ -113,7 +93,7 @@ public sealed class MultiSelectTests
     {
         foreach (var child in node.Children)
         {
-            if (child.SpareRow)
+            if (child.IsSpareRow)
                 continue;
             if (child.Kind == NodeKind.Text && child.Text.SequenceEqual(text))
                 return child;
@@ -241,7 +221,7 @@ public sealed class MultiSelectTests
         var hovered = (driver.Focused == Of(driver, "3"), Lit(driver, "3"));
         driver.Press(Key.Down);
         var moved = (Lit(driver, "3"), Lit(driver, "4"));
-        var point = Of(driver, "3").ViewBounds.Center();
+        var point = Of(driver, "3").ViewBounds.Centre();
         driver.Wheel(Of(driver, "3"), new Vector2(0, -1));
         var under = RowAt(driver, point);
 
@@ -534,10 +514,4 @@ public sealed class MultiSelectTests
             return !child.Placement.Hidden;
         return false;
     }
-}
-
-internal static class RectCenter
-{
-    public static Vector2 Center(this Rect rect) =>
-        new(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f);
 }

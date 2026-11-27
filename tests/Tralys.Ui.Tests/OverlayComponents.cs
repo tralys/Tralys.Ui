@@ -3,7 +3,7 @@ using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
-public readonly record struct DialogProps
+public readonly record struct SpecDialogProps
 {
     public bool Open { get; init; }
 
@@ -12,7 +12,7 @@ public readonly record struct DialogProps
     public float? Width { get; init; }
 }
 
-public readonly record struct DialogContext(Host<DialogProps> Host);
+public readonly record struct SpecDialogContext(Host<SpecDialogProps> Host);
 
 public readonly record struct TextPartProps
 {
@@ -23,18 +23,18 @@ public readonly record struct FooterProps;
 
 /// <summary>The spec's modal dialog: a scrim and a panel in a modal layer, its parts reaching it through context.</summary>
 [Children]
-public sealed class Dialog : Component<DialogProps>
+public sealed class SpecDialog : Component<SpecDialogProps>
 {
-    public static readonly ContextKey<DialogContext> Context = new("Dialog", default);
+    public static readonly ContextKey<SpecDialogContext> Context = new("Dialog", default);
 
-    protected override void Render(Ui ui, in DialogProps p)
+    protected override void Render(Ui ui, in SpecDialogProps p)
     {
         if (!p.Open)
             return;
         var t = ui.Theme;
         var self = ui.Self(p);
         var panel = ui.Ref();
-        ui.Provide(Context, new DialogContext(self));
+        ui.Provide(Context, new SpecDialogContext(self));
         using (
             ui.Layer(
                 modal: true,
@@ -116,7 +116,7 @@ public sealed class Dialog : Component<DialogProps>
     }
 }
 
-public readonly record struct PopoverProps
+public readonly record struct SpecPopoverProps
 {
     public bool Open { get; init; }
 
@@ -130,9 +130,9 @@ public readonly record struct PopoverProps
 /// <summary>The spec's popover: the caller's children are the trigger, and the content opens in a positioner beside
 /// it.</summary>
 [Children]
-public sealed class Popover : Component<PopoverProps>
+public sealed class SpecPopover : Component<SpecPopoverProps>
 {
-    protected override void Render(Ui ui, in PopoverProps p)
+    protected override void Render(Ui ui, in SpecPopoverProps p)
     {
         var anchor = ui.Ref();
         var t = ui.Theme;
@@ -195,7 +195,7 @@ public sealed class Hint : Component<HintProps>
     }
 }
 
-public readonly record struct MenuProps
+public readonly record struct SpecMenuProps
 {
     public bool Open { get; init; }
 
@@ -204,9 +204,9 @@ public readonly record struct MenuProps
 
 /// <summary>A menu: a dismissable positioner below its trigger.</summary>
 [Children]
-public sealed class Menu : Component<MenuProps>
+public sealed class SpecMenu : Component<SpecMenuProps>
 {
-    protected override void Render(Ui ui, in MenuProps p)
+    protected override void Render(Ui ui, in SpecMenuProps p)
     {
         var anchor = ui.Ref();
         using (ui.Box(nodeRef: anchor))

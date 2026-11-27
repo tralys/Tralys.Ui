@@ -9,8 +9,8 @@ namespace Tralys.Ui.Tests;
 public sealed class SplitButtonTests
 {
     static UiDriver Render(Opens opens, Callback onClick) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
@@ -24,8 +24,9 @@ public sealed class SplitButtonTests
                     );
                     ui.Button(text: "After", id: "after");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
     static (Node Primary, Node Chevron) Parts(UiDriver driver)
     {

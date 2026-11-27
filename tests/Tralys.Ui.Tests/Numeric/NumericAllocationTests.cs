@@ -13,7 +13,7 @@ public sealed class NumericAllocationTests
     [Test]
     public async Task Typing_a_digit_a_frame_into_a_number_input_reporting_and_regrouping_each_past_its_undo_cap_allocates_nothing()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             5.0,
             static (ui, o) =>
@@ -24,7 +24,7 @@ public sealed class NumericAllocationTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
         var typing = new Counter();
         for (var i = 0; i < 1000; i++)
             TypeDigit(driver, typing);
@@ -35,14 +35,14 @@ public sealed class NumericAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert
-            .That(Numbers.Shown(driver))
+            .That(driver.Shown())
             .IsEqualTo(1234.ToString("N0", CultureInfo.CurrentCulture));
     }
 
     [Test]
     public async Task Typing_a_digit_a_frame_into_a_money_input_reporting_and_regrouping_each_allocates_nothing()
     {
-        var owner = new MoneyOwner();
+        var owner = new FieldOwner<long>();
         using var driver = owner.Render(
             5,
             static (ui, o) =>
@@ -53,7 +53,7 @@ public sealed class NumericAllocationTests
                     id: "field"
                 )
         );
-        driver.Focus(Numbers.Text(driver));
+        driver.Focus(driver.TextOf());
         var typing = new Counter();
         for (var i = 0; i < 1000; i++)
             TypeDigit(driver, typing);
@@ -64,7 +64,7 @@ public sealed class NumericAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert
-            .That(Numbers.Shown(driver))
+            .That(driver.Shown())
             .IsEqualTo(1234L.ToString("N0", CultureInfo.CurrentCulture));
     }
 
@@ -99,13 +99,13 @@ public sealed class NumericAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(Numbers.Shown(driver).Length).IsGreaterThan(128);
+        await Assert.That(driver.Shown().Length).IsGreaterThan(128);
     }
 
     [Test]
     public async Task A_pad_key_tapped_a_frame_under_touch_allocates_nothing()
     {
-        var owner = new NumberOwner { Max = 999_999 };
+        var owner = new FieldOwner<double> { Max = 999_999 };
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -118,7 +118,7 @@ public sealed class NumericAllocationTests
                 ),
             Density.Touch
         );
-        driver.Tap(Numbers.Text(driver));
+        driver.Tap(driver.TextOf());
         var keys = new PadTaps([
             Pads.Key(driver, NumberPadKeyKind.Clear),
             Pads.Key(driver, NumberPadKeyKind.Digit1),
@@ -149,7 +149,7 @@ public sealed class NumericAllocationTests
     [Test]
     public async Task A_slider_fields_thumb_dragged_back_and_forth_a_step_a_frame_allocates_nothing()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>

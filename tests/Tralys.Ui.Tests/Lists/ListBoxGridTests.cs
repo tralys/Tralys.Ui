@@ -2,6 +2,7 @@ using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.Rows;
 
 namespace Tralys.Ui.Tests;
@@ -228,7 +229,6 @@ public sealed class ListBoxGridTests
             },
             new Size(600, 400)
         );
-        driver.Settle();
 
         var top = Of(driver, "0").ViewBounds.Y;
         await Assert.That(Of(driver, "5").ViewBounds.Y).IsEqualTo(top);
@@ -301,12 +301,12 @@ public sealed class ListBoxGridTests
     public async Task Fewer_columns_keep_the_first_shown_item_in_the_first_shown_row()
     {
         var columns = 6;
-        var scroll = new ScrollHolder();
+        var scroll = new Seen<ScrollHandle>();
         var many = ItemsSource.From(Words.Numbered(300));
         using var driver = UiDriver.Render(
             ui =>
             {
-                scroll.Handle = ui.ScrollHandle();
+                scroll.Value = ui.ScrollHandle();
                 ui.ListBox(
                     items: many,
                     itemKey: Words.ByText,
@@ -316,7 +316,7 @@ public sealed class ListBoxGridTests
                     itemWidth: 50,
                     itemHeight: 50,
                     columns: columns,
-                    scroll: scroll.Handle,
+                    scroll: scroll.Value,
                     width: 360,
                     height: 200
                 );
@@ -339,11 +339,11 @@ public sealed class ListBoxGridTests
     {
         var shelf = new Shelf(400);
         var range = new List<ItemRange>();
-        var scroll = new ScrollHolder();
+        var scroll = new Seen<ScrollHandle>();
         using var driver = UiDriver.Render(
             ui =>
             {
-                scroll.Handle = ui.ScrollHandle();
+                scroll.Value = ui.ScrollHandle();
                 ui.ListBox(
                     items: shelf,
                     itemKey: Words.ByText,
@@ -357,15 +357,14 @@ public sealed class ListBoxGridTests
                         static (r, shown) => r.Add(shown)
                     ),
                     emptyText: "Nothing in this category",
-                    scroll: scroll.Handle,
+                    scroll: scroll.Value,
                     width: 316,
                     height: 200
                 );
             },
             new Size(600, 400)
         );
-        var handle = scroll.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
+        var handle = scroll.Value;
         var extent = handle.Extent.Height;
         handle.ScrollToEnd();
         driver.Settle();

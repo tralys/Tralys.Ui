@@ -1,6 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -65,8 +63,7 @@ public sealed class PanZoomTests
     [Test]
     public async Task The_wheel_zooms_by_a_tenth_a_notch_about_the_pointer_and_at_its_limit_scrolls_nothing_around_it()
     {
-        var outer = new ScrollState();
-        var view = new PanFixture { Around = outer };
+        var view = new PanFixture { WithAround = true };
         using var driver = view.Render();
         var root = driver.Get("pz");
 
@@ -89,9 +86,8 @@ public sealed class PanZoomTests
         await Assert.That(least).IsEqualTo(0.5f);
         await Assert.That(view.Zooms.Count).IsEqualTo(reports + 1);
         await Assert.That(view.Zooms[^1]).IsEqualTo(0.5f * MathF.Sqrt(1.1f)).Within(0.0001f);
-        var around = outer.Outer;
-        await Assert.That(around.IsNone).IsFalse();
-        await Assert.That(around.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(view.Around.IsNone).IsFalse();
+        await Assert.That(view.Around.Offset).IsEqualTo(Vector2.Zero);
     }
 
     [Test]
@@ -335,33 +331,27 @@ public sealed class PanZoomTests
     [Test]
     public async Task A_scroll_area_inside_takes_the_finger_and_the_wheel_it_can_scroll_and_leaves_the_rest_to_the_view()
     {
-        var inner = new ScrollState();
-        var view = new PanFixture { Inner = inner };
+        var view = new PanFixture { WithInner = true };
         using var driver = view.Render();
-        var scroll = inner.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
         var list = driver.Get("list");
 
         driver.Drag(list, new Vector2(0f, -30f), PointerKind.Touch);
-        var along = (scroll.Offset, view.Offset(driver));
+        var along = (view.Inner.Offset, view.Offset(driver));
         driver.Drag(list, new Vector2(-30f, 0f), PointerKind.Touch);
-        var across = (scroll.Offset, view.Offset(driver));
+        var across = (view.Inner.Offset, view.Offset(driver));
         driver.Wheel(list, new Vector2(0f, -1f));
 
         await Assert.That(along).IsEqualTo((new Vector2(0f, 30f), Vector2.Zero));
         await Assert.That(across).IsEqualTo((new Vector2(0f, 30f), new Vector2(30f, 0f)));
-        await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0f, 78f));
+        await Assert.That(view.Inner.Offset).IsEqualTo(new Vector2(0f, 78f));
         await Assert.That(view.Zooms).IsEmpty();
     }
 
     [Test]
     public async Task A_finger_pans_it_before_a_scroll_area_around_it_and_a_second_finger_takes_the_first_into_a_pinch()
     {
-        var outer = new ScrollState();
-        var view = new PanFixture { Around = outer };
+        var view = new PanFixture { WithAround = true };
         using var driver = view.Render();
-        var around = outer.Outer;
-        await Assert.That(around.IsNone).IsFalse();
         var root = driver.Get("pz");
 
         var turning = driver.Hold(root, PointerKind.Touch);
@@ -369,9 +359,9 @@ public sealed class PanZoomTests
         turning.MoveBy(new Vector2(0f, -40f));
         driver.Frame(0.2f);
         turning.Release();
-        var turned = (view.Offset(driver), around.Offset);
+        var turned = (view.Offset(driver), view.Around.Offset);
         driver.Drag(root, new Vector2(0f, -300f), PointerKind.Touch);
-        var dragged = (view.Offset(driver), around.Offset);
+        var dragged = (view.Offset(driver), view.Around.Offset);
         var first = driver.Hold(root, PointerKind.Touch);
         first.MoveBy(new Vector2(-30f, 0f));
         var before = view.Offset(driver);
@@ -390,22 +380,20 @@ public sealed class PanZoomTests
         await Assert.That(view.Shown(driver)).IsEqualTo(2f);
         await Assert.That(pinched.X).IsEqualTo((before.X + middle.X) * 2f - middle.X).Within(0.5f);
         await Assert.That(pinched.Y).IsEqualTo((before.Y + middle.Y) * 2f - middle.Y).Within(0.5f);
-        await Assert.That(around.Offset).IsEqualTo(new Vector2(0f, 90f));
+        await Assert.That(view.Around.Offset).IsEqualTo(new Vector2(0f, 90f));
     }
 
     [Test]
     public async Task A_mouse_drag_pans_it_before_a_drag_to_pan_scroll_area_around_it()
     {
-        var outer = new ScrollState();
-        var view = new PanFixture { Around = outer, DragToPan = true };
+        var view = new PanFixture { WithAround = true, DragToPan = true };
         using var driver = view.Render();
 
         driver.Drag(driver.Get("pz"), new Vector2(-30f, -40f));
 
         await Assert.That(view.Offset(driver)).IsEqualTo(new Vector2(30f, 40f));
-        var around = outer.Outer;
-        await Assert.That(around.IsNone).IsFalse();
-        await Assert.That(around.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(view.Around.IsNone).IsFalse();
+        await Assert.That(view.Around.Offset).IsEqualTo(Vector2.Zero);
     }
 
     [Test]
@@ -416,7 +404,6 @@ public sealed class PanZoomTests
         var started = view.Offset(driver);
 
         var handle = view.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollBy(new Vector2(-10f, 30f));
         driver.Settle();
 
@@ -461,233 +448,5 @@ public sealed class PanZoomTests
 
         await Assert.That(panned).IsLessThan(PanFixture.Cells);
         await Assert.That(zoomed).IsLessThan(PanFixture.Cells);
-    }
-}
-
-/// <summary>A <see cref="PanZoom"/> over content of a set size, with optional parts inside it.</summary>
-internal sealed class PanFixture
-{
-    public const int Cells = 40;
-
-    public readonly List<float> Zooms = [];
-    public float? Zoom;
-    public Vector2? ZoomAbout;
-    public float? DefaultZoom;
-    public float? MinZoom;
-    public float? MaxZoom;
-    public Thickness Margin;
-    public float Width = 200f;
-    public float Height = 150f;
-    public float ContentWidth = 600f;
-    public float ContentHeight = 400f;
-    public bool Outside;
-    public bool WithButton;
-    public bool WithMarks;
-    public bool WithThumb;
-    public bool WithDrag;
-    public bool WithFar;
-    public bool WithGrid;
-    public bool WithHandle;
-    public Vector2? StartAt;
-    public ScrollHandle Handle;
-    public ScrollState? Around;
-    public bool DragToPan;
-    public ScrollState? Inner;
-    public Picked? Picked;
-    public int Clicks;
-    public Vector2 Dragged;
-    public bool Dropped;
-
-    public UiDriver Render() =>
-        UiDriver.Render(
-            ui =>
-            {
-                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-                {
-                    using (ui.Box(width: 40, height: 20, focusable: true, id: "outside")) { }
-                    if (Around is { } around)
-                    {
-                        around.Outer = ui.ScrollHandle();
-                        using (
-                            ui.ScrollArea(
-                                scroll: around.Outer,
-                                dragToPan: DragToPan,
-                                width: 300,
-                                height: 200
-                            )
-                        )
-                        using (ui.Box(direction: Direction.Column, height: 1000))
-                            View(ui);
-                    }
-                    else
-                        View(ui);
-                }
-            },
-            new Size(600, 500)
-        );
-
-    [FramePath]
-    void View(Ui ui, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        using var fragment = ui.Fragment(file: file, line: line);
-        Handle = WithHandle ? ui.ScrollHandle() : default;
-        if (!Handle.IsNone && StartAt is { } at)
-        {
-            Handle.ScrollTo(at.X, at.Y);
-            StartAt = null;
-        }
-        using (
-            ui.PanZoom(
-                zoom: Zoom,
-                zoomAbout: ZoomAbout,
-                defaultZoom: DefaultZoom,
-                onZoomChange: Callback<float>.Of(Zooms, static (z, zoom) => z.Add(zoom)),
-                minZoom: MinZoom,
-                maxZoom: MaxZoom,
-                boundaryMargin: Margin,
-                scroll: Handle,
-                width: Width,
-                height: Height,
-                id: "pz"
-            )
-        )
-        using (
-            ui.Box(align: Align.Start, width: ContentWidth, height: ContentHeight, id: "content")
-        )
-            Parts(ui);
-    }
-
-    [FramePath]
-    void Parts(Ui ui, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        using var fragment = ui.Fragment(file: file, line: line);
-        if (WithButton)
-            using (
-                ui.Box(
-                    width: 40,
-                    height: 20,
-                    position: Position.Absolute,
-                    left: 50,
-                    top: 50,
-                    onClick: Callback.Of(this, static v => v.Clicks++),
-                    id: "button"
-                )
-            ) { }
-        if (WithFar)
-        {
-            using (
-                ui.Box(
-                    width: 40,
-                    height: 20,
-                    position: Position.Absolute,
-                    left: 180,
-                    top: 60,
-                    focusable: true,
-                    id: "partial"
-                )
-            ) { }
-            using (
-                ui.Box(
-                    width: 40,
-                    height: 20,
-                    position: Position.Absolute,
-                    left: 500,
-                    top: 300,
-                    focusable: true,
-                    id: "far"
-                )
-            ) { }
-        }
-        if (WithMarks)
-        {
-            using (
-                ui.Box(
-                    width: 10,
-                    height: 10,
-                    position: Position.Absolute,
-                    left: 125,
-                    top: 95,
-                    id: "left"
-                )
-            ) { }
-            using (
-                ui.Box(
-                    width: 10,
-                    height: 10,
-                    position: Position.Absolute,
-                    left: 165,
-                    top: 95,
-                    id: "right"
-                )
-            ) { }
-        }
-        if (WithThumb)
-            using (
-                ui.Thumb(
-                    onDragDelta: Callback<Vector2>.Of(this, static (v, by) => v.Dragged = by),
-                    width: 30,
-                    height: 30,
-                    position: Position.Absolute,
-                    left: 10,
-                    top: 10,
-                    id: "thumb"
-                )
-            ) { }
-        if (WithDrag)
-            using (
-                ui.Box(
-                    width: 30,
-                    height: 30,
-                    position: Position.Absolute,
-                    left: 150,
-                    top: 100,
-                    background: Color.FromRgb(1, 2, 3),
-                    dragData: this,
-                    onDragEnd: Callback<DragEffect>.Of(this, static (v, _) => v.Dropped = true),
-                    id: "item"
-                )
-            ) { }
-        if (Inner is { } inner)
-        {
-            inner.Outer = ui.ScrollHandle();
-            using (
-                ui.ScrollArea(
-                    scroll: inner.Outer,
-                    horizontal: ScrollbarVisibility.Disabled,
-                    width: 100,
-                    height: 100
-                )
-            )
-            using (ui.Box(height: 500, id: "list")) { }
-        }
-        if (Picked is { } picked)
-            ui.Combobox(
-                items: Fruits.Items,
-                itemKey: Fruits.ByName,
-                itemText: Fruits.Named,
-                value: picked.Value,
-                onValueChange: picked.OnValueChange,
-                onOpenChange: picked.OnOpenChange,
-                width: 200
-            );
-        if (WithGrid)
-            for (var i = 0; i < Cells; i++)
-                using (ui.Box(width: 20, height: 20, key: i)) { }
-    }
-
-    /// <summary>How far the view's left and top edges sit past the zoomed content's.</summary>
-    public Vector2 Offset(UiDriver driver)
-    {
-        var view = driver.Get("pz").ViewBounds;
-        var content = driver.Get("content").ViewBounds;
-        return new Vector2(view.X - content.X, view.Y - content.Y);
-    }
-
-    /// <summary>The zoom it shows: the zoomed content's width over its own.</summary>
-    public float Shown(UiDriver driver)
-    {
-        if (driver.Get("content").Parent?.Parent is not { } zoomed)
-            throw new InvalidOperationException("The content sits in no zoomed layer.");
-        return zoomed.ViewBounds.Width / ContentWidth;
     }
 }

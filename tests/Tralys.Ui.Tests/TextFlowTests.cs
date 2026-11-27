@@ -7,13 +7,10 @@ public sealed class TextFlowTests
     [Test]
     public async Task Text_switched_to_wrap_after_mount_lays_out_as_text_mounted_wrapped()
     {
-        var model = new Model();
-        using var switched = UiDriver.Render(
-            ui => ui.SqueezedText(wrap: model.Remember),
-            new Size(200, 200)
-        );
-        model.Remember = true;
-        switched.Settle();
+        var wrap = false;
+        using var switched = UiDriver.Render(ui => ui.SqueezedText(wrap: wrap), new Size(200, 200));
+        wrap = true;
+        switched.Rerender();
         using var mounted = UiDriver.Render(ui => ui.SqueezedText(wrap: true), new Size(200, 200));
 
         await Assert

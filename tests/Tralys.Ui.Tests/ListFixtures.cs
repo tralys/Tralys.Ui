@@ -1,4 +1,5 @@
 using Tralys.Ui.Mvvm;
+using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
 
@@ -67,6 +68,57 @@ public static class LineSlots
     public static readonly Slot<Line> Rows = Slot<Line>.Of(
         static (ui, line, _) => ui.LineRow(item: line, id: line.Name)
     );
+
+    public static Slot<Line> Seen(HashSet<int> seen) =>
+        Slot<Line>.Of(
+            seen,
+            static (ui, s, line, _) =>
+            {
+                s.Add(line.Id);
+                ui.LineRow(item: line, id: line.Name);
+            }
+        );
+}
+
+internal sealed class ListState(ObservableList<Line> lines)
+{
+    public readonly IItemsSource<Line> Items = ItemsSource.From(lines);
+    public readonly SelectionSet Selection = new();
+    public ScrollHandle Scroll;
+    public int Reports;
+
+    public Callback<SelectionChange> OnSelectionChange =>
+        Callback<SelectionChange>.Of(this, static (s, change) => s.Apply(change));
+
+    public void Apply(in SelectionChange change)
+    {
+        Reports++;
+        Selection.Apply(change, Items, Line.ById);
+    }
+
+    public UiDriver Render(SelectionMode mode = default, Size size = default)
+    {
+        var view = size == default ? new Size(300, 200) : size;
+        return UiDriver.Render(
+            ui =>
+            {
+                var scroll = ui.ScrollHandle();
+                Scroll = scroll;
+                ui.VirtualList(
+                    items: Items,
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    scroll: scroll,
+                    selectionMode: mode,
+                    selection: Selection,
+                    onSelectionChange: OnSelectionChange,
+                    height: view.Height,
+                    id: "list"
+                );
+            },
+            view
+        );
+    }
 }
 
 public readonly record struct CountBoxProps

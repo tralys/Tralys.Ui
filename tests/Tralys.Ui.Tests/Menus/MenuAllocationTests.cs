@@ -44,7 +44,10 @@ public sealed class MenuAllocationTests
     [Test]
     public async Task A_submenu_opened_by_a_click_on_its_row_and_shut_by_escape_every_few_frames_allocates_nothing()
     {
-        using var driver = UiDriver.Render(ui => ui.Menu(open: true, content: Rows)).WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, content: Rows),
+            context: TestIcons.Use
+        );
         var cycle = new Cycle(driver);
 
         var bytes = driver.WorstFrameBytes(
@@ -71,9 +74,10 @@ public sealed class MenuAllocationTests
     [Test]
     public async Task A_menu_button_opened_by_down_walked_into_its_submenu_and_shut_by_escape_every_few_frames_allocates_nothing()
     {
-        using var driver = UiDriver
-            .Render(ui => ui.MenuButton(text: "Map", menu: Rows, id: "button"))
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.MenuButton(text: "Map", menu: Rows, id: "button"),
+            context: TestIcons.Use
+        );
         driver.Focus(driver.Get("button"));
 
         var bytes = driver.WorstFrameBytes(
@@ -103,8 +107,8 @@ public sealed class MenuAllocationTests
     [Test]
     public async Task A_menu_bars_dropdowns_walked_by_the_arrows_every_few_frames_allocate_nothing()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Menubar())
                 {
@@ -112,8 +116,9 @@ public sealed class MenuAllocationTests
                     ui.MenuItem(text: "View", items: Recent, id: "view");
                     ui.MenuItem(text: "Help", id: "help");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var cycle = new Cycle(driver) { Target = driver.Get("file") };
 
         var bytes = driver.WorstFrameBytes(
@@ -156,8 +161,8 @@ public sealed class MenuAllocationTests
             ui.MenuItem(text: "Arrange", items: Recent, id: "arrange");
             ui.MenuItem(text: "Put away", id: "away");
         });
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 300))
                 {
@@ -165,8 +170,9 @@ public sealed class MenuAllocationTests
                     using (ui.Box(width: 200, height: 100, id: "area")) { }
                     using (ui.Box(width: 20, height: 20, id: "off")) { }
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var cycle = new Cycle(driver) { Target = driver.Get("area"), Off = driver.Get("off") };
 
         var bytes = driver.WorstFrameBytes(cycle, Rest);

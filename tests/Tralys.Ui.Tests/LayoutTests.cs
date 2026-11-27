@@ -200,26 +200,15 @@ public sealed class LayoutTests
     }
 
     [Test]
-    public async Task A_grid_its_row_shrinks_wraps_its_auto_columns_text_to_the_room()
+    [Arguments(Direction.Row)]
+    [Arguments(Direction.Column)]
+    public async Task A_grid_in_a_row_or_a_column_offered_less_than_its_max_content_wraps_its_auto_columns_text_and_measures_as_tall_as_it_arranges(
+        Direction around
+    )
     {
         using var driver = UiDriver.Render(ui =>
         {
-            using (ui.Box(width: 100, align: Align.Start))
-            using (ui.Grid(columns: new GridTracks(Track.Auto), id: "grid"))
-                ui.Text("one two three four five six", wrap: true, id: "text");
-        });
-
-        var grid = driver.Get("grid").ViewBounds;
-        await Assert.That(grid.Width).IsEqualTo(100f);
-        await Assert.That(grid).IsEqualTo(driver.Get("text").ViewBounds);
-    }
-
-    [Test]
-    public async Task A_grid_offered_less_than_its_max_content_measures_as_tall_as_it_arranges()
-    {
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, width: 100, align: Align.Start))
+            using (ui.Box(direction: around, width: 100, align: Align.Start))
             using (ui.Grid(columns: new GridTracks(Track.Auto), id: "grid"))
                 ui.Text("one two three four five six", wrap: true, id: "text");
         });

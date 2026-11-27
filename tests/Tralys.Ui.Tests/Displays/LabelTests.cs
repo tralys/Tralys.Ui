@@ -153,16 +153,17 @@ public sealed class LabelTests
     [Test]
     public async Task A_tag_is_a_16_tall_caption_on_its_palette_with_a_10_unit_icon_4_before_its_text_and_no_gap_without_one()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
                     ui.Tag(text: "Member", id: "plain");
                     ui.Tag(text: "Blocked", icon: IconGlyph.Of(IconRole.Lock), id: "icon");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var plain = driver.Get("plain");
         var withIcon = driver.Get("icon");
         var plainText = Nodes.Find(plain, NodeKind.Text);
@@ -209,8 +210,8 @@ public sealed class LabelTests
     [Test]
     public async Task A_status_badge_takes_its_scheme_and_icon_from_its_state()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start, gap: 8))
                 {
@@ -219,8 +220,9 @@ public sealed class LabelTests
                     ui.StatusBadge(text: "c", state: StatusBadgeState.Done, id: "done");
                     ui.StatusBadge(text: "d", state: StatusBadgeState.Locked, id: "locked");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         (Paint, string) Look(string id)
         {
             var node = driver.Get(id);
@@ -294,8 +296,8 @@ public sealed class LabelTests
                     (Paint)Dark.Color(ColorToken.FgStrong)
                 )
             );
-        await Assert.That(driver.GetText("Ctrl+Shift+PgUp")).IsNotNull();
-        await Assert.That(driver.GetText("Esc")).IsNotNull();
+        driver.GetText("Ctrl+Shift+PgUp");
+        driver.GetText("Esc");
         await Assert.That(clicks.Value).IsEqualTo(1);
     }
 

@@ -84,7 +84,7 @@ public sealed class EnvironmentTests
         driver.Settle();
 
         await Assert.That(before).IsNotNull();
-        await Assert.That(driver.GetText("500")).IsNotNull();
+        driver.GetText("500");
     }
 
     [Test]

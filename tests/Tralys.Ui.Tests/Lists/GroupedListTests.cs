@@ -337,7 +337,7 @@ public sealed class GroupedListTests
 
         await Assert.That(Of(driver, "outer")).IsNotNull();
         await Assert.That(() => driver.GetText("a1")).Throws<InvalidOperationException>();
-        await Assert.That(driver.GetText("b1")).IsNotNull();
+        driver.GetText("b1");
     }
 
     [Test]
@@ -503,10 +503,8 @@ public sealed class GroupedListTests
     static List<Node> AllRows(UiDriver driver)
     {
         var rows = new List<Node>();
-        foreach (var wrapper in List(driver).Children)
+        foreach (var wrapper in Realized(List(driver)))
         {
-            if (wrapper.SpareRow)
-                continue;
             for (var n = wrapper; n is not null; n = Child(n))
             {
                 if (n.RowFocusable)
@@ -546,26 +544,6 @@ public sealed class GroupedListTests
     }
 
     static HashSet<Node> RowNodes(UiDriver driver) => [.. AllRows(driver)];
-}
-
-/// <summary>A group of a grouped list test, keyed and headed by its name.</summary>
-internal sealed class Crew(string name, IItemsSource<string> members)
-{
-    public Crew(string name, params string[] members)
-        : this(name, Words.Of(members)) { }
-
-    public Crew(string name, ObservableList<string> members)
-        : this(name, ItemsSource.From(members)) { }
-
-    public string Name { get; } = name;
-
-    public IItemsSource<string> People { get; } = members;
-
-    public static readonly KeyOf<Crew> ByName = static crew => crew.Name;
-
-    public static readonly TextOf<Crew> Named = static crew => crew.Name;
-
-    public static readonly Func<Crew, IItemsSource<string>?> Members = static crew => crew.People;
 }
 
 /// <summary>A group's items that count who listens to them.</summary>

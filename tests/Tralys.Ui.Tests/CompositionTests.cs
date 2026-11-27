@@ -67,16 +67,16 @@ public sealed class CompositionTests
     {
         var model = new Model { Count = 1 };
         using var driver = UiDriver.Render(ui => ui.Provider(model: model));
-        await Assert.That(ReconcileTests.TextIn(driver.Get("reader"))).IsEqualTo("1");
+        await Assert.That(Nodes.Texts(driver.Get("reader"))).IsEquivalentTo(["1"]);
 
         model.Count = 2;
         driver.Frame();
         await Assert.That(driver.Stats.RendersOf<Reader>()).IsEqualTo(1);
-        await Assert.That(ReconcileTests.TextIn(driver.Get("reader"))).IsEqualTo("2");
+        await Assert.That(Nodes.Texts(driver.Get("reader"))).IsEquivalentTo(["2"]);
 
         model.Count = -1;
         driver.Settle();
-        await Assert.That(ReconcileTests.TextIn(driver.Get("reader"))).IsEqualTo("-7");
+        await Assert.That(Nodes.Texts(driver.Get("reader"))).IsEquivalentTo(["-7"]);
     }
 
     [Test]
@@ -142,8 +142,8 @@ public sealed class CompositionTests
         model.Count = 12345;
         driver.Settle();
 
-        await Assert.That(ReconcileTests.TextIn(driver.Get("kept"))).IsEqualTo("kept");
-        await Assert.That(ReconcileTests.TextIn(driver.Get("reader"))).IsEqualTo("n12345");
+        await Assert.That(Nodes.Texts(driver.Get("kept"))).IsEquivalentTo(["kept"]);
+        await Assert.That(Nodes.Texts(driver.Get("reader"))).IsEquivalentTo(["n12345"]);
     }
 
     [Test]
@@ -156,13 +156,13 @@ public sealed class CompositionTests
                 ui.Provide(NameReader.Key, name);
             ui.NameReader(id: "reader");
         });
-        var unprovided = ReconcileTests.TextIn(driver.Get("reader"));
+        var unprovided = Nodes.Texts(driver.Get("reader"));
 
         name = "Ada";
         driver.Rerender();
 
-        await Assert.That(unprovided).IsEqualTo("none");
-        await Assert.That(ReconcileTests.TextIn(driver.Get("reader"))).IsEqualTo("Ada");
+        await Assert.That(unprovided).IsEquivalentTo(["none"]);
+        await Assert.That(Nodes.Texts(driver.Get("reader"))).IsEquivalentTo(["Ada"]);
     }
 
     [Test]

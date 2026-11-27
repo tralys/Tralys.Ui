@@ -1,16 +1,13 @@
 using Tralys.Ui.Components;
-using Tralys.Ui.Components.Tests;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class FieldTests
 {
-    static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
     [Test]
     public async Task A_field_shows_its_value_strong_or_else_its_placeholder_beside_its_label()
     {
@@ -77,8 +74,8 @@ public sealed class FieldTests
     public async Task A_field_marks_its_label_shows_an_info_icon_and_a_line_under_its_control_in_muted_or_danger_or_no_line_at_all()
     {
         var blank = new ObservableText();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, width: 320))
                 {
@@ -103,8 +100,9 @@ public sealed class FieldTests
                     )
                         ui.Input(text: blank);
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var tipped = driver.Get("tipped");
         var label = driver.GetText("Name").ViewBounds;
 
@@ -136,14 +134,15 @@ public sealed class FieldTests
     public async Task A_resting_pointer_on_the_label_of_a_field_with_an_info_tip_shows_the_tip()
     {
         var blank = new ObservableText();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, padding: 60))
                 using (ui.Field(label: "Weekly commits", infoTip: "Counts every commit"))
                     ui.Input(text: blank);
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         driver.Hover(driver.GetText("Weekly commits"), settle: false);
         driver.Frame(0.35f);
@@ -155,8 +154,8 @@ public sealed class FieldTests
     public async Task Hovering_the_label_shows_its_info_tips_content()
     {
         var blank = new ObservableText();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, padding: 60))
                 using (
@@ -166,12 +165,13 @@ public sealed class FieldTests
                     )
                 )
                     ui.Input(text: blank);
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         driver.Hover(driver.GetText("Attack"), settle: false);
         driver.Frame(0.35f);
 
-        await Assert.That(driver.GetText("Base 40 + gear 12")).IsNotNull();
+        driver.GetText("Base 40 + gear 12");
     }
 }

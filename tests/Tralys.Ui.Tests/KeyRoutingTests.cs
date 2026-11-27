@@ -267,8 +267,8 @@ public sealed class KeyRoutingTests
         driver.Press(Key.F);
 
         await Assert.That(before).IsNotNull();
-        await Assert.That(driver.GetText("OK")).IsNotNull();
-        await Assert.That(driver.GetText("other")).IsNotNull();
+        driver.GetText("OK");
+        driver.GetText("other");
         await Assert.That(log.ToString()).IsEqualTo("OK");
     }
 

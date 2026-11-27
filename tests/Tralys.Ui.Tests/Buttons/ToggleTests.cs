@@ -1,5 +1,4 @@
 using Tralys.Ui.Components;
-using Tralys.Ui.Components.Tests;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
@@ -153,8 +152,8 @@ public sealed class ToggleTests
     public async Task A_toggle_and_an_icon_button_take_their_callers_corners_and_a_toggle_its_glyph_size()
     {
         var glyph = new IconGlyph(0xe176, "lucide");
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start, gap: 8))
                 {
@@ -167,8 +166,9 @@ public sealed class ToggleTests
                     );
                     ui.IconButton(icon: glyph, radius: new CornerRadius(9999), id: "round");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var run = driver.Get("run");
 
         await Assert

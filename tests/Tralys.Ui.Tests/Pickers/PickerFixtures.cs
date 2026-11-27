@@ -1,6 +1,7 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 internal static class Towns
 {

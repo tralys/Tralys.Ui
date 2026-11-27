@@ -1,7 +1,7 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class SelectAllocationTests
 {
@@ -28,20 +28,21 @@ public sealed class SelectAllocationTests
 
     static UiDriver Towns(Picked picked)
     {
-        var driver = UiDriver
-            .Render(ui =>
+        var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start))
                     ui.Select(
                         items: Towns10k,
-                        itemKey: Components.Tests.Towns.ByName,
-                        itemText: Components.Tests.Towns.Named,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
                         value: picked.Value,
                         onValueChange: picked.OnValueChange,
                         width: 200
                     );
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Focus(driver.RootOf<Select<string>>());
         return driver;
     }
@@ -190,7 +191,7 @@ public sealed class SelectAllocationTests
                 );
             }
         });
-        driver.Focus(Menus.RootOf(driver.All<Select<Server>>()[0]));
+        driver.Focus(UiDriver.RootOf(driver.All<Select<Server>>()[0]));
 
         var bytes = driver.WorstFrameBytes(
             (servers, new Counter()),
@@ -205,20 +206,8 @@ public sealed class SelectAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        var ping = Texts(Menus.RootOf(driver.All<Select<Server>>()[1]));
+        var ping = Nodes.Texts(UiDriver.RootOf(driver.All<Select<Server>>()[1]));
         await Assert.That(ping).Contains(Server.PingOf(servers[4]).ToString());
         await Assert.That(picked.Value).StartsWith("Europe");
-    }
-
-    static List<string> Texts(Node within, List<string>? found = null)
-    {
-        found ??= [];
-        foreach (var child in within.Children)
-        {
-            if (child.Kind == NodeKind.Text)
-                found.Add(child.Text.ToString());
-            Texts(child, found);
-        }
-        return found;
     }
 }

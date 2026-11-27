@@ -95,7 +95,7 @@ public sealed class CheckListTests
         await Assert.That(captions).IsEquivalentTo(["Media", "", "Documents", ""]);
         await Assert
             .That(driver.GetText("Media").Inherit.Color)
-            .IsEqualTo(Rows.Dark(ColorToken.FgMuted));
+            .IsEqualTo(Paints.Dark(ColorToken.FgMuted));
     }
 
     [Test]

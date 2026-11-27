@@ -3,6 +3,7 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 using TUnit.Assertions.Enums;
+using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.Rows;
 
 namespace Tralys.Ui.Tests;
@@ -256,16 +257,16 @@ public sealed class ListBoxTests
     {
         var shelf = new Shelf(200);
         IItemsSource<string> items = shelf;
-        var scroll = new ScrollHolder();
+        var scroll = new Seen<ScrollHandle>();
         using var driver = UiDriver.Render(
             ui =>
             {
-                scroll.Handle = ui.ScrollHandle();
+                scroll.Value = ui.ScrollHandle();
                 ui.ListBox(
                     items: items,
                     itemKey: Words.ByText,
                     itemText: Words.Text,
-                    scroll: scroll.Handle,
+                    scroll: scroll.Value,
                     width: 200,
                     height: 100
                 );
@@ -273,8 +274,7 @@ public sealed class ListBoxTests
             new Size(400, 300)
         );
 
-        var handle = scroll.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
+        var handle = scroll.Value;
         handle.ScrollTo(null, 300f);
         driver.Settle();
         shelf.Reverse();
@@ -291,6 +291,7 @@ public sealed class ListBoxTests
     public async Task Its_vertical_bar_stands_beside_the_overflowing_rows_and_hidden_they_scroll_with_none()
     {
         IItemsSource<string> items = new Shelf(200);
+        var scroll = new Seen<ScrollHandle>();
         using var shown = UiDriver.Render(
             ui =>
                 ui.ListBox(
@@ -309,13 +310,14 @@ public sealed class ListBoxTests
                     itemKey: Words.ByText,
                     itemText: Words.Text,
                     verticalScrollbar: ScrollbarVisibility.Hidden,
+                    scroll: scroll.Value = ui.ScrollHandle(),
                     width: 200,
                     height: 100
                 ),
             new Size(400, 300),
             context: c => c.SmoothScrolling = false
         );
-        var bar = Bars.Root(shown.All<Scrollbar>().Single()).ViewBounds;
+        var bar = UiDriver.RootOf(shown.All<Scrollbar>().Single()).ViewBounds;
         var list = List(shown).ViewBounds;
         var row = Of(shown, "0").ViewBounds;
 
@@ -326,8 +328,7 @@ public sealed class ListBoxTests
             .IsEqualTo((list.Y, list.Right, list.Bottom));
         await Assert.That(row.Right).IsEqualTo(bar.X);
         await Assert.That(hidden.All<Scrollbar>()).IsEmpty();
-        var scroller = await Assert.That(List(hidden).Scroller).IsNotNull();
-        await Assert.That(scroller.Offset.Y).IsGreaterThan(0f);
+        await Assert.That(scroll.Value.Offset.Y).IsGreaterThan(0f);
     }
 
     [Test]
@@ -520,9 +521,4 @@ public sealed class ListBoxTests
         await Assert.That(pick.Reports).IsEquivalentTo(["3"]);
         await Assert.That(grove.Picks).IsEquivalentTo(["n2"]);
     }
-}
-
-internal sealed class ScrollHolder
-{
-    public ScrollHandle Handle;
 }

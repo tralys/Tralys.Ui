@@ -48,9 +48,7 @@ public sealed class ScrollingAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
-        await Assert.That(handle.Offset.Y).IsGreaterThan(0f);
+        await Assert.That(area.Handle.Offset.Y).IsGreaterThan(0f);
     }
 
     [Test]
@@ -59,7 +57,6 @@ public sealed class ScrollingAllocationTests
         var area = new AreaFixture { ContentHeight = 100000f };
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
 
         var down = driver.Hold(Bars.Arrow(driver, forward: true), settle: false);
         var downBytes = driver.WorstFrameBytes(static d => d.Frame());
@@ -80,7 +77,6 @@ public sealed class ScrollingAllocationTests
         var area = new AreaFixture { ContentHeight = 2000f };
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var held = driver.Hold(Bars.Thumb(driver));
         var moves = new Moves(held, new Vector2(0f, 2f));
         var seen = new Counter();
@@ -89,10 +85,7 @@ public sealed class ScrollingAllocationTests
             (moves, handle, seen),
             static (d, s) =>
             {
-                s.moves.Press.MoveBy(
-                    s.moves.Tick++ % 40 < 20 ? s.moves.By : -s.moves.By,
-                    settle: false
-                );
+                s.moves.Swing(40);
                 d.Frame();
                 if (s.handle.Offset.Y > 0f)
                     s.seen.Value++;
@@ -116,7 +109,7 @@ public sealed class ScrollingAllocationTests
             moves,
             static (d, m) =>
             {
-                m.Press.MoveBy(m.Tick++ % 18 < 9 ? m.By : -m.By, settle: false);
+                m.Swing(18);
                 d.Frame();
             }
         );
@@ -169,7 +162,7 @@ public sealed class ScrollingAllocationTests
             moves,
             static (d, m) =>
             {
-                m.Press.MoveBy(m.Tick++ % 20 < 10 ? m.By : -m.By, settle: false);
+                m.Swing(20);
                 d.Frame();
             }
         );
@@ -189,7 +182,6 @@ public sealed class ScrollingAllocationTests
         var chat = new Chat();
         using var driver = chat.Render();
         var handle = chat.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var first = chat.First;
         await Assert.That(first.IsNone).IsFalse();
 
@@ -220,7 +212,6 @@ public sealed class ScrollingAllocationTests
         var growing = new Growing();
         using var driver = growing.Render();
         var tall = growing.Tall;
-        await Assert.That(tall.IsNone).IsFalse();
 
         var bytes = driver.WorstFrameBytes(
             tall,
@@ -296,8 +287,8 @@ public sealed class ScrollingAllocationTests
             (moves, root),
             static (d, s) =>
             {
-                var tick = s.moves.Tick++;
-                s.moves.Press.MoveBy(tick % 40 < 20 ? s.moves.By : -s.moves.By, settle: false);
+                var tick = s.moves.Tick;
+                s.moves.Swing(40);
                 if (tick % 20 == 0)
                     d.Wheel(s.root, new Vector2(0f, tick % 40 == 0 ? 1f : -1f), settle: false);
                 d.Frame();
@@ -327,10 +318,7 @@ public sealed class ScrollingAllocationTests
             (moves, root),
             static (d, s) =>
             {
-                s.moves.Press.MoveBy(
-                    s.moves.Tick++ % 2 == 0 ? s.moves.By : -s.moves.By,
-                    settle: false
-                );
+                s.moves.Swing();
                 d.Drag(
                     s.root,
                     new Vector2(0f, s.moves.Tick % 4 < 2 ? -20f : 20f),
@@ -374,13 +362,6 @@ public sealed class ScrollingAllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(view.Zooms.Count).IsGreaterThan(2);
     }
-}
-
-internal sealed class Moves(HeldPointer press, Vector2 by)
-{
-    public readonly HeldPointer Press = press;
-    public readonly Vector2 By = by;
-    public int Tick;
 }
 
 internal sealed class Walk(Node target)

@@ -1,5 +1,7 @@
+using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
+using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
@@ -40,6 +42,59 @@ internal static class Nodes
         }
         return found;
     }
+
+    public static List<string> Texts(Node within) =>
+        [
+            .. within
+                .All(static n =>
+                    n.Kind == NodeKind.Text
+                    && n.Above(static a => a.Component == typeof(Icon)) is null
+                )
+                .Select(static n => n.Text.ToString()),
+        ];
+}
+
+internal static class Kids
+{
+    public static Node[] Of(Node node)
+    {
+        var kids = new List<Node>();
+        foreach (var child in node.Children)
+            kids.Add(child);
+        return [.. kids];
+    }
+}
+
+internal sealed class Moves(HeldPointer press, Vector2 by)
+{
+    public readonly HeldPointer Press = press;
+    public readonly Vector2 By = by;
+    public int Tick;
+
+    public void Swing(int period = 2) =>
+        Press.MoveBy(Tick++ % period < period / 2 ? By : -By, settle: false);
+}
+
+internal static class Frames
+{
+    public static readonly Action<UiDriver, Model> Bump = static (d, m) =>
+    {
+        m.Count++;
+        d.Frame();
+    };
+}
+
+internal static class Paints
+{
+    public static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
+
+    public static Paint Dark(ComponentColor token) => Themes.Dark.Color(token);
+}
+
+internal static class Rects
+{
+    public static Vector2 Centre(this Rect rect) =>
+        new(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f);
 }
 
 /// <summary>An icon set whose every role draws a glyph of its own.</summary>
@@ -47,12 +102,7 @@ internal static class TestIcons
 {
     public static readonly IconSet Set = Make();
 
-    public static UiDriver WithIcons(this UiDriver driver)
-    {
-        driver.View.Context.Icons = Set;
-        driver.Settle();
-        return driver;
-    }
+    public static readonly Action<UiContext> Use = static context => context.Icons = Set;
 
     static IconSet Make()
     {
@@ -80,6 +130,18 @@ internal static class Fruits
     public static readonly KeyOf<string> ByName = static name => name;
 
     public static readonly TextOf<string> Named = static name => name;
+}
+
+public sealed partial class Switches : ObservableObject
+{
+    [ObservableProperty]
+    public partial bool A { get; set; }
+
+    [ObservableProperty]
+    public partial bool B { get; set; }
+
+    [ObservableProperty]
+    public partial bool C { get; set; }
 }
 
 /// <summary>A combobox's controlled value, and what it reported.</summary>

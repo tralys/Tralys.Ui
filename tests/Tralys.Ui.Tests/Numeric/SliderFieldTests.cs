@@ -8,7 +8,7 @@ public sealed class SliderFieldTests
     [Test]
     public async Task A_dragged_thumb_reports_its_steps_as_it_goes_with_the_readout_following_and_stops_at_the_maximum()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         var step = 5.0;
         using var driver = owner.Render(
             0.0,
@@ -25,7 +25,7 @@ public sealed class SliderFieldTests
 
         var held = driver.Hold(Sliders.Thumb(driver));
         held.MoveBy(new Vector2(37f, 0f));
-        var dragged = (owner.Value.Peek, Numbers.Shown(driver), Sliders.Value(driver));
+        var dragged = (owner.Value.Peek, driver.Shown(), Sliders.Value(driver));
         held.Release();
         step = 1.0;
         driver.Rerender();
@@ -46,7 +46,7 @@ public sealed class SliderFieldTests
     [Test]
     public async Task A_number_typed_into_its_readout_settles_there_and_moves_its_slider_and_a_given_value_keeps_its_precision()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             0.123,
             static (ui, o) =>
@@ -63,10 +63,7 @@ public sealed class SliderFieldTests
             width: 360f
         );
         var given = (owner.Reports.Count, Sliders.Value(driver));
-        driver.Focus(Numbers.Text(driver));
-        driver.Press(Key.A, ModifierKeys.Control);
-        driver.Type(0.42.ToString(System.Globalization.CultureInfo.CurrentCulture));
-        driver.Press(Key.Enter);
+        driver.Retype(0.42.ToString(System.Globalization.CultureInfo.CurrentCulture), Key.Enter);
         var typed = Sliders.Value(driver);
         driver.Press(Key.A, ModifierKeys.Control);
         driver.Type("150");
@@ -80,7 +77,7 @@ public sealed class SliderFieldTests
     [Test]
     public async Task A_press_on_the_track_moves_the_value_to_the_pointer_and_a_drag_from_there_follows_it()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -103,7 +100,7 @@ public sealed class SliderFieldTests
     [Test]
     public async Task Committing_on_release_holds_a_dragged_value_back_until_the_thumb_lets_go_and_drops_it_when_the_drag_is_cancelled()
     {
-        var owner = new NumberOwner();
+        var owner = new FieldOwner<double>();
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
@@ -119,7 +116,7 @@ public sealed class SliderFieldTests
 
         var held = driver.Hold(Sliders.Thumb(driver));
         held.MoveBy(new Vector2(60f, 0f));
-        var dragged = (owner.Reports.Count, Sliders.Value(driver), Numbers.Shown(driver));
+        var dragged = (owner.Reports.Count, Sliders.Value(driver), driver.Shown());
         held.Release();
         var released = owner.Reports.ToList();
         held = driver.Hold(Sliders.Thumb(driver));

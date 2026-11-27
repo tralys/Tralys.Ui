@@ -1,26 +1,16 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed partial class TooltipTests
 {
     const float Wait = 0.35f;
-
-    static string? Shown(UiDriver driver)
-    {
-        var layers = driver.View.Layers;
-        if (layers.Length != 1)
-            return layers.Length == 0 ? null : "several";
-        return OverlayProbes.FirstOf(layers[0], static n => n.Kind == NodeKind.Text) is { } text
-            ? text.Text.ToString()
-            : "";
-    }
 
     static readonly Action<Ui> Owners = static ui =>
     {
@@ -72,19 +62,19 @@ public sealed partial class TooltipTests
         {
             driver.Hover(driver.Get(to), settle: false);
             driver.Frame(seconds);
-            seen.Add(Shown(driver));
+            seen.Add(OverlayProbes.ShownTip(driver));
         }
 
         Step("save", 1f / 60f);
         driver.Frame(Wait);
-        seen.Add(Shown(driver));
+        seen.Add(OverlayProbes.ShownTip(driver));
         Step("load", 1f / 60f);
         Step("blank", 1f / 60f);
         Step("save", 0.1f);
         Step("blank", 0.6f);
         Step("load", 1f / 60f);
         driver.Frame(Wait);
-        seen.Add(Shown(driver));
+        seen.Add(OverlayProbes.ShownTip(driver));
 
         await Assert
             .That(seen)
@@ -109,13 +99,13 @@ public sealed partial class TooltipTests
         driver.Frame(0.1f);
         driver.Hover(driver.Get("load"), settle: false);
         driver.Frame(0.1f);
-        var early = Shown(driver);
+        var early = OverlayProbes.ShownTip(driver);
         driver.Frame(0.1f);
-        var still = Shown(driver);
+        var still = OverlayProbes.ShownTip(driver);
         driver.Frame(0.15f);
 
         await Assert.That((early, still)).IsEqualTo(((string?)null, (string?)null));
-        await Assert.That(Shown(driver)).IsEqualTo("Opens a file");
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsEqualTo("Opens a file");
     }
 
     [Test]
@@ -151,7 +141,7 @@ public sealed partial class TooltipTests
         {
             driver.Hover(driver.Get(to), settle: false);
             driver.Frame(seconds);
-            seen.Add(Shown(driver));
+            seen.Add(OverlayProbes.ShownTip(driver));
         }
 
         Step("panel", Wait);
@@ -219,7 +209,7 @@ public sealed partial class TooltipTests
         });
         driver.Hover(driver.Get("owner"), settle: false);
         driver.Frame(Wait);
-        var shown = Shown(driver);
+        var shown = OverlayProbes.ShownTip(driver);
 
         driver.Click(driver.Get("covered"));
 
@@ -235,7 +225,7 @@ public sealed partial class TooltipTests
         void Look(float seconds)
         {
             driver.Frame(seconds);
-            seen.Add(Shown(driver));
+            seen.Add(OverlayProbes.ShownTip(driver));
         }
 
         var finger = driver.Hold(driver.Get("save"), PointerKind.Touch, settle: false);
@@ -287,7 +277,7 @@ public sealed partial class TooltipTests
         driver.Hold(driver.Get("send"), PointerKind.Touch, settle: false);
         driver.Frame(Wait);
 
-        await Assert.That(Shown(driver)).IsEqualTo("Sends the mail");
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsEqualTo("Sends the mail");
     }
 
     [Test]
@@ -324,20 +314,20 @@ public sealed partial class TooltipTests
         });
         driver.Hover(driver.Get("save"), settle: false);
         driver.Frame(Wait);
-        var disabled = Shown(driver);
+        var disabled = OverlayProbes.ShownTip(driver);
         driver.Unhover(settle: false);
         driver.Frame(1f);
 
         var finger = driver.Hold(driver.Get("row"), PointerKind.Touch, settle: false);
         driver.Frame(Wait);
-        var held = Shown(driver);
+        var held = OverlayProbes.ShownTip(driver);
         finger.MoveBy(new Vector2(0f, -30f), steps: 3, settle: false);
         driver.Frame();
 
         await Assert
             .That((disabled, held))
             .IsEqualTo(((string?)"Nothing to save", (string?)"A row"));
-        await Assert.That(Shown(driver)).IsNull();
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsNull();
     }
 
     [Test]
@@ -359,7 +349,7 @@ public sealed partial class TooltipTests
         driver.Tap(driver.Get("blank"), settle: false);
         driver.Frame();
 
-        await Assert.That(Shown(driver)).IsEqualTo("Saves the file");
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsEqualTo("Saves the file");
     }
 
     [Test]
@@ -372,19 +362,19 @@ public sealed partial class TooltipTests
         slid.MoveTo(driver.Get("blank"), settle: false);
         slid.Release(settle: false);
         driver.Frame();
-        var afterSlide = Shown(driver);
+        var afterSlide = OverlayProbes.ShownTip(driver);
         var held = driver.Hold(driver.Get("save"), PointerKind.Touch, settle: false);
         driver.Frame(Wait);
         driver.WindowFocus(false, settle: false);
         driver.WindowFocus(true, settle: false);
         driver.Frame();
-        var afterInactive = Shown(driver);
+        var afterInactive = OverlayProbes.ShownTip(driver);
         held.Release(settle: false);
         driver.Hold(driver.Get("save"), PointerKind.Touch, settle: false);
         driver.Frame(Wait);
 
         await Assert.That((afterSlide, afterInactive)).IsEqualTo(((string?)null, (string?)null));
-        await Assert.That(Shown(driver)).IsEqualTo("Saves the file");
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsEqualTo("Saves the file");
     }
 
     [Test]
@@ -402,14 +392,14 @@ public sealed partial class TooltipTests
 
         model.Text = "Stop";
         driver.Frame();
-        var early = Shown(driver);
+        var early = OverlayProbes.ShownTip(driver);
         driver.Frame(0.25f);
-        var late = Shown(driver);
+        var late = OverlayProbes.ShownTip(driver);
         model.Text = null;
         driver.Frame();
 
         await Assert.That((early, late)).IsEqualTo(((string?)null, (string?)"Stop"));
-        await Assert.That(Shown(driver)).IsNull();
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsNull();
     }
 
     [Test]
@@ -608,7 +598,7 @@ public sealed partial class TooltipTests
         });
         driver.Hover(driver.Get("owner"), settle: false);
         driver.Frame(Wait);
-        var shown = Shown(driver);
+        var shown = OverlayProbes.ShownTip(driver);
         driver.Hover(driver.Get("blank"), settle: false);
         driver.Frame();
         model.Shown = false;
@@ -660,15 +650,15 @@ public sealed partial class TooltipTests
         using var driver = UiDriver.Render(Owners);
 
         driver.Tab();
-        var first = Shown(driver);
+        var first = OverlayProbes.ShownTip(driver);
         driver.Tab();
-        var second = Shown(driver);
+        var second = OverlayProbes.ShownTip(driver);
         driver.Tab();
 
         await Assert
             .That((first, second))
             .IsEqualTo(((string?)"Saves the file", (string?)"Opens a file"));
-        await Assert.That(Shown(driver)).IsEqualTo("Saves the file");
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsEqualTo("Saves the file");
     }
 
     [Test]
@@ -677,14 +667,14 @@ public sealed partial class TooltipTests
         using var driver = UiDriver.Render(Owners);
         driver.Hover(driver.Get("save"), settle: false);
         driver.Frame();
-        var waiting = Shown(driver);
+        var waiting = OverlayProbes.ShownTip(driver);
 
         driver.Press(Key.Tab, settle: false);
         driver.Frame();
         driver.Frame();
 
         await Assert
-            .That((waiting, Shown(driver)))
+            .That((waiting, OverlayProbes.ShownTip(driver)))
             .IsEqualTo(((string?)null, (string?)"Saves the file"));
     }
 

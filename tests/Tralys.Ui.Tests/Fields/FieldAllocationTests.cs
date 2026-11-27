@@ -90,15 +90,15 @@ public sealed class FieldAllocationTests
     {
         var report = new ObservableText("report");
         var searches = new Counter();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.SearchInput(
                     text: report,
                     onSubmit: Callback.Of(searches, static s => s.Value++),
                     width: 240
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         var clearRoot = await Assert.That(driver.Get<InputClear>().Host?.Root).IsNotNull();
         var clear = clearRoot.ViewBounds;
         var state = new Clearing(
@@ -121,19 +121,10 @@ public sealed class FieldAllocationTests
             using (ui.Field(label: "Total", value: ui.Format($"{model.Count:N0}"))) { }
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert
-            .That(driver.GetText(model.Count.ToString("N0", CultureInfo.InvariantCulture)))
-            .IsNotNull();
+        driver.GetText(model.Count.ToString("N0", CultureInfo.InvariantCulture));
     }
 
     [Test]

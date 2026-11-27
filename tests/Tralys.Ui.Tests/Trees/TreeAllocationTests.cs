@@ -113,11 +113,10 @@ public sealed class TreeAllocationTests
         var filter = new RowFilter<Leaf>(scores.Passes);
         grove.Rows.Filter = filter;
         var row = Slot<Leaf>.Of(static (ui, leaf, _) => ui.Text(leaf.Name));
-        using var driver = UiDriver
-            .Render(ui =>
-                ui.VirtualList(items: grove.Rows, itemKey: Leaf.Key, item: row, height: 400)
-            )
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.VirtualList(items: grove.Rows, itemKey: Leaf.Key, item: row, height: 400),
+            context: TestIcons.Use
+        );
         var churn = (grove, scores, filter, walk: new Walk());
 
         var bytes = driver.WorstFrameBytes(churn, Churn);

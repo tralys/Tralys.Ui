@@ -114,7 +114,7 @@ public sealed class TableAllocationTests
             moves,
             static (d, m) =>
             {
-                m.Press.MoveBy(m.Tick++ % 16 < 8 ? m.By : -m.By, settle: false);
+                m.Swing(16);
                 d.Frame();
             }
         );
@@ -196,8 +196,5 @@ public sealed class TableAllocationTests
         public readonly Node First = Step(driver, IconRole.ChevronsLeft);
         public readonly Node Next = Step(driver, IconRole.ChevronRight);
         public int Tick;
-
-        static Node Step(UiDriver driver, IconRole icon) =>
-            driver.All<IconButton>().Single(n => n.Props<IconButtonProps>().Icon.Role == icon);
     }
 }

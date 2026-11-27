@@ -481,8 +481,8 @@ public sealed class DragDropTests
             }
         });
         var view = driver.View;
-        var from = Centre(driver.Get("source"));
-        var to = Centre(driver.Get("target"));
+        var from = driver.CentreOf(driver.Get("source"));
+        var to = driver.CentreOf(driver.Get("target"));
 
         view.PointerDown(Pointer.Mouse, from, MouseButton.Left, default, default);
         view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
@@ -582,8 +582,8 @@ public sealed class DragDropTests
             }
         });
         var view = driver.View;
-        var from = Centre(driver.Get("source"));
-        var to = Centre(driver.Get("target"));
+        var from = driver.CentreOf(driver.Get("source"));
+        var to = driver.CentreOf(driver.Get("target"));
 
         view.PointerDown(Pointer.Mouse, from, MouseButton.Left, default, default);
         view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
@@ -685,12 +685,6 @@ public sealed class DragDropTests
         public UiView? View;
     }
 
-    static Vector2 Centre(Node node) =>
-        new(
-            node.ViewBounds.X + node.ViewBounds.Width / 2,
-            node.ViewBounds.Y + node.ViewBounds.Height / 2
-        );
-
     static Vector2 Between(UiDriver driver, string from, string to) =>
-        Centre(driver.Get(to)) - Centre(driver.Get(from));
+        driver.CentreOf(driver.Get(to)) - driver.CentreOf(driver.Get(from));
 }

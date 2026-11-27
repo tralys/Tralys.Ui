@@ -121,3 +121,23 @@ public sealed class Restless : Component<RestlessProps>
         using (ui.Box(width: 10, height: 10)) { }
     }
 }
+
+public readonly record struct ThrowerProps
+{
+    public required Model Model { get; init; }
+}
+
+/// <summary>Renders a ticker, then throws while its model's count is 1.</summary>
+public sealed class Thrower : Component<ThrowerProps>
+{
+    protected override void Render(Ui ui, in ThrowerProps p)
+    {
+        var count = p.Model.Count;
+        using (ui.Box())
+        {
+            ui.Ticker(id: "ticker");
+            if (count == 1)
+                throw new InvalidOperationException("The render failed.");
+        }
+    }
+}

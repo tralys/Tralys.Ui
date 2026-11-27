@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
@@ -90,7 +89,7 @@ public sealed class FloatingTests
         driver.Drag(driver.Get("title"), new Vector2(-40f, -40f), PointerKind.Touch);
 
         await Assert.That(board.Bounds).IsEqualTo(new Rect(60f, 60f, 200f, 100f));
-        await Assert.That(board.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(board.Area.Offset).IsEqualTo(Vector2.Zero);
     }
 
     [Test]
@@ -348,7 +347,6 @@ public sealed class FloatingTests
 
         await Assert.That(scrolled).IsEqualTo(new Rect(0f, 30f, 200f, 70f));
         var content = board.ContentScroll;
-        await Assert.That(content.IsNone).IsFalse();
         await Assert.That(content.Offset.Y).IsGreaterThan(0f);
     }
 
@@ -362,128 +360,5 @@ public sealed class FloatingTests
                 return grip;
         }
         throw new InvalidOperationException($"No {edge} grip.");
-    }
-}
-
-/// <summary>A <see cref="Floating"/> surface in an area, holding its bounds in state: a title bar for a handle with a
-/// button at its start, content of a fixed size, or a box scrolling content of a set height.</summary>
-internal sealed class FloatBoard
-{
-    public Rect Bounds;
-    public ResizeEdges Edges;
-    public float Snap;
-    public float? MoveSnap;
-    public float AspectRatio;
-    public Size AspectInset;
-    public bool Pinned;
-    public bool Kept;
-    public bool Handle = true;
-    public bool HandlePinned;
-    public bool InnerHandle;
-    public bool CornerGrip;
-    public bool Scrolled;
-    public float AreaWidth = 400f;
-    public float AreaHeight = 300f;
-    public Size Content;
-    public float ScrolledHeight;
-    public ScrollHandle ContentScroll;
-    public Vector2 Offset;
-    public readonly Counter Clicks = new();
-    public readonly List<Rect> Commits = [];
-    public readonly List<DragPhase> Drags = [];
-    State<Rect> _state;
-    readonly Callback<Rect> _change;
-    readonly Callback<Rect> _commit;
-    readonly Handler<DragEvent> _drag;
-    readonly Callback _click;
-
-    public FloatBoard()
-    {
-        _change = Callback<Rect>.Of(
-            this,
-            static (b, r) =>
-            {
-                if (b.Kept)
-                    return;
-                b.Bounds = r;
-                if (b._state.IsNone)
-                    throw new InvalidOperationException("The board moved before it rendered.");
-                b._state.Value = r;
-            }
-        );
-        _commit = Callback<Rect>.Of(this, static (b, r) => b.Commits.Add(r));
-        _drag = Handler<DragEvent>.Of(this, static (b, ref e) => b.Drags.Add(e.Phase));
-        _click = Callback.Of(Clicks, static c => c.Value++);
-    }
-
-    [FramePath]
-    public void Render(Ui ui, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        using (ui.Fragment(file: file, line: line))
-        {
-            var state = _state = ui.State(Bounds);
-            var scroll = ui.ScrollHandle();
-            Offset = scroll.Offset;
-            using (
-                ui.Box(
-                    direction: Direction.Column,
-                    align: Align.Start,
-                    overflow: Scrolled ? Overflow.Scroll : Overflow.Visible,
-                    scroll: scroll,
-                    width: Scrolled ? 300f : Length.Auto,
-                    height: Scrolled ? 200f : Length.Auto
-                )
-            )
-            using (
-                ui.Floating(
-                    bounds: state.Value,
-                    onBoundsChange: _change,
-                    onBoundsCommit: _commit,
-                    resizeEdges: Edges,
-                    snap: Snap,
-                    moveSnap: MoveSnap,
-                    aspectRatio: AspectRatio,
-                    aspectInset: AspectInset,
-                    pinned: Pinned,
-                    width: AreaWidth,
-                    height: AreaHeight
-                )
-            )
-            {
-                if (Handle)
-                    using (ui.FloatingHandle(onDrag: _drag, pinned: HandlePinned))
-                    using (ui.Box(height: 30, id: "title"))
-                    {
-                        if (InnerHandle)
-                            using (ui.FloatingHandle())
-                                ui.Button(text: "Key", onClick: _click, id: "key");
-                        else
-                            ui.Button(text: "Key", onClick: _click, id: "key");
-                    }
-                if (Content != default)
-                    using (ui.Box(width: Content.Width, height: Content.Height)) { }
-                if (ScrolledHeight > 0f)
-                    using (
-                        ui.Box(
-                            overflow: Overflow.ScrollY,
-                            scroll: ContentScroll = ui.ScrollHandle(),
-                            grow: 1,
-                            id: "scrolled"
-                        )
-                    )
-                    using (ui.Box(height: ScrolledHeight)) { }
-                if (CornerGrip)
-                    ui.FloatingGrip(
-                        edge: ResizeEdge.BottomRight,
-                        ridges: true,
-                        width: 16,
-                        height: 16,
-                        position: Position.Absolute,
-                        right: 0,
-                        bottom: 0,
-                        id: "corner"
-                    );
-            }
-        }
     }
 }

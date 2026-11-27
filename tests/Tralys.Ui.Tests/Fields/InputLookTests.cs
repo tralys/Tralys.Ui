@@ -4,13 +4,12 @@ using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class InputLookTests
 {
-    static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
     [Test]
     public async Task The_caret_draws_in_fg_only_while_focused_editable_and_unselected_solid_again_as_it_moves_and_the_selection_only_while_focused()
     {
@@ -135,14 +134,14 @@ public sealed class InputLookTests
         driver.Type("é");
         driver.Focus(driver.TextOf("near"));
         driver.Type("abcdef");
-        var far = Texts(driver.Get<Input>("near"));
+        var far = Nodes.Texts(driver.Get<Input>("near"));
         var width = driver.RootOf("near").Bounds.Width;
         driver.Type("g");
 
-        await Assert.That(Texts(driver.Get<Input>("chars"))).IsEquivalentTo(["2/10"]);
-        await Assert.That(Texts(driver.Get<Input>("bytes"))).IsEquivalentTo(["2/4"]);
+        await Assert.That(Nodes.Texts(driver.Get<Input>("chars"))).IsEquivalentTo(["2/10"]);
+        await Assert.That(Nodes.Texts(driver.Get<Input>("bytes"))).IsEquivalentTo(["2/4"]);
         await Assert.That(far).IsEmpty();
-        await Assert.That(Texts(driver.Get<Input>("near"))).IsEquivalentTo(["7/10"]);
+        await Assert.That(Nodes.Texts(driver.Get<Input>("near"))).IsEquivalentTo(["7/10"]);
         await Assert.That(driver.RootOf("near").Bounds.Width).IsGreaterThan(width);
     }
 
@@ -150,8 +149,8 @@ public sealed class InputLookTests
     public async Task An_input_outlines_in_the_disabled_colour_over_invalid_muted_while_read_only_and_flush_has_only_a_square_rule_beneath()
     {
         var blank = new ObservableText();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start))
                 {
@@ -166,8 +165,9 @@ public sealed class InputLookTests
                     ui.Input(text: blank, readOnly: true, width: 200, id: "read-only");
                     ui.Input(text: blank, variant: FieldVariant.Flush, width: 200, id: "flush");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var disabled = driver.RootOf("disabled");
         var flush = driver.RootOf("flush");
 
@@ -176,7 +176,7 @@ public sealed class InputLookTests
                 (
                     disabled.Visual.BorderPaint,
                     driver.RootOf("read-only").Visual.BorderPaint,
-                    FirstChild(Nodes.Glyph(disabled)).Inherit.Color
+                    Nodes.Find(Nodes.Glyph(disabled), NodeKind.Text).Inherit.Color
                 )
             )
             .IsEqualTo(
@@ -261,7 +261,7 @@ public sealed class InputLookTests
         driver.Click(driver.Get("go"));
 
         await Assert.That(root.Contains(new Vector2(label.X, label.Y))).IsTrue();
-        await Assert.That(driver.GetText("second")).IsNotNull();
+        driver.GetText("second");
         await Assert.That(clicks.Value).IsEqualTo(1);
         await Assert.That(driver.Focused).IsNotSameReferenceAs(driver.TextOf());
     }
@@ -275,32 +275,26 @@ public sealed class InputLookTests
         foreach (var theme in Themes.All)
         foreach (var density in Enum.GetValues<Density>())
         {
-            using var driver = UiDriver
-                .Render(
-                    ui =>
-                    {
-                        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-                            foreach (var size in sizes)
-                            {
-                                ui.Input(
-                                    text: blank,
-                                    placeholder: "Name",
-                                    size: size,
-                                    key: (long)size
-                                );
-                                ui.SearchInput(
-                                    text: blank,
-                                    placeholder: "Name",
-                                    size: size,
-                                    key: (long)size
-                                );
-                            }
-                    },
-                    size: new Size(1600f, 900f),
-                    theme: theme,
-                    density: density
-                )
-                .WithIcons();
+            using var driver = UiDriver.Render(
+                ui =>
+                {
+                    using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
+                        foreach (var size in sizes)
+                        {
+                            ui.Input(text: blank, placeholder: "Name", size: size, key: (long)size);
+                            ui.SearchInput(
+                                text: blank,
+                                placeholder: "Name",
+                                size: size,
+                                key: (long)size
+                            );
+                        }
+                },
+                size: new Size(1600f, 900f),
+                theme: theme,
+                density: density,
+                context: TestIcons.Use
+            );
             var inputs = driver.All<Input>();
             for (var i = 0; i < inputs.Count; i++)
             {
@@ -504,30 +498,6 @@ public sealed class InputLookTests
             );
         }
         throw new InvalidOperationException($"'{id}' draws no glyphs.");
-    }
-
-    static Node FirstChild(Node node)
-    {
-        foreach (var child in node.Children)
-            return child;
-        throw new InvalidOperationException("No child.");
-    }
-
-    static List<string> Texts(Node within)
-    {
-        var found = new List<string>();
-        Collect(within, found);
-        return found;
-
-        static void Collect(Node node, List<string> into)
-        {
-            foreach (var child in node.Children)
-            {
-                if (child.Kind == NodeKind.Text)
-                    into.Add(child.Text.ToString());
-                Collect(child, into);
-            }
-        }
     }
 
     static string Hex(Paint paint)

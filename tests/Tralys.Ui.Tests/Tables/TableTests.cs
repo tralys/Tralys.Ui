@@ -3,6 +3,7 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 using TUnit.Assertions.Enums;
+using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.TableNodes;
 
 namespace Tralys.Ui.Tests;
@@ -19,30 +20,34 @@ public sealed class TableTests
         bool sorts = true,
         bool resizable = false,
         bool? reorderable = null,
-        ScrollHandle scroll = default,
+        Seen<ScrollHandle>? scroll = null,
         float width = 380,
-        float height = 0
+        float height = 0,
+        Action<UiContext>? context = null
     ) =>
-        UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start))
-                ui.Table(
-                    items: items ?? Five,
-                    itemKey: Team.ByName,
-                    columns: columns ?? Team.Columns(),
-                    value: state.Value,
-                    onValueChange: state.OnValueChange,
-                    selectable: selectable,
-                    sort: state.Sort,
-                    onSortChange: sorts ? state.OnSortChange : default,
-                    resizable: resizable,
-                    reorderable: reorderable,
-                    scroll: scroll,
-                    realizeAll: height <= 0,
-                    width: width,
-                    height: height > 0 ? height : Length.Auto
-                );
-        });
+        UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                    ui.Table(
+                        items: items ?? Five,
+                        itemKey: Team.ByName,
+                        columns: columns ?? Team.Columns(),
+                        value: state.Value,
+                        onValueChange: state.OnValueChange,
+                        selectable: selectable,
+                        sort: state.Sort,
+                        onSortChange: sorts ? state.OnSortChange : default,
+                        resizable: resizable,
+                        reorderable: reorderable,
+                        scroll: scroll is null ? default : scroll.Value = ui.ScrollHandle(),
+                        realizeAll: height <= 0,
+                        width: width,
+                        height: height > 0 ? height : Length.Auto
+                    );
+            },
+            context: context
+        );
 
     [Test]
     public async Task A_row_takes_the_band_and_opacity_its_look_gives_and_a_lit_row_its_light()
@@ -64,18 +69,18 @@ public sealed class TableTests
                 width: 380
             )
         );
-        var bram = Root(Row(driver, "Bram"));
+        var bram = UiDriver.RootOf(Row(driver, "Bram"));
         var look = (
             bram.Visual.Background,
             bram.Visual.Opacity,
-            Root(Row(driver, "Alice")).Visual.Background.IsVisible
+            UiDriver.RootOf(Row(driver, "Alice")).Visual.Background.IsVisible
         );
 
         driver.Hover(bram);
 
         await Assert.That(look).IsEqualTo(((Tralys.Ui.Rendering.Paint)band, (float?)0.4f, false));
         await Assert
-            .That(Root(Row(driver, "Bram")).Visual.Background)
+            .That(UiDriver.RootOf(Row(driver, "Bram")).Visual.Background)
             .IsNotEqualTo((Tralys.Ui.Rendering.Paint)band);
     }
 
@@ -127,7 +132,7 @@ public sealed class TableTests
         await Assert.That(plain.Values).IsEmpty();
         await Assert.That(state.Values[0]).IsEqualTo((UiKey)"Member 00001");
         await Assert.That(state.Values[^1]).IsEqualTo((UiKey)"Member 00010");
-        var reached = Root(Row(many, "Member 00010"));
+        var reached = UiDriver.RootOf(Row(many, "Member 00010"));
         await Assert.That(many.Focused).IsSameReferenceAs(reached);
         await Assert.That((reached.States & InputStates.Selected) != 0).IsTrue();
         await Assert.That(reached.ViewBounds.Bottom).IsLessThanOrEqualTo(200f);
@@ -137,7 +142,7 @@ public sealed class TableTests
     public async Task A_header_click_reports_descending_then_ascending_then_none_and_its_header_shows_the_direction()
     {
         var state = new TableState { Sort = new TableSort("Level", SortDirection.Descending) };
-        using var driver = Render(state).WithIcons();
+        using var driver = Render(state, context: TestIcons.Use);
         var start = Arrows(driver);
 
         driver.Click(Header(driver, "Name"));
@@ -186,31 +191,23 @@ public sealed class TableTests
     static IconRole? Arrow(UiDriver driver, Node header) =>
         driver
             .All<Icon>()
-            .Where(icon => Within(icon, header) && !Root(icon).Place.Collapsed)
+            .Where(icon =>
+                header.IsAncestorOrSelfOf(icon) && !UiDriver.RootOf(icon).Placement.Collapsed
+            )
             .Select(icon => icon.Props<IconProps>())
             .Where(icon => icon.Variant == IconVariant.Plain)
             .Select(icon => icon.Glyph.Role)
             .FirstOrDefault();
 
-    static bool Within(Node node, Node ancestor)
-    {
-        for (var at = node.Parent; at is not null; at = at.Parent)
-        {
-            if (at == ancestor)
-                return true;
-        }
-        return false;
-    }
-
     [Test]
     public async Task A_sort_arrow_is_drawn_in_the_accent()
     {
         var state = new TableState { Sort = new TableSort("Level", SortDirection.Ascending) };
-        using var driver = Render(state).WithIcons();
+        using var driver = Render(state, context: TestIcons.Use);
 
         var arrow = driver
             .All<Icon>()
-            .Single(icon => !Root(icon).Place.Collapsed)
+            .Single(icon => !UiDriver.RootOf(icon).Placement.Collapsed)
             .Props<IconProps>();
 
         await Assert.That(arrow.Glyph.Role).IsEqualTo(IconRole.ArrowUp);
@@ -234,7 +231,7 @@ public sealed class TableTests
         using var table = Render(state, columns: columns, width: 500);
 
         table.Click(Header(table, "Name"));
-        var row = Root(table.Get<Table.HeaderRow<Member>>()).ViewBounds;
+        var row = UiDriver.RootOf(table.Get<Table.HeaderRow<Member>>()).ViewBounds;
         table.Click(new Vector2(row.Right - 10, row.Y + row.Height / 2));
 
         await Assert.That(off.Sorts).IsEmpty();
@@ -256,15 +253,17 @@ public sealed class TableTests
         var name = Header(driver, "Name");
 
         driver.Hover(name);
-        var hovered = (Root(name).Visual.Background, driver.Cursor);
+        var hovered = (UiDriver.RootOf(name).Visual.Background, driver.Cursor);
         var held = driver.Hold(name);
-        var pressed = Root(name).Visual.Background;
+        var pressed = UiDriver.RootOf(name).Visual.Background;
         held.Release();
         driver.Hover(Header(driver, "Role"));
 
         await Assert.That(hovered).IsEqualTo((Dark(ColorToken.StateHover), Cursors.Hand));
         await Assert.That(pressed).IsEqualTo(Dark(ColorToken.StatePressed));
-        await Assert.That(Root(Header(driver, "Role")).Visual.Background.IsVisible).IsFalse();
+        await Assert
+            .That(UiDriver.RootOf(Header(driver, "Role")).Visual.Background.IsVisible)
+            .IsFalse();
         await Assert.That(driver.Cursor).IsNotEqualTo(Cursors.Hand);
     }
 
@@ -273,7 +272,7 @@ public sealed class TableTests
     {
         var state = new TableState();
         using var driver = Render(state);
-        var role = Root(Header(driver, "Role")).ViewBounds;
+        var role = UiDriver.RootOf(Header(driver, "Role")).ViewBounds;
 
         var held = driver.Hold(Header(driver, "Name"));
         held.MoveBy(new Vector2(role.X + role.Width * 0.75f - held.Position.X, 0f));
@@ -281,14 +280,15 @@ public sealed class TableTests
         held.Release();
         var once = Headers(driver);
         var aliceAt =
-            driver.GetText("Alice").ViewBounds.X - Root(Header(driver, "Name")).ViewBounds.X;
+            driver.GetText("Alice").ViewBounds.X
+            - UiDriver.RootOf(Header(driver, "Name")).ViewBounds.X;
 
-        var level = Root(Header(driver, "Level")).ViewBounds;
+        var level = UiDriver.RootOf(Header(driver, "Level")).ViewBounds;
         held = driver.Hold(Header(driver, "Role"));
         held.MoveBy(new Vector2(level.X + level.Width * 0.75f - held.Position.X, 0f));
         held.Release();
         var toEnd = Headers(driver);
-        var name = Root(Header(driver, "Name")).ViewBounds;
+        var name = UiDriver.RootOf(Header(driver, "Name")).ViewBounds;
         held = driver.Hold(Header(driver, "Name"));
         held.MoveBy(new Vector2(name.X + name.Width * 0.75f - held.Position.X, 0f));
         held.Release();
@@ -385,18 +385,18 @@ public sealed class TableTests
         held.MoveBy(new Vector2(10f, 0f));
         held.MoveBy(new Vector2(140f, 0f));
         held.Release();
-        var widened = Root(name).ViewBounds.Width;
+        var widened = UiDriver.RootOf(name).ViewBounds.Width;
         var cell = driver.GetText("Alice").ViewBounds.Width;
         held = driver.Hold(Gripper(driver, "Name"));
         held.MoveBy(new Vector2(-500f, 0f));
-        var clamped = Root(name).ViewBounds.Width;
+        var clamped = UiDriver.RootOf(name).ViewBounds.Width;
         driver.WindowFocus(false);
         driver.WindowFocus(true);
 
         await Assert.That(widened).IsEqualTo(320f);
         await Assert.That(cell).IsEqualTo(320f - 12f);
         await Assert.That(clamped).IsEqualTo(0f);
-        await Assert.That(Root(name).ViewBounds.Width).IsEqualTo(320f);
+        await Assert.That(UiDriver.RootOf(name).ViewBounds.Width).IsEqualTo(320f);
         await Assert
             .That(Headers(driver))
             .IsEquivalentTo(["Name", "Role", "Level"], CollectionOrdering.Matching);
@@ -409,15 +409,15 @@ public sealed class TableTests
         var state = new TableState();
         using var driver = Render(state, columns: Team.Columns(role: null), resizable: true);
         var role = Header(driver, "Role");
-        var fitted = Root(role).ViewBounds.Width;
+        var fitted = UiDriver.RootOf(role).ViewBounds.Width;
 
         var held = driver.Hold(Gripper(driver, "Role"));
         held.MoveBy(new Vector2(30f, 0f));
-        var dragged = Root(role).ViewBounds.Width;
+        var dragged = UiDriver.RootOf(role).ViewBounds.Width;
         driver.WindowFocus(false);
 
         await Assert.That(dragged).IsEqualTo(fitted + 30f);
-        await Assert.That(Root(role).ViewBounds.Width).IsEqualTo(fitted);
+        await Assert.That(UiDriver.RootOf(role).ViewBounds.Width).IsEqualTo(fitted);
         await Assert.That(fitted).IsGreaterThan(0f);
     }
 
@@ -427,26 +427,26 @@ public sealed class TableTests
         var state = new TableState();
         using var driver = Render(state, resizable: true);
         var gripper = Gripper(driver, "Name");
-        var role = Root(Header(driver, "Role")).ViewBounds;
+        var role = UiDriver.RootOf(Header(driver, "Role")).ViewBounds;
 
         driver.Hover(gripper);
-        var hovered = (Line(gripper).Place.Hidden, driver.Cursor);
+        var hovered = (Line(gripper).Placement.Hidden, driver.Cursor);
         driver.Unhover();
-        var left = Line(gripper).Place.Hidden;
+        var left = Line(gripper).Placement.Hidden;
         driver.Click(new Vector2(role.X + 2f, role.Y + role.Height / 2f));
         var held = driver.Hold(gripper);
         held.MoveBy(new Vector2(0f, 120f));
-        var dragged = Line(gripper).Place.Hidden;
+        var dragged = Line(gripper).Placement.Hidden;
         held.Release();
 
         await Assert.That(hovered).IsEqualTo((false, Cursors.SizeWe));
         await Assert.That(left).IsTrue();
         await Assert.That(state.Sorts).IsEmpty();
         await Assert.That(dragged).IsFalse();
-        await Assert.That(Line(gripper).Place.Hidden).IsTrue();
+        await Assert.That(Line(gripper).Placement.Hidden).IsTrue();
     }
 
-    static Node Line(Node gripper) => Root(Root(gripper));
+    static Node Line(Node gripper) => Kids.Of(UiDriver.RootOf(gripper))[0];
 
     [Test]
     public async Task A_table_that_doesnt_resize_shows_no_gripper()
@@ -459,35 +459,27 @@ public sealed class TableTests
     [Test]
     public async Task A_wheel_turn_over_the_header_row_scrolls_the_rows_down_and_sideways_with_the_headers_over_their_cells()
     {
-        var rows = new ScrollHolder();
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                rows.Handle = ui.ScrollHandle();
-                ui.Table(
-                    items: ItemsSource.From(Team.Many(40)),
-                    itemKey: Team.ByName,
-                    columns: Team.Columns(role: 600),
-                    scroll: rows.Handle,
-                    width: 380,
-                    height: 200
-                );
-            },
-            context: c => c.SmoothScrolling = false
+        var rows = new Seen<ScrollHandle>();
+        using var driver = Render(
+            new TableState(),
+            columns: Team.Columns(role: 600),
+            items: ItemsSource.From(Team.Many(40)),
+            sorts: false,
+            scroll: rows,
+            height: 200,
+            context: static c => c.SmoothScrolling = false
         );
-        var handle = rows.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
+        var handle = rows.Value;
 
         driver.Wheel(Header(driver, "Name"), new Vector2(0f, -1f));
         var down = handle.Offset.Y;
         driver.Wheel(Header(driver, "Name"), new Vector2(0.5f, -1f));
-        var name = Root(Header(driver, "Name")).ViewBounds;
+        var name = UiDriver.RootOf(Header(driver, "Name")).ViewBounds;
         var row = driver.All<Table.Row<Member>>()[0];
         var cell = Cell(row, row.Props<TableRowProps<Member>>().Item.Name).ViewBounds;
         var sideways = Sideways(driver);
-        sideways.ScrollTo(float.MaxValue, null);
-        driver.Settle();
-        var level = Root(Header(driver, "Level")).ViewBounds;
+        driver.Wheel(Header(driver, "Name"), new Vector2(100f, 0f));
+        var level = UiDriver.RootOf(Header(driver, "Level")).ViewBounds;
         var end = (sideways.Offset.X, Max: sideways.Extent.Width - sideways.Viewport.Width);
         var levelCell = Cell(
             row,
@@ -505,7 +497,7 @@ public sealed class TableTests
     [Test]
     public async Task A_wheel_turn_in_a_headers_open_dropdown_leaves_the_rows_where_they_are()
     {
-        var rows = new ScrollHolder();
+        var rows = new Seen<ScrollHandle>();
         var columns = Team.Columns();
         columns[1] = new TableColumn<Member>
         {
@@ -521,22 +513,19 @@ public sealed class TableTests
                 )
             ),
         };
-        using var driver = UiDriver.Render(ui =>
-        {
-            rows.Handle = ui.ScrollHandle();
-            ui.Table(
-                items: ItemsSource.From(Team.Many(40)),
-                itemKey: Team.ByName,
-                columns: columns,
-                scroll: rows.Handle,
-                width: 480,
-                height: 300
-            );
-        });
+        using var driver = Render(
+            new TableState(),
+            columns: columns,
+            items: ItemsSource.From(Team.Many(40)),
+            sorts: false,
+            scroll: rows,
+            width: 480,
+            height: 300
+        );
 
         driver.Wheel(driver.All<Combobox.Item>()[2], new Vector2(0f, -1f));
 
-        var handle = rows.Handle;
+        var handle = rows.Value;
         await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsEqualTo(0f);
     }
@@ -544,19 +533,19 @@ public sealed class TableTests
     [Test]
     public async Task A_finger_on_the_header_row_pans_the_rows_rather_than_a_board_around_them()
     {
-        var rows = new ScrollHolder();
-        var board = new ScrollHolder();
+        var rows = new Seen<ScrollHandle>();
+        var board = new Seen<ScrollHandle>();
         using var driver = UiDriver.Render(ui =>
         {
-            rows.Handle = ui.ScrollHandle();
-            board.Handle = ui.ScrollHandle();
-            using (ui.Box(overflow: Overflow.Scroll, scroll: board.Handle, width: 400, height: 300))
+            rows.Value = ui.ScrollHandle();
+            board.Value = ui.ScrollHandle();
+            using (ui.Box(overflow: Overflow.Scroll, scroll: board.Value, width: 400, height: 300))
             using (ui.Box(width: 1200, height: 1200))
                 ui.Table(
                     items: ItemsSource.From(Team.Many(40)),
                     itemKey: Team.ByName,
                     columns: Team.Columns(),
-                    scroll: rows.Handle,
+                    scroll: rows.Value,
                     width: 380,
                     height: 120
                 );
@@ -566,9 +555,8 @@ public sealed class TableTests
         finger.MoveBy(new Vector2(0f, -60f), steps: 6);
         finger.Release();
 
-        var rowsHandle = rows.Handle;
-        await Assert.That(rowsHandle.IsNone).IsFalse();
-        var boardHandle = board.Handle;
+        var rowsHandle = rows.Value;
+        var boardHandle = board.Value;
         await Assert.That(boardHandle.IsNone).IsFalse();
         await Assert.That(rowsHandle.Offset.Y).IsGreaterThan(0f);
         await Assert.That(boardHandle.Offset).IsEqualTo(Vector2.Zero);
@@ -577,28 +565,28 @@ public sealed class TableTests
     [Test]
     public async Task A_finger_dragging_a_header_across_drops_its_column_even_off_the_row_where_small_steps_on_a_wide_table_pan()
     {
-        var rows = new ScrollHolder();
+        var rows = new Seen<ScrollHandle>();
         var role = new Model();
         using var driver = UiDriver.Render(ui =>
         {
-            rows.Handle = ui.ScrollHandle();
+            rows.Value = ui.ScrollHandle();
             ui.Table(
                 items: ItemsSource.From(Team.Many(40)),
                 itemKey: Team.ByName,
                 columns: role.Count == 0 ? Team.Columns() : Team.Columns(role: 600),
-                scroll: rows.Handle,
+                scroll: rows.Value,
                 width: 380,
                 height: 300
             );
         });
-        var level = Root(Header(driver, "Level")).ViewBounds;
+        var level = UiDriver.RootOf(Header(driver, "Level")).ViewBounds;
 
         var finger = driver.Hold(Header(driver, "Role"), PointerKind.Touch);
         finger.MoveBy(new Vector2(level.X + level.Width * 0.75f - finger.Position.X, 0f));
         finger.MoveBy(new Vector2(0f, -200f));
         finger.Release();
         var dropped = Headers(driver);
-        var handle = rows.Handle;
+        var handle = rows.Value;
         await Assert.That(handle.IsNone).IsFalse();
         var still = handle.Offset.Y;
         role.Count = 1;
@@ -659,7 +647,7 @@ public sealed class TableTests
             Info = "",
             Width = 80,
         };
-        using var driver = Render(new TableState(), columns: columns).WithIcons();
+        using var driver = Render(new TableState(), columns: columns, context: TestIcons.Use);
         var icons = driver
             .All<Icon>()
             .Where(icon => icon.Props<IconProps>().Variant == IconVariant.Info)
@@ -667,20 +655,23 @@ public sealed class TableTests
         var infos = icons
             .Select(icon =>
                 Headers(driver)[
-                    driver.All<TableHeaderCell>().ToList().FindIndex(h => Within(icon, h))
+                    driver
+                        .All<TableHeaderCell>()
+                        .ToList()
+                        .FindIndex(h => h.IsAncestorOrSelfOf(icon))
                 ]
             )
             .ToArray();
-        driver.Hover(Root(Header(driver, "Role")), settle: false);
+        driver.Hover(UiDriver.RootOf(Header(driver, "Role")), settle: false);
         driver.Frame(Rest);
-        var onHeader = Components.Tests.OverlayProbes.ShownTip(driver);
+        var onHeader = OverlayProbes.ShownTip(driver);
 
-        driver.Hover(Root(icons[0]), settle: false);
+        driver.Hover(UiDriver.RootOf(icons[0]), settle: false);
         driver.Frame(Rest);
 
         await Assert.That(infos).IsEquivalentTo(["Role"]);
         await Assert
-            .That((onHeader, Components.Tests.OverlayProbes.ShownTip(driver)))
+            .That((onHeader, OverlayProbes.ShownTip(driver)))
             .IsEqualTo((null, "What the member does"));
     }
 
@@ -731,7 +722,7 @@ public sealed class TableTests
             density: density
         );
 
-        var height = Root(Row(driver, "Alice")).ViewBounds.Height;
+        var height = UiDriver.RootOf(Row(driver, "Alice")).ViewBounds.Height;
 
         await Assert
             .That(height)
@@ -763,11 +754,11 @@ public sealed class TableTests
                 height: 200
             )
         );
-        var before = Root(Header(driver, "Name")).ViewBounds;
+        var before = UiDriver.RootOf(Header(driver, "Name")).ViewBounds;
 
         driver.Wheel(Header(driver, "Name"), new Vector2(1f, 0f));
 
-        await Assert.That(Root(Header(driver, "Name")).ViewBounds).IsEqualTo(before);
+        await Assert.That(UiDriver.RootOf(Header(driver, "Name")).ViewBounds).IsEqualTo(before);
         await Assert.That(driver.GetText("Alice").ViewBounds.X).IsEqualTo(before.X + 6f);
         await Assert.That(Sideways(driver).Extent.Width).IsEqualTo(Sideways(driver).Viewport.Width);
     }
@@ -779,6 +770,7 @@ public sealed class TableTests
         using var shown = UiDriver.Render(ui =>
             ui.Table(items: many, itemKey: Team.ByName, columns: Team.Columns(), height: 200)
         );
+        var rows = new Seen<ScrollHandle>();
         using var hidden = UiDriver.Render(
             ui =>
                 ui.Table(
@@ -786,27 +778,21 @@ public sealed class TableTests
                     itemKey: Team.ByName,
                     columns: Team.Columns(),
                     verticalScrollbar: ScrollbarVisibility.Hidden,
+                    scroll: rows.Value = ui.ScrollHandle(),
                     height: 200
                 ),
             context: c => c.SmoothScrolling = false
         );
-        var bar = Root(shown.All<Scrollbar>().Single()).ViewBounds;
-        var header = Root(shown.Get<Table.HeaderRow<Member>>()).ViewBounds;
-        var row = Root(Row(shown, "Member 00001")).ViewBounds;
+        var bar = UiDriver.RootOf(shown.All<Scrollbar>().Single()).ViewBounds;
+        var header = UiDriver.RootOf(shown.Get<Table.HeaderRow<Member>>()).ViewBounds;
+        var row = UiDriver.RootOf(Row(shown, "Member 00001")).ViewBounds;
 
-        hidden.Wheel(Root(Row(hidden, "Member 00001")), new Vector2(0f, -1f));
+        hidden.Wheel(UiDriver.RootOf(Row(hidden, "Member 00001")), new Vector2(0f, -1f));
 
         await Assert.That((bar.Y, bar.Right)).IsEqualTo((header.Bottom, header.Right));
         await Assert.That(row.Right).IsEqualTo(bar.X);
         await Assert.That(hidden.All<Scrollbar>()).IsEmpty();
-        var scroller = await Assert
-            .That(
-                Walk(Root(hidden.Get<Table<Member>>()))
-                    .First(n => n.Kind == NodeKind.VirtualList)
-                    .Scroller
-            )
-            .IsNotNull();
-        await Assert.That(scroller.Offset.Y).IsGreaterThan(0f);
+        await Assert.That(rows.Value.Offset.Y).IsGreaterThan(0f);
     }
 
     [Test]
@@ -823,9 +809,9 @@ public sealed class TableTests
                 ),
             context: c => c.SmoothScrolling = false
         );
-        var table = Root(driver.Get<Table<Member>>()).ViewBounds;
-        var down = Root(driver.All<Scrollbar>()[0]).ViewBounds;
-        var across = Root(driver.All<Scrollbar>()[1]).ViewBounds;
+        var table = UiDriver.RootOf(driver.Get<Table<Member>>()).ViewBounds;
+        var down = UiDriver.RootOf(driver.All<Scrollbar>()[0]).ViewBounds;
+        var across = UiDriver.RootOf(driver.All<Scrollbar>()[1]).ViewBounds;
 
         driver.Click(Bars.Arrow(driver, forward: true, bar: 1));
 
@@ -848,11 +834,11 @@ public sealed class TableTests
                 ),
             context: c => c.SmoothScrolling = false
         );
-        var before = Root(Header(driver, "Name")).ViewBounds.X;
+        var before = UiDriver.RootOf(Header(driver, "Name")).ViewBounds.X;
 
         driver.Wheel(Header(driver, "Name"), new Vector2(1f, 0f));
 
-        await Assert.That(Root(Header(driver, "Name")).ViewBounds.X).IsLessThan(before);
+        await Assert.That(UiDriver.RootOf(Header(driver, "Name")).ViewBounds.X).IsLessThan(before);
     }
 
     [Test]
@@ -860,31 +846,32 @@ public sealed class TableTests
     {
         var members = Team.Many(200);
         members[0] = members[0] with { Name = "A name far wider than any other" };
-        var rows = new ScrollHolder();
-        using var driver = UiDriver.Render(ui =>
-        {
-            rows.Handle = ui.ScrollHandle();
-            ui.Table(
-                items: ItemsSource.From(members),
-                itemKey: Team.ByName,
-                columns: Team.Columns(name: null),
-                scroll: rows.Handle,
-                width: 600,
-                height: 200
-            );
-        });
+        var rows = new Seen<ScrollHandle>();
+        using var driver = Render(
+            new TableState(),
+            columns: Team.Columns(name: null),
+            items: ItemsSource.From(members),
+            sorts: false,
+            scroll: rows,
+            width: 600,
+            height: 200
+        );
         var widest = driver.GetText("A name far wider than any other").ViewBounds.Width;
-        var fitted = Root(Header(driver, "Name")).ViewBounds.Width;
+        var fitted = UiDriver.RootOf(Header(driver, "Name")).ViewBounds.Width;
         var role = Cell(Row(driver, members[1].Name), members[1].Role).ViewBounds;
 
-        var handle = rows.Handle;
+        var handle = rows.Value;
         await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollTo(null, 2000f);
         driver.Settle();
 
-        await Assert.That(role.X).IsEqualTo(Root(Header(driver, "Role")).ViewBounds.X + 6f);
+        await Assert
+            .That(role.X)
+            .IsEqualTo(UiDriver.RootOf(Header(driver, "Role")).ViewBounds.X + 6f);
         await Assert.That(fitted).IsEqualTo(widest + 12f);
-        await Assert.That(Root(Header(driver, "Name")).ViewBounds.Width).IsEqualTo(fitted);
+        await Assert
+            .That(UiDriver.RootOf(Header(driver, "Name")).ViewBounds.Width)
+            .IsEqualTo(fitted);
     }
 
     static TableColumn<Member>[] Filling(float? name = 120) =>
@@ -912,7 +899,7 @@ public sealed class TableTests
         ];
 
     static float Width(UiDriver driver, string header) =>
-        Root(Header(driver, header)).ViewBounds.Width;
+        UiDriver.RootOf(Header(driver, header)).ViewBounds.Width;
 
     [Test]
     public async Task Fill_columns_share_what_the_others_leave_of_the_viewport_and_fall_back_to_their_own_widths_as_it_narrows()
@@ -931,8 +918,8 @@ public sealed class TableTests
         var viewport = Sideways(driver).Viewport.Width;
         foreach (var column in new[] { "Name", "Role", "Level" })
         {
-            var at = Root(Header(driver, column)).ViewBounds;
-            var cell = Walk(Root(Row(driver, "Alice")))
+            var at = UiDriver.RootOf(Header(driver, column)).ViewBounds;
+            var cell = Walk(UiDriver.RootOf(Row(driver, "Alice")))
                 .First(n => n.Kind == NodeKind.Box && n.ViewBounds.X == at.X);
             cells.Add((at.Width, cell.ViewBounds.Width));
         }
@@ -1049,7 +1036,7 @@ public sealed class TableTests
                 width: 380
             )
         );
-        var row = Root(Row(driver, "Bram")).ViewBounds;
+        var row = UiDriver.RootOf(Row(driver, "Bram")).ViewBounds;
         var cell = await Assert.That(driver.Get("spanning").Parent).IsNotNull();
         var spanning = cell.ViewBounds;
         var at = driver.Get("spanning").ViewBounds.X;
@@ -1083,7 +1070,7 @@ public sealed class TableTests
                     );
             }
         });
-        var row = Root(Row(driver, "Alice")).ViewBounds;
+        var row = UiDriver.RootOf(Row(driver, "Alice")).ViewBounds;
         var name = driver.GetText("Alice").ViewBounds;
         var level = driver.GetText("120").ViewBounds;
 
@@ -1143,11 +1130,13 @@ public sealed class TableTests
         );
 
         var text = driver.GetText("Alice inside").ViewBounds;
-        var cell = Root(
-            driver
-                .All<TableHeaderCell>()
-                .First(n => n.Props<TableHeaderCellProps>().Header.ToString() == "Inner")
-        ).ViewBounds;
+        var cell = UiDriver
+            .RootOf(
+                driver
+                    .All<TableHeaderCell>()
+                    .First(n => n.Props<TableHeaderCellProps>().Header.ToString() == "Inner")
+            )
+            .ViewBounds;
 
         await Assert.That(cell.Width).IsEqualTo(50f);
         await Assert.That(text.Width).IsEqualTo(50f - 12f);

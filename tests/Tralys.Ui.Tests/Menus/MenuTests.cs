@@ -42,16 +42,16 @@ public sealed class MenuTests
     static readonly Slot Share = Slot.Of(static ui => ui.MenuItem(text: "By link", id: "link"));
 
     static UiDriver Button(Slot rows, Opens? opens = null) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
                 ui.MenuButton(
                     text: "Map",
                     menu: rows,
                     onOpenChange: opens?.OnOpenChange ?? default,
                     id: "button"
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
 
     [Test]
     public async Task The_arrows_step_through_the_rows_that_can_take_focus_wrapping_round_and_escape_gives_the_focus_back()
@@ -324,11 +324,10 @@ public sealed class MenuTests
                 ui.MenuItem(text: "Delete", onClick: Menus.Logs(board.Log, "delete"), id: "delete");
             }
         );
-        using var driver = UiDriver
-            .Render(ui =>
-                ui.Menu(open: board.Open, onOpenChange: board.OnOpenChange, content: rows)
-            )
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: board.Open, onOpenChange: board.OnOpenChange, content: rows),
+            context: TestIcons.Use
+        );
         board.Open = true;
         driver.Settle();
 
@@ -368,8 +367,8 @@ public sealed class MenuTests
     {
         var board = new MenuBoard();
         var draft = new ObservableText("draft");
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
@@ -381,8 +380,9 @@ public sealed class MenuTests
                             content: Nested
                         );
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Click(driver.Get("field"));
 
         board.Open = true;
@@ -430,7 +430,10 @@ public sealed class MenuTests
             ui.MenuItem(text: "Could be", checkable: true);
         });
         var shown = rows;
-        using var driver = UiDriver.Render(ui => ui.Menu(open: true, content: shown)).WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, content: shown),
+            context: TestIcons.Use
+        );
         float Label(string text) => driver.GetText(text).ViewBounds.X;
 
         var none = (Label("First"), Label("Second"));
@@ -456,9 +459,10 @@ public sealed class MenuTests
     {
         var rows = Slot.Of(static ui => ui.MenuItem(text: "Only"));
         var name = "context";
-        using var driver = UiDriver
-            .Render(ui => ui.Menu(open: true, content: rows, id: name))
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, content: rows, id: name),
+            context: TestIcons.Use
+        );
         var named = driver.Get("context").Layer;
         name = "renamed";
         driver.Rerender();
@@ -470,8 +474,8 @@ public sealed class MenuTests
     [Test]
     public async Task A_row_outside_any_menu_shows_its_icon_column_only_for_an_icon_or_a_check()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start))
                 {
@@ -479,8 +483,9 @@ public sealed class MenuTests
                     ui.MenuItem(text: "Checked", @checked: true);
                     ui.MenuItem(text: "Icon", icon: IconGlyph.Of(IconRole.Plus));
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         var plain = driver.GetText("Plain").ViewBounds.X;
         var checkedRow = driver.GetText("Checked").ViewBounds.X;
@@ -494,15 +499,16 @@ public sealed class MenuTests
     {
         var anchor = (Anchor?)null;
         var area = default(NodeRef);
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 area = ui.Ref();
                 using (ui.Box(padding: 40, align: Align.Start))
                 using (ui.Box(width: 120, height: 40, nodeRef: area, id: "area"))
                     ui.Menu(open: true, anchor: anchor ?? default, content: Nested);
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var bounds = driver.Get("area").ViewBounds;
         Rect Placed() => Menus.Panel(driver).ViewBounds;
 
@@ -537,17 +543,18 @@ public sealed class MenuTests
             for (var i = 0; i < 30; i++)
                 ui.MenuItem(text: "R", items: i == 0 ? Recent : default, key: i);
         });
-        using var driver = UiDriver
-            .Render(ui => ui.Menu(open: true, size: size, content: rows))
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, size: size, content: rows),
+            context: TestIcons.Use
+        );
         var t = Themes.Dark.Dimensions(Theming.Density.Pointer);
 
         var panel = Menus.Panel(driver).ViewBounds;
-        var md = Menus.RootOf(driver.All<Components.Menu.Item>()[0]).ViewBounds.Height;
+        var md = UiDriver.RootOf(driver.All<Components.Menu.Item>()[0]).ViewBounds.Height;
         size = Theming.ComponentSize.Sm;
         driver.Rerender();
-        driver.Click(Menus.RootOf(driver.All<Components.Menu.Item>()[0]));
-        var sm = Menus.RootOf(driver.All<Components.Menu.Item>()[0]).ViewBounds.Height;
+        driver.Click(UiDriver.RootOf(driver.All<Components.Menu.Item>()[0]));
+        var sm = UiDriver.RootOf(driver.All<Components.Menu.Item>()[0]).ViewBounds.Height;
         var inner = driver.Get("edinburgh").ViewBounds.Height;
         var scrolled = driver.Wheel(Menus.Panel(driver), new Vector2(0f, -1f));
 
@@ -572,13 +579,14 @@ public sealed class MenuTests
             for (var i = 0; i < 30; i++)
                 ui.MenuItem(text: "R", items: i == 0 ? ManyRows : default, key: i);
         });
-        using var driver = UiDriver
-            .Render(ui => ui.Menu(open: true, maxHeight: 120, content: rows))
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, maxHeight: 120, content: rows),
+            context: TestIcons.Use
+        );
 
-        driver.Click(Menus.RootOf(driver.All<Components.Menu.Item>()[0]));
-        var row = Menus.RootOf(driver.All<Components.Menu.Item>()[0]).ViewBounds;
-        var bar = driver.All<Scrollbar>().Min(b => Bars.Root(b).ViewBounds.X);
+        driver.Click(UiDriver.RootOf(driver.All<Components.Menu.Item>()[0]));
+        var row = UiDriver.RootOf(driver.All<Components.Menu.Item>()[0]).ViewBounds;
+        var bar = driver.All<Scrollbar>().Min(b => UiDriver.RootOf(b).ViewBounds.X);
 
         await Assert
             .That((Menus.Panel(driver).ViewBounds.Height, Menus.Panel(driver, 1).ViewBounds.Height))

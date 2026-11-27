@@ -39,7 +39,7 @@ public sealed partial class ListsAllocationTests
             [
                 .. driver
                     .All<ListBox.Row>()
-                    .Select(Root)
+                    .Select(UiDriver.RootOf)
                     .Where(static r => r.ViewBounds.Bottom <= 500f),
             ],
         };
@@ -78,14 +78,7 @@ public sealed partial class ListsAllocationTests
         );
         var bars = driver.All<Scrollbar>().Count;
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(bars).IsEqualTo(1);
@@ -109,7 +102,7 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(400, 300)
         );
-        driver.Focus(Nodes.Find(driver.Root, NodeKind.VirtualList));
+        driver.Focus(Rows.List(driver));
         driver.Press(Key.Down);
 
         var bytes = driver.WorstFrameBytes(
@@ -143,7 +136,7 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(400, 300)
         );
-        driver.Focus(Nodes.Find(driver.Root, NodeKind.VirtualList));
+        driver.Focus(Rows.List(driver));
         driver.Press(Key.G);
 
         var bytes = driver.WorstFrameBytes(static d =>
@@ -178,7 +171,7 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(600, 400)
         );
-        var list = Nodes.Find(driver.Root, NodeKind.VirtualList);
+        var list = Rows.List(driver);
         var walk = new Walk();
         // Recycled cards grow text storage to their longest label; warm until every card has shown each one.
         while (scroll.Offset.Y < scroll.Extent.Height - scroll.Viewport.Height - 0.5f)
@@ -226,7 +219,7 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(600, 400)
         );
-        driver.Focus(Nodes.Find(driver.Root, NodeKind.VirtualList));
+        driver.Focus(Rows.List(driver));
         Key[] keys = [Key.Right, Key.Down, Key.Down, Key.Down, Key.Left];
         var walk = new Walk { Keys = keys };
 
@@ -269,15 +262,16 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(600, 400)
         );
-        var walk = new Refilter(shelf, filters, Nodes.Find(driver.Root, NodeKind.VirtualList));
+        var walk = new Refilters([shelf], filters);
 
         var bytes = driver.WorstFrameBytes(
-            walk,
-            static (d, w) =>
+            (walk, list: Rows.List(driver)),
+            static (d, s) =>
             {
-                if (w.Tick % 2 == 0)
-                    w.Shelf.Filter(w.Filters[w.Tick / 2 % w.Filters.Length]);
-                d.Wheel(w.List, new Vector2(0, w.Tick++ % 12 < 6 ? -1 : 1), settle: false);
+                if (s.walk.Tick % 2 == 0)
+                    s.walk.Shelves[0]
+                        .Filter(s.walk.Filters[s.walk.Tick / 2 % s.walk.Filters.Length]);
+                d.Wheel(s.list, new Vector2(0, s.walk.Tick++ % 12 < 6 ? -1 : 1), settle: false);
                 d.Frame();
             }
         );
@@ -355,7 +349,7 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(400, 400)
         );
-        var list = Nodes.Find(driver.Root, NodeKind.VirtualList);
+        var list = Rows.List(driver);
         var walk = new Walk { Rows = [Rows.Of(driver, "g0")] };
         driver.Focus(walk.Rows[0]);
 
@@ -413,13 +407,6 @@ public sealed partial class ListsAllocationTests
         await Assert.That(pick.Toggled.Count).IsGreaterThan(50);
     }
 
-    static Node Root(Node component)
-    {
-        foreach (var child in component.Children)
-            return child;
-        throw new InvalidOperationException("No root.");
-    }
-
     sealed class Walk
     {
         public int Tick;
@@ -431,14 +418,6 @@ public sealed partial class ListsAllocationTests
     {
         public readonly Shelf[] Shelves = shelves;
         public readonly Func<string, bool>?[] Filters = filters;
-        public int Tick;
-    }
-
-    sealed class Refilter(Shelf shelf, Func<string, bool>?[] filters, Node list)
-    {
-        public readonly Shelf Shelf = shelf;
-        public readonly Func<string, bool>?[] Filters = filters;
-        public readonly Node List = list;
         public int Tick;
     }
 

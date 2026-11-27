@@ -106,22 +106,17 @@ public sealed class ListBoxReorderTests
         var inside = new Vector2(row.Right - 1, row.Y + row.Height / 2);
         var justOut = new Vector2(list.Right + 1, inside.Y);
         var farOut = justOut + new Vector2(20, 0);
-        var view = driver.View;
         bool Run(Vector2 from, Vector2 to, Vector2? on)
         {
-            view.PointerMove(Pointer.Mouse, from, MouseButtons.None, false, default, default);
-            view.PointerDown(Pointer.Mouse, from, MouseButton.Left, default, default);
-            view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
-            driver.Settle();
-            var dragging = view.DragDropActive;
+            var mouse = driver.Hold(from, settle: false);
+            mouse.MoveTo(to);
+            var dragging = driver.View.DragDropActive;
             if (on is { } further)
             {
-                view.PointerMove(Pointer.Mouse, further, MouseButtons.Left, true, default, default);
-                driver.Settle();
-                dragging = view.DragDropActive;
+                mouse.MoveTo(further);
+                dragging = driver.View.DragDropActive;
             }
-            view.PointerUp(Pointer.Mouse, on ?? to, MouseButton.Left, default, default);
-            driver.Settle();
+            mouse.Release();
             return dragging;
         }
 
@@ -139,7 +134,6 @@ public sealed class ListBoxReorderTests
         var moves = new Moves();
         using var driver = Render(moves, Words.Of("a", "b", "c", "d"), height: 40);
         var scroll = moves.Scroll;
-        await Assert.That(scroll.IsNone).IsFalse();
         var overflow = scroll.Extent.Height - scroll.Viewport.Height;
 
         driver.Drag(Of(driver, "b"), new Vector2(0, -overflow), PointerKind.Touch);

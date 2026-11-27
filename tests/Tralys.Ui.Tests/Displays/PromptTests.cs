@@ -192,7 +192,7 @@ public sealed class PromptTests
         bar.Unnamed = true;
         driver.Rerender();
         var shop = Labels();
-        var prompts = driver.All<ActionPrompt>().Select(First).ToArray();
+        var prompts = driver.All<ActionPrompt>().Select(UiDriver.RootOf).ToArray();
         var edge = (
             driver.Get("bar").ViewBounds.Right - prompts[^1].ViewBounds.Right,
             prompts[1].ViewBounds.X - prompts[0].ViewBounds.Right
@@ -236,7 +236,7 @@ public sealed class PromptTests
         });
         var buy = driver.Get("buy");
         var label = driver.GetText("Buy");
-        var glyph = First(driver.All<Kbd>()[0]);
+        var glyph = UiDriver.RootOf(driver.All<Kbd>()[0]);
 
         driver.Click(buy);
         driver.Tap(buy);
@@ -256,13 +256,6 @@ public sealed class PromptTests
             .That(hovered)
             .IsEqualTo(((Paint)Dark.Color(ColorToken.FgStrong), (Cursor?)Cursors.Hand));
         await Assert.That(driver.Focused).IsEqualTo(driver.Get("button"));
-    }
-
-    static Node First(Node node)
-    {
-        foreach (var child in node.Children)
-            return child;
-        throw new InvalidOperationException("No child.");
     }
 
     static string Label(Node glyph)

@@ -9,7 +9,7 @@ public sealed class UiModelTests
     {
         var lines = Line.Many(1000);
         var sink = new ModelSink();
-        var state = new ListState();
+        var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
             {

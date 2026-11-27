@@ -99,6 +99,15 @@ internal static class Fields
         return (editor.Selection.Anchor, editor.Selection.Caret);
     }
 
+    public static void Retype(this UiDriver driver, string text, Key? commit = null)
+    {
+        driver.Focus(driver.TextOf());
+        driver.Press(Key.A, ModifierKeys.Control);
+        driver.Type(text);
+        if (commit is { } key)
+            driver.Press(key);
+    }
+
     /// <summary>Focuses the input's text from code, then puts the caret at <paramref name="caret"/> by key.</summary>
     public static void CaretAt(this UiDriver driver, int caret, string? id = null)
     {

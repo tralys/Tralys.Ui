@@ -23,16 +23,17 @@ public sealed class MenuRowTests
                 ui.MenuItem(text: "More", items: More, id: "more");
             }
         );
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start))
                 {
                     ui.Input(text: board.Field, id: "field");
                     ui.Menu(open: board.Open, onOpenChange: board.OnOpenChange, content: rows);
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Click(driver.Get("field"));
         driver.Type("maps");
 
@@ -69,17 +70,18 @@ public sealed class MenuRowTests
     public async Task A_rows_edit_command_answers_to_the_field_its_menu_opened_from_inside_a_dialog()
     {
         var board = new MenuBoard();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
-                using (ui.Dialog(open: true))
+                using (ui.SpecDialog(open: true))
                 using (ui.Box(direction: Direction.Column, align: Align.Start))
                 {
                     ui.Input(text: board.Field, id: "field");
                     ui.Menu(open: board.Open, onOpenChange: board.OnOpenChange, content: More);
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Click(driver.Get("field"));
         driver.Type("maps");
 
@@ -112,12 +114,15 @@ public sealed class MenuRowTests
                 );
             }
         );
-        using var driver = UiDriver.Render(ui => ui.Menu(open: true, content: rows)).WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, content: rows),
+            context: TestIcons.Use
+        );
 
         driver.Press(Key.K, ModifierKeys.Control);
 
-        await Assert.That(driver.GetText("Ctrl+Z")).IsNotNull();
-        await Assert.That(driver.GetText("Ctrl+Shift+Z")).IsNotNull();
+        driver.GetText("Ctrl+Z");
+        driver.GetText("Ctrl+Shift+Z");
         await Assert.That(clicks.Value).IsEqualTo(0);
     }
 
@@ -131,7 +136,10 @@ public sealed class MenuRowTests
             ui.MenuItem(text: "Danger", destructive: true, id: "danger");
             ui.MenuItem(text: "Off", shortcut: "Ctrl+O", items: More, disabled: true, id: "off");
         });
-        using var driver = UiDriver.Render(ui => ui.Menu(open: true, content: rows)).WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, content: rows),
+            context: TestIcons.Use
+        );
         var t = Themes.Dark;
         var md = t.Dimensions(Density.Pointer).Size(ComponentSize.Md);
         Paint Color(ColorToken token) => t.Color(token);
@@ -141,19 +149,21 @@ public sealed class MenuRowTests
 
         await Assert.That(Ink("Ctrl+P")).IsEqualTo(Color(ColorToken.FgMuted));
         await Assert.That(chevron.Bounds.Width).IsEqualTo(md.IconSize - 4f);
-        await Assert.That(Menus.RootOf(chevron).Inherit.Color).IsEqualTo(Color(ColorToken.Icon));
+        await Assert
+            .That(Nodes.Find(chevron, NodeKind.Text).Inherit.Color)
+            .IsEqualTo(Color(ColorToken.Icon));
         var plain = await Assert.That(driver.Get("plain").Interaction).IsNotNull();
         await Assert.That(plain.Props.Cursor).IsEqualTo(Cursors.Hand);
         await Assert.That(Menus.Background(driver.Get("checked"))).IsEqualTo(Menus.Selected);
         await Assert
             .That(driver.Get("checked").Inherit.Color)
             .IsEqualTo(Color(ColorToken.FgAccent));
-        await Assert.That(Nodes.Glyph(driver.Get("checked"))).IsNotNull();
+        Nodes.Glyph(driver.Get("checked"));
         await Assert.That(driver.Get("danger").Inherit.Color).IsEqualTo(Color(ColorToken.FgDanger));
         await Assert.That(driver.Get("off").Inherit.Color).IsEqualTo(Color(ColorToken.FgDisabled));
         await Assert.That(Ink("Ctrl+O")).IsEqualTo(Color(ColorToken.FgDisabled));
         await Assert
-            .That(Menus.RootOf(offChevron).Inherit.Color)
+            .That(Nodes.Find(offChevron, NodeKind.Text).Inherit.Color)
             .IsEqualTo(Color(ColorToken.IconDisabled));
     }
 
@@ -174,7 +184,10 @@ public sealed class MenuRowTests
                     );
             }
         );
-        using var driver = UiDriver.Render(ui => ui.Menu(open: true, content: rows)).WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Menu(open: true, content: rows),
+            context: TestIcons.Use
+        );
 
         driver.Click(driver.Get("recent"));
         var opened = Menus.Panels(driver);
@@ -200,8 +213,8 @@ public sealed class MenuRowTests
         var presses = new Counter();
         var board = new MenuBoard { Text = "first" };
         var header = Slot.Of(board, static (ui, board) => ui.Text(board.Text, id: "header"));
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (
                     ui.Box(
@@ -214,8 +227,9 @@ public sealed class MenuRowTests
                     )
                 )
                     ui.Menu(open: true, header: header, content: More);
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         driver.Click(driver.Get("header"));
         board.Text = "second";
@@ -223,7 +237,7 @@ public sealed class MenuRowTests
 
         await Assert.That(presses.Value).IsEqualTo(0);
         await Assert.That(driver.View.Layers.Length).IsEqualTo(1);
-        await Assert.That(driver.GetText("second")).IsNotNull();
+        driver.GetText("second");
     }
 
     [Test]
@@ -232,9 +246,10 @@ public sealed class MenuRowTests
         var first = Slot.Of(static ui => ui.MenuItem(text: "Rename", id: "rename"));
         var second = Slot.Of(static ui => ui.MenuItem(text: "Archive", id: "archive"));
         var shown = first;
-        using var driver = UiDriver
-            .Render(ui => ui.MenuButton(text: "Map", menu: shown, id: "button"))
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.MenuButton(text: "Map", menu: shown, id: "button"),
+            context: TestIcons.Use
+        );
 
         driver.Click(driver.Get("button"));
         driver.Press(Key.Down);

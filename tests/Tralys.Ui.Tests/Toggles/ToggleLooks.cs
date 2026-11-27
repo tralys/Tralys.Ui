@@ -1,6 +1,4 @@
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -25,8 +23,6 @@ public sealed partial class Choices : ObservableObject
 
 internal static class ToggleLooks
 {
-    public static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
-
     /// <summary>The first box with a border: a mark's surface, a segment's ring, a card's or tile's frame.</summary>
     public static Node Edged(Node root) =>
         First(root, static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f)
@@ -38,7 +34,7 @@ internal static class ToggleLooks
             root,
             static n =>
                 n.Kind == NodeKind.Box
-                && n.Place.Position == Position.Absolute
+                && n.Placement.Position == Position.Absolute
                 && n.Layout.Border.Left == 0f
                 && n.Visual.Background.IsVisible
         ) ?? throw new InvalidOperationException("No knob.");

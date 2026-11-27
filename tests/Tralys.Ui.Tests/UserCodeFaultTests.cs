@@ -30,11 +30,13 @@ public sealed class UserCodeFaultTests
         gate = second;
         model.Count = 1;
         driver.Settle();
+        var keptWhileFailing = !shown[0].Disposed;
         second.Fails = false;
         model.Count = 2;
         driver.Settle();
 
         await Assert.That(faults.Count).IsEqualTo(1);
+        await Assert.That(keptWhileFailing).IsTrue();
         await Assert.That(shown[^1].Disposed).IsFalse();
         await Assert.That(shown[0].Disposed).IsTrue();
     }
@@ -42,13 +44,13 @@ public sealed class UserCodeFaultTests
     [Test]
     public async Task A_remembered_value_whose_dispose_throws_goes_to_on_fault_and_the_rest_are_still_disposed()
     {
-        var model = new Model { Remember = true };
+        var remembers = true;
         var kept = new Lease();
         var faults = new List<Exception>();
         using var driver = UiDriver.Render(
             ui =>
             {
-                if (!model.Remember)
+                if (!remembers)
                     return;
                 ui.Remember(kept, static k => k);
                 ui.Remember(static () => new Throwing());
@@ -56,8 +58,8 @@ public sealed class UserCodeFaultTests
             onFault: faults.Add
         );
 
-        model.Remember = false;
-        driver.Settle();
+        remembers = false;
+        driver.Rerender();
 
         await Assert.That(faults.Count).IsEqualTo(1);
         await Assert.That(kept.Disposed).IsTrue();

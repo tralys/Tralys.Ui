@@ -9,38 +9,44 @@ namespace Tralys.Ui.Tests;
 
 public sealed partial class DataTableTests
 {
-    static UiDriver Render(DataTableState state, IItemsSource<Member> items, int pageSize = 0) =>
-        UiDriver.Render(ui =>
-            ui.DataTable(
-                items: state.Items ?? items,
-                itemKey: Team.ByName,
-                columns: Team.Columns(),
-                page: state.Page,
-                onPageChange: state.OnPageChange,
-                pageSize: state.PageSize ?? pageSize,
-                sort: state.Sort,
-                onSortChange: state.OnSortChange,
-                searchText: state.Search,
-                filter: state.Filter,
-                loading: state.Loading,
-                value: state.Value,
-                onValueChange: state.OnValueChange,
-                selectable: true,
-                emptyText: "Nobody",
-                noMatchText: "No match",
-                width: 380,
-                height: 240
-            )
+    static UiDriver Render(
+        DataTableState state,
+        IItemsSource<Member> items,
+        int pageSize = 0,
+        Action<UiContext>? context = null
+    ) =>
+        UiDriver.Render(
+            ui =>
+                ui.DataTable(
+                    items: state.Items ?? items,
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(),
+                    page: state.Page,
+                    onPageChange: state.OnPageChange,
+                    pageSize: state.PageSize ?? pageSize,
+                    sort: state.Sort,
+                    onSortChange: state.OnSortChange,
+                    searchText: state.Search,
+                    filter: state.Filter,
+                    loading: state.Loading,
+                    value: state.Value,
+                    onValueChange: state.OnValueChange,
+                    selectable: true,
+                    emptyText: "Nobody",
+                    noMatchText: "No match",
+                    width: 380,
+                    height: 240
+                ),
+            context: context
         );
 
-    static Node Step(UiDriver driver, IconRole icon) =>
-        driver.All<IconButton>().Single(n => n.Props<IconButtonProps>().Icon.Role == icon);
+    static Node List(UiDriver driver) =>
+        Walk(UiDriver.RootOf(driver.Get<DataTable<Member>>()))
+            .First(n => n.Kind == NodeKind.VirtualList);
 
     static ScrollHandle Rows(UiDriver driver)
     {
-        var list = Walk(Root(driver.Get<DataTable<Member>>()))
-            .First(n => n.Kind == NodeKind.VirtualList);
-        if (list.Scroller is not { } rows)
+        if (List(driver).Scroller is not { } rows)
             throw new InvalidOperationException("The data table's rows have no scroller.");
         return rows.Handle;
     }
@@ -58,8 +64,12 @@ public sealed partial class DataTableTests
     public async Task The_pager_reports_the_page_it_turns_to_and_a_new_page_shows_from_its_top()
     {
         var state = new DataTableState();
-        using var driver = Render(state, ItemsSource.From(Team.Many(30)), pageSize: 10);
-        driver.View.Context.SmoothScrolling = false;
+        using var driver = Render(
+            state,
+            ItemsSource.From(Team.Many(30)),
+            pageSize: 10,
+            context: static c => c.SmoothScrolling = false
+        );
         driver.Wheel(Row(driver, "Member 00005"), new Vector2(0f, -2f));
         var wheeled = Rows(driver).Offset.Y;
 
@@ -67,7 +77,7 @@ public sealed partial class DataTableTests
 
         await Assert.That(wheeled).IsGreaterThan(0f);
         await Assert.That(state.Pages).IsEquivalentTo([2]);
-        await Assert.That(driver.GetText("Page 2 of 3")).IsNotNull();
+        driver.GetText("Page 2 of 3");
         await Assert.That(Shown(driver)[0]).IsEqualTo("Member 00011");
         await Assert.That(Rows(driver).Offset.Y).IsEqualTo(0f);
     }
@@ -117,8 +127,11 @@ public sealed partial class DataTableTests
     public async Task A_sort_or_new_items_report_the_first_page_and_a_sort_a_search_or_a_page_size_bring_the_rows_back_to_the_top()
     {
         var state = new DataTableState { Page = 2, PageSize = 20 };
-        using var driver = Render(state, ItemsSource.From(Team.Many(60)));
-        driver.View.Context.SmoothScrolling = false;
+        using var driver = Render(
+            state,
+            ItemsSource.From(Team.Many(60)),
+            context: static c => c.SmoothScrolling = false
+        );
 
         driver.Click(Header(driver, "Name"));
         var sorted = state.Pages.ToArray();
@@ -137,8 +150,7 @@ public sealed partial class DataTableTests
             }
         )
         {
-            Rows(driver).ScrollTo(null, 200f);
-            driver.Settle();
+            driver.Wheel(List(driver), new Vector2(0f, -5f));
             var scrolled = Rows(driver).Offset.Y;
             change();
             driver.Settle();
@@ -189,7 +201,7 @@ public sealed partial class DataTableTests
         await Assert
             .That(Shown(driver))
             .IsEquivalentTo(["Alice", "Cyra", "Doran", "Elin"], CollectionOrdering.Matching);
-        await Assert.That(driver.Focused).IsSameReferenceAs(Root(Row(driver, "Cyra")));
+        await Assert.That(driver.Focused).IsSameReferenceAs(UiDriver.RootOf(Row(driver, "Cyra")));
     }
 
     [Test]
@@ -290,7 +302,7 @@ public sealed partial class DataTableTests
             .That(
                 driver
                     .All<Table.Row<Member>>()
-                    .Any(n => (Root(n).States & InputStates.Selected) != 0)
+                    .Any(n => (UiDriver.RootOf(n).States & InputStates.Selected) != 0)
             )
             .IsFalse();
     }
@@ -317,61 +329,4 @@ public sealed partial class DataTableTests
 
         bool Matches(Member member) => !(HideDesigners && member.Role == "Designer");
     }
-}
-
-/// <summary>What a data table reported, fed back as its props the way an app's state would be.</summary>
-internal sealed partial class DataTableState : ObservableObject
-{
-    public readonly List<int> Pages = [];
-
-    /// <summary>Whether each page reported joins <see cref="Pages"/>; off, reports only count, allocating nothing.</summary>
-    public bool Records = true;
-
-    public int Reports;
-
-    public DataTableState()
-    {
-        OnPageChange = Callback<int>.Of(
-            this,
-            static (s, page) =>
-            {
-                s.Reports++;
-                if (s.Records)
-                    s.Pages.Add(page);
-                s.Page = page;
-            }
-        );
-        OnSortChange = Callback<TableSort>.Of(this, static (s, sort) => s.Sort = sort);
-        OnValueChange = Callback<UiKey>.Of(this, static (s, value) => s.Value = value);
-    }
-
-    public Callback<int> OnPageChange { get; }
-
-    public Callback<TableSort> OnSortChange { get; }
-
-    public Callback<UiKey> OnValueChange { get; }
-
-    [ObservableProperty]
-    public partial int Page { get; set; }
-
-    [ObservableProperty]
-    public partial int? PageSize { get; set; }
-
-    [ObservableProperty]
-    public partial TableSort Sort { get; set; }
-
-    [ObservableProperty]
-    public partial string? Search { get; set; }
-
-    [ObservableProperty]
-    public partial Predicate<Member>? Filter { get; set; }
-
-    [ObservableProperty]
-    public partial bool Loading { get; set; }
-
-    [ObservableProperty]
-    public partial UiKey Value { get; set; }
-
-    [ObservableProperty]
-    public partial IItemsSource<Member>? Items { get; set; }
 }

@@ -196,12 +196,15 @@ public sealed class SliderTests
     public async Task Its_skin_art_lights_under_the_pointer_and_fades_disabled_and_its_ring_shows_only_when_tabbed_to()
     {
         var owner = new SliderOwner { Focusable = true };
-        using var driver = owner.Render(0f, width: 216f);
-        driver.View.Context.Skin = new Skin([
-            new(SkinPart.SliderThumb, new SkinPartImage(Art, default)),
-            new(SkinPart.SliderThumbHover, new SkinPartImage(Art, default)),
-        ]);
-        driver.Settle();
+        using var driver = owner.Render(
+            0f,
+            width: 216f,
+            context: static c =>
+                c.Skin = new Skin([
+                    new(SkinPart.SliderThumb, new SkinPartImage(Art, default)),
+                    new(SkinPart.SliderThumbHover, new SkinPartImage(Art, default)),
+                ])
+        );
         float Lit() => Sliders.Kid(Sliders.Thumb(driver), 1).Visual.Opacity ?? 1f;
         bool Ringed() =>
             Sliders.Kids(Sliders.Root(driver)).Any(static c => c.Layout.Border.Left > 0f);
@@ -279,87 +282,5 @@ public sealed class SliderTests
     sealed class RowItems
     {
         public required IItemsSource<int> Items;
-    }
-}
-
-internal sealed class SliderOwner
-{
-    public State<float> Value;
-
-    public readonly List<bool> Ends = [];
-    public float Min;
-    public float? Max;
-    public float? Step;
-    public float? PageStep;
-    public float? TickFrequency;
-    public TickPlacement Ticks;
-    public bool Snap;
-    public bool Inverted;
-    public bool Vertical;
-    public bool Disabled;
-    public bool Focusable;
-
-    public UiDriver Render(float value, float width = 216f, float height = 200f) =>
-        UiDriver.Render(ui =>
-        {
-            var state = Value = ui.State(value);
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-            {
-                if (Focusable)
-                    using (ui.Box(width: 40, height: 20, focusable: true, id: "before")) { }
-                ui.Slider(
-                    value: state.Value,
-                    onValueChange: state.Setter,
-                    min: Min,
-                    max: Max,
-                    step: Step,
-                    pageStep: PageStep,
-                    tickFrequency: TickFrequency,
-                    ticks: Ticks,
-                    snapToTicks: Snap,
-                    inverted: Inverted,
-                    orientation: Vertical ? Orientation.Vertical : Orientation.Horizontal,
-                    width: width,
-                    height: height,
-                    disabled: Disabled,
-                    onDragEnd: Callback<bool>.Of(Ends, static (e, cancelled) => e.Add(cancelled))
-                );
-            }
-        });
-}
-
-internal static class Sliders
-{
-    public static Node Root(UiDriver driver) => Nodes.Find(driver.Get<Slider>(), NodeKind.Box);
-
-    public static Node Track(UiDriver driver) => Kid(Root(driver), 0);
-
-    public static Node Fill(UiDriver driver) => Kid(Track(driver), 1);
-
-    public static List<Node> Kids(Node node)
-    {
-        var kids = new List<Node>();
-        foreach (var child in node.Children)
-            kids.Add(child);
-        return kids;
-    }
-
-    public static Node Kid(Node node, int index) => Kids(node)[index];
-
-    public static float Value(UiDriver driver) => driver.Get<Slider>().Props<SliderProps>().Value;
-
-    public static Node Thumb(UiDriver driver) =>
-        Nodes.Find(driver.Get<SliderThumb>(), NodeKind.Box);
-
-    public static Vector2 ThumbCentre(UiDriver driver)
-    {
-        var bounds = Thumb(driver).ViewBounds;
-        return new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
-    }
-
-    public static float ThumbShare(UiDriver driver)
-    {
-        var track = Track(driver).ViewBounds;
-        return (ThumbCentre(driver).X - track.X) / track.Width;
     }
 }

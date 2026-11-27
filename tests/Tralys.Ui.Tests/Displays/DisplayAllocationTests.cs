@@ -44,11 +44,11 @@ public sealed class DisplayAllocationTests
             default,
             IconGlyph.Of(IconRole.ChevronDown),
         ];
-        using var driver = UiDriver
-            .Render(ui =>
-                ui.Icon(glyph: glyphs[model.Count % glyphs.Length], flipped: model.Count % 2 == 0)
-            )
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Icon(glyph: glyphs[model.Count % glyphs.Length], flipped: model.Count % 2 == 0),
+            context: TestIcons.Use
+        );
 
         var bytes = driver.WorstFrameBytes(
             model,

@@ -1,8 +1,8 @@
 using Tralys.Ui.Components;
-using Tralys.Ui.Components.Tests;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.ToggleLooks;
 
 namespace Tralys.Ui.Tests;
@@ -227,11 +227,11 @@ public sealed class CheckboxTests
     [Test]
     public async Task A_row_recycled_for_an_unchecked_item_shows_its_box_unticked_on_its_first_frame()
     {
-        var scroll = new ScrollHolder();
+        var scroll = new Seen<ScrollHandle>();
         using var driver = UiDriver.Render(ui =>
         {
             var handle = ui.ScrollHandle();
-            scroll.Handle = handle;
+            scroll.Value = handle;
             ui.VirtualList(
                 items: Rows,
                 itemKey: static item => item,
@@ -244,8 +244,7 @@ public sealed class CheckboxTests
 
         var checkedRows = new HashSet<Node>(driver.All<Checkbox<bool>>());
 
-        var handle = scroll.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
+        var handle = scroll.Value;
         handle.ScrollTo(null, 24f * 30f);
         driver.Settle();
         handle.ScrollToEnd();
@@ -254,7 +253,7 @@ public sealed class CheckboxTests
         var reused = 0;
         foreach (var box in driver.All<Checkbox<bool>>())
         {
-            if (!Shown(box))
+            if (!box.IsShown)
                 continue;
             ticks.Add(Scale(Tick(box)));
             if (checkedRows.Contains(box))
@@ -271,33 +270,21 @@ public sealed class CheckboxTests
         static (ui, item, _) => ui.Checkbox(value: item < 20)
     );
 
-    static bool Shown(Node node)
-    {
-        for (var n = node; n is not null; n = n.Parent)
-            if (n.Place.Collapsed)
-                return false;
-        return true;
-    }
-
-    sealed class ScrollHolder
-    {
-        public ScrollHandle Handle;
-    }
-
     [Test]
     public async Task An_info_tip_puts_an_icon_after_the_label_whose_tip_shows_only_under_a_resting_pointer_and_goes_with_the_text()
     {
         var tip = new Tip { Text = "Saves every minute" };
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, padding: 60))
                 {
                     ui.Checkbox(value: false, label: "Autosave", infoTip: tip.Text, id: "box");
                     ui.Checkbox(value: false, label: "Elsewhere", id: "elsewhere");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var icon = Nodes.Glyph(driver.Get("box"));
         var label = driver.GetText("Autosave");
         var after = icon.ViewBounds.X > label.ViewBounds.Right;

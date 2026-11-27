@@ -1,10 +1,10 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class ColorPickerTests
 {
@@ -35,7 +35,7 @@ public sealed class ColorPickerTests
             }
         });
 
-    static Node Picker(UiDriver driver) => Menus.RootOf(driver.Get<ColorPicker>());
+    static Node Picker(UiDriver driver) => UiDriver.RootOf(driver.Get<ColorPicker>());
 
     static Node Column(UiDriver driver) => Kids.Of(Picker(driver))[^1];
 
@@ -305,12 +305,12 @@ public sealed class ColorPickerTests
                     s.Props<ColorPickerSwatchProps>().Color == Color.FromRgb(0x66, 0xCC, 0xFF)
                 );
 
-        driver.Click(Menus.RootOf(Menus.RootOf(driver.Get<ColorPicker.Select>("clear"))));
+        driver.Click(UiDriver.RootOf(driver.Get<ColorPicker.Select>("clear")));
         var trigger = OverlayProbes.BoxOf(driver.Get<ColorPicker.Select>("clear")).ViewBounds;
         var frame = driver.RootOf<Overlay.Frame>().ViewBounds;
         driver.Click(Blue(driver));
         var closed = driver.View.Layers.Length;
-        driver.Click(Menus.RootOf(Menus.RootOf(driver.Get<ColorPicker.Select>("kept"))));
+        driver.Click(UiDriver.RootOf(driver.Get<ColorPicker.Select>("kept")));
         driver.Click(Blue(driver));
         var ringed = Blue(driver).Props<ColorPickerSwatchProps>().Selected;
         driver.Click(driver.Get<Tooltip>());

@@ -50,7 +50,7 @@ public sealed class TreeTests
     {
         foreach (var child in row.Children)
         {
-            if (child.Place.Position == Position.Absolute)
+            if (child.Placement.Position == Position.Absolute)
                 return true;
         }
         return false;
@@ -78,8 +78,8 @@ public sealed class TreeTests
         var grove = Grove.Staff();
         grove.Find("Designers").IsExpanded = true;
         grove.Find("Designers").IsExpanded = false;
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start))
                 {
@@ -95,8 +95,9 @@ public sealed class TreeTests
                         height: 300
                     );
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Focus(driver.Get("before"));
 
         driver.Tab();
@@ -300,9 +301,10 @@ public sealed class TreeTests
             .IsEqualTo((Paint)t.Color(ColorToken.IconDisabled));
     }
 
-    static Node Arrow(Node row) => Menus.RootOf(Find<TreeDisclosure>(row));
+    static Node Arrow(Node row) => UiDriver.RootOf(Find<TreeDisclosure>(row));
 
-    static Paint Glyph(Node row) => Menus.RootOf(Nodes.Glyph(Arrow(row))).Inherit.Color;
+    static Paint Glyph(Node row) =>
+        Nodes.Find(Nodes.Glyph(Arrow(row)), NodeKind.Text).Inherit.Color;
 
     static Node Find<T>(Node within)
     {
@@ -366,17 +368,17 @@ public sealed class TreeTests
                 )
         );
         using var driver = grove.Render();
-        using var list = UiDriver
-            .Render(ui =>
+        using var list = UiDriver.Render(
+            ui =>
                 ui.VirtualList(
                     items: flat.Rows,
                     itemKey: Leaf.Key,
                     item: row,
                     width: 240,
                     height: 200
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         var step = 4f * Themes.Dark.Dimensions(Density.Pointer).Spacing;
         float ArrowX(UiDriver d, string name) => Arrow(d.Get(name)).ViewBounds.X;
         float LabelX(UiDriver d, string name) => d.GetText(name).ViewBounds.X;

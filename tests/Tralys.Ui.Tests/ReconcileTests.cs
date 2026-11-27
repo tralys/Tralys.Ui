@@ -29,7 +29,7 @@ public sealed class ReconcileTests
 
         await Assert.That(driver.Stats.Renders).IsEqualTo(1);
         await Assert.That(driver.Stats.RendersOf<Label>()).IsEqualTo(1);
-        await Assert.That(driver.GetText("z")).IsNotNull();
+        driver.GetText("z");
     }
 
     [Test]
@@ -89,8 +89,8 @@ public sealed class ReconcileTests
         order.Move(0, 2);
         driver.Settle();
 
-        await Assert.That(TextIn(driver.Get("single"))).IsEqualTo("2");
-        await Assert.That(TextIn(driver.Get("row2"))).IsEqualTo("1");
+        await Assert.That(Nodes.Texts(driver.Get("single"))).IsEquivalentTo(["2"]);
+        await Assert.That(Nodes.Texts(driver.Get("row2"))).IsEquivalentTo(["1"]);
         await Assert.That(driver.MountId(driver.Get<Ticker>("single"))).IsEqualTo(single);
         await Assert.That(driver.MountId(driver.Get<Ticker>("row2"))).IsEqualTo(row2);
     }
@@ -203,7 +203,7 @@ public sealed class ReconcileTests
         first.Remember = false;
         driver.Settle();
 
-        await Assert.That(TextIn(driver.Get("second"))).IsEqualTo("2");
+        await Assert.That(Nodes.Texts(driver.Get("second"))).IsEquivalentTo(["2"]);
     }
 
     [FramePath]
@@ -287,8 +287,8 @@ public sealed class ReconcileTests
 
         await Assert.That(driver.Stats.Renders).IsEqualTo(1);
         await Assert.That(driver.Stats.RendersOf<Ticker>()).IsEqualTo(1);
-        await Assert.That(TextIn(driver.Get("a"))).IsEqualTo("1");
-        await Assert.That(TextIn(driver.Get("b"))).IsEqualTo("0");
+        await Assert.That(Nodes.Texts(driver.Get("a"))).IsEquivalentTo(["1"]);
+        await Assert.That(Nodes.Texts(driver.Get("b"))).IsEquivalentTo(["0"]);
     }
 
     [Test]
@@ -334,7 +334,7 @@ public sealed class ReconcileTests
         model.Count = 2;
         driver.Settle();
 
-        await Assert.That(TextIn(driver.Get("ticker"))).IsEqualTo("1");
+        await Assert.That(Nodes.Texts(driver.Get("ticker"))).IsEquivalentTo(["1"]);
         await Assert
             .That(driver.View.HitTest(new System.Numerics.Vector2(bounds.X + 1, bounds.Y + 1)))
             .IsNotNull();
@@ -380,37 +380,5 @@ public sealed class ReconcileTests
                 "the view hands a released node out again, which is what a handle must not follow"
             );
         await Assert.That(handle.TryGet(out _)).IsFalse();
-    }
-
-    internal static string TextIn(Node node)
-    {
-        if (node.Kind == NodeKind.Text)
-            return node.Text.ToString();
-        foreach (var child in node.Children)
-        {
-            if (TextIn(child) is { Length: > 0 } text)
-                return text;
-        }
-        return "";
-    }
-}
-
-public readonly record struct ThrowerProps
-{
-    public required Model Model { get; init; }
-}
-
-/// <summary>Renders a ticker, then throws while its model's count is 1.</summary>
-public sealed class Thrower : Component<ThrowerProps>
-{
-    protected override void Render(Ui ui, in ThrowerProps p)
-    {
-        var count = p.Model.Count;
-        using (ui.Box())
-        {
-            ui.Ticker(id: "ticker");
-            if (count == 1)
-                throw new InvalidOperationException("The render failed.");
-        }
     }
 }

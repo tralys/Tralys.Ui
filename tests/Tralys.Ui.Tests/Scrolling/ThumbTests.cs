@@ -54,12 +54,12 @@ public sealed class ThumbTests
     public async Task A_finger_on_a_thumb_in_an_area_that_pans_both_ways_drags_the_thumb_not_the_content()
     {
         var thumb = new Dragged(default);
-        var scroll = new ScrollState();
+        var state = new ScrollState();
         using var driver = UiDriver.Render(
             ui =>
             {
-                scroll.Outer = ui.ScrollHandle();
-                using (ui.ScrollArea(scroll: scroll.Outer, width: 100, height: 100))
+                state.Handle = ui.ScrollHandle();
+                using (ui.ScrollArea(scroll: state.Handle, width: 100, height: 100))
                 using (ui.Box(width: 400, height: 400))
                     thumb.Thumb(ui);
             },
@@ -71,9 +71,8 @@ public sealed class ThumbTests
         await Assert
             .That(thumb.Log.ToString())
             .IsEqualTo("start -10,-7.5 -20,-15 -30,-22.5 -40,-30 end");
-        var outer = scroll.Outer;
-        await Assert.That(outer.IsNone).IsFalse();
-        await Assert.That(outer.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Handle.IsNone).IsFalse();
+        await Assert.That(state.Handle.Offset).IsEqualTo(Vector2.Zero);
     }
 }
 

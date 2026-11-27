@@ -1,7 +1,6 @@
-using System.Numerics;
 using Tralys.Ui.Testing;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 internal static class OverlayProbes
 {
@@ -15,12 +14,17 @@ internal static class OverlayProbes
         return false;
     }
 
-    /// <summary>The text of the one tooltip shown, or null while none is.</summary>
-    public static string? ShownTip(UiDriver driver) =>
-        driver.View.Layers is [var layer]
-        && FirstOf(layer, static n => n.Kind == NodeKind.Text) is { } text
+    /// <summary>The text of the one tooltip shown: null while none is, "several" while more than one layer is
+    /// open, and empty for a layer with no text.</summary>
+    public static string? ShownTip(UiDriver driver)
+    {
+        var layers = driver.View.Layers;
+        if (layers.Length != 1)
+            return layers.Length == 0 ? null : "several";
+        return FirstOf(layers[0], static n => n.Kind == NodeKind.Text) is { } text
             ? text.Text.ToString()
-            : null;
+            : "";
+    }
 
     public static Node? FirstOf(Node within, Func<Node, bool> match)
     {
@@ -32,12 +36,6 @@ internal static class OverlayProbes
                 return found;
         }
         return null;
-    }
-
-    public static Vector2 Centre(Node node)
-    {
-        var bounds = node.ViewBounds;
-        return new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
     }
 
     public static Node RootOf<TComponent>(this UiDriver driver) => BoxOf(driver.Get<TComponent>());

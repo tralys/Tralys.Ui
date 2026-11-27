@@ -25,12 +25,4 @@ internal static class AnimatedLooks
 
     /// <summary>How far <paramref name="node"/>'s transform moves it sideways.</summary>
     public static float Shift(Node node) => node.Visual.Transform.Matrix.Translation.X;
-
-    /// <summary>The root a component node lays out.</summary>
-    public static Node Root(Node component)
-    {
-        foreach (var child in component.Children)
-            return child;
-        throw new InvalidOperationException("The component rendered nothing.");
-    }
 }

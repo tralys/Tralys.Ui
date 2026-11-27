@@ -9,7 +9,7 @@ public sealed class SpinnerTests
     [Test]
     public async Task A_spinner_turns_every_frame_once_a_second_without_end()
     {
-        using var driver = UiDriver.Render(ui => ui.Spinner(id: "spinner")).WithIcons();
+        using var driver = UiDriver.Render(ui => ui.Spinner(id: "spinner"), context: TestIcons.Use);
         var spinner = driver.Get("spinner");
 
         var start = Turn(spinner);
@@ -30,8 +30,8 @@ public sealed class SpinnerTests
     public async Task A_hidden_spinner_progress_sweep_and_marquee_rest_asking_for_no_frames_and_move_again_once_shown()
     {
         var model = new Model();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, hidden: model.Remember))
                 {
@@ -40,8 +40,9 @@ public sealed class SpinnerTests
                     using (ui.Marquee(width: 100))
                     using (ui.Box(width: 300, height: 10)) { }
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Frame(2f);
         var moving = driver.View.NeedsFrame;
 

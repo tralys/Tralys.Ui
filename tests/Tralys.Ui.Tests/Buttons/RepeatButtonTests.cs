@@ -111,6 +111,6 @@ public sealed class RepeatButtonTests
         using var driver = UiDriver.Render(static ui =>
             ui.RepeatButton(text: "Now", delay: 0f, interval: 0.001f, id: "now")
         );
-        await Assert.That(driver.Get("now")).IsNotNull();
+        driver.Get("now");
     }
 }

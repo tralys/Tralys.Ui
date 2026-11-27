@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
@@ -69,12 +68,12 @@ public sealed class TabsTests
     [Test]
     public async Task A_strip_scrolls_through_its_callers_handle_and_takes_the_wheel_from_its_callers_handler()
     {
-        var strip = new Strip();
+        var strip = new Seen<ScrollHandle>();
         using var driver = UiDriver.Render(
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                strip.Scroll = scroll;
+                strip.Value = scroll;
                 using (ui.Tabs(width: 120))
                 using (
                     ui.TabsList(
@@ -95,18 +94,12 @@ public sealed class TabsTests
             new Size(300, 100),
             context: c => c.SmoothScrolling = false
         );
-        var handle = strip.Scroll;
-        await Assert.That(handle.IsNone).IsFalse();
+        var handle = strip.Value;
         var overflows = handle.Extent.Width > handle.Viewport.Width;
 
         driver.Wheel(driver.Get("first"), new System.Numerics.Vector2(0f, -1f));
 
         await Assert.That((overflows, handle.Offset.X)).IsEqualTo((true, 37f));
-    }
-
-    sealed class Strip
-    {
-        public ScrollHandle Scroll;
     }
 
     [Test]
@@ -325,7 +318,7 @@ public sealed class TabsTests
             }
         });
 
-        var mounted = (TabLog.SelectedOf(driver), TabLog.Shows(driver, "Third"));
+        var mounted = (TabLog.SelectedOf(driver), driver.Shows("Third"));
         other = true;
         driver.Rerender();
         var swapped = TabLog.SelectedOf(driver);
@@ -335,7 +328,7 @@ public sealed class TabsTests
         await Assert.That(mounted).IsEqualTo(("3", true));
         await Assert.That(swapped).IsEqualTo("a");
         await Assert
-            .That((TabLog.SelectedOf(driver), TabLog.Shows(driver, "Third")))
+            .That((TabLog.SelectedOf(driver), driver.Shows("Third")))
             .IsEqualTo(("3", true));
     }
 
@@ -546,122 +539,5 @@ public sealed class TabsTests
         await Assert.That(tapped).IsEqualTo("2");
         await Assert.That(TabLog.SelectedOf(driver)).IsEqualTo("2");
         await Assert.That(driver.Get("1").ViewBounds.X).IsLessThan(first);
-    }
-}
-
-internal static class TabLog
-{
-    public static Callback<UiKey> Of(Log log) =>
-        Callback<UiKey>.Of(log, static (l, value) => l.Add(Name(value)));
-
-    public static string Name(UiKey key) =>
-        key.TryGetString(out var text) ? text ?? ""
-        : key.TryGetLong(out var number)
-            ? number.ToString(System.Globalization.CultureInfo.InvariantCulture)
-        : "";
-
-    public static bool Selected(UiDriver driver, string id) =>
-        (driver.Get(id).States & InputStates.Selected) != 0;
-
-    public static string SelectedOf(UiDriver driver)
-    {
-        var found = "";
-        Walk(driver.Root, ref found);
-        return found;
-    }
-
-    static void Walk(Node node, ref string found)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Component == typeof(Tabs.Tab) && FirstBox(child) is { } box)
-            {
-                if ((box.States & InputStates.Selected) != 0)
-                    found = box.Id ?? "?";
-                continue;
-            }
-            Walk(child, ref found);
-        }
-    }
-
-    static Node? FirstBox(Node component)
-    {
-        foreach (var child in component.Children)
-            return child;
-        return null;
-    }
-
-    public static Paint Label(UiDriver driver, string id) => driver.Get(id).Inherit.Color;
-
-    public static Paint Underline(UiDriver driver, string id)
-    {
-        foreach (var child in driver.Get(id).Children)
-        {
-            if (child.Kind == NodeKind.Box && child.Bounds.Height == 2f)
-                return child.Visual.Background;
-        }
-        return default;
-    }
-
-    public static bool Ringed(Node tab) => ButtonLooks.HasRing(tab);
-
-    public static bool Shows(UiDriver driver, string text) => Find(driver.Root, text);
-
-    static bool Find(Node node, string text)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.Text && child.Text.SequenceEqual(text))
-                return true;
-            if (Find(child, text))
-                return true;
-        }
-        return false;
-    }
-
-    [FramePath]
-    public static void Three(
-        Ui ui,
-        bool panels = false,
-        string? defaultValue = null,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    )
-    {
-        using (ui.Tabs(defaultValue: defaultValue, file: file, line: line))
-        {
-            using (ui.TabsList())
-            {
-                ui.TabsTab(value: "1", text: "One", id: "1");
-                ui.TabsTab(value: "2", text: "Two", id: "2");
-                ui.TabsTab(value: "3", text: "Three", id: "3");
-            }
-            if (!panels)
-                return;
-            Panel(ui, "1", "apply-1");
-            Panel(ui, "2", "apply-2");
-            Panel(ui, "3", "apply-3");
-        }
-    }
-
-    [FramePath]
-    static void Panel(
-        Ui ui,
-        string value,
-        string button,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    )
-    {
-        using (ui.TabsPanel(value: value, file: file, line: line))
-        using (
-            ui.Box(
-                width: 60,
-                height: 24,
-                focusable: true,
-                onClick: Callback.Of(static () => { }),
-                id: button
-            )
-        ) { }
     }
 }

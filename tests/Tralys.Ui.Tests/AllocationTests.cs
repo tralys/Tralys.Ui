@@ -50,14 +50,7 @@ public sealed class AllocationTests
             ui.Effect(runs, ui.Format($"n{model.Count}"), static (r, _, _) => r.Count++)
         );
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -72,14 +65,7 @@ public sealed class AllocationTests
                 ui.Flip(value: true);
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -94,14 +80,7 @@ public sealed class AllocationTests
                 ui.ShownProbe(name: "allocation");
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -143,14 +122,7 @@ public sealed class AllocationTests
             }
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -171,14 +143,7 @@ public sealed class AllocationTests
             }
         });
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -226,14 +191,7 @@ public sealed class AllocationTests
             scale: 1.25f
         );
 
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                d.Frame();
-            }
-        );
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert
@@ -406,21 +364,21 @@ public sealed class AllocationTests
                 ) { }
             }
         });
-        var turns = new Turns(model, driver.Get("after"));
+        var wrong = new Counter();
 
         var bytes = driver.WorstFrameBytes(
-            turns,
+            (model, after: driver.Get("after"), wrong),
             static (d, t) =>
             {
-                t.Model.Count++;
+                t.model.Count++;
                 d.Frame();
-                if (t.After.ViewBounds.X != (t.Model.Count % 2 == 0 ? 60 : 20))
-                    t.Wrong++;
+                if (t.after.ViewBounds.X != (t.model.Count % 2 == 0 ? 60 : 20))
+                    t.wrong.Value++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(turns.Wrong).IsEqualTo(0);
+        await Assert.That(wrong.Value).IsEqualTo(0);
     }
 
     [Test]
@@ -445,34 +403,21 @@ public sealed class AllocationTests
                 );
             }
         });
-        var frames = new Patches(model);
+        var wrong = new Counter();
 
         var bytes = driver.WorstFrameBytes(
-            frames,
+            (model, wrong),
             static (d, f) =>
             {
-                f.Model.Count++;
+                f.model.Count++;
                 d.Frame();
                 if (d.Stats.DrawListRebuilt || d.Stats.Paints != 1)
-                    f.Wrong++;
+                    f.wrong.Value++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(frames.Wrong).IsEqualTo(0);
-    }
-
-    sealed class Turns(Model model, Node after)
-    {
-        public readonly Model Model = model;
-        public readonly Node After = after;
-        public int Wrong;
-    }
-
-    sealed class Patches(Model model)
-    {
-        public readonly Model Model = model;
-        public int Wrong;
+        await Assert.That(wrong.Value).IsEqualTo(0);
     }
 
     [Test]
@@ -526,22 +471,22 @@ public sealed class AllocationTests
                 ) { }
             }
         });
-        var hits = new Overlap(model, driver.Get("earlier"), driver.Get("later"));
+        var wrong = new Counter();
 
         var bytes = driver.WorstFrameBytes(
-            hits,
+            (model, earlier: driver.Get("earlier"), later: driver.Get("later"), wrong),
             static (d, h) =>
             {
-                h.Model.Count++;
+                h.model.Count++;
                 d.Frame();
-                var raised = h.Model.Count % 2 == 1;
-                if (d.View.HitTest(new Vector2(75, 75)) != (raised ? h.Earlier : h.Later))
-                    h.Wrong++;
+                var raised = h.model.Count % 2 == 1;
+                if (d.View.HitTest(new Vector2(75, 75)) != (raised ? h.earlier : h.later))
+                    h.wrong.Value++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(hits.Wrong).IsEqualTo(0);
+        await Assert.That(wrong.Value).IsEqualTo(0);
     }
 
     [Test]
@@ -685,41 +630,21 @@ public sealed class AllocationTests
                 using (ui.Box(width: 30, height: 20, id: "last")) { }
             }
         });
-        var moves = new Moves(model, driver.Get("last"));
+        var stayed = new Counter();
 
         var bytes = driver.WorstFrameBytes(
-            moves,
+            (model, last: driver.Get("last"), stayed),
             static (d, m) =>
             {
-                var at = m.Last.ViewBounds.Y;
-                m.Model.Count++;
+                var at = m.last.ViewBounds.Y;
+                m.model.Count++;
                 d.Frame();
-                m.Stayed += m.Last.ViewBounds.Y == at ? 1 : 0;
+                m.stayed.Value += m.last.ViewBounds.Y == at ? 1 : 0;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(moves.Stayed).IsEqualTo(0);
-    }
-
-    sealed class Moves(Model model, Node last)
-    {
-        public Model Model => model;
-
-        public Node Last => last;
-
-        public int Stayed;
-    }
-
-    sealed class Overlap(Model model, Node earlier, Node later)
-    {
-        public Model Model => model;
-
-        public Node Earlier => earlier;
-
-        public Node Later => later;
-
-        public int Wrong;
+        await Assert.That(stayed.Value).IsEqualTo(0);
     }
 
     sealed class Ticks

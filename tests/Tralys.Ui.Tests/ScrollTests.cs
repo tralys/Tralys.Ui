@@ -7,6 +7,8 @@ public sealed class ScrollTests
 {
     static readonly Size View = new(200, 200);
 
+    static readonly string[] Items = ScrollScenes.Ids("item", 6);
+
     static UiDriver Nested(ScrollState state, Panning inner = default, PressMode rows = default) =>
         UiDriver.Render(
             ui =>
@@ -36,24 +38,7 @@ public sealed class ScrollTests
                             id: "inner"
                         )
                     )
-                    {
-                        for (var i = 0; i < 6; i++)
-                        {
-                            using (
-                                ui.Box(
-                                    height: 50,
-                                    onClick: Callback.Of(
-                                        state.Clicks,
-                                        Boxed.Of(i),
-                                        static (c, b) => c.Add(b.Value)
-                                    ),
-                                    pressMode: rows,
-                                    id: "item" + i,
-                                    key: i
-                                )
-                            ) { }
-                        }
-                    }
+                        ScrollScenes.ClickRows(ui, state, Items, rows);
                     using (ui.Box(height: 200, shrink: 0, id: "after")) { }
                 }
             },
@@ -68,12 +53,8 @@ public sealed class ScrollTests
 
         driver.Wheel(driver.Get("item0"), new Vector2(0, -1));
 
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        var outer = state.Outer;
-        await Assert.That(outer.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 48));
-        await Assert.That(outer.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 48));
+        await Assert.That(state.Outer.Offset).IsEqualTo(Vector2.Zero);
         await Assert.That(driver.Get("item1").ViewBounds.Y).IsEqualTo(2f);
 
         driver.Click(new Vector2(100, 10));
@@ -82,12 +63,12 @@ public sealed class ScrollTests
         driver.Wheel(driver.Get("item3"), new Vector2(0, -10));
         driver.Wheel(driver.Get("item5"), new Vector2(0, -1));
 
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 100));
-        await Assert.That(outer.Offset).IsEqualTo(new Vector2(0, 48));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 100));
+        await Assert.That(state.Outer.Offset).IsEqualTo(new Vector2(0, 48));
 
         driver.Wheel(driver.Get("item5"), new Vector2(0, 1));
 
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 52));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 52));
     }
 
     [Test]
@@ -118,17 +99,13 @@ public sealed class ScrollTests
             View
         );
 
-        var outer = state.Outer;
-        await Assert.That(outer.IsNone).IsFalse();
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
         driver.Wheel(driver.Get("inner"), new Vector2(2, -0.5f));
-        var sideways = (outer.Offset, inner.Offset);
+        var sideways = (state.Outer.Offset, state.Inner.Offset);
         driver.Wheel(driver.Get("inner"), new Vector2(0.25f, -2));
 
         await Assert.That(sideways).IsEqualTo((new Vector2(96, 0), Vector2.Zero));
         await Assert
-            .That((outer.Offset, inner.Offset))
+            .That((state.Outer.Offset, state.Inner.Offset))
             .IsEqualTo((new Vector2(96, 0), new Vector2(0, 96)));
     }
 
@@ -141,7 +118,7 @@ public sealed class ScrollTests
             ui =>
             {
                 var given = ui.ScrollHandle();
-                state.Outer = given;
+                state.Handle = given;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -151,20 +128,22 @@ public sealed class ScrollTests
                         id: "box"
                     )
                 )
-                using (ui.Box(height: 400, shrink: 0)) { }
+                using (ui.Box(height: 400, shrink: 0, id: "content")) { }
             },
             View
         );
 
         model.Remember = false;
         driver.Settle();
-        var given = state.Outer;
-        await Assert.That(given.IsNone).IsFalse();
-        given.ScrollTo(null, 50);
+        await Assert.That(state.Handle.IsNone).IsFalse();
+        state.Handle.ScrollTo(null, 50);
         driver.Settle();
+        var asked = driver.Get("content").ViewBounds.Y;
+        driver.Wheel(driver.Get("box"), new Vector2(0, -1));
 
-        await Assert.That(given.Offset.Y).IsEqualTo(0f);
-        await Assert.That(driver.Get("box").Scroller).IsNotSameReferenceAs(given);
+        await Assert.That(asked).IsEqualTo(0f);
+        await Assert.That(driver.Get("content").ViewBounds.Y).IsEqualTo(-48f);
+        await Assert.That(state.Handle.Offset.Y).IsEqualTo(0f);
     }
 
     [Test]
@@ -173,17 +152,15 @@ public sealed class ScrollTests
         var state = new ScrollState();
         using var driver = Nested(state);
         var item = driver.Get("item0");
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
 
         driver.Wheel(item, new Vector2(0, -1), settle: false);
         driver.Frame();
-        var midway = inner.Offset.Y;
+        var midway = state.Inner.Offset.Y;
         driver.Wheel(item, new Vector2(0, -1), settle: false);
         driver.Settle();
 
         await Assert.That(midway).IsGreaterThan(0f).And.IsLessThan(48f);
-        await Assert.That(inner.Offset.Y).IsEqualTo(96f);
+        await Assert.That(state.Inner.Offset.Y).IsEqualTo(96f);
     }
 
     [Test]
@@ -195,7 +172,7 @@ public sealed class ScrollTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
+                state.Handle = scroll;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -214,9 +191,7 @@ public sealed class ScrollTests
         );
         changes.Clear();
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        scroll.ScrollTo(null, 1000);
+        state.Handle.ScrollTo(null, 1000);
         driver.Settle();
 
         await Assert.That(changes.Count).IsEqualTo(1);
@@ -235,21 +210,19 @@ public sealed class ScrollTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
+                state.Handle = scroll;
                 using (ui.Box(overflow: Overflow.ScrollY, scroll: scroll, height: 100))
                     ui.CountBox(model: model, shrink: 0);
             },
             View
         );
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        scroll.ScrollToEnd();
+        state.Handle.ScrollToEnd();
         driver.Settle();
         model.Count = 500;
         driver.Settle();
 
-        await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0, 400));
+        await Assert.That(state.Handle.Offset).IsEqualTo(new Vector2(0, 400));
     }
 
     [Test]
@@ -260,14 +233,12 @@ public sealed class ScrollTests
 
         driver.Drag(driver.Get("item1"), new Vector2(0, -30), PointerKind.Touch);
 
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 30));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 30));
         await Assert.That(state.Clicks).IsEmpty();
 
         driver.Drag(driver.Get("item2"), new Vector2(0, -4), PointerKind.Touch);
 
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 30));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 30));
         await Assert.That(state.Clicks).IsEquivalentTo([2]);
     }
 
@@ -279,9 +250,7 @@ public sealed class ScrollTests
 
         driver.Drag(driver.Get("item1"), new Vector2(0, -30), PointerKind.Touch);
 
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 30));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 30));
         await Assert.That(state.Clicks).IsEmpty();
 
         driver.Drag(driver.Get("item2"), new Vector2(0, -4), PointerKind.Touch);
@@ -297,12 +266,8 @@ public sealed class ScrollTests
 
         driver.Drag(driver.Get("item3"), new Vector2(0, -150), PointerKind.Touch);
 
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        var outer = state.Outer;
-        await Assert.That(outer.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 100));
-        await Assert.That(outer.Offset).IsEqualTo(new Vector2(0, 50));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 100));
+        await Assert.That(state.Outer.Offset).IsEqualTo(new Vector2(0, 50));
     }
 
     [Test]
@@ -313,12 +278,9 @@ public sealed class ScrollTests
 
         driver.Drag(driver.Get("item1"), new Vector2(0, -60), PointerKind.Touch);
 
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        var outer = state.Outer;
-        await Assert.That(outer.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(Vector2.Zero);
-        await Assert.That(outer.Offset).IsEqualTo(new Vector2(0, 60));
+        await Assert.That(state.Inner.IsNone).IsFalse();
+        await Assert.That(state.Inner.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Outer.Offset).IsEqualTo(new Vector2(0, 60));
     }
 
     [Test]
@@ -329,7 +291,7 @@ public sealed class ScrollTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
+                state.Handle = scroll;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -355,69 +317,35 @@ public sealed class ScrollTests
 
         driver.Drag(driver.Get("grip"), new Vector2(0, -60), PointerKind.Touch);
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        await Assert.That(scroll.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Handle.IsNone).IsFalse();
+        await Assert.That(state.Handle.Offset).IsEqualTo(Vector2.Zero);
     }
 
     [Test]
     public async Task A_mouse_drags_to_pan_a_drag_to_pan_container_but_not_from_a_pressable()
     {
-        var clicks = new List<int>();
         var state = new ScrollState();
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
-                using (
-                    ui.Box(
-                        direction: Direction.Column,
-                        overflow: Overflow.ScrollY,
-                        scroll: scroll,
-                        dragToPan: true,
-                        height: 100,
-                        background: Color.FromRgb(1, 2, 3),
-                        id: "pane"
-                    )
-                )
-                {
-                    using (
-                        ui.Box(
-                            height: 40,
-                            shrink: 0,
-                            onClick: Callback.Of(clicks, static c => c.Add(1)),
-                            id: "button"
-                        )
-                    ) { }
-                    using (ui.Box(height: 300, shrink: 0)) { }
-                }
-            },
-            View
-        );
+        using var driver = ScrollScenes.Pane(state, withButton: true);
 
         driver.Drag(driver.Get("button"), new Vector2(0, -30));
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        await Assert.That(scroll.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Handle.Offset).IsEqualTo(Vector2.Zero);
 
         driver.Drag(driver.Get("pane"), new Vector2(0, -30));
 
-        await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0, 30));
+        await Assert.That(state.Handle.Offset).IsEqualTo(new Vector2(0, 30));
     }
 
     [Test]
     public async Task Bringing_a_node_into_view_scrolls_every_scroll_container_around_it()
     {
         var state = new ScrollState();
-        var target = new RefHolder();
         using var driver = UiDriver.Render(
             ui =>
             {
                 var outer = ui.ScrollHandle();
                 var inner = ui.ScrollHandle();
-                target.Ref = ui.Ref();
+                state.Target = ui.Ref();
                 state.Outer = outer;
                 state.Inner = inner;
                 using (
@@ -441,24 +369,19 @@ public sealed class ScrollTests
                     )
                     {
                         using (ui.Box(height: 200, shrink: 0)) { }
-                        using (ui.Box(height: 30, shrink: 0, nodeRef: target.Ref, id: "target")) { }
+                        using (ui.Box(height: 30, shrink: 0, nodeRef: state.Target, id: "target"))
+                        { }
                     }
                 }
             },
             View
         );
 
-        var targetRef = target.Ref;
-        await Assert.That(targetRef.IsNone).IsFalse();
-        targetRef.ScrollIntoView();
+        state.Target.ScrollIntoView();
         driver.Settle();
 
-        var inner = state.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        var outer = state.Outer;
-        await Assert.That(outer.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(0, 150));
-        await Assert.That(outer.Offset).IsEqualTo(new Vector2(0, 130));
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 150));
+        await Assert.That(state.Outer.Offset).IsEqualTo(new Vector2(0, 130));
         await Assert.That(driver.Get("target").ViewBounds).IsEqualTo(new Rect(0, 70, 200, 30));
     }
 
@@ -466,13 +389,12 @@ public sealed class ScrollTests
     public async Task Bringing_a_scaled_node_into_view_scrolls_to_where_it_draws()
     {
         var state = new ScrollState();
-        var target = new RefHolder();
         using var driver = UiDriver.Render(
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                target.Ref = ui.Ref();
-                state.Outer = scroll;
+                state.Target = ui.Ref();
+                state.Handle = scroll;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -492,20 +414,16 @@ public sealed class ScrollTests
                 )
                 {
                     using (ui.Box(height: 60, shrink: 0)) { }
-                    using (ui.Box(height: 30, shrink: 0, nodeRef: target.Ref)) { }
+                    using (ui.Box(height: 30, shrink: 0, nodeRef: state.Target)) { }
                 }
             },
             View
         );
 
-        var targetRef = target.Ref;
-        await Assert.That(targetRef.IsNone).IsFalse();
-        targetRef.ScrollIntoView();
+        state.Target.ScrollIntoView();
         driver.Settle();
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        await Assert.That(scroll.Offset.Y).IsEqualTo(80f).Within(0.5f);
+        await Assert.That(state.Handle.Offset.Y).IsEqualTo(80f).Within(0.5f);
     }
 
     [Test]
@@ -516,12 +434,15 @@ public sealed class ScrollTests
             ui =>
             {
                 var lead = ui.ScrollHandle();
-                state.Outer = lead;
+                var header = ui.ScrollHandle();
+                state.Handle = lead;
+                state.Follower = header;
                 using (ui.Box(direction: Direction.Column))
                 {
                     using (
                         ui.Box(
                             overflow: Overflow.ScrollX,
+                            scroll: header,
                             followScroll: lead,
                             width: 100,
                             height: 20,
@@ -536,17 +457,14 @@ public sealed class ScrollTests
             View
         );
 
-        var lead = state.Outer;
-        await Assert.That(lead.IsNone).IsFalse();
-        lead.ScrollTo(120, null);
+        state.Handle.ScrollTo(120, null);
         driver.Settle();
 
-        var header = await Assert.That(driver.Get("header").Scroller).IsNotNull();
-        await Assert.That(header.Offset.X).IsEqualTo(120f);
+        await Assert.That(state.Follower.Offset.X).IsEqualTo(120f);
 
         driver.Wheel(driver.Get("header"), new Vector2(1, 0));
 
-        await Assert.That(lead.Offset.X).IsEqualTo(168f);
+        await Assert.That(state.Handle.Offset.X).IsEqualTo(168f);
     }
 
     [Test]
@@ -557,7 +475,7 @@ public sealed class ScrollTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
+                state.Handle = scroll;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -580,26 +498,24 @@ public sealed class ScrollTests
         for (var i = 0; i < 4; i++)
             driver.Tab();
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
         await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("b3"));
-        await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0, 60));
+        await Assert.That(state.Handle.Offset).IsEqualTo(new Vector2(0, 60));
 
         driver.Click(driver.Get("b1"));
 
         await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("b1"));
-        await Assert.That(scroll.Offset).IsEqualTo(new Vector2(0, 60));
+        await Assert.That(state.Handle.Offset).IsEqualTo(new Vector2(0, 60));
     }
 
     [Test]
     public async Task A_popup_anchored_in_a_scroll_area_follows_it_and_leaves_when_scrolled_out()
     {
-        var anchor = new RefHolder();
+        var anchor = new Seen<NodeRef>();
         var dismissals = new Counter();
         using var driver = UiDriver.Render(
             ui =>
             {
-                anchor.Ref = ui.Ref();
+                anchor.Value = ui.Ref();
                 using (ui.Box(direction: Direction.Column))
                 {
                     using (
@@ -612,12 +528,12 @@ public sealed class ScrollTests
                     )
                     {
                         using (ui.Box(height: 40, shrink: 0)) { }
-                        using (ui.Box(height: 20, shrink: 0, nodeRef: anchor.Ref)) { }
+                        using (ui.Box(height: 20, shrink: 0, nodeRef: anchor.Value)) { }
                         using (ui.Box(height: 300, shrink: 0)) { }
                     }
                     using (
                         ui.Positioner(
-                            anchor: anchor.Ref,
+                            anchor: anchor.Value,
                             placement: PlacementMode.BottomStart,
                             dismissOn: Dismiss.AnchorHidden,
                             onDismiss: Callback.Of(dismissals, static c => c.Value++),
@@ -651,7 +567,7 @@ public sealed class ScrollTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
+                state.Handle = scroll;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -670,9 +586,7 @@ public sealed class ScrollTests
         );
         var resting = driver.Get("row").ViewBounds;
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        scroll.ScrollTo(null, 20);
+        state.Handle.ScrollTo(null, 20);
         driver.Settle();
 
         await Assert
@@ -689,7 +603,7 @@ public sealed class ScrollTests
             ui =>
             {
                 var scroll = ui.ScrollHandle();
-                state.Outer = scroll;
+                state.Handle = scroll;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -716,21 +630,8 @@ public sealed class ScrollTests
 
         driver.Drag(driver.Get("grip"), new Vector2(0, -60), PointerKind.Touch);
 
-        var scroll = state.Outer;
-        await Assert.That(scroll.IsNone).IsFalse();
-        await Assert.That(scroll.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Handle.IsNone).IsFalse();
+        await Assert.That(state.Handle.Offset).IsEqualTo(Vector2.Zero);
         await Assert.That(moves.Value).IsGreaterThan(0);
     }
-}
-
-internal sealed class ScrollState
-{
-    public ScrollHandle Outer;
-    public ScrollHandle Inner;
-    public readonly List<int> Clicks = [];
-}
-
-internal sealed class RefHolder
-{
-    public NodeRef Ref;
 }

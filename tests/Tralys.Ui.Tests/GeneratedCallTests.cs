@@ -14,7 +14,7 @@ public sealed class GeneratedCallTests
 
         driver.Click(driver.Get("badge"));
 
-        await Assert.That(driver.GetText("item 7")).IsNotNull();
+        driver.GetText("item 7");
     }
 
     [Test]
@@ -65,7 +65,7 @@ public sealed class GeneratedCallTests
 
         await Assert.That(titled.Category).IsEqualTo("Panels");
         await Assert.That(titled.Component).IsEqualTo(typeof(Panel.Header));
-        await Assert.That(driver.Get<Panel.Header>()).IsNotNull();
+        driver.Get<Panel.Header>();
     }
 
     sealed class Seen : IPropsVisitor

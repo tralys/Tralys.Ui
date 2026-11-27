@@ -193,7 +193,7 @@ public sealed class TouchControlTests
         var aims = new Aims();
         using var driver = UiDriver.Render(ui => Button(ui, clicks, aims.Report), scale: 2f);
         var button = driver.Get("button");
-        var from = Centre(button.ViewBounds);
+        var from = button.ViewBounds.Centre();
 
         var finger = driver.Hold(button, PointerKind.Touch);
         finger.MoveBy(new Vector2(250f, 40f));
@@ -331,8 +331,6 @@ public sealed class TouchControlTests
     }
 
     static Vector2 Offset(Node knob) => knob.Visual.Transform.Matrix.Translation;
-
-    static Vector2 Centre(Rect rect) => new(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f);
 }
 
 internal sealed class Steps

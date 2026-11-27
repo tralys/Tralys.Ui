@@ -137,8 +137,8 @@ public sealed partial class Grove : ObservableObject, ITreeChildren<Leaf>
         float width = 240,
         float height = 300
     ) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
                 ui.Tree(
                     items: Rows,
                     itemKey: Leaf.Key,
@@ -151,9 +151,9 @@ public sealed partial class Grove : ObservableObject, ITreeChildren<Leaf>
                     width: width,
                     height: height,
                     id: "tree"
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
 
     static readonly Slot<Leaf> Named = Slot<Leaf>.Of(
         static (ui, leaf, _) => ui.TreeItem(text: leaf.Name, id: leaf.Name)

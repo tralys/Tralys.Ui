@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
@@ -15,7 +14,6 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture();
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var down = Bars.Arrow(driver, forward: true);
 
         driver.Click(down, settle: false);
@@ -45,10 +43,8 @@ public sealed class ScrollAreaTests
     public async Task A_held_press_on_the_track_pages_at_once_then_every_100_ms_after_250_ms_until_the_thumb_reaches_the_pointer()
     {
         var area = new AreaFixture();
-        using var driver = area.Render();
+        using var driver = area.Render(static c => c.SmoothScrolling = false);
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
-        driver.View.Context.SmoothScrolling = false;
 
         var held = driver.Hold(Bars.Page(driver, forward: true), settle: false);
         driver.Frame();
@@ -74,7 +70,7 @@ public sealed class ScrollAreaTests
     {
         var area = new AreaFixture();
         using var driver = area.Render();
-        float Shown() => Bars.Root(driver.All<ScrollAreaBar>()[0]).Visual.Opacity ?? 1f;
+        float Shown() => UiDriver.RootOf(driver.All<ScrollAreaBar>()[0]).Visual.Opacity ?? 1f;
 
         var resting = Shown();
         driver.Hover(driver.Get("area"));
@@ -100,7 +96,6 @@ public sealed class ScrollAreaTests
         area.ContentHeight = 2000f;
         driver.Rerender();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         handle.ScrollToEnd();
         driver.Settle();
 
@@ -116,13 +111,12 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture { ContentHeight = 50f, Padding = 12f };
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var fitting = (Bars.Shown(driver), handle.Viewport);
         area.ContentHeight = 300f;
         driver.Rerender();
         var overflowing = (Bars.Shown(driver), handle.Viewport);
         var origin = driver.Get("area").ViewBounds;
-        var bar = Bars.Root(driver.All<Scrollbar>()[0]).ViewBounds;
+        var bar = UiDriver.RootOf(driver.All<Scrollbar>()[0]).ViewBounds;
         var content = driver.Get("content").ViewBounds;
         area.Vertical = ScrollbarVisibility.Hidden;
         driver.Rerender();
@@ -133,11 +127,14 @@ public sealed class ScrollAreaTests
         area.Vertical = ScrollbarVisibility.Visible;
         driver.Rerender();
 
-        await Assert.That(fitting).IsEqualTo((0, new Size(200f, 100f)));
-        await Assert.That(overflowing).IsEqualTo((1, new Size(184f, 100f)));
-        await Assert.That(bar).IsEqualTo(new Rect(origin.X + 184f, origin.Y, 16f, 100f));
+        var beside = area.Width - ScrollAreaBar.Space;
+        await Assert.That(fitting).IsEqualTo((0, new Size(area.Width, 100f)));
+        await Assert.That(overflowing).IsEqualTo((1, new Size(beside, 100f)));
+        await Assert
+            .That(bar)
+            .IsEqualTo(new Rect(origin.X + beside, origin.Y, ScrollAreaBar.Space, 100f));
         await Assert.That((content.X - origin.X, content.Y - origin.Y)).IsEqualTo((12f, 12f));
-        await Assert.That(hidden).IsEqualTo((0, new Size(200f, 100f)));
+        await Assert.That(hidden).IsEqualTo((0, new Size(area.Width, 100f)));
         await Assert.That(wheeled).IsEqualTo(48f);
         await Assert.That(Bars.Shown(driver)).IsEqualTo(1);
         await Assert.That(driver.All<ScrollbarThumb>().Count).IsEqualTo(0);
@@ -150,14 +147,26 @@ public sealed class ScrollAreaTests
         using var driver = area.Render();
 
         var origin = driver.Get("area").ViewBounds;
-        var bar = Bars.Root(driver.All<Scrollbar>()[0]).ViewBounds;
+        var bar = UiDriver.RootOf(driver.All<Scrollbar>()[0]).ViewBounds;
         var content = driver.Get("content").ViewBounds;
 
-        await Assert.That(bar).IsEqualTo(new Rect(origin.X + 182f, origin.Y + 2f, 16f, 96f));
-        await Assert.That((content.X - origin.X, content.Y - origin.Y)).IsEqualTo((2f, 2f));
-        var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
-        await Assert.That(handle.Viewport).IsEqualTo(new Size(180f, 96f));
+        var inside = area.Width - 2f * area.Edge;
+        await Assert
+            .That(bar)
+            .IsEqualTo(
+                new Rect(
+                    origin.X + area.Edge + inside - ScrollAreaBar.Space,
+                    origin.Y + area.Edge,
+                    ScrollAreaBar.Space,
+                    100f - 2f * area.Edge
+                )
+            );
+        await Assert
+            .That((content.X - origin.X, content.Y - origin.Y))
+            .IsEqualTo((area.Edge, area.Edge));
+        await Assert
+            .That(area.Handle.Viewport)
+            .IsEqualTo(new Size(inside - ScrollAreaBar.Space, 100f - 2f * area.Edge));
     }
 
     [Test]
@@ -191,7 +200,6 @@ public sealed class ScrollAreaTests
         driver.Wheel(driver.Get("area"), new Vector2(0f, -1f));
 
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsEqualTo(48f);
     }
 
@@ -204,7 +212,6 @@ public sealed class ScrollAreaTests
         driver.Wheel(Bars.Track(driver), new Vector2(0f, -1f));
 
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(handle.Offset.Y).IsEqualTo(48f);
     }
 
@@ -262,7 +269,6 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture { ContentHeight = 4000f };
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var content = driver.Get("content");
 
         var slow = driver.Hold(content, PointerKind.Touch, settle: false);
@@ -284,15 +290,15 @@ public sealed class ScrollAreaTests
     [Test]
     public async Task Of_nested_areas_each_pans_only_the_way_it_scrolls()
     {
-        var outer = new ScrollState();
+        var state = new ScrollState();
         using var driver = UiDriver.Render(
             ui =>
             {
-                outer.Outer = ui.ScrollHandle();
-                outer.Inner = ui.ScrollHandle();
+                state.Outer = ui.ScrollHandle();
+                state.Inner = ui.ScrollHandle();
                 using (
                     ui.ScrollArea(
-                        scroll: outer.Outer,
+                        scroll: state.Outer,
                         horizontal: ScrollbarVisibility.Disabled,
                         width: 280,
                         height: 160
@@ -302,7 +308,7 @@ public sealed class ScrollAreaTests
                 {
                     using (
                         ui.ScrollArea(
-                            scroll: outer.Inner,
+                            scroll: state.Inner,
                             vertical: ScrollbarVisibility.Disabled,
                             height: 48
                         )
@@ -316,18 +322,14 @@ public sealed class ScrollAreaTests
             new Size(400, 300)
         );
 
-        var inner = outer.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        var around = outer.Outer;
-        await Assert.That(around.IsNone).IsFalse();
         driver.Fling(driver.Get("strip"), new Vector2(-40f, 4f));
-        var across = (inner.Offset, around.Offset);
+        var across = (state.Inner.Offset, state.Outer.Offset);
         driver.Drag(driver.Get("strip"), new Vector2(4f, -40f), PointerKind.Touch);
 
         await Assert.That(across.Item1.X).IsGreaterThan(40f);
         await Assert.That(across.Item2).IsEqualTo(Vector2.Zero);
-        await Assert.That(around.Offset).IsEqualTo(new Vector2(0f, 40f));
-        await Assert.That(inner.Offset).IsEqualTo(across.Item1);
+        await Assert.That(state.Outer.Offset).IsEqualTo(new Vector2(0f, 40f));
+        await Assert.That(state.Inner.Offset).IsEqualTo(across.Item1);
     }
 
     [Test]
@@ -342,7 +344,6 @@ public sealed class ScrollAreaTests
         };
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var content = driver.Get("content");
 
         driver.Hover(content);
@@ -398,7 +399,6 @@ public sealed class ScrollAreaTests
         bar.Release();
 
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         await Assert.That(area.Dragged).IsEqualTo(new Vector2(80f, 32f));
         await Assert.That(handle.Offset.X).IsEqualTo(0f);
         await Assert.That(handle.Offset.Y).IsGreaterThan(0f);
@@ -407,15 +407,15 @@ public sealed class ScrollAreaTests
     [Test]
     public async Task Of_nested_drag_to_pan_areas_the_inner_takes_the_drag_and_hovering_after_pans_nothing()
     {
-        var outer = new ScrollState();
+        var state = new ScrollState();
         using var driver = UiDriver.Render(
             ui =>
             {
-                outer.Outer = ui.ScrollHandle();
-                outer.Inner = ui.ScrollHandle();
-                using (ui.ScrollArea(scroll: outer.Outer, dragToPan: true, width: 200, height: 200))
+                state.Outer = ui.ScrollHandle();
+                state.Inner = ui.ScrollHandle();
+                using (ui.ScrollArea(scroll: state.Outer, dragToPan: true, width: 200, height: 200))
                 using (ui.Box(width: 600, height: 600))
-                using (ui.ScrollArea(scroll: outer.Inner, dragToPan: true, width: 100, height: 100))
+                using (ui.ScrollArea(scroll: state.Inner, dragToPan: true, width: 100, height: 100))
                 using (ui.Box(width: 300, height: 300, id: "inner")) { }
             },
             new Size(400, 400)
@@ -426,12 +426,9 @@ public sealed class ScrollAreaTests
         mouse.Release();
         driver.Hover(driver.Get("inner"));
 
-        var inner = outer.Inner;
-        await Assert.That(inner.IsNone).IsFalse();
-        var around = outer.Outer;
-        await Assert.That(around.IsNone).IsFalse();
-        await Assert.That(inner.Offset).IsEqualTo(new Vector2(10f, 0f));
-        await Assert.That(around.Offset).IsEqualTo(Vector2.Zero);
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(10f, 0f));
+        await Assert.That(state.Outer.IsNone).IsFalse();
+        await Assert.That(state.Outer.Offset).IsEqualTo(Vector2.Zero);
     }
 
     [Test]
@@ -440,11 +437,8 @@ public sealed class ScrollAreaTests
         var follow = new FollowFixture();
         using var driver = follow.Render();
         var lead = follow.Lead;
-        await Assert.That(lead.IsNone).IsFalse();
         var header = follow.Header;
-        await Assert.That(header.IsNone).IsFalse();
         var footer = follow.Footer;
-        await Assert.That(footer.IsNone).IsFalse();
 
         driver.Drag(driver.Get("board"), new Vector2(-30f, 0f));
         var panned = (lead.Offset.X, header.Offset.X, footer.Offset.X);
@@ -466,7 +460,6 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture { ContentHeight = 2000f, WithMarks = true };
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var offsets = new List<float>();
 
         void Reveal(string id)
@@ -495,7 +488,6 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture();
         using var driver = area.Render();
         var handle = area.Handle;
-        await Assert.That(handle.IsNone).IsFalse();
         var offsets = new List<float>();
 
         void Then()
@@ -529,15 +521,15 @@ public sealed class ScrollAreaTests
     [Test]
     public async Task An_offset_asked_before_the_first_layout_is_kept_as_another_area_settles()
     {
-        var pair = new ScrollState();
+        var state = new ScrollState();
         using var driver = UiDriver.Render(ui =>
         {
             var first = ui.ScrollHandle();
             var second = ui.ScrollHandle();
-            if (pair.Outer.IsNone)
+            if (state.Handle.IsNone)
                 first.ScrollTo(null, 300f);
-            pair.Outer = first;
-            pair.Inner = second;
+            state.Handle = first;
+            state.Follower = second;
             using (ui.Box(gap: 8))
             {
                 using (
@@ -557,12 +549,8 @@ public sealed class ScrollAreaTests
             }
         });
 
-        var first = pair.Outer;
-        await Assert.That(first.IsNone).IsFalse();
-        var second = pair.Inner;
-        await Assert.That(second.IsNone).IsFalse();
-        await Assert.That(first.Offset.Y).IsEqualTo(300f);
-        await Assert.That(second.Offset.Y).IsEqualTo(300f);
+        await Assert.That(state.Handle.Offset.Y).IsEqualTo(300f);
+        await Assert.That(state.Follower.Offset.Y).IsEqualTo(300f);
     }
 
     [Test]
@@ -582,178 +570,4 @@ public sealed class ScrollAreaTests
         await Assert.That(area.Reports[0].ExtentDelta).IsEqualTo(new Size(0f, 200f));
         await Assert.That(area.Reports[1].ViewportDelta).IsEqualTo(new Size(-50f, 0f));
     }
-}
-
-/// <summary>A 200 × 100 <see cref="ScrollArea"/> over content of a set size, beside a focusable box.</summary>
-internal sealed class AreaFixture
-{
-    public ScrollHandle Handle;
-    public float ContentWidth;
-    public float ContentHeight = 1000f;
-    public float Width = 200f;
-    public ScrollbarVisibility Horizontal;
-    public ScrollbarVisibility Vertical;
-    public bool DragToPan;
-    public Thickness Padding;
-    public float Edge;
-    public Cursor? Cursor;
-    public string? Text;
-    public bool WithThumb;
-    public bool WithMarks;
-    public int Clicks;
-    public Vector2 Dragged;
-    public List<ScrollChange>? Reports;
-
-    public UiDriver Render() =>
-        UiDriver.Render(
-            ui =>
-            {
-                Handle = ui.ScrollHandle();
-                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-                {
-                    using (ui.Box(width: 40, height: 20, focusable: true, id: "outside")) { }
-                    Area(ui);
-                }
-            },
-            new Size(400, 300)
-        );
-
-    public readonly NodeRef[] Marks = new NodeRef[MarkIds.Length];
-
-    static readonly string[] MarkIds = ["shown", "below", "above", "tall", "far"];
-    static readonly float[] MarkTops = [40f, 200f, 100f, 400f, 1000f];
-    static readonly float[] MarkHeights = [20f, 40f, 20f, 300f, 40f];
-
-    public NodeRef Mark(string id)
-    {
-        var mark = Marks[Array.IndexOf(MarkIds, id)];
-        if (mark.IsNone)
-            throw new InvalidOperationException($"No mark '{id}' rendered; it needs WithMarks.");
-        return mark;
-    }
-
-    [FramePath]
-    void Area(Ui ui, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-    {
-        using var fragment = ui.Fragment(file: file, line: line);
-        using (
-            ui.ScrollArea(
-                scroll: Handle,
-                horizontal: Horizontal,
-                vertical: Vertical,
-                padding: Padding,
-                border: new Border(Edge, Color.FromRgb(1, 2, 3)),
-                dragToPan: DragToPan,
-                onScrollChange: Reports is null
-                    ? default
-                    : Callback<ScrollChange>.Of(Reports, static (r, change) => r.Add(change)),
-                cursor: Cursor,
-                width: Width,
-                height: 100,
-                id: "area"
-            )
-        )
-        using (
-            ui.Box(
-                direction: Direction.Column,
-                align: Align.Start,
-                width: ContentWidth > 0f ? ContentWidth : Length.Auto,
-                height: ContentHeight > 0f ? ContentHeight : Length.Auto,
-                shrink: 0f,
-                id: "content"
-            )
-        )
-        {
-            if (Text is { } text)
-                ui.Text(text, wrap: true);
-            using (
-                ui.Box(
-                    width: 60,
-                    height: 30,
-                    onClick: Callback.Of(this, static a => a.Clicks++),
-                    id: "button"
-                )
-            ) { }
-            if (WithThumb)
-                using (
-                    ui.Thumb(
-                        onDragDelta: Callback<Vector2>.Of(this, static (a, by) => a.Dragged = by),
-                        width: 30,
-                        height: 30,
-                        id: "thumb"
-                    )
-                ) { }
-            if (WithMarks)
-                for (var i = 0; i < MarkIds.Length; i++)
-                {
-                    Marks[i] = ui.Ref(key: i);
-                    using (
-                        ui.Box(
-                            width: 10,
-                            height: MarkHeights[i],
-                            position: Position.Absolute,
-                            top: MarkTops[i],
-                            nodeRef: Marks[i],
-                            id: MarkIds[i],
-                            key: i
-                        )
-                    ) { }
-                }
-        }
-    }
-}
-
-/// <summary>A board area with a header and a footer following its horizontal scroll.</summary>
-internal sealed class FollowFixture
-{
-    public ScrollHandle Lead;
-    public ScrollHandle Header;
-    public ScrollHandle Footer;
-
-    public UiDriver Render() =>
-        UiDriver.Render(
-            ui =>
-            {
-                Lead = ui.ScrollHandle();
-                Header = ui.ScrollHandle();
-                Footer = ui.ScrollHandle();
-                using (ui.Box(direction: Direction.Column, align: Align.Start))
-                {
-                    using (
-                        ui.ScrollArea(
-                            scroll: Header,
-                            horizontal: ScrollbarVisibility.Hidden,
-                            vertical: ScrollbarVisibility.Disabled,
-                            followScroll: Lead,
-                            width: 200,
-                            height: 20
-                        )
-                    )
-                    using (ui.Box(width: 600, height: 20)) { }
-                    using (
-                        ui.ScrollArea(
-                            scroll: Lead,
-                            horizontal: ScrollbarVisibility.Hidden,
-                            vertical: ScrollbarVisibility.Disabled,
-                            dragToPan: true,
-                            width: 200,
-                            height: 100
-                        )
-                    )
-                    using (ui.Box(width: 700, height: 100, id: "board")) { }
-                    using (
-                        ui.ScrollArea(
-                            scroll: Footer,
-                            horizontal: ScrollbarVisibility.Hidden,
-                            vertical: ScrollbarVisibility.Disabled,
-                            followScroll: Lead,
-                            width: 200,
-                            height: 20
-                        )
-                    )
-                    using (ui.Box(width: 800, height: 20)) { }
-                }
-            },
-            new Size(400, 300)
-        );
 }

@@ -1,10 +1,10 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed partial class OverlayModalTests
 {
@@ -268,8 +268,8 @@ public sealed partial class OverlayModalTests
     {
         var model = new OverlayModel { Closable = true };
         var reports = new Reports();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (
                     ui.Overlay(
@@ -278,8 +278,9 @@ public sealed partial class OverlayModalTests
                     )
                 )
                 using (ui.Box(width: 60, height: 40)) { }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
         driver.Click(driver.RootOf<CloseButton>());
         model.Closable = false;

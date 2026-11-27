@@ -3,7 +3,6 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using static Tralys.Ui.Tests.AnimatedLooks;
 
 namespace Tralys.Ui.Tests;
 
@@ -98,7 +97,7 @@ public sealed class ToastTests
         });
         toasts.Add("Saved");
         driver.Frame();
-        var toast = Root(Toast(driver, "Saved"));
+        var toast = UiDriver.RootOf(Toast(driver, "Saved"));
         var bounds = toast.ViewBounds;
 
         driver.Hover(toast, settle: false);
@@ -177,18 +176,19 @@ public sealed class ToastTests
     [Test]
     public async Task A_toast_on_the_skins_toast_frame_sits_inside_its_slice_with_no_card_of_its_own()
     {
-        using var driver = UiDriver
-            .Render(
-                ui => ui.Toast(title: "Saved", id: "toast"),
-                context: c =>
-                    c.Skin = new Skin([
-                        new(
-                            SkinPart.ToastFrame,
-                            new SkinPartImage(new TestTexture(24, 24), new Thickness(6), Scale: 2f)
-                        ),
-                    ])
-            )
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.Toast(title: "Saved", id: "toast"),
+            context: c =>
+            {
+                c.Icons = TestIcons.Set;
+                c.Skin = new Skin([
+                    new(
+                        SkinPart.ToastFrame,
+                        new SkinPartImage(new TestTexture(24, 24), new Thickness(6), Scale: 2f)
+                    ),
+                ]);
+            }
+        );
         var toast = driver.Get("toast");
         var card = Nodes.Find(toast, NodeKind.Box);
 
@@ -239,5 +239,5 @@ public sealed class ToastTests
         throw new InvalidOperationException($"No toast tells '{title}'.");
     }
 
-    static float Opacity(Node toast) => Root(toast).Visual.Opacity ?? 1f;
+    static float Opacity(Node toast) => UiDriver.RootOf(toast).Visual.Opacity ?? 1f;
 }

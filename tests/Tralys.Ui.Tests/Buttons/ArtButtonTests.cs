@@ -11,14 +11,15 @@ public sealed class ArtButtonTests
     [Test]
     public async Task A_close_button_is_a_round_disc_that_lights_with_its_cross_while_hovered()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(padding: 40))
                 using (ui.Box(width: 120, height: 100))
                     ui.CloseButton(position: Position.Absolute, top: -10, right: -10, id: "close");
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var t = Themes.Dark;
         var m = t.Dimensions(Density.Pointer).Size(ComponentSize.Md);
         var close = driver.Get("close");
@@ -53,22 +54,23 @@ public sealed class ArtButtonTests
     [Test]
     public async Task A_close_button_wears_the_skins_close_art_in_place_of_its_disc_and_its_hover_art_while_hovered()
     {
-        using var driver = UiDriver
-            .Render(
-                ui => ui.CloseButton(id: "close"),
-                context: c =>
-                    c.Skin = new Skin([
-                        new(
-                            SkinPart.CloseButton,
-                            new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
-                        ),
-                        new(
-                            SkinPart.CloseButtonHover,
-                            new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
-                        ),
-                    ])
-            )
-            .WithIcons();
+        using var driver = UiDriver.Render(
+            ui => ui.CloseButton(id: "close"),
+            context: c =>
+            {
+                c.Icons = TestIcons.Set;
+                c.Skin = new Skin([
+                    new(
+                        SkinPart.CloseButton,
+                        new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
+                    ),
+                    new(
+                        SkinPart.CloseButtonHover,
+                        new SkinPartImage(new TestTexture(16, 16), new Thickness(4))
+                    ),
+                ]);
+            }
+        );
         var close = driver.Get("close");
 
         var resting = (

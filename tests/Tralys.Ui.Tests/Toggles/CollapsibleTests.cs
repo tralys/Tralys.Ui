@@ -2,6 +2,7 @@ using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
+using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.ToggleLooks;
 
 namespace Tralys.Ui.Tests;
@@ -117,7 +118,7 @@ public sealed class CollapsibleTests
             driver.Frame();
             var turn = Turn(driver.Get("tall"));
             var reveal = await Assert.That(driver.Get("content").Parent?.Parent).IsNotNull();
-            var share = reveal.Place.Collapsed ? 0f : reveal.Bounds.Height / 136f;
+            var share = reveal.Placement.Collapsed ? 0f : reveal.Bounds.Height / 136f;
             var y = driver.Get("after").ViewBounds.Y;
             if (y > closedY + 1f && y < openY - 1f)
                 between++;

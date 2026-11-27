@@ -149,8 +149,8 @@ public sealed class ButtonAllocationTests
     [Test]
     public async Task Toggles_flipped_menus_opened_and_closed_and_art_buttons_hovered_and_pressed_allocate_nothing()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 var bold = ui.State(false);
                 var star = ui.State(false);
@@ -184,8 +184,9 @@ public sealed class ButtonAllocationTests
                         id: "art"
                     );
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var nodes = new Targets(
             driver.Get("bold"),
             driver.Get("star"),

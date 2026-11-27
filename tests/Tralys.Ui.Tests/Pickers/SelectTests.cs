@@ -1,11 +1,11 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 using TUnit.Assertions.Enums;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class SelectTests
 {
@@ -27,8 +27,8 @@ public sealed class SelectTests
         Func<string, bool>? disabled = null,
         bool searchable = false
     ) =>
-        UiDriver
-            .Render(ui =>
+        UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start, gap: 8))
                 {
@@ -45,8 +45,9 @@ public sealed class SelectTests
                     );
                     using (ui.Box(width: 40, height: 20, focusable: true, id: "after")) { }
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
 
     static Node Box(UiDriver driver) => driver.RootOf<Select<string>>();
 
@@ -56,7 +57,7 @@ public sealed class SelectTests
     static bool Shows(SelectItemProps item, string text) =>
         item.Text.IsNull ? item.Value == (UiKey)text : item.Text.ToString() == text;
 
-    static Node Row(UiDriver driver, string text) => Menus.RootOf(Item(driver, text));
+    static Node Row(UiDriver driver, string text) => UiDriver.RootOf(Item(driver, text));
 
     static string[] Rows(UiDriver driver) =>
         [.. driver.All<Select.Item>().Select(n => n.Props<SelectItemProps>().Text.ToString())];
@@ -64,29 +65,17 @@ public sealed class SelectTests
     static string? FocusedRow(UiDriver driver) =>
         driver
             .All<Select.Item>()
-            .Where(n => ReferenceEquals(Menus.RootOf(n), driver.Focused))
+            .Where(n => ReferenceEquals(UiDriver.RootOf(n), driver.Focused))
             .Select(n => n.Props<SelectItemProps>().Text.ToString())
             .SingleOrDefault();
 
     static Paint Fill(UiDriver driver, string text) =>
-        Menus.RootOf(Menus.RootOf(Row(driver, text))).Visual.Background;
+        UiDriver
+            .RootOf(Item(driver, text).Single(static n => n.Component == typeof(ListBox.Row)))
+            .Visual.Background;
 
     static Node Search(UiDriver driver) =>
         Nodes.Find(driver.RootOf<Overlay.Frame>(), NodeKind.EditableText);
-
-    static List<string> Texts(Node within, List<string>? found = null)
-    {
-        found ??= [];
-        foreach (var child in within.Children)
-        {
-            if (child.Component == typeof(Icon))
-                continue;
-            if (child.Kind == NodeKind.Text)
-                found.Add(child.Text.ToString());
-            Texts(child, found);
-        }
-        return found;
-    }
 
     static bool HasIcon(Node within)
     {
@@ -118,8 +107,8 @@ public sealed class SelectTests
     [Test]
     public async Task A_dropdown_in_columns_lays_its_items_across_and_the_arrows_move_across_and_down()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.Select(
                     items: Fruits.Items,
                     itemKey: Fruits.ByName,
@@ -128,9 +117,9 @@ public sealed class SelectTests
                     columns: 3,
                     popupMinWidth: 300,
                     width: 200
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         driver.Click(Box(driver));
         var apple = Row(driver, "Apple").ViewBounds;
         var banana = Row(driver, "Banana").ViewBounds;
@@ -146,8 +135,8 @@ public sealed class SelectTests
     [Test]
     public async Task A_closed_box_clips_a_face_wider_than_it_and_keeps_its_chevron_inside()
     {
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start))
                     ui.Select(
@@ -164,8 +153,9 @@ public sealed class SelectTests
                         width: 120,
                         id: "box"
                     );
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var box = driver.Get("box").ViewBounds;
         var chevron = driver.All<Icon>().Single().Children[0].ViewBounds;
 
@@ -196,8 +186,8 @@ public sealed class SelectTests
     public async Task A_rows_content_reads_whether_its_row_is_the_selected_one()
     {
         var picked = new Picked { Value = "Cherry" };
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.Select(
                     items: Fruits.Items,
                     itemKey: Fruits.ByName,
@@ -211,9 +201,9 @@ public sealed class SelectTests
                     value: picked.Value,
                     onValueChange: picked.OnValueChange,
                     width: 200
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
 
         driver.Click(Box(driver));
         driver.Press(Key.Down);
@@ -362,22 +352,23 @@ public sealed class SelectTests
     [Test]
     public async Task Its_dropdown_is_as_wide_as_the_box_or_its_minimum_at_most_400_tall_and_opens_on_a_far_value_building_only_the_rows_in_view()
     {
-        var towns = Components.Tests.Towns.Make(10_000);
+        var towns = Tests.Towns.Make(10_000);
         var wide = new Switches();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start))
                     ui.Select(
                         items: towns,
-                        itemKey: Components.Tests.Towns.ByName,
-                        itemText: Components.Tests.Towns.Named,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
                         value: "Town 9000",
                         popupMinWidth: wide.A ? 300 : 0,
                         width: 200
                     );
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         driver.Focus(Box(driver));
 
         driver.Press(Key.F4);
@@ -423,7 +414,7 @@ public sealed class SelectTests
     public async Task A_hovered_row_takes_the_focus_and_the_light_an_arrow_moves_both_off_it_and_rows_scrolling_under_a_resting_pointer_never_take_them()
     {
         var picked = new Picked();
-        using var driver = Render(picked, Components.Tests.Towns.Make(200, "Item"));
+        using var driver = Render(picked, Tests.Towns.Make(200, "Item"));
         driver.Focus(Box(driver));
         driver.Press(Key.F4);
         var hover = Themes.Dark.Color(ColorToken.StateHover);
@@ -447,7 +438,7 @@ public sealed class SelectTests
     public async Task Tab_and_shift_tab_step_through_the_rows_in_item_order_even_scrolled_to_the_end()
     {
         var picked = new Picked();
-        using var driver = Render(picked, Components.Tests.Towns.Make(10_000));
+        using var driver = Render(picked, Tests.Towns.Make(10_000));
         driver.Focus(Box(driver));
         driver.Press(Key.F4);
 
@@ -500,8 +491,8 @@ public sealed class SelectTests
         for (var i = 0; i < names.Length; i++)
             names[i] = $"Item {i + 1}";
         var picked = new Picked();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.Select(
                     items: ItemsSource.From(names),
                     itemKey: Fruits.ByName,
@@ -510,9 +501,9 @@ public sealed class SelectTests
                     realizeAll: true,
                     onValueChange: picked.OnValueChange,
                     width: 200
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         driver.Focus(Box(driver));
         driver.Press(Key.F4);
 
@@ -580,8 +571,8 @@ public sealed class SelectTests
                 )
         );
         var picked = new Picked();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
                 {
@@ -609,15 +600,16 @@ public sealed class SelectTests
                         width: 200
                     );
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var boxes = driver.All<Select<Account>>();
-        var shown = (Texts(boxes[0]), Texts(boxes[1]));
+        var shown = (Nodes.Texts(boxes[0]), Nodes.Texts(boxes[1]));
         var arrow = HasIcon(boxes[0]);
         hidden.A = true;
         driver.Rerender();
         var hiddenArrow = HasIcon(driver.All<Select<Account>>()[0]);
-        driver.Focus(Menus.RootOf(driver.All<Select<Account>>()[1]));
+        driver.Focus(UiDriver.RootOf(driver.All<Select<Account>>()[1]));
         driver.Press(Key.F4);
 
         driver.Click(ButtonIn(driver, "Cleo"));
@@ -639,8 +631,8 @@ public sealed class SelectTests
     {
         var forgets = new Forgets();
         var picked = new Picked();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
                 ui.Select(
                     items: forgets.Items,
                     itemKey: Account.ByName,
@@ -650,9 +642,9 @@ public sealed class SelectTests
                     searchable: true,
                     onValueChange: picked.OnValueChange,
                     width: 200
-                )
-            )
-            .WithIcons();
+                ),
+            context: TestIcons.Use
+        );
         driver.Focus(driver.RootOf<Select<Account>>());
 
         driver.Press(Key.A);

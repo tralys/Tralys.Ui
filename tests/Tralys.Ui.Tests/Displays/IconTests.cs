@@ -22,7 +22,8 @@ public sealed class IconTests
         });
         var before = (driver.All<Icon>()[0].Bounds.Size, driver.Get("after").ViewBounds.X);
 
-        driver.WithIcons();
+        driver.View.Context.Icons = TestIcons.Set;
+        driver.Settle();
         var glyph = Nodes.Find(driver.Get("search"), NodeKind.Text);
         var drawn = TestIcons.Set.Glyph(IconRole.Search);
 
@@ -37,8 +38,8 @@ public sealed class IconTests
     public async Task An_info_icon_takes_its_rungs_icon_size_less_2_unless_sized_and_follows_the_rung_and_density_while_a_plain_one_stands_16()
     {
         var rung = new RungModel { Size = ComponentSize.Xs };
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (ui.Box(align: Align.Start, gap: 8))
                 {
@@ -46,8 +47,9 @@ public sealed class IconTests
                     ui.Icon(variant: IconVariant.Info, size: 11, rung: rung.Size, id: "sized");
                     ui.Icon(glyph: IconGlyph.Of(IconRole.Info), id: "plain");
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         float Size(string id) => Nodes.Find(driver.Get(id), NodeKind.Text).Env.FontSize;
         float Rung(ComponentSize size, Density density) =>
             Themes.Dark.Dimensions(density).Size(size).IconSize - 2f;

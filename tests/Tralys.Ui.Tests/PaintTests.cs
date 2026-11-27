@@ -50,24 +50,11 @@ public sealed class PaintTests
                 using (ui.Box(width: 20, height: 20, background: Ink)) { }
             }
         });
-        var list = new DrawList(new GradientRampAtlas());
-        driver.View.Render(list);
-        var generation = list.Generation;
 
         model.Count++;
-        driver.View.Update();
-        driver.View.Render(list);
-        var rebuilt = new DrawList(new GradientRampAtlas());
-        driver.View.Render(rebuilt);
+        driver.Frame();
 
-        await Assert.That(list.Generation).IsEqualTo(generation);
-        await Assert
-            .That(
-                MemoryMarshal
-                    .AsBytes(list.Vertices)
-                    .SequenceEqual(MemoryMarshal.AsBytes(rebuilt.Vertices))
-            )
-            .IsTrue();
+        await Assert.That(driver.Stats.DrawListRebuilt).IsFalse();
     }
 
     [Test]
@@ -87,33 +74,8 @@ public sealed class PaintTests
             },
             textures: new FailingOnce()
         );
-        var list = new DrawList(new GradientRampAtlas());
-        driver.View.Render(list);
 
-        model.Count = 1;
-        driver.View.Update();
-        var threw = false;
-        try
-        {
-            driver.View.Render(list);
-        }
-        catch (InvalidOperationException)
-        {
-            threw = true;
-        }
-        driver.View.Render(list);
-        var rebuilt = new DrawList(new GradientRampAtlas());
-        driver.View.Render(rebuilt);
-
-        await Assert.That(threw).IsTrue();
-        await Assert.That(list.QuadCount).IsEqualTo(rebuilt.QuadCount);
-        await Assert
-            .That(
-                MemoryMarshal
-                    .AsBytes(list.Vertices)
-                    .SequenceEqual(MemoryMarshal.AsBytes(rebuilt.Vertices))
-            )
-            .IsTrue();
+        await ThrowThenRedraw(driver, model);
     }
 
     [Test]
@@ -335,10 +297,16 @@ public sealed class PaintTests
                 ui.Text("steady");
             }
         });
+
+        await ThrowThenRedraw(driver, halfway.Model);
+    }
+
+    static async Task ThrowThenRedraw(UiDriver driver, Model model)
+    {
         var list = new DrawList(new GradientRampAtlas());
         driver.View.Render(list);
 
-        halfway.Model.Count = 1;
+        model.Count = 1;
         driver.View.Update();
         var threw = false;
         try

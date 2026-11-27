@@ -1,11 +1,11 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Tests;
 using Tralys.Ui.Theming;
 
-namespace Tralys.Ui.Components.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed partial class DialogTests
 {
@@ -181,7 +181,7 @@ public sealed partial class DialogTests
             using (ui.Dialog(open: open.A, onOpenChange: reports.OnOpenChange))
             using (ui.Box(focusable: true, width: 40, height: 20, id: "field")) { }
         });
-        var under = OverlayProbes.Centre(driver.Get("beneath"));
+        var under = driver.CentreOf(driver.Get("beneath"));
         driver.Focus(driver.Get("field"));
 
         driver.Click(under);
@@ -322,8 +322,8 @@ public sealed partial class DialogTests
     {
         var model = new DialogModel();
         var reports = new Reports();
-        using var driver = UiDriver
-            .Render(ui =>
+        using var driver = UiDriver.Render(
+            ui =>
             {
                 using (
                     ui.Dialog(
@@ -338,8 +338,9 @@ public sealed partial class DialogTests
                     ui.DialogClose();
                     ui.DialogSubmit(text: "Delete", destructive: model.Destructive);
                 }
-            })
-            .WithIcons();
+            },
+            context: TestIcons.Use
+        );
         var t = Themes.Dark;
 
         driver.Click(driver.RootOf<CloseButton>());
@@ -445,7 +446,7 @@ public sealed partial class DialogTests
         driver.Settle();
 
         await Assert.That(first).IsTrue();
-        await Assert.That(driver.GetText("second")).IsNotNull();
+        driver.GetText("second");
     }
 
     [Test]
