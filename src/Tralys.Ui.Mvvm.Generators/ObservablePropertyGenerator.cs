@@ -155,12 +155,12 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
         );
     }
 
-    // Indices run on from the base types' properties, so a derived type's never share a base's bit.
+    // Indices run on past what the type and its bases observe by hand and its bases' properties, so none shares a bit.
     static int IndexOf(INamedTypeSymbol owner, IPropertySymbol property)
     {
-        var index = 0;
+        var index = ByHand(owner);
         for (var t = owner.BaseType; t is not null; t = t.BaseType)
-            index += t.GetMembers().Count(IsObservable);
+            index += ByHand(t) + t.GetMembers().Count(IsObservable);
 
         foreach (var member in owner.GetMembers())
         {
@@ -171,6 +171,14 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
         }
         return index;
     }
+
+    static int ByHand(INamedTypeSymbol type) =>
+        type.Attribute(MetadataNames.ObservedByHandAttribute)
+            is { ConstructorArguments.Length: 1 } byHand
+        && byHand.ConstructorArguments[0].Value is int count
+        && count > 0
+            ? count
+            : 0;
 
     static bool IsObservable(ISymbol member) =>
         member is IPropertySymbol { IsStatic: false } property
@@ -258,10 +266,10 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
                     }
                     else
                         w.Line("field = value;");
-                    w.Line($"NotifyObservers({m.Index});");
-                    w.Line($"OnPropertyChanged({ArgsField(m.Name)});");
-                    foreach (var dependent in m.Dependents.Items)
-                        w.Line($"OnPropertyChanged({ArgsField(dependent)});");
+                    var dependents = m.Dependents.Items.IsEmpty
+                        ? ""
+                        : $", [{string.Join(", ", m.Dependents.Items.Select(ArgsField))}]";
+                    w.Line($"OnPropertyChanged({m.Index}, {ArgsField(m.Name)}{dependents});");
                 }
             }
         }

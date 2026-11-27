@@ -85,7 +85,6 @@ public sealed class ComparedGenerator : IIncrementalGenerator
             problems.Add(new Problem(NotPartial, owner.Location, whole));
         return new Record(
             owner,
-            type.Name,
             type.IsReadOnly,
             new EquatableArray<string>(readers),
             new EquatableArray<Field>(fields.ToImmutable()),
@@ -140,10 +139,10 @@ public sealed class ComparedGenerator : IIncrementalGenerator
         var compared = record.Fields.Items.Where(reads).ToList();
         if (compared.Count == 0)
         {
-            w.Line($"internal {modifier}bool {name}(in {record.Name} other) => true;");
+            w.Line($"internal {modifier}bool {name}(in {record.Owner.Fqn} other) => true;");
             return;
         }
-        w.Line($"internal {modifier}bool {name}(in {record.Name} other) =>");
+        w.Line($"internal {modifier}bool {name}(in {record.Owner.Fqn} other) =>");
         using (w.Indented())
         {
             for (var i = 0; i < compared.Count; i++)
@@ -170,7 +169,6 @@ public sealed class ComparedGenerator : IIncrementalGenerator
 
     readonly record struct Record(
         Owner Owner,
-        string Name,
         bool IsReadOnly,
         EquatableArray<string> Readers,
         EquatableArray<Field> Fields,

@@ -177,8 +177,6 @@ public sealed class PrimitiveCallGenerator : IIncrementalGenerator
 
         var w = new CodeWriter();
         Output.Header(w);
-        w.Line("#pragma warning disable RS0026");
-        w.Line();
         foreach (var directive in core.Usings.Items)
             w.Line(directive);
         if (!core.Usings.Items.IsEmpty)

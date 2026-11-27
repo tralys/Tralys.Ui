@@ -55,6 +55,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Node.IsSpareRow`: a row a virtual list keeps to reuse. Testing's queries, `LayoutDump` and the inspector leave
   spare rows out.
 - `DrawCommandStream.Commands`: each command's node path, name and operands as a `DrawCommand`.
+- `[ObservedByHand(count)]` on an `ObservableObject` that reports properties of its own by hand: the generated
+  `[ObservableProperty]` properties of it and of every type deriving from it are numbered after them. `TreeRow` and
+  `DockElement` carry it.
+- `ObservableObject.OnPropertyChanged(property, args, dependents)` tells a property's observers, then raises its
+  `PropertyChanged` and its dependents', each told though one before it throws, as a generated set does.
 - Correctness rules, which can't be suppressed:
   - TRL0002: a suppression names a correctness rule.
   - TRL3014 and TRL3015: a ui handle made with `new`, or a nullable ui handle.
@@ -71,6 +76,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** `State<T>`, `NodeRef` and `ScrollHandle` are readonly structs over cells the framework owns. `default`
   is none: reads give `default` and writes do nothing. `new` doesn't compile (TRL3014) and `NodeRef?` is rejected
   (TRL3015), so props that took `NodeRef?` or `ScrollHandle?` take the struct and test `IsNone` instead of `null`.
+- **Breaking:** `NodeHandle` has no public constructor; a node's handle is `Node.Handle`.
 - **Breaking:** a `Callback`, `Handler<T>` or `Slot` over a handle or a pooled object carries its generation, and one
   made for an earlier mount or a recycled row does nothing when invoked.
 - **Breaking:** `IResettable` is gone, and TRL3011 with it. A recycled row resets only the models it took from
@@ -150,6 +156,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `columns × (columnWidth or its widest cell)`.
 - Gamepad East cancels a running drag-and-drop before any handler, shortcut, action or layer hears it, as Escape
   does.
+- Tralys.Ui.Docking depends on exactly its own version of Tralys.Ui, and Tralys.Ui on exactly its own version of
+  Tralys.Ui.Mvvm, since each calls into the internals of the one it depends on.
+- `DockManager.Activate`, and an operation that changes only which tab a group shows or which element is active,
+  raise `LayoutChanged`, since a saved layout records both.
 
 ### Fixed
 
@@ -194,6 +204,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A canvas `HitTest` that called the view's `HitTest` threw off where the rest of that hit test looked for the layers
   a box holds.
 - The inspector listed the rows a virtual list keeps spare, and wrote a selected node's position as `-0`.
+- A generated observable property's set skipped `PropertyChanged`, and its dependents', when an observer threw with
+  no `OnFault` to take it.
+- A generated observable property of a type deriving from `TreeRow` told the readers of `Depth`, and theirs it.
+- Docking: a close handler that changed the dock as `Handles` answered had its change undone by the close.
+- Docking: with no `OnFault`, a handler or observer that threw stopped the rest of an operation. The events after it
+  waited for the next operation, and an observer's throw left the dock half changed.
+- Docking: saving or loading a layout, or changing the dock, inside a render made the render follow the dock's element
+  list and its floating windows' bounds.
+- TRL3023 and TRL3024 held a packable library that can't reach the user-code seam to rules it couldn't meet.
 
 ## [0.2.0] - 2026-11-24
 

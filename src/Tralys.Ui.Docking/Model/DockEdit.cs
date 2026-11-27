@@ -259,7 +259,7 @@ internal sealed class DockEdit
     internal List<DockElement> Clear()
     {
         var documents = new List<DockElement>();
-        var elements = _manager.Elements;
+        var elements = _manager.Registered;
         for (var i = 0; i < elements.Count; i++)
         {
             var element = elements[i];

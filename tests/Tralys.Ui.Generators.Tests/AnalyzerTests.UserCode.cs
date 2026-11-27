@@ -111,4 +111,33 @@ public sealed partial class AnalyzerTests
             ]);
         await Assert.That(unpacked).IsEmpty();
     }
+
+    [Test]
+    public async Task A_packable_assembly_the_seam_is_internal_to_is_held_to_neither_rule()
+    {
+        const string source = """
+            namespace Sample
+            {
+                public abstract class Base
+                {
+                    public virtual void Changed() { }
+                }
+
+                public sealed class Caller
+                {
+                    System.Action? _done = null;
+
+                    public void Call() => _done?.Invoke();
+                }
+            }
+            """;
+
+        var reported = await Harness.Analyze(
+            new UserCodeAnalyzer(),
+            source,
+            buildProperties: Packable
+        );
+
+        await Assert.That(reported).IsEmpty();
+    }
 }

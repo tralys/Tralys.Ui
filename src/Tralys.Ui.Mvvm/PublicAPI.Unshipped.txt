@@ -1,1 +1,5 @@
 #nullable enable
+Tralys.Ui.Mvvm.ObservableObject.OnPropertyChanged(int property, System.ComponentModel.PropertyChangedEventArgs! args, System.ReadOnlySpan<System.ComponentModel.PropertyChangedEventArgs!> dependents = default(System.ReadOnlySpan<System.ComponentModel.PropertyChangedEventArgs!>)) -> void
+Tralys.Ui.Mvvm.ObservedByHandAttribute
+Tralys.Ui.Mvvm.ObservedByHandAttribute.Count.get -> int
+Tralys.Ui.Mvvm.ObservedByHandAttribute.ObservedByHandAttribute(int count) -> void

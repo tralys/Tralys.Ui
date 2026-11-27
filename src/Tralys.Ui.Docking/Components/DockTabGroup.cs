@@ -26,13 +26,8 @@ internal sealed class DockTabGroup : Component<DockTabGroupProps>
     {
         var c = ui.Use(Dock.Context);
         var groupRef = ui.Ref();
-        var entry = ui.Remember(
-            (c.Dock, groupRef),
-            static d => new TabGroupEntry(d.Dock, d.groupRef)
-        );
-        entry.Tabs = p.Tabs;
-        entry.Floating = p.Floating;
-        entry.Sink = c.Sink;
+        var entry = ui.Model<DockModel?, TabGroupEntry>(c.Dock);
+        entry.Bind(c.Dock, groupRef, p.Tabs, p.Floating, c.Sink);
         ui.Provide(Context, new DockTabGroupContext(entry));
         if (p.Tabs is not { } tabs || entry.Manager is not { } manager)
             return;
@@ -268,37 +263,27 @@ internal sealed class DockPanel : Component<DockPanelProps>
 }
 
 [FramePath]
-internal sealed class TabGroupEntry : IDisposable
+internal sealed class TabGroupEntry : UiModel<TabGroupEntry.Values>
 {
-    internal readonly Callback<UiKey> Select;
-    internal readonly Handler<PointerEvent> Press;
-    internal readonly Callback<TabReorder> Reorder;
-    internal readonly Callback<TabMove> Move;
-    internal readonly Callback<TabTearOff> TearOff;
-    internal readonly Callback<TabDrag> Drag;
-    internal readonly Callback<UiKey> DragEnd;
-    internal readonly Slot Closer;
-    internal readonly NodeRef Ref;
-    readonly DockModel? _dock;
-    internal DockTabs? Tabs;
-    internal bool Floating;
-    internal IDockDragSink? Sink;
-    internal DockElement? Pressed;
-    bool _dragging;
+    internal Callback<UiKey> Select => Callback<UiKey>.Of(this, static (g, key) => g.Selected(key));
 
-    public TabGroupEntry(DockModel? dock, NodeRef groupRef)
-    {
-        _dock = dock;
-        Ref = groupRef;
-        dock?.Groups.Add(this);
-        Select = Callback<UiKey>.Of(this, static (g, key) => g.Selected(key));
-        Press = Handler<PointerEvent>.Of(this, static (g, ref e) => g.Pressing());
-        Reorder = Callback<TabReorder>.Of(this, static (g, r) => g.Reordered(r));
-        Move = Callback<TabMove>.Of(this, static (g, m) => g.Moved(m));
-        TearOff = Callback<TabTearOff>.Of(this, static (g, t) => g.TornOff(t));
-        Drag = Callback<TabDrag>.Of(this, static (g, d) => g.Dragged(d));
-        DragEnd = Callback<UiKey>.Of(this, static (g, _) => g.EndDrag());
-        Closer = Slot.Of(
+    internal Handler<PointerEvent> Press =>
+        Handler<PointerEvent>.Of(this, static (g, ref e) => g.Pressing());
+
+    internal Callback<TabReorder> Reorder =>
+        Callback<TabReorder>.Of(this, static (g, r) => g.Reordered(r));
+
+    internal Callback<TabMove> Move => Callback<TabMove>.Of(this, static (g, m) => g.Moved(m));
+
+    internal Callback<TabTearOff> TearOff =>
+        Callback<TabTearOff>.Of(this, static (g, t) => g.TornOff(t));
+
+    internal Callback<TabDrag> Drag => Callback<TabDrag>.Of(this, static (g, d) => g.Dragged(d));
+
+    internal Callback<UiKey> DragEnd => Callback<UiKey>.Of(this, static (g, _) => g.EndDrag());
+
+    internal Slot Closer =>
+        Slot.Of(
             this,
             static (ui, g) =>
             {
@@ -313,9 +298,40 @@ internal sealed class TabGroupEntry : IDisposable
                     );
             }
         );
+
+    internal NodeRef Ref => Data.Ref;
+
+    internal DockTabs? Tabs => Data.Tabs;
+
+    internal bool Floating => Data.Floating;
+
+    internal DockElement? Pressed
+    {
+        get => Data.Pressed;
+        set => Data.Pressed = value;
     }
 
-    internal DockManager? Manager => _dock?.Manager;
+    internal DockManager? Manager => Data.Dock?.Manager;
+
+    internal void Bind(
+        DockModel? dock,
+        NodeRef groupRef,
+        DockTabs? tabs,
+        bool floating,
+        IDockDragSink? sink
+    )
+    {
+        ref var d = ref Data;
+        d.Ref = groupRef;
+        d.Tabs = tabs;
+        d.Floating = floating;
+        d.Sink = sink;
+        if (d.Bound)
+            return;
+        d.Bound = true;
+        d.Dock = dock;
+        dock?.Join(this);
+    }
 
     void CloseShown()
     {
@@ -324,18 +340,18 @@ internal sealed class TabGroupEntry : IDisposable
     }
 
     // A drop can unmount this group, and then the strip's end of the drag reaches no one.
-    public void Dispose()
+    protected override void Reset()
     {
         EndDrag();
-        _dock?.Groups.Remove(this);
+        Data.Dock?.Leave(this);
     }
 
-    DockElement? Shown => Tabs is { } tabs ? Manager?.CurrentActiveTab(tabs) : null;
+    DockElement? Shown => Data.Tabs is { } tabs ? Manager?.CurrentActiveTab(tabs) : null;
 
     // A tab shown since its element left the dock finds nothing.
     DockElement? Find(UiKey key)
     {
-        if (Tabs is not { } tabs || Manager is not { } manager)
+        if (Data.Tabs is not { } tabs || Manager is not { } manager)
             return null;
         foreach (var element in tabs.Elements)
         {
@@ -353,8 +369,8 @@ internal sealed class TabGroupEntry : IDisposable
 
     void Pressing()
     {
-        var pressed = Pressed;
-        Pressed = null;
+        var pressed = Data.Pressed;
+        Data.Pressed = null;
         if (
             (pressed is null || ReferenceEquals(pressed, Shown))
             && Shown is { } active
@@ -374,7 +390,7 @@ internal sealed class TabGroupEntry : IDisposable
         if (
             Find(move.Value) is not { } element
             || Manager is not { } manager
-            || _dock?.TabsOf(move.Target) is not { } target
+            || Data.Dock?.TabsOf(move.Target) is not { } target
         )
             return;
 
@@ -387,29 +403,43 @@ internal sealed class TabGroupEntry : IDisposable
 
     void Dragged(TabDrag drag)
     {
-        if (!_dragging)
+        ref var d = ref Data;
+        if (!d.Dragging)
         {
             if (Find(drag.Value) is not { } element)
                 return;
-            _dragging = true;
-            Sink?.DragStarted(false, element, drag.Position, default);
+            d.Dragging = true;
+            d.Sink?.DragStarted(false, element, drag.Position, default);
         }
-        Sink?.DragMoved(false, drag.Position, drag.Over is not null);
+        d.Sink?.DragMoved(false, drag.Position, drag.Over is not null);
     }
 
     void TornOff(TabTearOff tearOff)
     {
         if (Find(tearOff.Value) is { } element)
-            Sink?.Dropped(false, element, tearOff.Position);
+            Data.Sink?.Dropped(false, element, tearOff.Position);
     }
 
     void EndDrag()
     {
-        if (!_dragging)
+        ref var d = ref Data;
+        if (!d.Dragging)
             return;
 
-        _dragging = false;
-        Sink?.DragEnded();
+        d.Dragging = false;
+        d.Sink?.DragEnded();
+    }
+
+    internal struct Values
+    {
+        public DockModel? Dock;
+        public NodeRef Ref;
+        public DockTabs? Tabs;
+        public IDockDragSink? Sink;
+        public DockElement? Pressed;
+        public bool Floating;
+        public bool Dragging;
+        public bool Bound;
     }
 }
 

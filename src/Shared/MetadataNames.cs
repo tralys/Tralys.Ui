@@ -45,6 +45,7 @@ static class MetadataNames
     public const string ObservableList = "Tralys.Ui.Mvvm.ObservableList`1";
     public const string ObservableObject = "Tralys.Ui.Mvvm.ObservableObject";
     public const string ObservablePropertyAttribute = "Tralys.Ui.Mvvm.ObservablePropertyAttribute";
+    public const string ObservedByHandAttribute = "Tralys.Ui.Mvvm.ObservedByHandAttribute";
     public const string NotifyPropertyChangedForAttribute =
         "Tralys.Ui.Mvvm.NotifyPropertyChangedForAttribute";
     public const string DelegateCommandAttribute = "Tralys.Ui.Mvvm.DelegateCommandAttribute";

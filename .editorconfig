@@ -119,12 +119,6 @@ csharp_style_unused_value_expression_statement_preference = discard_variable
 
 # 'using' directive preferences
 csharp_using_directive_placement = outside_namespace:silent
-dotnet_diagnostic.IDE0005.severity = warning
-
-dotnet_diagnostic.RS0022.severity = none
-dotnet_diagnostic.RS0026.severity = none
-dotnet_diagnostic.RS0027.severity = none
-dotnet_diagnostic.RS0041.severity = none
 
 # New line preferences
 csharp_style_allow_blank_line_after_colon_in_constructor_initializer_experimental = true

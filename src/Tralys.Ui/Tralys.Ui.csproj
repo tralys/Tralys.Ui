@@ -7,7 +7,11 @@
 
   <ItemGroup>
     <!-- None private: a consumer of this package alone still gets Tralys.Ui.Mvvm's generators. -->
-    <ProjectReference Include="../Tralys.Ui.Mvvm/Tralys.Ui.Mvvm.csproj" PrivateAssets="none" />
+    <ProjectReference
+      Include="../Tralys.Ui.Mvvm/Tralys.Ui.Mvvm.csproj"
+      PrivateAssets="none"
+      ExactVersion="true"
+    />
     <!-- None private: a consumer of this package alone still gets the engine's token compiler. -->
     <ProjectReference
       Include="../Tralys.Ui.Engine/Tralys.Ui.Engine.csproj"
@@ -41,6 +45,7 @@
     <InternalsVisibleTo Include="Tralys.Ui.Testing" />
     <InternalsVisibleTo Include="Tralys.Ui.Tests" />
     <InternalsVisibleTo Include="Tralys.Ui.DevTools" />
+    <InternalsVisibleTo Include="Tralys.Ui.Docking" />
     <InternalsVisibleTo Include="Tralys.Ui.Demo.Tests" />
   </ItemGroup>
 

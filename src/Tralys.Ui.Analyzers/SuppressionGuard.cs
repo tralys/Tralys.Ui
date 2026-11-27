@@ -76,9 +76,7 @@ public sealed class SuppressionGuard : IIncrementalGenerator
         if (
             attribute.ArgumentList is not { Arguments: { Count: >= 2 } arguments }
             || model.GetSymbolInfo(attribute, token).Symbol?.ContainingType is not { } type
-            || type.ContainingNamespace.ToDisplayString() != "System.Diagnostics.CodeAnalysis"
-            || type.Name
-                is not ("SuppressMessageAttribute" or "UnconditionalSuppressMessageAttribute")
+            || !Suppresses(type)
             || model.GetConstantValue(arguments[1].Expression, token).Value is not string checkId
         )
             return null;
@@ -89,6 +87,12 @@ public sealed class SuppressionGuard : IIncrementalGenerator
             ? new Suppression($"[{type.Name}]", id, LocationInfo.From(attribute.GetLocation()))
             : null;
     }
+
+    static bool Suppresses(INamedTypeSymbol attribute) =>
+        attribute.IsDefinition("System.Diagnostics.CodeAnalysis.SuppressMessageAttribute")
+        || attribute.IsDefinition(
+            "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute"
+        );
 
     static EquatableArray<Suppression> OfPragmas(CompilationUnitSyntax root)
     {

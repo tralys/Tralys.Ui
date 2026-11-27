@@ -1,3 +1,5 @@
+using Tralys.Ui.Mvvm;
+
 namespace Tralys.Ui.Docking.Tests;
 
 public sealed class DockManagerTests
@@ -397,5 +399,56 @@ public sealed class DockManagerTests
 
         await Assert.That(b.State).IsEqualTo(DockState.Floating);
         await Assert.That(changes).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Activating_another_tab_raises_one_layout_change_and_activating_the_shown_one_none()
+    {
+        var m = DockView.Docked(("a", DockPosition.Left), ("b", DockPosition.Left));
+        var a = m.Element("a");
+        m.Activate(m.Element("b"));
+        var changes = 0;
+        m.LayoutChanged += (_, _) => changes++;
+
+        m.Activate(a);
+        m.Activate(a);
+
+        await Assert.That(changes).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task With_no_sink_a_throwing_handler_leaves_the_operations_later_events_raised_then_throws()
+    {
+        var m = new DockManager();
+        var a = m.Add("a");
+        a.PropertyChanged += (_, _) => throw new InvalidOperationException("The handler failed.");
+        var changes = 0;
+        m.LayoutChanged += (_, _) => changes++;
+
+        await Assert.That(() => m.Dock(a, DockPosition.Left)).Throws<InvalidOperationException>();
+        await Assert.That(changes).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task With_no_sink_an_observer_throwing_mid_operation_leaves_the_dock_whole_then_throws()
+    {
+        var m = new DockManager();
+        var a = m.Add("a");
+        using (Observation.Track(new Failing()))
+            _ = m.Layout;
+
+        await Assert.That(() => m.Dock(a, DockPosition.Left)).Throws<InvalidOperationException>();
+        await Assert.That(a.State).IsEqualTo(DockState.Docked);
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a*]");
+    }
+
+    sealed class Failing : IChangeObserver
+    {
+        Dependencies _dependencies;
+
+        public ref Dependencies Dependencies => ref _dependencies;
+
+        public void OnChanged(object source, int property) =>
+            throw new InvalidOperationException("The observer failed.");
     }
 }

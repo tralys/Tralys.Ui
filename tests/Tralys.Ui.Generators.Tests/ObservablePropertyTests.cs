@@ -40,6 +40,36 @@ public sealed class ObservablePropertyTests
     }
 
     [Test]
+    public async Task AnObserverThrowingWithNoSinkToTakeIt_LeavesThePropertyAndItsDependentsRaised_ThenThrows()
+    {
+        var reading = new Reading();
+        reading.PropertyChanged += (_, e) => reading.Log.Add(e.PropertyName);
+        using (Observation.Track(new Failing()))
+            _ = reading.Score;
+
+        await Assert.That(() => reading.Score = 30).Throws<InvalidOperationException>();
+        await Assert
+            .That(reading.Log.SequenceEqual(["OnScoreChanged 0 30", "Score", "Ratio"]))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task AGeneratedProperty_TellsNoReaderOfWhatItsTypeOrABaseObservesByHand()
+    {
+        var row = new Labelled();
+        var reader = new Counting();
+        using (Observation.Track(reader))
+        {
+            _ = row.Depth;
+            _ = row.Hand;
+        }
+
+        row.Label = "a";
+
+        await Assert.That(reader.Told).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task WhatTheGeneratorCannotBuild_IsAnErrorAtItsDeclaration()
     {
         const string source = """
@@ -115,4 +145,41 @@ sealed partial class Reading : ObservableObject
         Log.Add($"OnLevelChanging {oldValue} {newValue}");
         newValue = Math.Clamp(newValue, 0, 10);
     }
+}
+
+[ObservedByHand(1)]
+sealed partial class Labelled : TreeRow
+{
+    public int Hand
+    {
+        get
+        {
+            Observation.Read(this, 3);
+            return 0;
+        }
+    }
+
+    [ObservableProperty]
+    public partial string? Label { get; set; }
+}
+
+sealed class Failing : IChangeObserver
+{
+    Dependencies _dependencies;
+
+    public ref Dependencies Dependencies => ref _dependencies;
+
+    public void OnChanged(object source, int property) =>
+        throw new InvalidOperationException("The observer failed.");
+}
+
+sealed class Counting : IChangeObserver
+{
+    Dependencies _dependencies;
+
+    public int Told { get; private set; }
+
+    public ref Dependencies Dependencies => ref _dependencies;
+
+    public void OnChanged(object source, int property) => Told++;
 }

@@ -224,6 +224,21 @@ public sealed class DockCloseHandlerTests
             .Because("a control must rebuild a region the removal emptied or collapsed.");
     }
 
+    [Test]
+    public async Task Close_KeepsWhatTheHandlerChangedWhileAnswering()
+    {
+        var m = new DockManager();
+        var scene = Docked(m, "scene", DockType.Document);
+        var tool = Docked(m, "tool", DockType.Tool, DockPosition.Left);
+        m.CloseHandler = new Moving(m, tool.Element);
+
+        var closed = m.Close(scene.Element);
+
+        await Assert.That(closed).IsTrue();
+        await Assert.That(tool.Element.Position).IsEqualTo(DockPosition.Right);
+        await Assert.That(scene.ClosedCalls).IsEqualTo(1);
+    }
+
     private static string[] Ids(IEnumerable<DockElement> elements) =>
         [.. elements.Select(e => e.Id)];
 
@@ -247,6 +262,17 @@ public sealed class DockCloseHandlerTests
     private sealed record Panel(RecordingSource Source, DockElement Element)
     {
         public int ClosedCalls => Source.ClosedCalls;
+    }
+
+    private sealed class Moving(DockManager manager, DockElement moved) : IDockCloseHandler
+    {
+        public bool Handles(DockElement element)
+        {
+            manager.Dock(moved, DockPosition.Right);
+            return false;
+        }
+
+        public void RequestClose(IReadOnlyList<DockElement> elements) { }
     }
 
     private sealed class RecordingOwner : IDockCloseHandler

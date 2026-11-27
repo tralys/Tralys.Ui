@@ -205,6 +205,23 @@ public sealed class DockViewTests
         await Assert.That(sources.Sum(source => source.Observers.Count)).IsEqualTo(0);
     }
 
+    [Test]
+    public async Task Saving_loading_and_changing_the_dock_under_a_tracking_scope_read_nothing_it_tracks()
+    {
+        var manager = DockView.Docked(("a", DockPosition.Left), ("c", DockPosition.Center));
+        var window = manager.Float(manager.Element("a"));
+
+        using (Observation.Track(new Reader()))
+        {
+            manager.LoadLayout(manager.SaveLayout());
+            manager.Add("b", DockPosition.Right);
+            manager.Unregister(manager.Element("b"));
+        }
+        IObservable[] sources = [manager, (IObservable)manager.Elements, window];
+
+        await Assert.That(sources.Sum(source => source.Observers.Count)).IsEqualTo(0);
+    }
+
     sealed class Reader : IChangeObserver
     {
         Dependencies _dependencies = new(null);

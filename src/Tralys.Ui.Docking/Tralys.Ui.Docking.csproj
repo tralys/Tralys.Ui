@@ -7,7 +7,7 @@
 
   <ItemGroup>
     <!-- None private: a package consumer of this one alone still gets Tralys.Ui's generators and analyzers. -->
-    <ProjectReference Include="../Tralys.Ui/Tralys.Ui.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../Tralys.Ui/Tralys.Ui.csproj" PrivateAssets="none" ExactVersion="true" />
     <ProjectReference
       Include="../Tralys.Ui.Mvvm.Generators/Tralys.Ui.Mvvm.Generators.csproj"
       OutputItemType="Analyzer"

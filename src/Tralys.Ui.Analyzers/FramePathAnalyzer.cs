@@ -241,7 +241,7 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
             parent = parent.Parent;
         if (
             parent is not IInterpolatedStringHandlerCreationOperation { Type: { } handler }
-            || handler.ToDisplayString() == StringHandler
+            || handler.IsDefinition(StringHandler)
         )
             Report(interpolation, report, Concat, "Interpolating a string");
     }

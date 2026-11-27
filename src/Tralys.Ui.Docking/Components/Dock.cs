@@ -69,12 +69,8 @@ public sealed class Dock : Component<DockProps>
         var center = ui.Ref();
         var sizing = ui.State(0);
         var torn = ui.State(0);
-        var model = ui.Remember(
-            (root, regions, center, sizing, torn),
-            static h => new DockModel(h.root, h.regions, h.center, h.sizing, h.torn)
-        );
-        model.Host = ui.Self(p);
-        ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
+        var model = ui.Model<DockModel>();
+        model.Bind(ui.Self(p), root, regions, center, sizing, torn);
         var manager = p.Manager;
         ui.Effect(model, manager, static (m, manager, _) => m.Attach(manager));
         ui.Effect(
@@ -89,8 +85,8 @@ public sealed class Dock : Component<DockProps>
             new FloatArea(area, manager?.FloatingWindows.Count ?? 0),
             static (m, at, _) => m.KeepFloatsWithin(at.Area)
         );
-        _ = model.Sizing.Value;
-        _ = model.Torn.Value;
+        _ = sizing.Value;
+        _ = torn.Value;
 
         using (
             ui.Box(
@@ -190,7 +186,7 @@ public sealed class Dock : Component<DockProps>
                     value: topHeight,
                     min: MinPanel,
                     max: Room(down, bottom, bottomHeight),
-                    onValueChange: model.EdgeChange[DockModel.TopEdge],
+                    onValueChange: model.EdgeChange(DockModel.TopEdge),
                     onValueCommit: model.EdgeCommit,
                     variant: ResizeHandleVariant.Ghost,
                     height: HandleSize,
@@ -208,7 +204,7 @@ public sealed class Dock : Component<DockProps>
                     value: leftWidth,
                     min: MinPanel,
                     max: Room(across, right, rightWidth),
-                    onValueChange: model.EdgeChange[DockModel.LeftEdge],
+                    onValueChange: model.EdgeChange(DockModel.LeftEdge),
                     onValueCommit: model.EdgeCommit,
                     variant: ResizeHandleVariant.Ghost,
                     width: HandleSize,
@@ -240,7 +236,7 @@ public sealed class Dock : Component<DockProps>
                     value: rightWidth,
                     min: MinPanel,
                     max: Room(across, left, leftWidth),
-                    onValueChange: model.EdgeChange[DockModel.RightEdge],
+                    onValueChange: model.EdgeChange(DockModel.RightEdge),
                     onValueCommit: model.EdgeCommit,
                     variant: ResizeHandleVariant.Ghost,
                     width: HandleSize,
@@ -257,7 +253,7 @@ public sealed class Dock : Component<DockProps>
                     value: bottomHeight,
                     min: MinPanel,
                     max: Room(down, top, topHeight),
-                    onValueChange: model.EdgeChange[DockModel.BottomEdge],
+                    onValueChange: model.EdgeChange(DockModel.BottomEdge),
                     onValueCommit: model.EdgeCommit,
                     variant: ResizeHandleVariant.Ghost,
                     height: HandleSize,

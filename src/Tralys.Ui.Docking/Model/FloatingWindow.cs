@@ -65,6 +65,8 @@ public sealed class FloatingWindow : IObservable
         set => SetBoundsValue(ref _height, value);
     }
 
+    internal Rect CurrentBounds => new(_x, _y, _width, _height);
+
     /// <summary>The dock's extent once it has laid out, which a drag or a resize keeps the window inside.</summary>
     public float BoundsWidth { get; private set; }
 
@@ -105,8 +107,23 @@ public sealed class FloatingWindow : IObservable
             return;
 
         field = value;
-        _observers.Notify(this, 0);
-        UserCode.Raise(BoundsChanged, this);
+        var held = default(HeldFault);
+        try
+        {
+            _observers.Notify(this, 0);
+        }
+        catch (Exception fault)
+        {
+            held.Hold(fault);
+        }
+        UserCode.Raise(
+            ref held,
+            BoundsChanged,
+            this,
+            EventArgs.Empty,
+            static (handler, sender, args) => handler(sender, args)
+        );
+        held.Rethrow();
     }
 
     /// <inheritdoc cref="DockManager.CloseWindow"/>

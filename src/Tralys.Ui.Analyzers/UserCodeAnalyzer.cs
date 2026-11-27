@@ -6,8 +6,8 @@ using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers;
 
-/// <summary>In a packable Tralys assembly, calls what an app's code does only through the user-code seam, so a throw
-/// in it goes to <c>OnFault</c> instead of unwinding the framework mid-change: a <c>[UserCode]</c> method, or a
+/// <summary>In a packable assembly that can reach the user-code seam, calls what an app's code does only through it,
+/// so a throw in it goes to <c>OnFault</c> instead of unwinding the framework mid-change: a <c>[UserCode]</c> method, or a
 /// delegate returning nothing that a field, property, event or local holds, is called inside a <c>try</c> whose catch claims its fault with
 /// <c>UserCode.Claim</c>, inside a
 /// lambda <c>UserCode.Run</c> takes, or in render code, which the render's own seam covers (TRL3023). Every method
@@ -49,6 +49,8 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
                 compilation.GetTypeByMetadataName(MetadataNames.UserCodeAttribute)
                     is not { } attribute
                 || compilation.GetTypeByMetadataName(MetadataNames.UserCode) is not { } seam
+                || !compilation.IsSymbolAccessibleWithin(attribute, compilation.Assembly)
+                || !compilation.IsSymbolAccessibleWithin(seam, compilation.Assembly)
             )
                 return;
             var types = new Types(
@@ -77,7 +79,7 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
         var method = invocation.TargetMethod;
         ISymbol? user = null;
         if (method.MethodKind == MethodKind.DelegateInvoke)
-            user = method.ReturnsVoid ? HeldIn(invocation.Instance, types) : null;
+            user = method.ReturnsVoid ? HeldIn(invocation.Instance) : null;
         else if (IsUserCode(method, types))
             user = method;
         if (user is null || Guarded(invocation, context.ContainingSymbol, types))
@@ -93,7 +95,7 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
 
     // A delegate a parameter holds goes back to the caller that handed it; one a static readonly field holds is the
     // framework's own. Any other stored delegate is one an app handed in earlier.
-    static ISymbol? HeldIn(IOperation? target, Types types)
+    static ISymbol? HeldIn(IOperation? target)
     {
         if (target is IConditionalAccessInstanceOperation)
         {

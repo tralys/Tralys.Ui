@@ -64,6 +64,33 @@ public abstract class ObservableObject : INotifyPropertyChanged, IObservable
 
     protected void OnPropertyChanged([CallerMemberName] string propertyName = "") =>
         OnPropertyChanged(PropertyChangedArgs.For(propertyName));
+
+    /// <summary>Tells the observers that read observable property <paramref name="property"/> that it changed, then
+    /// raises <paramref name="args"/> and each of <paramref name="dependents"/>. Each is told though one before it
+    /// throws, and the first throw no fault sink claims is thrown once all are.</summary>
+    protected void OnPropertyChanged(
+        int property,
+        PropertyChangedEventArgs args,
+        ReadOnlySpan<PropertyChangedEventArgs> dependents = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var held = default(HeldFault);
+        _observers.Notify(this, property, ref held);
+        Raise(ref held, args);
+        foreach (var dependent in dependents)
+            Raise(ref held, dependent);
+        held.Rethrow();
+    }
+
+    void Raise(ref HeldFault held, PropertyChangedEventArgs args) =>
+        UserCode.Raise(
+            ref held,
+            PropertyChanged,
+            this,
+            args,
+            static (handler, sender, a) => handler(sender, a)
+        );
 }
 
 /// <summary>One <see cref="PropertyChangedEventArgs"/> per property name, made the first time the name is asked for and

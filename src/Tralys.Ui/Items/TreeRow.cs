@@ -8,6 +8,7 @@ namespace Tralys.Ui;
 /// shows the row's children beneath it, the tree laying its rows out again as it changes. A row keeps whether it is
 /// expanded while a collapsed row above it hides it, and belongs to the tree that last laid it out. Reading any of the
 /// three reports to <see cref="Observation"/>, and a change tells the observers that read it.</summary>
+[ObservedByHand(3)]
 public abstract class TreeRow : ObservableObject
 {
     static readonly PropertyChangedEventArgs DepthChanged = new(nameof(Depth));
@@ -31,8 +32,10 @@ public abstract class TreeRow : ObservableObject
         [FramePath]
         internal set
         {
-            if (SetProperty(ref _depth, value, DepthChanged))
-                NotifyObservers(0);
+            if (_depth == value)
+                return;
+            _depth = value;
+            OnPropertyChanged(0, DepthChanged);
         }
     }
 
@@ -49,8 +52,10 @@ public abstract class TreeRow : ObservableObject
         [FramePath]
         internal set
         {
-            if (SetProperty(ref _hasChildren, value, HasChildrenChanged))
-                NotifyObservers(1);
+            if (_hasChildren == value)
+                return;
+            _hasChildren = value;
+            OnPropertyChanged(1, HasChildrenChanged);
         }
     }
 
@@ -66,10 +71,17 @@ public abstract class TreeRow : ObservableObject
         [FramePath]
         set
         {
-            if (!SetProperty(ref _isExpanded, value, IsExpandedChanged))
+            if (_isExpanded == value)
                 return;
-            NotifyObservers(2);
-            Owner?.OnExpandedChanged();
+            _isExpanded = value;
+            try
+            {
+                OnPropertyChanged(2, IsExpandedChanged);
+            }
+            finally
+            {
+                Owner?.OnExpandedChanged();
+            }
         }
     }
 

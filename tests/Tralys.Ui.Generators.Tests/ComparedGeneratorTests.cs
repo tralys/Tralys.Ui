@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.CodeAnalysis;
 using Tralys.Ui.Internal.Generators;
 
 namespace Tralys.Ui.Generators.Tests;
@@ -88,6 +89,49 @@ public sealed class ComparedGeneratorTests
         await Assert.That(reported).Contains("TRL4202");
         await Assert.That(reported).Contains("TRL4203");
         await Assert.That(reported).Contains("TRL4204");
+    }
+
+    [Test]
+    public async Task A_generic_record_and_records_named_alike_but_for_case_all_get_comparers_that_compile()
+    {
+        const string source =
+            Attributes
+            + """
+                namespace Sample
+                {
+                    [Tralys.Ui.Compared]
+                    public partial record struct Pair<T>
+                    {
+                        public T First;
+                    }
+
+                    [Tralys.Ui.Compared]
+                    public partial record struct Look
+                    {
+                        public int Color;
+                    }
+
+                    [Tralys.Ui.Compared]
+                    public partial record struct LOOK
+                    {
+                        public int Color;
+                    }
+
+                    static class Uses
+                    {
+                        public static bool All() =>
+                            new Pair<int>().Same(default)
+                            && new Look().Same(default)
+                            && new LOOK().Same(default);
+                    }
+                }
+                """;
+
+        var reported = Harness
+            .Diagnostics(new ComparedGenerator(), source)
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
+
+        await Assert.That(reported).IsEmpty();
     }
 
     static bool Compare(

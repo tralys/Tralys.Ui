@@ -89,11 +89,14 @@ consumer-facing, and relative links break there. This file covers working in the
 ## Dependencies and release
 
 - Package versions live only in `Directory.Packages.props`; packable projects share `VersionPrefix` in
-  `Directory.Build.props`.
+  `Directory.Build.props`: the version in progress, which a CI build given no version packs with a `ci` suffix.
 - Each packable project lists its public API in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`; a public
-  change that isn't in them fails the build (RS0016/RS0017), and its code fix writes the line.
+  change that isn't in them fails the build (RS0016/RS0017), and its code fix writes the line. A shipped member that
+  goes keeps its line in `PublicAPI.Shipped.txt`, and `PublicAPI.Unshipped.txt` repeats it after `*REMOVED*`.
 - Release: give `CHANGELOG.md` a section for the version, move every `PublicAPI.Unshipped.txt` entry into
   `PublicAPI.Shipped.txt` (a `*REMOVED*` entry deletes the line it names) and each `AnalyzerReleases.Unshipped.md`'s
-  rows into its `AnalyzerReleases.Shipped.md` under `## Release <version>`, then push `v<version>` from `master`.
-  `release.yml` tests, packs, publishes to nuget.org and cuts the GitHub Release from the `CHANGELOG.md` section; a
-  `-` in the tag makes a prerelease.
+  rows into its `AnalyzerReleases.Shipped.md` under `## Release <version>`, then push `v<version>` from `master` and
+  move `VersionPrefix` on to the next version. A prerelease leaves the rows unshipped, and a release that changed no
+  rule adds no section: RS2007 rejects a prerelease version and an empty section. `release.yml` tests, packs,
+  publishes to nuget.org and cuts the GitHub Release from the `CHANGELOG.md` section; a `-` in the tag makes a
+  prerelease.

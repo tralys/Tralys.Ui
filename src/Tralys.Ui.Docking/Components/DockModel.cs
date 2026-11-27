@@ -108,7 +108,7 @@ internal readonly record struct DockLook(
 /// <summary>What a <see cref="Dock"/> keeps between renders: its edges' sizes, the tab groups it shows, the drag in
 /// flight and the windows it tore out.</summary>
 [FramePath]
-internal sealed class DockModel : IDockDragSink, IDisposable
+internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
 {
     internal const int LeftEdge = 0;
     internal const int RightEdge = 1;
@@ -130,33 +130,39 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     ];
 
     internal readonly TabDragGroup Strips = new();
-    internal readonly List<TabGroupEntry> Groups = [];
-    internal readonly Callback<float>[] EdgeChange = new Callback<float>[4];
-    internal readonly Callback<float> EdgeCommit;
-    readonly List<TornOut> _tornOut = [];
-    internal readonly NodeRef Root;
-    internal readonly NodeRef Regions;
-    internal readonly NodeRef Center;
-    internal readonly State<int> Sizing;
-    internal readonly State<int> Torn;
-    internal Host<DockProps> Host;
-    internal State<DockLook> Look;
-    internal UiView? View;
-    DockManager? _attached;
-    DockPanelSizes _applied;
-    DockPanelSizes _live;
-    DockLook _look;
-    TornOut? _crossSource;
-    TabGroupEntry? _hover;
-    DockPosition? _rootHit;
-    DockDirection? _compassHit;
-    DockTabs? _stripGroup;
-    int _stripGap;
-    Vector2 _grab;
-    bool _dragging;
-    bool _leftWindow;
+    SharedList<TabGroupEntry> _groups;
+    SharedList<TornOut> _tornOut;
 
-    public DockModel(
+    internal Callback<float> EdgeChange(int edge) =>
+        Callback<float>.Of(
+            this,
+            Edges.Of[edge],
+            static (m, edge, size) => m.EdgeChanged(edge.Index, size)
+        );
+
+    internal Callback<float> EdgeCommit =>
+        Callback<float>.Of(this, static (m, _) => m.EdgeCommitted());
+
+    internal NodeRef Root => Data.Root;
+
+    internal NodeRef Regions => Data.Regions;
+
+    internal NodeRef Center => Data.Center;
+
+    internal Host<DockProps> Host => Data.Host;
+
+    internal State<DockLook> Look
+    {
+        get => Data.Look;
+        set => Data.Look = value;
+    }
+
+    UiView? View => Data.Host.View;
+
+    internal DockManager? Manager => Data.Host.Props.Manager;
+
+    internal void Bind(
+        Host<DockProps> host,
         NodeRef root,
         NodeRef regions,
         NodeRef center,
@@ -164,35 +170,43 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         State<int> torn
     )
     {
-        Root = root;
-        Regions = regions;
-        Center = center;
-        Sizing = sizing;
-        Torn = torn;
-        for (var i = 0; i < EdgeChange.Length; i++)
-            EdgeChange[i] = Callback<float>.Of(
-                this,
-                Edges.Of[i],
-                static (m, edge, size) => m.EdgeChanged(edge.Index, size)
-            );
-        EdgeCommit = Callback<float>.Of(this, static (m, _) => m.EdgeCommitted());
+        ref var d = ref Data;
+        d.Host = host;
+        d.Root = root;
+        d.Regions = regions;
+        d.Center = center;
+        d.Sizing = sizing;
+        d.Torn = torn;
     }
-
-    internal DockManager? Manager => Host.Props.Manager;
 
     internal void Attach(DockManager? manager)
     {
-        if (ReferenceEquals(manager, _attached))
+        if (ReferenceEquals(manager, Data.Attached))
             return;
         CloseTornOut();
-        _attached = manager;
+        Data.Attached = manager;
     }
 
-    public void Dispose()
+    protected override void Reset()
     {
         EndDrag();
-        _attached = null;
         CloseTornOut();
+        _groups.Release();
+        _tornOut.Release();
+    }
+
+    internal void Join(TabGroupEntry entry) => _groups.Add(entry);
+
+    internal void Leave(TabGroupEntry entry)
+    {
+        for (var i = 0; i < _groups.Count; i++)
+        {
+            if (ReferenceEquals(_groups[i], entry))
+            {
+                _groups.RemoveAt(i);
+                return;
+            }
+        }
     }
 
     internal static float SizeOf(in DockPanelSizes sizes, int edge)
@@ -212,32 +226,34 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     // Only when the manager's sizes change, so a render mid-drag can't snap an edge back.
     internal DockPanelSizes Shown(DockPanelSizes fromManager)
     {
-        if (fromManager != _applied)
+        ref var d = ref Data;
+        if (fromManager != d.Applied)
         {
-            _applied = fromManager;
-            _live = fromManager;
+            d.Applied = fromManager;
+            d.Live = fromManager;
         }
-        return _live;
+        return d.Live;
     }
 
     void EdgeChanged(int edge, float size)
     {
+        ref var d = ref Data;
         switch (edge)
         {
             case LeftEdge:
-                _live.LeftWidth = size;
+                d.Live.LeftWidth = size;
                 break;
             case RightEdge:
-                _live.RightWidth = size;
+                d.Live.RightWidth = size;
                 break;
             case TopEdge:
-                _live.TopHeight = size;
+                d.Live.TopHeight = size;
                 break;
             default:
-                _live.BottomHeight = size;
+                d.Live.BottomHeight = size;
                 break;
         }
-        Sizing.Value++;
+        d.Sizing.Value++;
     }
 
     // Whole units: a fractional origin blurs a render target drawn into the panel.
@@ -245,21 +261,22 @@ internal sealed class DockModel : IDockDragSink, IDisposable
     {
         if (Manager is not { } manager)
             return;
+        ref var d = ref Data;
         var recorded = new DockPanelSizes
         {
-            LeftWidth = MathF.Round(SizeOf(_live, LeftEdge)),
-            RightWidth = MathF.Round(SizeOf(_live, RightEdge)),
-            TopHeight = MathF.Round(SizeOf(_live, TopEdge)),
-            BottomHeight = MathF.Round(SizeOf(_live, BottomEdge)),
+            LeftWidth = MathF.Round(SizeOf(d.Live, LeftEdge)),
+            RightWidth = MathF.Round(SizeOf(d.Live, RightEdge)),
+            TopHeight = MathF.Round(SizeOf(d.Live, TopEdge)),
+            BottomHeight = MathF.Round(SizeOf(d.Live, BottomEdge)),
         };
-        _applied = recorded;
-        _live = recorded;
-        Sizing.Value++;
+        d.Applied = recorded;
+        d.Live = recorded;
+        d.Sizing.Value++;
         manager.ResizePanels(recorded);
         RaiseResize();
     }
 
-    internal void RaiseResize() => Host.Props.OnResize.Invoke();
+    internal void RaiseResize() => Data.Host.Props.OnResize.Invoke();
 
     internal void KeepFloatsWithin(Size area)
     {
@@ -272,26 +289,26 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     internal TabGroupEntry? EntryOf(DockTabs tabs)
     {
-        foreach (var entry in Groups)
+        for (var i = 0; i < _groups.Count; i++)
         {
-            if (entry.Tabs?.Id == tabs.Id)
-                return entry;
+            if (_groups[i].Tabs?.Id == tabs.Id)
+                return _groups[i];
         }
         return null;
     }
 
     internal DockTabs? TabsOf(UiKey key)
     {
-        foreach (var entry in Groups)
+        for (var i = 0; i < _groups.Count; i++)
         {
-            if (entry.Tabs is { } tabs && key == tabs.Id.Value)
+            if (_groups[i].Tabs is { } tabs && key == tabs.Id.Value)
                 return tabs;
         }
         return null;
     }
 
     Vector2 Origin =>
-        Root.Node is { } root ? new Vector2(root.ViewBounds.X, root.ViewBounds.Y) : default;
+        Data.Root.Node is { } root ? new Vector2(root.ViewBounds.X, root.ViewBounds.Y) : default;
 
     Vector2 Local(Vector2 viewPoint) => viewPoint - Origin;
 
@@ -304,10 +321,11 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void IDockDragSink.DragStarted(bool byTitle, DockElement element, Vector2 point, Vector2 grab)
     {
-        _dragging = true;
-        _leftWindow = false;
-        _crossSource = null;
-        _grab = byTitle ? grab : default;
+        ref var d = ref Data;
+        d.Dragging = true;
+        d.LeftWindow = false;
+        d.CrossSource = null;
+        d.Grab = byTitle ? grab : default;
         ShowOverlay(byTitle ? null : element.Title);
         MoveLabel(Local(point));
         Publish();
@@ -315,17 +333,18 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void IDockDragSink.DragMoved(bool byTitle, Vector2 point, bool overStrip)
     {
-        if (!_dragging)
+        ref var d = ref Data;
+        if (!d.Dragging)
             return;
 
         var local = Local(point);
         MoveLabel(local);
         if (
-            Host.Props.WindowHost is { } host
-            && !_leftWindow
+            d.Host.Props.WindowHost is { } host
+            && !d.LeftWindow
             && !host.MainWindowBounds.Contains(host.CursorPosition)
         )
-            _leftWindow = true;
+            d.LeftWindow = true;
 
         if (overStrip)
         {
@@ -334,11 +353,11 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             return;
         }
 
-        _stripGroup = byTitle ? StripAt(point, out _stripGap) : null;
-        if (_stripGroup is { } strip)
+        d.StripGroup = byTitle ? StripAt(point, out d.StripGap) : null;
+        if (d.StripGroup is { } strip)
         {
             ClearTargets();
-            Strips.Hint(strip.Id.Value, _stripGap);
+            Strips.Hint(strip.Id.Value, d.StripGap);
             Publish();
             return;
         }
@@ -349,18 +368,19 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void IDockDragSink.Dropped(bool byTitle, DockElement element, Vector2 point)
     {
-        if (!_dragging)
+        ref var d = ref Data;
+        if (!d.Dragging)
             return;
 
         if (
-            _rootHit is null
-            && _compassHit is null
-            && _stripGroup is null
-            && Host.Props.WindowHost is { } host
+            d.RootHit is null
+            && d.CompassHit is null
+            && d.StripGroup is null
+            && d.Host.Props.WindowHost is { } host
         )
         {
             var cursor = host.CursorPosition;
-            if (!host.MainWindowBounds.Contains(cursor) || _leftWindow)
+            if (!host.MainWindowBounds.Contains(cursor) || d.LeftWindow)
             {
                 TearOut(byTitle, element, cursor);
                 return;
@@ -381,9 +401,10 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void ShowOverlay(string? label)
     {
-        var size = Root.Node?.ViewBounds.Size ?? default;
-        var center = LocalBounds(Center);
-        _look = new DockLook(
+        ref var d = ref Data;
+        var size = d.Root.Node?.ViewBounds.Size ?? default;
+        var center = LocalBounds(d.Center);
+        d.Draft = new DockLook(
             Shown: true,
             Label: label,
             Pointer: default,
@@ -402,29 +423,27 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             RootPreview: default,
             GroupPreview: default
         );
-        _hover = null;
-        _rootHit = null;
-        _compassHit = null;
+        d.Hover = null;
+        d.RootHit = null;
+        d.CompassHit = null;
     }
 
     bool CenterTakesDrops() =>
         Manager is { } manager
-        && (Host.Props.CenterDockable ?? true)
+        && (Data.Host.Props.CenterDockable ?? true)
         && manager.Layout.Center is null;
 
-    void MoveLabel(Vector2 local) => _look = _look with { Pointer = local };
+    void MoveLabel(Vector2 local) => Data.Draft = Data.Draft with { Pointer = local };
 
-    void Publish()
-    {
-        Look.Value = _look;
-    }
+    void Publish() => Data.Look.Value = Data.Draft;
 
     void ClearTargets()
     {
-        _rootHit = null;
-        _compassHit = null;
-        _hover = null;
-        _look = _look with
+        ref var d = ref Data;
+        d.RootHit = null;
+        d.CompassHit = null;
+        d.Hover = null;
+        d.Draft = d.Draft with
         {
             RootLit = -1,
             Compass = default,
@@ -436,23 +455,24 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void UpdateTargets(Vector2 local)
     {
-        _rootHit = null;
-        _compassHit = null;
+        ref var d = ref Data;
+        d.RootHit = null;
+        d.CompassHit = null;
         var rootHit = -1;
         for (var i = 0; i < 5 && rootHit < 0; i++)
         {
-            if (_look.RootShown(i) && _look.RootBox(i).Contains(local))
+            if (d.Draft.RootShown(i) && d.Draft.RootBox(i).Contains(local))
                 rootHit = i;
         }
         if (rootHit >= 0)
         {
-            _rootHit = DockPositionExtensions.RootRegions[rootHit];
-            _hover = null;
+            d.RootHit = DockPositionExtensions.RootRegions[rootHit];
+            d.Hover = null;
             var area =
                 rootHit == CenterIndex
-                    ? LocalBounds(Center)
-                    : new Rect(Root.Node?.ViewBounds.Size ?? default);
-            _look = _look with
+                    ? LocalBounds(d.Center)
+                    : new Rect(d.Root.Node?.ViewBounds.Size ?? default);
+            d.Draft = d.Draft with
             {
                 RootLit = rootHit,
                 RootPreview = Slice(area, Directions[rootHit], 0.25f),
@@ -469,11 +489,11 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             ClearTargets();
             return;
         }
-        _hover = hover;
+        d.Hover = hover;
 
         var bounds = LocalBounds(hover.Ref);
         var tabsOnly = hover.Floating;
-        var looked = _look with
+        var looked = d.Draft with
         {
             RootLit = -1,
             RootPreview = default,
@@ -487,8 +507,8 @@ internal sealed class DockModel : IDockDragSink, IDisposable
                 compassHit = i;
         }
         if (compassHit >= 0)
-            _compassHit = Directions[compassHit];
-        _look = looked with
+            d.CompassHit = Directions[compassHit];
+        d.Draft = looked with
         {
             CompassLit = compassHit,
             GroupPreview = compassHit >= 0 ? Slice(bounds, Directions[compassHit], 0.5f) : default,
@@ -507,8 +527,9 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             if (EntryOf(floats[i].Tabs) is { } entry && Covers(entry, local))
                 return entry;
         }
-        foreach (var entry in Groups)
+        for (var i = 0; i < _groups.Count; i++)
         {
+            var entry = _groups[i];
             if (entry.Tabs is not null && !entry.Floating && Covers(entry, local))
                 return entry;
         }
@@ -560,13 +581,14 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         if (Manager is not { } manager)
             return;
 
+        ref var d = ref Data;
         ReadOnlySpan<DockElement> tabs =
             byTitle && manager.TabsOf(element) is { } group ? group.Elements.AsSpan() : [element];
         var first = tabs[0];
 
-        if (_rootHit is { } root)
+        if (d.RootHit is { } root)
             manager.Drop(tabs, element, DockDrop.Into(root));
-        else if (_stripGroup is { } strip)
+        else if (d.StripGroup is { } strip)
         {
             if (strip.Elements.Contains(first))
             {
@@ -574,9 +596,13 @@ internal sealed class DockModel : IDockDragSink, IDisposable
                 return;
             }
 
-            manager.Drop(tabs, element, DockDrop.Beside(strip.Id, DockDirection.Center, _stripGap));
+            manager.Drop(
+                tabs,
+                element,
+                DockDrop.Beside(strip.Id, DockDirection.Center, d.StripGap)
+            );
         }
-        else if (_compassHit is { } direction && _hover?.Tabs is { } target)
+        else if (d.CompassHit is { } direction && d.Hover?.Tabs is { } target)
         {
             // Splitting a group against its only element would leave an empty side.
             if (
@@ -598,15 +624,16 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void EndDrag()
     {
+        ref var d = ref Data;
         Strips.Hint(null, 0);
-        _rootHit = null;
-        _compassHit = null;
-        _hover = null;
-        _look = default;
+        d.RootHit = null;
+        d.CompassHit = null;
+        d.Hover = null;
+        d.Draft = default;
         Publish();
-        _dragging = false;
-        _stripGroup = null;
-        _crossSource = null;
+        d.Dragging = false;
+        d.StripGroup = null;
+        d.CrossSource = null;
     }
 
     internal bool IsTornOut(FloatingWindow window) => IndexOfTornOut(window) >= 0;
@@ -642,16 +669,17 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     void TearOut(bool byTitle, DockElement element, Vector2 cursor)
     {
-        if (Manager is not { } manager || Host.Props.WindowHost is not { } host)
+        ref var d = ref Data;
+        if (Manager is not { } manager || d.Host.Props.WindowHost is not { } host)
             return;
 
         var whole = byTitle || manager.TabsOf(element)?.Elements.Length == 1;
         var floating = (whole ? manager.WindowOf(element) : null) ?? manager.Float(element, 0f, 0f);
-        var grab = _grab == default ? new Vector2(TearOutInsetX, TearOutInsetY) : _grab;
+        var grab = d.Grab == default ? new Vector2(TearOutInsetX, TearOutInsetY) : d.Grab;
         var toDesktop = (View?.Scale ?? 1f) / host.MainWindowDensity;
         var torn = new TornOut(this, floating, grab);
         _tornOut.Add(torn);
-        Torn.Value++;
+        d.Torn.Value++;
         torn.Open(host, cursor - grab * toDesktop);
         manager.Activate(element);
     }
@@ -667,7 +695,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         var torn = _tornOut[at];
         _tornOut.RemoveAt(at);
         torn.Dispose();
-        Torn.Value++;
+        Data.Torn.Value++;
     }
 
     void CloseTornOut()
@@ -676,11 +704,11 @@ internal sealed class DockModel : IDockDragSink, IDisposable
             return;
         while (_tornOut.Count > 0)
         {
-            var torn = _tornOut[^1];
+            var torn = _tornOut[_tornOut.Count - 1];
             _tornOut.RemoveAt(_tornOut.Count - 1);
             torn.Dispose();
         }
-        Torn.Value++;
+        Data.Torn.Value++;
     }
 
     internal void TornOutClosed(FloatingWindow window)
@@ -701,22 +729,24 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     internal void CrossStarted(TornOut source)
     {
-        if (_dragging)
+        ref var d = ref Data;
+        if (d.Dragging)
             return;
 
-        _dragging = true;
-        _crossSource = source;
-        _grab = default;
+        d.Dragging = true;
+        d.CrossSource = source;
+        d.Grab = default;
         ShowOverlay(null);
         Publish();
     }
 
     internal void CrossMoved(TornOut source, bool byTitle, bool overStrip)
     {
+        ref var d = ref Data;
         if (
-            !_dragging
-            || !ReferenceEquals(_crossSource, source)
-            || Host.Props.WindowHost is not { } host
+            !d.Dragging
+            || !ReferenceEquals(d.CrossSource, source)
+            || d.Host.Props.WindowHost is not { } host
         )
             return;
 
@@ -732,10 +762,11 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     internal void CrossDropped(TornOut source, bool byTitle, DockElement element)
     {
-        if (!_dragging || !ReferenceEquals(_crossSource, source))
+        ref var d = ref Data;
+        if (!d.Dragging || !ReferenceEquals(d.CrossSource, source))
             return;
 
-        if (_rootHit is not null || _compassHit is not null)
+        if (d.RootHit is not null || d.CompassHit is not null)
         {
             DropOn(byTitle, element, default);
             return;
@@ -744,7 +775,7 @@ internal sealed class DockModel : IDockDragSink, IDisposable
         if (
             byTitle
             || Manager?.TabsOf(element) is not { Elements.Length: > 1 }
-            || Host.Props.WindowHost is not { } host
+            || d.Host.Props.WindowHost is not { } host
         )
             return;
 
@@ -757,8 +788,32 @@ internal sealed class DockModel : IDockDragSink, IDisposable
 
     internal void CrossEnded(TornOut source)
     {
-        if (ReferenceEquals(_crossSource, source))
+        if (ReferenceEquals(Data.CrossSource, source))
             EndDrag();
+    }
+
+    internal struct Values
+    {
+        public Host<DockProps> Host;
+        public NodeRef Root;
+        public NodeRef Regions;
+        public NodeRef Center;
+        public State<int> Sizing;
+        public State<int> Torn;
+        public State<DockLook> Look;
+        public DockManager? Attached;
+        public DockPanelSizes Applied;
+        public DockPanelSizes Live;
+        public DockLook Draft;
+        public TornOut? CrossSource;
+        public TabGroupEntry? Hover;
+        public DockPosition? RootHit;
+        public DockDirection? CompassHit;
+        public DockTabs? StripGroup;
+        public int StripGap;
+        public Vector2 Grab;
+        public bool Dragging;
+        public bool LeftWindow;
     }
 
     sealed class Edges(int index)

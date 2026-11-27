@@ -11,11 +11,11 @@ namespace Tralys.Ui.Docking;
 /// <see cref="DockState.Hidden"/> on the way. <see cref="Title"/>, <see cref="State"/>, <see cref="IsDirty"/>,
 /// <see cref="CanClose"/> and <see cref="Content"/> also report their reads, so a component that read one renders again
 /// as it changes.</summary>
+[ObservedByHand(2)]
 public sealed partial class DockElement : ObservableObject
 {
-    // The generated properties take bits 0 to 2.
-    const int StateBit = 3;
-    const int ContentBit = 4;
+    const int StateBit = 0;
+    const int ContentBit = 1;
 
     internal static readonly PropertyChangedEventArgs StateArgs = PropertyChangedArgs.For(
         nameof(State)
@@ -99,8 +99,7 @@ public sealed partial class DockElement : ObservableObject
             if (!ReferenceEquals(_content, value))
             {
                 _content = value;
-                NotifyObservers(ContentBit);
-                OnPropertyChanged(ContentArgs);
+                OnPropertyChanged(ContentBit, ContentArgs);
             }
         }
     }

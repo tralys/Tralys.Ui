@@ -20,6 +20,7 @@ public sealed class DockManager : IObservable
     const int TabsBit = 5;
 
     private readonly ObservableList<DockElement> _elements = [];
+    private readonly List<DockElement> _registered = [];
     private readonly Dictionary<string, DockElement> _elementsById = [];
     private readonly IReadOnlyList<FloatingWindow> _floatingView;
     private readonly Dictionary<DockNodeId, float> _shares = [];
@@ -29,6 +30,7 @@ public sealed class DockManager : IObservable
     private DockElement? _activeElement;
     private DockPanelSizes _panelSizes;
     private ObserverSet _observers;
+    private HeldFault _held;
     private int _nextId;
     private bool _draining;
 
@@ -51,6 +53,8 @@ public sealed class DockManager : IObservable
     }
 
     internal DockLayout Current => _layout;
+
+    internal IReadOnlyList<DockElement> Registered => _registered;
 
     internal DockElement? CurrentActive => _activeElement;
 
@@ -175,7 +179,7 @@ public sealed class DockManager : IObservable
         if (clamped == was)
             return;
         _shares[split.Id] = clamped;
-        _observers.Notify(this, SharesBit);
+        Notify(SharesBit);
         Queue(new Pending(PendingKind.Layout));
         Drain();
     }
@@ -185,7 +189,7 @@ public sealed class DockManager : IObservable
         if (sizes == _panelSizes)
             return;
         _panelSizes = sizes;
-        _observers.Notify(this, SizesBit);
+        Notify(SizesBit);
         Queue(new Pending(PendingKind.Layout));
         Drain();
     }
@@ -222,6 +226,7 @@ public sealed class DockManager : IObservable
         _elementsById[element.Id] = element;
         element.Manager = this;
         element.Lifecycle = DockLifecycle.Open;
+        _registered.Add(element);
         _elements.Add(element);
         var edit = new DockEdit(this);
         Unplaced.Place(edit, element);
@@ -255,7 +260,9 @@ public sealed class DockManager : IObservable
             (edit.Closing ??= []).Add(element);
         Finish(edit, drain: false);
         _elementsById.Remove(element.Id);
-        _elements.Remove(element);
+        var at = _registered.IndexOf(element);
+        _registered.RemoveAt(at);
+        _elements.RemoveAt(at);
         element.Manager = null;
         element.Lifecycle = DockLifecycle.Unregistered;
         (element.Source as DockSource)?.Bind(null);
@@ -268,10 +275,13 @@ public sealed class DockManager : IObservable
     public bool Close(IReadOnlyList<DockElement> elements)
     {
         ArgumentNullException.ThrowIfNull(elements);
+        HashSet<DockElement>? handled = null;
+        for (var i = 0; i < elements.Count; i++)
+            Ask(elements[i], ref handled);
         var edit = new DockEdit(this);
         var closedHere = false;
         for (var i = 0; i < elements.Count; i++)
-            closedHere |= CloseIn(edit, elements[i], fromWindow: false);
+            closedHere |= CloseIn(edit, elements[i], handled, fromWindow: false);
         Finish(edit);
         return closedHere;
     }
@@ -279,7 +289,7 @@ public sealed class DockManager : IObservable
     /// <inheritdoc cref="Close(IReadOnlyList{DockElement})"/>
     public bool Close(DockElement element) => Close([element]);
 
-    bool CloseIn(DockEdit edit, DockElement element, bool fromWindow)
+    bool CloseIn(DockEdit edit, DockElement element, HashSet<DockElement>? handled, bool fromWindow)
     {
         if (!ReferenceEquals(element.Manager, this))
             return false;
@@ -289,7 +299,7 @@ public sealed class DockManager : IObservable
                 edit.DockIn(element, edit.ShowPosition(element));
             return false;
         }
-        if (HandledByCloseHandler(element))
+        if (handled is not null && handled.Contains(element))
         {
             (edit.Handed ??= []).Add(element);
             return false;
@@ -301,9 +311,17 @@ public sealed class DockManager : IObservable
         return true;
     }
 
-    bool HandledByCloseHandler(DockElement element) =>
-        CloseHandler is { } handler
-        && UserCode.Run((handler, element), static h => h.handler.Handles(h.element), false);
+    // Asked before the edit starts, so a handler that changes the dock as it answers has its change kept.
+    void Ask(DockElement element, ref HashSet<DockElement>? handled)
+    {
+        if (
+            CloseHandler is { } handler
+            && ReferenceEquals(element.Manager, this)
+            && element.CanClose
+            && UserCode.Run((handler, element), static h => h.handler.Handles(h.element), false)
+        )
+            (handled ??= []).Add(element);
+    }
 
     /// <summary>A user close of every tab in <paramref name="window"/>: a document closes as <see cref="Close(IReadOnlyList{DockElement})"/>
     /// closes it, a tool the close handler takes goes to it, the other tools hide, and an element that cannot close
@@ -312,11 +330,19 @@ public sealed class DockManager : IObservable
     public void CloseWindow(FloatingWindow window)
     {
         ArgumentNullException.ThrowIfNull(window);
+        if (_layout.TabsOf(window) is not { } asked)
+            return;
+        HashSet<DockElement>? handled = null;
+        foreach (var element in asked.Elements)
+            Ask(element, ref handled);
         if (_layout.TabsOf(window) is not { } tabs)
             return;
         var edit = new DockEdit(this);
         foreach (var element in tabs.Elements)
-            CloseIn(edit, element, fromWindow: true);
+        {
+            if (asked.Elements.Contains(element))
+                CloseIn(edit, element, handled, fromWindow: true);
+        }
         Finish(edit);
     }
 
@@ -415,17 +441,19 @@ public sealed class DockManager : IObservable
         Finish(edit);
     }
 
-    /// <summary>Makes the element the active tab of its group and the dock's active element; a hidden element has no tab
-    /// to make active, so nothing changes. It changes no part of the layout, so it raises no
-    /// <see cref="LayoutChanged"/>.</summary>
+    /// <summary>Makes the element the active tab of its group and the dock's active element, raising
+    /// <see cref="LayoutChanged"/> when either changes, as a saved layout records both; a hidden element has no tab to
+    /// make active, so nothing changes.</summary>
     public void Activate(DockElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
         if (_layout.TabsOf(element) is not { } tabs)
             return;
-        if (SetActiveTab(tabs.Id, element))
-            _observers.Notify(this, TabsBit);
-        SetActiveElement(element);
+        var tabChanged = SetActiveTab(tabs.Id, element);
+        if (tabChanged)
+            Notify(TabsBit);
+        if (SetActiveElement(element) || tabChanged)
+            Queue(new Pending(PendingKind.Layout));
         Drain();
     }
 
@@ -528,7 +556,7 @@ public sealed class DockManager : IObservable
         var changed = !next.Equals(old);
         _layout = next;
         if (changed)
-            _observers.Notify(this, LayoutBit);
+            Notify(LayoutBit);
 
         if (edit.Shares is { } added)
         {
@@ -549,19 +577,19 @@ public sealed class DockManager : IObservable
                 _shares.Remove(id);
         }
         if (edit.Shares is not null || gone is not null)
-            _observers.Notify(this, SharesBit);
+            Notify(SharesBit);
 
         CommitFloats(old, next);
-        CommitTabs(edit, next);
+        var selected = CommitTabs(edit, next);
         Place(edit, next);
         if (edit.PanelSizes is { } sizes && sizes != _panelSizes)
         {
             _panelSizes = sizes;
-            _observers.Notify(this, SizesBit);
+            Notify(SizesBit);
         }
 
         // The active element is the tab its group shows, so a tab docked over it takes its place.
-        SetActiveElement(
+        selected |= SetActiveElement(
             edit.Active is { } wanted && next.TabsOf(wanted) is { } held
                 ? CurrentActiveTab(held)
                 : null
@@ -579,17 +607,18 @@ public sealed class DockManager : IObservable
         if (edit.Handed is { } handed && CloseHandler is { } handler)
             Queue(new Pending(PendingKind.Handed, handler: handler, handed: [.. handed]));
 
-        if (changed || edit.Announce)
+        if (changed || selected || edit.Announce)
             Queue(new Pending(PendingKind.Layout));
     }
 
-    void SetActiveElement(DockElement? element)
+    bool SetActiveElement(DockElement? element)
     {
         if (ReferenceEquals(_activeElement, element))
-            return;
+            return false;
         _activeElement = element;
-        _observers.Notify(this, ActiveBit);
+        Notify(ActiveBit);
         Queue(new Pending(PendingKind.Active, element));
+        return true;
     }
 
     bool SetActiveTab(DockNodeId tabs, DockElement element)
@@ -620,10 +649,10 @@ public sealed class DockManager : IObservable
             Queue(new Pending(PendingKind.FloatAdded, window: part.Window));
         }
         if (floatsChanged)
-            _observers.Notify(this, FloatsBit);
+            Notify(FloatsBit);
     }
 
-    void CommitTabs(DockEdit edit, DockLayout next)
+    bool CommitTabs(DockEdit edit, DockLayout next)
     {
         var groups = new List<DockTabs>();
         next.CollectTabs(groups);
@@ -646,14 +675,15 @@ public sealed class DockManager : IObservable
                 _activeTabs.Remove(id);
         }
         if (changed)
-            _observers.Notify(this, TabsBit);
+            Notify(TabsBit);
+        return changed;
     }
 
     void Place(DockEdit edit, DockLayout next)
     {
-        for (var i = 0; i < _elements.Count; i++)
+        for (var i = 0; i < _registered.Count; i++)
         {
-            var element = _elements[i];
+            var element = _registered[i];
             DockState state;
             DockPosition position;
             if (next.Locate(element, out var at) is not null)
@@ -682,6 +712,19 @@ public sealed class DockManager : IObservable
 
     void Queue(in Pending pending) => _pending.Enqueue(pending);
 
+    // Held to the operation's end, so a throw no sink claims leaves the dock whole and everyone told.
+    void Notify(int bit)
+    {
+        try
+        {
+            _observers.Notify(this, bit);
+        }
+        catch (Exception fault)
+        {
+            _held.Hold(fault);
+        }
+    }
+
     // A handler that changes the dock runs its operation at once; what that raises waits behind what is queued.
     void Drain()
     {
@@ -691,12 +734,22 @@ public sealed class DockManager : IObservable
         try
         {
             while (_pending.TryDequeue(out var next))
-                Raise(next);
+            {
+                try
+                {
+                    Raise(next);
+                }
+                catch (Exception fault)
+                {
+                    _held.Hold(fault);
+                }
+            }
         }
         finally
         {
             _draining = false;
         }
+        _held.Rethrow();
     }
 
     void Raise(in Pending pending)

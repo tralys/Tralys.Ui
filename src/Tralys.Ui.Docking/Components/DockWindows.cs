@@ -48,18 +48,18 @@ public interface IDockWindow
 [FramePath]
 internal sealed class TornOut : IDockDragSink, IDisposable
 {
-    readonly DockModel _dock;
+    readonly Held<DockModel> _dock;
     readonly FloatingWindow _window;
     readonly Action _onClosed;
     readonly Slot _content;
     IDockWindow? _host;
     Vector2 _grab;
     bool _disposed;
-    internal UiView? View;
+    internal Host<DockTornOutProps> Host;
 
     public TornOut(DockModel dock, FloatingWindow window, Vector2 grab)
     {
-        _dock = dock;
+        _dock = new Held<DockModel>(dock);
         _window = window;
         _grab = grab;
         _content = Slot.Of(this, static (ui, t) => ui.DockTornOut(torn: t));
@@ -68,7 +68,9 @@ internal sealed class TornOut : IDockDragSink, IDisposable
 
     internal FloatingWindow Window => _window;
 
-    internal DockModel Dock => _dock;
+    internal DockModel? Dock => _dock.Item;
+
+    UiView? View => Host.View;
 
     internal void Open(IDockWindowHost host, Vector2 position)
     {
@@ -83,7 +85,7 @@ internal sealed class TornOut : IDockDragSink, IDisposable
     internal void Closed()
     {
         if (!_disposed)
-            _dock.TornOutClosed(_window);
+            Dock?.TornOutClosed(_window);
     }
 
     public void MoveTo(Vector2 cursor, float density)
@@ -98,16 +100,16 @@ internal sealed class TornOut : IDockDragSink, IDisposable
     {
         if (byTitle)
             _grab = grab;
-        _dock.CrossStarted(this);
+        Dock?.CrossStarted(this);
     }
 
     void IDockDragSink.DragMoved(bool byTitle, Vector2 point, bool overStrip) =>
-        _dock.CrossMoved(this, byTitle, overStrip);
+        Dock?.CrossMoved(this, byTitle, overStrip);
 
     void IDockDragSink.Dropped(bool byTitle, DockElement element, Vector2 point) =>
-        _dock.CrossDropped(this, byTitle, element);
+        Dock?.CrossDropped(this, byTitle, element);
 
-    void IDockDragSink.DragEnded() => _dock.CrossEnded(this);
+    void IDockDragSink.DragEnded() => Dock?.CrossEnded(this);
 
     public void Dispose()
     {
@@ -133,10 +135,10 @@ internal sealed class DockTornOut : Component<DockTornOutProps>
 {
     protected override void Render(Ui ui, in DockTornOutProps p)
     {
-        if (p.Torn is not { } torn)
+        if (p.Torn is not { } torn || torn.Dock is not { } dock)
             return;
-        ui.Effect(torn, 0, static (t, _, cx) => t.View = cx.View);
-        ui.Provide(Dock.Context, new DockContext(torn.Dock, torn, torn.Dock.Host.Props.Content));
+        torn.Host = ui.Self(p);
+        ui.Provide(Dock.Context, new DockContext(dock, torn, dock.Host.Props.Content));
         ui.DockFloat(window: torn.Window, hostedAlone: true);
     }
 }

@@ -232,7 +232,7 @@ internal static class LayoutSerializer
     private static List<SavedElementPosition> SerializeHiddenElements(DockManager manager)
     {
         var hidden = new List<SavedElementPosition>();
-        var elements = manager.Elements;
+        var elements = manager.Registered;
         for (var i = 0; i < elements.Count; i++)
         {
             var element = elements[i];
@@ -253,13 +253,14 @@ internal static class LayoutSerializer
         var saved = new List<SavedFloatingWindow>(floats.Length);
         foreach (var (window, held) in floats)
         {
+            var bounds = window.CurrentBounds;
             saved.Add(
                 new SavedFloatingWindow
                 {
-                    X = window.X,
-                    Y = window.Y,
-                    Width = window.Width,
-                    Height = window.Height,
+                    X = bounds.X,
+                    Y = bounds.Y,
+                    Width = bounds.Width,
+                    Height = bounds.Height,
                     Elements = Ids(held, tabs),
                     ActiveElementId = manager.CurrentActiveTab(held).Id,
                 }
