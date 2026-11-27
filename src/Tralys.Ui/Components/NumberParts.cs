@@ -29,33 +29,42 @@ internal static class NumberFieldParts
         new NumberSteppers(true, true)
     );
 
-    public static void NumberField<T, TProps>(
+    public static void NumberField<TModel, T, TProps>(
         this Ui ui,
-        NumberFieldModel<T, TProps> model,
-        in InputProps input,
-        Length width,
-        bool pad,
+        in TProps props,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
+        where TModel : NumberFieldModel<T, TProps>, new()
         where T : struct, INumber<T>
-        where TProps : struct, IEquatable<TProps>
+        where TProps : struct, IEquatable<TProps> =>
+        ui.Component<NumberField<TModel, T, TProps>, TProps>(props, default, key, file, line);
+}
+
+internal sealed class NumberField<TModel, T, TProps> : Component<TProps>
+    where TModel : NumberFieldModel<T, TProps>, new()
+    where T : struct, INumber<T>
+    where TProps : struct, IEquatable<TProps>
+{
+    protected override void Render(Ui ui, in TProps p)
     {
+        var model = ui.Model<TModel>();
+        model.Bind(ui.Self(p), ui.Ref(), ui.Ref(), ui.State(0));
+        var focused = ui.IsFocusWithin;
+        ui.Effect(model, focused, static (m, focused, _) => m.FocusMoved(focused));
+        var pad = ui.Density == Density.Touch && model.Padded;
         ref readonly var d = ref model.Data;
         using (
             ui.Box(
                 direction: Direction.Column,
-                width: width,
+                width: model.Width,
                 onKeyDown: model.Keys,
-                nodeRef: d.Field,
-                key: key,
-                file: file,
-                line: line
+                nodeRef: d.Field
             )
         )
             ui.Input(
-                input with
+                model.Field with
                 {
                     Text = model.Sync(ui),
                     OnEdit = model.Edit,
@@ -63,30 +72,11 @@ internal static class NumberFieldParts
                     NodeRef = d.Text,
                 }
             );
-    }
-
-    public static void NumberFieldPad<T, TProps>(
-        this Ui ui,
-        NumberFieldModel<T, TProps> model,
-        bool scales,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    )
-        where T : struct, INumber<T>
-        where TProps : struct, IEquatable<TProps>
-    {
-        using (
-            ui.Positioner(
-                anchor: model.Data.Field,
-                placement: PlacementMode.Right,
-                key: key,
-                file: file,
-                line: line
-            )
-        )
+        if (!pad || !focused)
+            return;
+        using (ui.Positioner(anchor: d.Field, placement: PlacementMode.Right))
             ui.NumberPad(
-                hasScales: scales,
+                hasScales: model.Scales,
                 hasStep: model.PadStep > 0,
                 hasMax: model.PadMax < long.MaxValue,
                 onKey: model.PadKey
@@ -120,14 +110,24 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
 
     protected ref readonly TProps Props => ref Data.Host.Props;
 
-    internal void Bind(Host<TProps> host, NodeRef text, NodeRef field, State<int> rewrites)
+    internal void Bind(Host<TProps> host, NodeRef own, NodeRef field, State<int> rewrites)
     {
         ref var d = ref Data;
         d.Host = host;
-        d.Text = text;
+        d.Text = NodeRef.IsNone ? own : NodeRef;
         d.Field = field;
         d.Rewrites = rewrites;
     }
+
+    internal abstract InputProps Field { get; }
+
+    internal abstract Length Width { get; }
+
+    internal abstract bool Padded { get; }
+
+    internal virtual bool Scales => false;
+
+    protected abstract NodeRef NodeRef { get; }
 
     protected abstract bool ReadOnly { get; }
 
@@ -256,8 +256,6 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
     TextValue Shown(Ui ui)
     {
         ref var d = ref Data;
-        // Tracked, so a rewrite or a settle renders the field again.
-        _ = d.Rewrites.Value;
         if (d.Echoing && Value == d.Echo)
             return ui.Format($"{_buffer.AsSpan(0, d.Shown)}");
         d.Echoing = false;

@@ -144,8 +144,13 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
         d.Host = ui.Self(p);
         d.Knob = m.IconSize;
         d.Swatched = ui.Use(Swatched);
-        var changes = ui.State(0);
-        d.Changes = changes;
+        d.Changes = ui.State(0);
+        d.Square = ui.Ref();
+        d.Hue = ui.Ref();
+        d.Alpha = ui.Ref();
+        var drag = ui.Model<ThumbDrag>();
+        drag.Bind(default, model.Dragged, model.DragEnded);
+        d.Drag = drag;
         model.Follow(p.Value);
         var hsv = d.Hsv;
         var knob = m.IconSize;
@@ -166,9 +171,10 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
                         background: new HsvColor(hsv.H, 1f, 1f, 255).ToColor(),
                         cursor: hand,
                         onPointerDown: model.SquareDown,
-                        onPointerMove: model.Move,
-                        onPointerUp: model.Up,
-                        onPointerCancel: model.Cancel
+                        onPointerMove: drag.Move,
+                        onPointerUp: drag.Up,
+                        onPointerCancel: drag.Cancel,
+                        nodeRef: d.Square
                     )
                 )
                 {
@@ -185,9 +191,10 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
                         radius: radius,
                         cursor: hand,
                         onPointerDown: model.HueDown,
-                        onPointerMove: model.Move,
-                        onPointerUp: model.Up,
-                        onPointerCancel: model.Cancel
+                        onPointerMove: drag.Move,
+                        onPointerUp: drag.Up,
+                        onPointerCancel: drag.Cancel,
+                        nodeRef: d.Hue
                     )
                 )
                 using (Travel(ui, knob, top: (bar - knob) / 2f, bottom: null))
@@ -201,9 +208,10 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
                             radius: radius,
                             cursor: hand,
                             onPointerDown: model.AlphaDown,
-                            onPointerMove: model.Move,
-                            onPointerUp: model.Up,
-                            onPointerCancel: model.Cancel
+                            onPointerMove: drag.Move,
+                            onPointerUp: drag.Up,
+                            onPointerCancel: drag.Cancel,
+                            nodeRef: d.Alpha
                         )
                     )
                     {
@@ -247,14 +255,19 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
                                 { }
                             }
                         if (p.ShowHex ?? true)
-                            ui.ColorPickerHex(
-                                model: model,
-                                value: value,
-                                alpha: p.ShowAlpha,
-                                size: p.Size,
-                                changes: changes.Value,
-                                grow: 1f
-                            );
+                        {
+                            if (!d.Drafting)
+                                model.HexDraft.Set(Hex(ui, value, p.ShowAlpha).Span);
+                            using (ui.Box(align: Align.Center, grow: 1f))
+                                ui.Input(
+                                    text: model.HexDraft,
+                                    onEdit: model.HexTyped,
+                                    onSubmit: model.HexCommitted,
+                                    onCommit: model.HexCommitted,
+                                    size: p.Size,
+                                    grow: 1f
+                                );
+                        }
                     }
             }
         }
@@ -497,40 +510,6 @@ internal sealed class ColorPickerSelectBody : Component<ColorPickerSelectBodyPro
     }
 }
 
-internal readonly record struct ColorPickerHexProps
-{
-    public required ColorPickerModel Model { get; init; }
-
-    public Color Value { get; init; }
-
-    public bool Alpha { get; init; }
-
-    public ComponentSize? Size { get; init; }
-
-    public int Changes { get; init; }
-}
-
-/// <summary>The hex box: the colour's code, or what was typed while the box keeps the focus; Enter or the focus
-/// leaving puts the code back.</summary>
-internal sealed class ColorPickerHex : Component<ColorPickerHexProps>
-{
-    protected override void Render(Ui ui, in ColorPickerHexProps p)
-    {
-        var model = p.Model;
-        if (!model.Data.Drafting)
-            model.HexDraft.Set(ColorPicker.Hex(ui, p.Value, p.Alpha).Span);
-        using (ui.Box(align: Align.Center))
-            ui.Input(
-                text: model.HexDraft,
-                onEdit: model.HexTyped,
-                onSubmit: model.HexCommitted,
-                onCommit: model.HexCommitted,
-                size: p.Size,
-                grow: 1f
-            );
-    }
-}
-
 internal readonly record struct ColorPickerSwatchProps
 {
     public Color Color { get; init; }
@@ -646,22 +625,11 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
     internal Handler<PointerEvent> AlphaDown =>
         Handler<PointerEvent>.Of(this, static (m, ref e) => m.Down(ref e, Part.Alpha));
 
-    internal Handler<PointerEvent> Move =>
-        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Moved(ref e));
+    internal Callback<Vector2> Dragged =>
+        Callback<Vector2>.Of(this, static (m, moved) => m.DragTo(m.Data.Pressed + moved));
 
-    internal Handler<PointerEvent> Up =>
-        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e));
-
-    internal Handler<PointerEvent> Cancel =>
-        Handler<PointerEvent>.Of(
-            this,
-            static (m, ref e) =>
-            {
-                ref var d = ref m.Data;
-                if (d.Drag != Part.None && e.Pointer == d.Pointer)
-                    d.Drag = Part.None;
-            }
-        );
+    internal Callback<bool> DragEnded =>
+        Callback<bool>.Of(this, static (m, _) => m.Data.Part = Part.None);
 
     internal Callback<Color> Pick =>
         Callback<Color>.Of(this, static (m, swatch) => m.Swatch(swatch));
@@ -696,61 +664,38 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
 
     void Down(ref PointerEvent e, Part part)
     {
-        if (
-            (Data.Drag != Part.None && e.Pointer != Data.Pointer)
-            || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
-        )
+        ref var d = ref Data;
+        if (d.Drag is not { } drag || !drag.Press(ref e))
             return;
-        e.Capture();
-        e.PreventDefault();
-        e.StopPropagation();
-        Data.Drag = part;
-        Data.Pointer = e.Pointer;
-        DragTo(e.Position, e.Size);
+        d.Part = part;
+        d.Pressed = e.Position;
+        DragTo(e.Position);
     }
 
-    void Moved(ref PointerEvent e)
+    void DragTo(Vector2 at)
     {
-        if (Data.Drag == Part.None || e.Pointer != Data.Pointer || e.Phase != PointerPhase.Move)
-            return;
-        if (
-            e.Pointer.Kind == PointerKind.Mouse
-                ? (e.Buttons & MouseButtons.Left) == 0
-                : !e.IsInContact
-        )
+        ref readonly var d = ref Data;
+        var size = d.Part switch
         {
-            Data.Drag = Part.None;
-            return;
-        }
-        e.StopPropagation();
-        DragTo(e.Position, e.Size);
-    }
-
-    void Released(ref PointerEvent e)
-    {
-        if (Data.Drag == Part.None || e.Pointer != Data.Pointer)
-            return;
-        e.StopPropagation();
-        Data.Drag = Part.None;
-    }
-
-    void DragTo(Vector2 at, Size size)
-    {
-        var knob = Data.Knob;
+            Part.Square => d.Square.Size,
+            Part.Hue => d.Hue.Size,
+            _ => d.Alpha.Size,
+        };
+        var knob = d.Knob;
         var x = Math.Clamp((at.X - knob / 2f) / MathF.Max(1f, size.Width - knob), 0f, 1f);
         var y = Math.Clamp((at.Y - knob / 2f) / MathF.Max(1f, size.Height - knob), 0f, 1f);
-        var hsv = Data.Drag switch
+        var hsv = d.Part switch
         {
-            Part.Square => Data.Hsv with { S = x, V = 1f - y },
-            Part.Hue => Data.Hsv with { H = x * 360f },
-            _ => Data.Hsv with { A = (byte)MathF.Round(x * 255f) },
+            Part.Square => d.Hsv with { S = x, V = 1f - y },
+            Part.Hue => d.Hsv with { H = x * 360f },
+            _ => d.Hsv with { A = (byte)MathF.Round(x * 255f) },
         };
-        if (hsv != Data.Hsv)
+        if (hsv != d.Hsv)
         {
             Data.Hsv = hsv;
             Changed();
         }
-        Report((Data.Hsv with { A = EditedAlpha }).ToColor(), rederive: false);
+        Report((d.Hsv with { A = EditedAlpha }).ToColor(), rederive: false);
     }
 
     void Swatch(Color swatch)
@@ -801,7 +746,11 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
         public bool Drafting;
         public Color Shown;
         public bool Followed;
-        public Part Drag;
-        public Pointer Pointer;
+        public ThumbDrag? Drag;
+        public NodeRef Square;
+        public NodeRef Hue;
+        public NodeRef Alpha;
+        public Part Part;
+        public Vector2 Pressed;
     }
 }

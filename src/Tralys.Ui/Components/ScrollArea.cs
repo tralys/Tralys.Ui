@@ -122,7 +122,7 @@ public sealed class ScrollArea : Component<ScrollAreaProps>
     {
         if (
             handle.Cell?.Node is { View: { } view } scroller
-            && view.CanWheelScroll(scroller, e.Notches)
+            && view.WheelScrollsWithin(scroller, e)
         )
             e.StopPropagation();
     }

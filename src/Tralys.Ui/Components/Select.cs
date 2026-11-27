@@ -197,10 +197,10 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
         d.Open = disclosure;
-        d.Moves = ui.State(0);
+        d.Changes = ui.State(0);
         d.Scroll = ui.ScrollHandle();
+        d.Items.Switch(items, model);
         model.Shown.Bind(items, p.ItemText ?? SelectModel<TItem>.NoText);
-        _ = d.Moves.Value;
         model.Follow(open);
         var selected = model.SelectedIndex();
         ui.Provide(
@@ -324,7 +324,10 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
 }
 
 [FramePath]
-internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>, INavigableRows<TItem>
+internal sealed class SelectModel<TItem>
+    : UiModel<SelectModel<TItem>.Values>,
+        INavigableRows<TItem>,
+        IItemsSourceListener
 {
     const int NotTyped = -2;
 
@@ -624,7 +627,7 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>, I
             return;
         d.Target = key;
         d.LitAt = index;
-        d.Moves.Value++;
+        Changed();
     }
 
     void Arrived(UiKey key)
@@ -634,8 +637,12 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>, I
         if (!key.IsKeyed || key != d.Target)
             return;
         d.Target = default;
-        d.Moves.Value++;
+        Changed();
     }
+
+    void Changed() => Data.Changes.Value = Data.Changes.Peek + 1;
+
+    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Changed();
 
     void PickLit()
     {
@@ -654,6 +661,7 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>, I
 
     protected override void Reset()
     {
+        Data.Items.Switch(null, this);
         Shown.Release();
         _typeahead = default;
     }
@@ -662,7 +670,8 @@ internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>, I
     {
         public Host<SelectProps<TItem>> Host;
         public Disclosure? Open;
-        public State<int> Moves;
+        public State<int> Changes;
+        public ItemsSubscription Items;
         public ScrollHandle Scroll;
         public NodeRef SearchText;
         public UiKey Target;

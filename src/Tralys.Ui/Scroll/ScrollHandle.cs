@@ -337,12 +337,14 @@ public ref struct WheelEvent
 {
     internal bool Stopped;
     internal bool Prevented;
+    internal readonly Node? Target;
 
-    internal WheelEvent(Vector2 notches, ModifierKeys modifiers, Vector2 position)
+    internal WheelEvent(Vector2 notches, ModifierKeys modifiers, Vector2 position, Node target)
     {
         Notches = notches;
         Modifiers = modifiers;
         Position = position;
+        Target = target;
     }
 
     /// <summary>How far the wheel turned: positive Y away from the user, positive X to the right.</summary>

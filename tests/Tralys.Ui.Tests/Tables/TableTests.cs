@@ -139,6 +139,41 @@ public sealed class TableTests
     }
 
     [Test]
+    public async Task Up_and_down_at_its_ends_keep_the_focus_in_the_table()
+    {
+        var state = new TableState();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            {
+                using (ui.Box(width: 20, height: 20, focusable: true)) { }
+                ui.Table(
+                    items: Five,
+                    itemKey: Team.ByName,
+                    columns: Team.Columns(),
+                    value: state.Value,
+                    onValueChange: state.OnValueChange,
+                    selectable: true,
+                    realizeAll: true,
+                    width: 380
+                );
+                using (ui.Box(width: 20, height: 20, focusable: true)) { }
+            }
+        });
+        var first = UiDriver.RootOf(Row(driver, "Alice"));
+        var last = UiDriver.RootOf(Row(driver, "Elin"));
+
+        driver.Focus(first);
+        driver.Press(Key.Up);
+        var atTop = driver.Focused;
+        driver.Focus(last);
+        driver.Press(Key.Down);
+
+        await Assert.That(atTop).IsSameReferenceAs(first);
+        await Assert.That(driver.Focused).IsSameReferenceAs(last);
+    }
+
+    [Test]
     public async Task A_header_click_reports_descending_then_ascending_then_none_and_its_header_shows_the_direction()
     {
         var state = new TableState { Sort = new TableSort("Level", SortDirection.Descending) };

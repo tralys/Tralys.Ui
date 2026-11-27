@@ -77,7 +77,6 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         d.Open = disclosure;
         d.Changes = ui.State(0);
         d.Items.Switch(items, model);
-        _ = d.Changes.Value;
         var first = -1;
         var ticked = 0;
         if (p.Value is { } value)

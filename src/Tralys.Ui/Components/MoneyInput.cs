@@ -55,19 +55,21 @@ public readonly record struct MoneyInputProps
 /// opens a <see cref="NumberPad"/> with K, M and B beside it while it holds the focus.</summary>
 public sealed class MoneyInput : Component<MoneyInputProps>
 {
-    protected override void Render(Ui ui, in MoneyInputProps p)
+    protected override void Render(Ui ui, in MoneyInputProps p) =>
+        ui.NumberField<MoneyInputModel, long, MoneyInputProps>(p);
+}
+
+[FramePath]
+internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
+{
+    internal override InputProps Field
     {
-        var model = ui.Model<MoneyInputModel>();
-        var own = ui.Ref();
-        model.Bind(ui.Self(p), p.NodeRef.IsNone ? own : p.NodeRef, ui.Ref(), ui.State(0));
-        var focused = ui.IsFocusWithin;
-        ui.Effect(model, focused, static (m, focused, _) => m.FocusMoved(focused));
-        var pad = ui.Density == Density.Touch && !p.ReadOnly;
-        ui.NumberField(
-            model: model,
-            input: new InputProps
+        get
+        {
+            ref readonly var p = ref Props;
+            return new InputProps
             {
-                Text = model.Draft,
+                Text = Draft,
                 Placeholder = p.Placeholder,
                 ReadOnly = p.ReadOnly,
                 Invalid = p.Invalid,
@@ -77,18 +79,18 @@ public sealed class MoneyInput : Component<MoneyInputProps>
                 TextAlign = p.TextAlign,
                 AutoFocus = p.AutoFocus,
                 Next = p.Next,
-            },
-            width: p.Width,
-            pad: pad
-        );
-        if (pad && focused)
-            ui.NumberFieldPad(model: model, scales: true);
+            };
+        }
     }
-}
 
-[FramePath]
-internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
-{
+    internal override Length Width => Props.Width;
+
+    internal override bool Padded => !Props.ReadOnly;
+
+    internal override bool Scales => true;
+
+    protected override NodeRef NodeRef => Props.NodeRef;
+
     protected override bool ReadOnly => Props.ReadOnly;
 
     protected override long Value => Props.Value;

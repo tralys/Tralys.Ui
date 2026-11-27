@@ -210,4 +210,46 @@ public sealed class SelectAllocationTests
         await Assert.That(ping).Contains(Server.PingOf(servers[4]).ToString());
         await Assert.That(picked.Value).StartsWith("Europe");
     }
+
+    [Test]
+    public async Task A_closed_select_and_collection_picker_whose_selected_item_comes_and_goes_every_frame_allocate_nothing()
+    {
+        var shelf = new Shelf(10);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
+                {
+                    ui.Select(
+                        items: shelf,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
+                        value: "3",
+                        width: 200
+                    );
+                    ui.CollectionPicker(
+                        items: shelf,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
+                        value: "3",
+                        width: 200
+                    );
+                }
+            },
+            context: TestIcons.Use
+        );
+
+        var bytes = driver.WorstFrameBytes(
+            (shelf, new Counter()),
+            static (d, s) =>
+            {
+                s.shelf.Filter(++s.Item2.Value % 2 == 0 ? null : WithoutThree);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    static readonly Func<string, bool> WithoutThree = static item => item != "3";
 }

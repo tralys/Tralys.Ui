@@ -62,7 +62,7 @@ public sealed class Thumb : Component<ThumbProps>
 internal sealed class ThumbDrag : UiModel<ThumbDrag.Values>
 {
     internal Handler<PointerEvent> Down =>
-        Handler<PointerEvent>.Of(this, static (d, ref e) => d.Pressed(ref e));
+        Handler<PointerEvent>.Of(this, static (d, ref e) => d.Press(ref e));
 
     internal Handler<PointerEvent> Move =>
         Handler<PointerEvent>.Of(this, static (d, ref e) => d.Moving(ref e));
@@ -80,21 +80,25 @@ internal sealed class ThumbDrag : UiModel<ThumbDrag.Values>
             }
         );
 
-    internal bool Dragging => Data.Dragging;
-
-    internal void Bind(Callback started, Callback<Vector2> moved, Callback<bool> ended)
+    internal void Bind(
+        Callback started,
+        Callback<Vector2> moved,
+        Callback<bool> ended,
+        NodeRef focus = default
+    )
     {
         ref var d = ref Data;
         d.Started = started;
         d.Moved = moved;
         d.Ended = ended;
+        d.Focus = focus;
     }
 
-    void Pressed(ref PointerEvent e)
+    internal bool Press(ref PointerEvent e)
     {
         ref var d = ref Data;
         if (d.Dragging || (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left))
-            return;
+            return false;
         e.Capture();
         e.PreventDefault();
         e.StopPropagation();
@@ -102,7 +106,10 @@ internal sealed class ThumbDrag : UiModel<ThumbDrag.Values>
         d.Origin = e.Position;
         d.Last = e.ViewPosition;
         d.Dragging = true;
+        if (d.Focus.Node is { View: { } view } focus)
+            view.Focus(focus, FocusCause.Pointer, visible: false);
         d.Started.Invoke();
+        return true;
     }
 
     void Moving(ref PointerEvent e)
@@ -141,6 +148,7 @@ internal sealed class ThumbDrag : UiModel<ThumbDrag.Values>
         public Callback Started;
         public Callback<Vector2> Moved;
         public Callback<bool> Ended;
+        public NodeRef Focus;
         public Pointer Pointer;
         public Vector2 Origin;
         public Vector2 Last;

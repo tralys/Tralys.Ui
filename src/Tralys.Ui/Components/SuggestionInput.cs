@@ -1,6 +1,5 @@
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Components;
@@ -311,13 +310,7 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
                 );
             using (
                 ui.Box(
-                    align: Align.Center,
-                    padding: m.Padding,
-                    radius: t.Radius(RadiusToken.Md),
-                    background: ui.IsPressed ? t.Color(ColorToken.StatePressed)
-                        : p.Lit ? t.Color(ColorToken.StateHover)
-                        : default(Paint),
-                    cursor: Cursors.Hand,
+                    direction: Direction.Column,
                     focusable: false,
                     onClick: Callback.Of(self, static h => Accept(h)),
                     onPointerDown: ButtonParts.KeepPress,
@@ -331,6 +324,7 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
                     )
                 )
             )
+            using (ui.ListBoxRow(size: ComponentSize.Sm, lit: p.Lit))
             {
                 if (!p.Item.IsEmpty && p.Slot is { } shown)
                 {
@@ -340,7 +334,6 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
                 }
                 ui.Text(
                     p.Text,
-                    fontWeight: t.Weight(WeightToken.Interface),
                     trimming: TextTrimming.CharacterEllipsis,
                     grow: 1f,
                     shrink: 1f,

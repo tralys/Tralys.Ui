@@ -451,7 +451,14 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
         );
         var m = t.Metrics(p.Size ?? ComponentSize.Sm);
         var across = scrollsSideways ? Length.Auto : Length.Full;
-        using (ui.Box(direction: Direction.Column, width: p.Width, height: p.Height))
+        using (
+            ui.Box(
+                direction: Direction.Column,
+                width: p.Width,
+                height: p.Height,
+                onKeyDown: ListEnds.UpDown
+            )
+        )
         {
             using (
                 ui.Box(

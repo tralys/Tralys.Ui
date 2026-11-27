@@ -131,8 +131,6 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
     const float CommandStep = 1.25f;
     const float StickSpeed = 600f;
     const float StickDeadZone = 0.25f;
-    const float CoastFrom = 40f;
-    static readonly TimeSpan StillAfter = TimeSpan.FromSeconds(0.1);
 
     internal Handler<PointerEvent> Down =>
         Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
@@ -251,22 +249,15 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
         d.Taking = false;
         if (mouse)
             return;
-        if (d.Armed && e.Pointer != d.Pointer)
-        {
-            if (!d.Pinching && Joins())
-                BeginPinch(ref e);
-            else if (!d.Panning)
-                Arm(ref e);
-            return;
-        }
-        Arm(ref e);
+        if (d.Armed && e.Pointer != d.Pointer && !d.Pinching && Joins())
+            BeginPinch(ref e);
+        else
+            Arm(ref e);
     }
 
     bool Joins()
     {
         ref var d = ref Data;
-        if (d.Panning)
-            return true;
         if (d.Root.Node is not { } root || View is not { } view)
             return false;
         d.Handing = true;
@@ -282,12 +273,8 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
         ref var d = ref Data;
         d.Pointer = e.Pointer;
         d.Armed = true;
-        d.Panning = false;
         d.Pinching = false;
-        d.Start = d.At = e.ViewPosition;
-        d.Sampled = e.ViewPosition;
-        d.SampledAt = e.Time;
-        d.Velocity = default;
+        d.At = e.ViewPosition;
     }
 
     void Take(ref PointerEvent e)
@@ -325,30 +312,11 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
         if (e.Pointer != d.Pointer)
             return;
         d.At = e.ViewPosition;
-        if (d.Pinching)
-        {
-            Take(ref e);
-            e.StopPropagation();
-            Pinch();
+        if (!d.Pinching)
             return;
-        }
-        if (!d.Panning)
-            return;
+        Take(ref e);
         e.StopPropagation();
-        Sample(e.ViewPosition, e.Time);
-        var to = d.Origin - (d.At - d.Start);
-        Handle.ScrollTo(to.X, to.Y);
-    }
-
-    void Sample(Vector2 at, TimeSpan time)
-    {
-        ref var d = ref Data;
-        var seconds = (float)(time - d.SampledAt).TotalSeconds;
-        if (!(seconds > 0f))
-            return;
-        d.Velocity = (at - d.Sampled) / seconds;
-        d.Sampled = at;
-        d.SampledAt = time;
+        Pinch();
     }
 
     void Pinch()
@@ -373,28 +341,16 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
                 d.At = d.SecondAt;
             }
             d.Pinching = false;
-            d.Panning = true;
-            d.Start = d.At;
-            d.Origin = Handle.Offset;
-            d.Sampled = d.At;
-            d.SampledAt = e.Time;
-            d.Velocity = default;
+            if (d.Root.Node is { } root && View is { } view)
+            {
+                d.Handing = true;
+                view.PanOn(d.Pointer, root, e.Time);
+                d.Handing = false;
+            }
             return;
         }
-        if (e.Pointer != d.Pointer)
-            return;
-        var panned = d.Panning;
-        d.Armed = d.Panning = false;
-        if (!panned)
-            return;
-        e.PreventDefault();
-        if (
-            e.Time - d.SampledAt <= StillAfter
-            && d.Velocity.LengthSquared() >= CoastFrom * CoastFrom
-            && View is { } view
-            && Handle.Cell is { } cell
-        )
-            view.Coast(cell, -d.Velocity);
+        if (e.Pointer == d.Pointer)
+            d.Armed = false;
     }
 
     void Lost(Pointer pointer)
@@ -413,7 +369,7 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
             return;
         }
         if (d.Armed && pointer == d.Pointer)
-            d.Armed = d.Panning = d.Pinching = false;
+            d.Armed = d.Pinching = false;
     }
 
     void Turned(ref WheelEvent e)
@@ -518,13 +474,7 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
         public Vector2 AnchorAt;
         public Pointer Pointer;
         public bool Armed;
-        public bool Panning;
-        public Vector2 Start;
         public Vector2 At;
-        public Vector2 Origin;
-        public Vector2 Sampled;
-        public TimeSpan SampledAt;
-        public Vector2 Velocity;
         public bool Pinching;
         public Pointer Second;
         public Vector2 SecondAt;

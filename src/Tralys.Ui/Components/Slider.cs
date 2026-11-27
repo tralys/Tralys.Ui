@@ -107,7 +107,10 @@ public sealed class Slider : Component<SliderProps>
         d.Vertical = vertical;
         d.Inverted = p.Inverted;
         var drag = ui.Model<ThumbDrag>();
-        drag.Bind(model.DragStarted, model.Dragged, model.DragEnded);
+        drag.Bind(model.DragStarted, model.Dragged, model.DragEnded, focus: d.Root);
+        var track = ui.Model<ThumbDrag>();
+        track.Bind(default, model.TrackDragged, model.TrackEnded, focus: d.Root);
+        d.TrackDrag = track;
 
         var disabled = ui.IsDisabled;
         var fill = t.Color(disabled ? ColorToken.BorderDisabled : ColorToken.BgSelected);
@@ -139,9 +142,9 @@ public sealed class Slider : Component<SliderProps>
                 ui.Box(
                     grow: 1f,
                     onPointerDown: model.TrackDown,
-                    onPointerMove: model.TrackMove,
-                    onPointerUp: model.TrackUp,
-                    onPointerCancel: model.TrackCancel,
+                    onPointerMove: track.Move,
+                    onPointerUp: track.Up,
+                    onPointerCancel: track.Cancel,
                     nodeRef: d.Track
                 )
             )
@@ -354,36 +357,14 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
     internal Handler<PointerEvent> TrackDown =>
         Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
-    internal Handler<PointerEvent> TrackMove =>
-        Handler<PointerEvent>.Of(
-            this,
-            static (m, ref e) =>
-            {
-                ref var d = ref m.Data;
-                if (e.Pointer != d.Pointer)
-                    return;
-                if (d.Sliding)
-                    m.SlideTo(e.ViewPosition);
-                else if (d.Repeat.Held)
-                    d.At = e.ViewPosition;
-            }
-        );
+    internal Callback<Vector2> TrackDragged =>
+        Callback<Vector2>.Of(this, static (m, moved) => m.TrackMoved(moved));
 
-    internal Handler<PointerEvent> TrackUp =>
-        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e, cancelled: false));
-
-    internal Handler<PointerEvent> TrackCancel =>
-        Handler<PointerEvent>.Of(this, static (m, ref e) => m.Released(ref e, cancelled: true));
+    internal Callback<bool> TrackEnded =>
+        Callback<bool>.Of(this, static (m, cancelled) => m.Released(cancelled));
 
     internal Callback DragStarted =>
-        Callback.Of(
-            this,
-            static m =>
-            {
-                m.Data.Root.Focus();
-                m.Data.Host.Props.OnDragStart.Invoke();
-            }
-        );
+        Callback.Of(this, static m => m.Data.Host.Props.OnDragStart.Invoke());
 
     internal Callback<Vector2> Dragged =>
         Callback<Vector2>.Of(this, static (m, moved) => m.DraggedBy(moved));
@@ -518,23 +499,29 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
 
     void Pressed(ref PointerEvent e)
     {
-        if (e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
-            return;
-        e.Capture();
         ref var d = ref Data;
-        d.Pointer = e.Pointer;
+        if (d.TrackDrag is not { } track || !track.Press(ref e))
+            return;
+        d.Pressed = d.At = e.Position;
         if (Props.MoveToPress)
         {
             d.Sliding = true;
             Props.OnDragStart.Invoke();
-            SlideTo(e.ViewPosition);
+            SlideTo(d.At);
             return;
         }
-        d.At = e.ViewPosition;
         d.Increase = ShareAt(d.At) > ShownShare;
         Page();
         if (d.Host.View is { } view)
             d.Repeat.Start(view.Context, Delay, Tick);
+    }
+
+    void TrackMoved(Vector2 moved)
+    {
+        ref var d = ref Data;
+        d.At = d.Pressed + moved;
+        if (d.Sliding)
+            SlideTo(d.At);
     }
 
     void SlideTo(Vector2 point)
@@ -544,15 +531,11 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
         Report(Math.Clamp(Snap(to), d.Min, d.Max));
     }
 
-    void Released(ref PointerEvent e, bool cancelled)
+    void Released(bool cancelled)
     {
         ref var d = ref Data;
-        if (e.Pointer != d.Pointer)
-            return;
         d.Repeat.Stop();
         if (!d.Sliding)
-            return;
-        if (!cancelled && e.Pointer.Kind == PointerKind.Mouse && e.Button != MouseButton.Left)
             return;
         d.Sliding = false;
         Props.OnDragEnd.Invoke(cancelled);
@@ -570,19 +553,18 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
     float ShareAt(Vector2 point)
     {
         ref readonly var d = ref Data;
-        var bounds = d.Track.Node?.ViewBounds ?? default;
-        var length = d.Vertical ? bounds.Height : bounds.Width;
+        var length = Length;
         if (!(length > 0f))
             return 0f;
-        var fromStart = d.Vertical ? (point.Y - bounds.Y) / length : (point.X - bounds.X) / length;
+        var fromStart = (d.Vertical ? point.Y : point.X) / length;
         return d.Vertical != d.Inverted ? 1f - fromStart : fromStart;
     }
 
     bool PastThumb()
     {
         ref readonly var d = ref Data;
-        var bounds = d.Track.Node?.ViewBounds ?? default;
-        if (!bounds.Contains(d.At))
+        var size = d.Track.Node?.ViewBounds.Size ?? default;
+        if (!new Rect(0f, 0f, size.Width, size.Height).Contains(d.At))
             return false;
         var beyond = (ShareAt(d.At) - ShownShare) * Length;
         return d.Increase ? beyond > Reach : beyond < -Reach;
@@ -617,7 +599,8 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
         public float Max;
         public bool Vertical;
         public bool Inverted;
-        public Pointer Pointer;
+        public ThumbDrag? TrackDrag;
+        public Vector2 Pressed;
         public Vector2 At;
         public bool Sliding;
         public bool Increase;

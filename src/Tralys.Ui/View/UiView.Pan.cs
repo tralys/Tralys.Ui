@@ -123,6 +123,28 @@ public sealed partial class UiView
 
     internal void EndPans() => _pans.Clear();
 
+    internal void PanOn(Pointer pointer, Node container, TimeSpan time)
+    {
+        if (FindState(pointer) is not { InContact: true } state || !TakesInput(container))
+            return;
+        DropPan(pointer);
+        var at = state.Position;
+        _pans.Add(
+            new PanRecord
+            {
+                Pointer = pointer,
+                Origin = new Held<Node>(container),
+                Claimed = new Held<Node>(container),
+                Axes = Axes(container.ScrollProps.Panning),
+                Start = at,
+                Last = at,
+                Sampled = at,
+                SampledAt = time,
+            }
+        );
+        Claim(state, container);
+    }
+
     internal bool Pans(Pointer pointer, Node container)
     {
         var at = PanOf(pointer);

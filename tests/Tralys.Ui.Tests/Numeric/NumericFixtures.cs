@@ -93,6 +93,7 @@ internal sealed class SliderOwner
     public float? TickFrequency;
     public TickPlacement Ticks;
     public bool Snap;
+    public bool MoveToPress;
     public bool Inverted;
     public bool Vertical;
     public bool Disabled;
@@ -119,6 +120,7 @@ internal sealed class SliderOwner
                         max: Max,
                         step: Step,
                         pageStep: PageStep,
+                        moveToPress: MoveToPress,
                         tickFrequency: TickFrequency,
                         ticks: Ticks,
                         snapToTicks: Snap,

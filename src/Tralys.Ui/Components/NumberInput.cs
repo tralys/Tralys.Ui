@@ -94,23 +94,23 @@ public sealed class NumberInput : Component<NumberInputProps>
 {
     protected override void Render(Ui ui, in NumberInputProps p)
     {
-        var model = ui.Model<NumberInputModel>();
-        var own = ui.Ref();
-        model.Bind(ui.Self(p), p.NodeRef.IsNone ? own : p.NodeRef, ui.Ref(), ui.State(0));
-        var focused = ui.IsFocusWithin;
-        ui.Effect(model, focused, static (m, focused, _) => m.FocusMoved(focused));
-        var pad =
-            ui.Density == Density.Touch
-            && !p.ReadOnly
-            && p.Mode == NumberMode.Integer
-            && p.Min >= 0.0;
         var max = p.Max ?? double.PositiveInfinity;
         ui.Provide(NumberFieldParts.Steppers, new NumberSteppers(p.Value > p.Min, p.Value < max));
-        ui.NumberField(
-            model: model,
-            input: new InputProps
+        ui.NumberField<NumberInputModel, double, NumberInputProps>(p);
+    }
+}
+
+[FramePath]
+internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputProps>
+{
+    internal override InputProps Field
+    {
+        get
+        {
+            ref readonly var p = ref Props;
+            return new InputProps
             {
-                Text = model.Draft,
+                Text = Draft,
                 Placeholder = p.Placeholder,
                 MaxLength = p.MaxLength,
                 CountWithin = p.CountWithin,
@@ -120,22 +120,21 @@ public sealed class NumberInput : Component<NumberInputProps>
                 Size = p.Size,
                 Height = p.Height,
                 TextAlign = p.TextAlign,
-                Leading = p.Steppers ? model.Down : default,
-                Trailing = p.Steppers ? model.Up : default,
+                Leading = p.Steppers ? Down : default,
+                Trailing = p.Steppers ? Up : default,
                 AutoFocus = p.AutoFocus,
                 Next = p.Next,
-            },
-            width: p.Width,
-            pad: pad
-        );
-        if (pad && focused)
-            ui.NumberFieldPad(model: model, scales: false);
+            };
+        }
     }
-}
 
-[FramePath]
-internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputProps>
-{
+    internal override Length Width => Props.Width;
+
+    internal override bool Padded =>
+        !Props.ReadOnly && Props.Mode == NumberMode.Integer && Props.Min >= 0.0;
+
+    protected override NodeRef NodeRef => Props.NodeRef;
+
     internal Slot Down =>
         Slot.Of(
             this,

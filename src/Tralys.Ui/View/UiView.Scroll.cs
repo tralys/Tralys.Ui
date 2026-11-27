@@ -316,7 +316,7 @@ public sealed partial class UiView
         AddMotion(cell);
     }
 
-    internal void Coast(ScrollCell cell, Vector2 velocity)
+    void Coast(ScrollCell cell, Vector2 velocity)
     {
         cell.Motion = ScrollMotion.Coast;
         cell.CoastVelocity = velocity;
@@ -469,7 +469,7 @@ public sealed partial class UiView
         if ((target._states & InputStates.Disabled) != 0)
             return PressDismissesAny(position, null) || !IsViewRoot(target);
 
-        var e = new WheelEvent(notches, m, position);
+        var e = new WheelEvent(notches, m, position, target);
         for (var node = target; node is not null && !e.Stopped; node = node._parent)
         {
             if (node.Interaction?.Props.OnWheel is { IsEmpty: false } handler)
@@ -490,15 +490,33 @@ public sealed partial class UiView
 
     internal bool WheelScroll(Node target, Vector2 notches)
     {
+        if (WheelPick(target, notches, out var to) is not { Scroller: { } cell } node)
+            return false;
+        cell.ToEnd = false;
+        MoveTo(cell, to, Context.SmoothScrolling);
+        Scrolled(node, cell);
+        return true;
+    }
+
+    internal bool WheelScrollsWithin(Node scroller, in WheelEvent e) =>
+        !e.Prevented
+        && e.Target is { } target
+        && WheelPick(target, e.Notches, out _) is { } picked
+        && scroller.IsAncestorOrSelfOf(picked);
+
+    Node? WheelPick(Node target, Vector2 notches, out Vector2 to)
+    {
         var delta = new Vector2(notches.X * NotchLength, -notches.Y * NotchLength);
         var x = MathF.Abs(delta.X);
         var y = MathF.Abs(delta.Y);
-        return x > y && WheelScroll(target, delta, leadX: true, leadY: false)
-            || y > x && WheelScroll(target, delta, leadX: false, leadY: true)
-            || WheelScroll(target, delta, leadX: true, leadY: true);
+        if (x > y && WheelPick(target, delta, leadX: true, leadY: false, out to) is { } across)
+            return across;
+        if (y > x && WheelPick(target, delta, leadX: false, leadY: true, out to) is { } down)
+            return down;
+        return WheelPick(target, delta, leadX: true, leadY: true, out to);
     }
 
-    bool WheelScroll(Node target, Vector2 delta, bool leadX, bool leadY)
+    Node? WheelPick(Node target, Vector2 delta, bool leadX, bool leadY, out Vector2 to)
     {
         for (var node = target; node is not null; node = node._parent)
         {
@@ -510,34 +528,22 @@ public sealed partial class UiView
                 var alongY = CanMove(node.ScrollsY, delta.Y, from.Y, max.Y);
                 if (leadX && alongX || leadY && alongY)
                 {
-                    var to = Clamp(
+                    to = Clamp(
                         from + new Vector2(alongX ? delta.X : 0f, alongY ? delta.Y : 0f),
                         max
                     );
-                    cell.ToEnd = false;
-                    MoveTo(cell, to, Context.SmoothScrolling);
-                    Scrolled(node, cell);
-                    return true;
+                    return node;
                 }
             }
             if (node.Kind == NodeKind.Layer)
                 break;
         }
-        return false;
+        to = default;
+        return null;
     }
 
     static bool CanMove(bool scrolls, float delta, float from, float max) =>
         scrolls && delta != 0f && (delta > 0f ? from < max : from > 0f);
-
-    internal bool CanWheelScroll(Node scroller, Vector2 notches)
-    {
-        if (scroller.Scroller is not { } cell)
-            return false;
-        var max = MaxOffset(scroller, cell);
-        var from = cell.Motion == ScrollMotion.Glide ? cell.GlideTo : cell.Current;
-        return CanMove(scroller.ScrollsX, notches.X, from.X, max.X)
-            || CanMove(scroller.ScrollsY, -notches.Y, from.Y, max.Y);
-    }
 
     void Scrolled(Node node, ScrollCell cell)
     {

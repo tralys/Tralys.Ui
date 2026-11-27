@@ -88,9 +88,11 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
         d.Host = ui.Self(p);
         d.Open = disclosure;
         d.OwnLayout = ui.State(p.DefaultLayout ?? ListLayout.Grid);
+        d.Changes = ui.State(0);
         d.Scroll = ui.ScrollHandle();
         d.List = ui.Ref();
         d.Search = ui.Ref();
+        d.Items.Switch(items, model);
         model.Shown.Bind(items, itemText);
         var size = p.Size ?? ComponentSize.Md;
         ui.Effect(model, disabled, CollectionPickerModel<TItem>.ShutWhenDisabled);
@@ -257,7 +259,9 @@ internal sealed partial class CollectionPickerEntry<TItem>
 }
 
 [FramePath]
-internal sealed class CollectionPickerModel<TItem> : UiModel<CollectionPickerModel<TItem>.Values>
+internal sealed class CollectionPickerModel<TItem>
+    : UiModel<CollectionPickerModel<TItem>.Values>,
+        IItemsSourceListener
 {
     internal readonly TextMatches<TItem> Shown = new();
     internal readonly ObservableText Query = new();
@@ -373,13 +377,22 @@ internal sealed class CollectionPickerModel<TItem> : UiModel<CollectionPickerMod
         Data.Open?.Set(open);
     }
 
-    protected override void Reset() => Shown.Release();
+    public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
+        Data.Changes.Value = Data.Changes.Peek + 1;
+
+    protected override void Reset()
+    {
+        Data.Items.Switch(null, this);
+        Shown.Release();
+    }
 
     internal struct Values
     {
         public Host<CollectionPickerProps<TItem>> Host;
         public Disclosure? Open;
         public State<ListLayout> OwnLayout;
+        public State<int> Changes;
+        public ItemsSubscription Items;
         public ScrollHandle Scroll;
         public NodeRef List;
         public NodeRef Search;

@@ -670,6 +670,21 @@ public sealed class SelectTests
         await Assert.That(picked.Opens).IsEquivalentTo([true, false], CollectionOrdering.Matching);
     }
 
+    [Test]
+    public async Task A_closed_box_shows_its_value_leaving_items_that_only_tell_their_listeners()
+    {
+        var shelf = new Shelf(10);
+        var picked = new Picked { Value = "3" };
+        using var driver = Render(picked, shelf);
+        var shown = driver.Shows("3");
+
+        shelf.Filter(static item => item != "3");
+        driver.Settle();
+
+        await Assert.That(shown).IsTrue();
+        await Assert.That(driver.Shows("3")).IsFalse();
+    }
+
     static Node ButtonIn(UiDriver driver, string row)
     {
         var item = Item(driver, row);

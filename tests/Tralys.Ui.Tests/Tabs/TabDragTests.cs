@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -46,6 +47,85 @@ public sealed class TabDragTests
 
         await Assert.That(board.Log.ToString()).IsEqualTo("move One b 1 end One");
         await Assert.That(board.Order).IsEqualTo("Two | Three,One,Four");
+    }
+
+    [Test]
+    public async Task A_tab_its_strips_layout_leaves_out_takes_no_gap_and_marks_no_seam()
+    {
+        var board = new TabBoard();
+        var a = board.Add("a", "One", "Two");
+        var b = board.Add("b", "Three", "Four");
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            {
+                TabStrip.Render(ui, a, board.Group, reorderable: true);
+                using (
+                    ui.Tabs(
+                        width: 320,
+                        dragGroup: board.Group,
+                        groupKey: b.Key,
+                        onTabMove: b.Move,
+                        id: b.Key
+                    )
+                )
+                using (ui.TabsList())
+                using (ui.Layout(algorithm: LeavesOutLast.Instance, state: 0))
+                    foreach (var tab in b.Tabs)
+                        ui.TabsTab(value: tab, text: tab, width: 80, key: tab, id: tab);
+            }
+        });
+
+        var left = driver.Get("Four").IsLayoutHidden;
+        var press = driver.Hold(driver.Get("One"));
+        press.MoveBy(new Vector2(140, 88) - press.Position);
+        var seams = TabBoard.Seams(driver);
+        press.Release();
+
+        await Assert.That(left).IsTrue();
+        await Assert.That(seams).IsEqualTo("b 80,0 80,32");
+        await Assert.That(board.Order).IsEqualTo("Two | Three,One,Four");
+    }
+
+    sealed class LeavesOutLast : LayoutAlgorithm<int>
+    {
+        public static readonly LeavesOutLast Instance = new();
+
+        public override Size Measure(
+            ref LayoutContext cx,
+            int state,
+            AvailableSpace width,
+            AvailableSpace height
+        )
+        {
+            var size = default(Size);
+            for (var i = 0; i < cx.ChildCount - 1; i++)
+            {
+                var child = cx.MeasureChild(
+                    i,
+                    AvailableSpace.MaxContent,
+                    AvailableSpace.MaxContent
+                );
+                size = new Size(size.Width + child.Width, MathF.Max(size.Height, child.Height));
+            }
+            return size;
+        }
+
+        public override void Arrange(ref LayoutContext cx, int state, Size size)
+        {
+            var x = 0f;
+            for (var i = 0; i < cx.ChildCount - 1; i++)
+            {
+                var child = cx.MeasureChild(
+                    i,
+                    AvailableSpace.MaxContent,
+                    AvailableSpace.MaxContent
+                );
+                cx.PlaceChild(i, new Rect(x, 0f, child.Width, child.Height));
+                x += child.Width;
+            }
+            cx.HideChild(cx.ChildCount - 1);
+        }
     }
 
     [Test]

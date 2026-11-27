@@ -216,6 +216,52 @@ public sealed class ScrollAreaTests
     }
 
     [Test]
+    public async Task A_turn_the_view_scrolls_past_the_area_reaches_what_holds_it_and_one_it_scrolls_there_stops_at_it()
+    {
+        var turns = new List<Vector2>();
+        var page = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var scroll = page.Value = ui.ScrollHandle();
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        onWheel: Handler<WheelEvent>.Of(
+                            turns,
+                            static (t, ref e) => t.Add(e.Notches)
+                        )
+                    )
+                )
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        width: 200,
+                        height: 100,
+                        overflow: Overflow.ScrollY,
+                        scroll: scroll
+                    )
+                )
+                {
+                    using (ui.Box(width: 200, height: 60)) { }
+                    using (ui.ScrollArea(vertical: ScrollbarVisibility.Disabled, width: 200))
+                    using (ui.Box(width: 600, height: 20, id: "wide")) { }
+                    using (ui.Box(width: 200, height: 400)) { }
+                }
+            },
+            new Size(300, 200),
+            context: c => c.SmoothScrolling = false
+        );
+
+        driver.Wheel(driver.Get("wide"), new Vector2(0.25f, -1f));
+        var down = (turns.Count, page.Value.Offset.Y > 0f);
+        driver.Wheel(driver.Get("wide"), new Vector2(1f, -0.25f));
+
+        await Assert.That(down).IsEqualTo((1, true));
+        await Assert.That(turns.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Each_panning_mode_takes_only_the_axes_and_moves_it_allows()
     {
         var handles = new ScrollHandle[4];

@@ -341,7 +341,7 @@ internal sealed class TabsModel : UiModel<TabsModel.Values>
             return false;
         for (var at = node; at is not null && !ReferenceEquals(at, Root.Node); at = at.Parent)
         {
-            if (at.Placement.Collapsed)
+            if (at.Placement.Collapsed || at.IsLayoutHidden)
                 return false;
         }
         bounds = node.ViewBounds;

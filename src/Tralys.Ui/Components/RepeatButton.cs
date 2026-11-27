@@ -217,8 +217,6 @@ internal struct HoldRepeat
     TimeSpan _due;
     bool _held;
 
-    public readonly bool Held => _held;
-
     public void Start(UiContext context, TimeSpan delay, in Callback tick)
     {
         _held = true;
