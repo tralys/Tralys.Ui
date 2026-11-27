@@ -394,7 +394,11 @@ internal sealed class SuggestionInputModel : UiModel<SuggestionInputModel.Values
                 UserCode.Count();
                 source.Suggest(query, Rows);
             }
-            catch (Exception fault) when (UserCode.Claim(fault)) { }
+            catch (Exception fault)
+            {
+                if (!UserCode.Claim(fault))
+                    throw;
+            }
         }
         else if (Props.Rows is null)
             Dismiss();

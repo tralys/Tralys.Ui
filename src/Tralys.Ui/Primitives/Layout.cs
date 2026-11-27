@@ -227,7 +227,11 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
             UserCode.CountRetried();
             _algorithm.Arrange(ref cx, _state.Value, size);
         }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
+        catch (Exception fault)
+        {
+            if (!UserCode.Claim(fault))
+                throw;
+        }
     }
 
     static InvalidOperationException Unwritten() =>

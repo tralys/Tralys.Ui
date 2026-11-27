@@ -10,9 +10,10 @@ internal interface IFaultSink
     void Fault(Exception fault);
 }
 
-/// <summary>The one way framework code calls code it doesn't own. A call runs inside a <c>try</c> whose filter is
-/// <see cref="Claim"/>, so a throw goes to the thread's fault sink and the framework carries on; with no sink, as
-/// outside any update, it goes to the caller.</summary>
+/// <summary>The one way framework code calls code it doesn't own. A call runs inside a <c>try</c> whose <c>catch</c>
+/// hands the fault to <see cref="Claim"/>, so a throw goes to the thread's fault sink and the framework carries on;
+/// with no sink, as outside any update, it goes to the caller. The claim runs in the catch body, never an exception
+/// filter, so the sink sees user code only after its <c>finally</c> blocks ran.</summary>
 [FramePath]
 internal static class UserCode
 {
@@ -92,7 +93,11 @@ internal static class UserCode
             Count();
             fn(state);
         }
-        catch (Exception fault) when (Claim(fault)) { }
+        catch (Exception fault)
+        {
+            if (!Claim(fault))
+                throw;
+        }
     }
 
     public static void Run<TState, TArg>(TState state, TArg arg, Action<TState, TArg> fn)
@@ -103,7 +108,11 @@ internal static class UserCode
             Count();
             fn(state, arg);
         }
-        catch (Exception fault) when (Claim(fault)) { }
+        catch (Exception fault)
+        {
+            if (!Claim(fault))
+                throw;
+        }
     }
 
     public static TResult Run<TState, TResult>(
@@ -117,8 +126,10 @@ internal static class UserCode
             Count();
             return fn(state);
         }
-        catch (Exception fault) when (Claim(fault))
+        catch (Exception fault)
         {
+            if (!Claim(fault))
+                throw;
             return fallback;
         }
     }
@@ -131,8 +142,10 @@ internal static class UserCode
             fn(state);
             return true;
         }
-        catch (Exception fault) when (Claim(fault))
+        catch (Exception fault)
         {
+            if (!Claim(fault))
+                throw;
             return false;
         }
     }
@@ -146,8 +159,10 @@ internal static class UserCode
             fn(state, arg);
             return true;
         }
-        catch (Exception fault) when (Claim(fault))
+        catch (Exception fault)
         {
+            if (!Claim(fault))
+                throw;
             return false;
         }
     }
@@ -166,10 +181,10 @@ internal static class UserCode
             Count();
             tell(handler, sender, args);
         }
-        catch (Exception fault) when (Claim(fault)) { }
         catch (Exception fault)
         {
-            held.Hold(fault);
+            if (!Claim(fault))
+                held.Hold(fault);
         }
     }
 

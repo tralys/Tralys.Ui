@@ -333,7 +333,11 @@ public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
             UserCode.Count();
             Invokers<Invoker>.At(_core.Invoker).Invoke(fn, _core.A, _b, _core.Value, ref e);
         }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
+        catch (Exception fault)
+        {
+            if (!UserCode.Claim(fault))
+                throw;
+        }
     }
 
     public bool Equals(Handler<TEvent> other) =>

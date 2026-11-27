@@ -78,6 +78,35 @@ public sealed class UserCodeFaultTests
         await Assert.That(kept.Disposed).IsTrue();
     }
 
+    [Test]
+    public async Task On_fault_sees_user_code_after_its_finally_blocks_ran()
+    {
+        var busy = new Gate();
+        var seen = new List<bool>();
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Effect(
+                    busy,
+                    0,
+                    static (b, _, _) =>
+                    {
+                        b.Fails = true;
+                        try
+                        {
+                            throw new InvalidOperationException();
+                        }
+                        finally
+                        {
+                            b.Fails = false;
+                        }
+                    }
+                ),
+            onFault: _ => seen.Add(busy.Fails)
+        );
+
+        await Assert.That(seen).IsEquivalentTo([false]);
+    }
+
     sealed class Gate
     {
         public bool Fails;

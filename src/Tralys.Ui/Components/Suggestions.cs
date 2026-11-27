@@ -435,7 +435,11 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
                 UserCode.Count();
                 local(query, rows);
             }
-            catch (Exception fault) when (UserCode.Claim(fault)) { }
+            catch (Exception fault)
+            {
+                if (!UserCode.Claim(fault))
+                    throw;
+            }
         }
         _serverStart = rows.Count;
     }
