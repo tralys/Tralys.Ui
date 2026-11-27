@@ -211,8 +211,8 @@ public struct Dependencies
         }
         _count = 0;
         ClearNext();
-        Return(ref _entries);
-        Return(ref _next);
+        SharedArrays<Entry>.Release(ref _entries);
+        SharedArrays<Entry>.Release(ref _next);
     }
 
     internal void Begin()
@@ -230,7 +230,7 @@ public struct Dependencies
             return;
         }
 
-        Grow(ref _next, _nextCount + 1, _nextCount);
+        SharedArrays<Entry>.Grow(ref _next, _nextCount + 1, _nextCount);
         _next[_nextCount] = new Entry(source, bit, -1);
         observers.Stamp(self, _epoch, _nextCount);
         _nextCount++;
@@ -282,7 +282,7 @@ public struct Dependencies
             {
                 if (old.Slot >= 0)
                 {
-                    Grow(ref _next, _nextCount + 1, _nextCount);
+                    SharedArrays<Entry>.Grow(ref _next, _nextCount + 1, _nextCount);
                     _next[_nextCount] = old;
                     observers.Update(old.Slot, old.Mask, _nextCount);
                     _nextCount++;
@@ -307,7 +307,7 @@ public struct Dependencies
         _nextCount = 0;
         // The halves trade places each render, so one left smaller would grow again on every other render.
         if (_entries is { Length: var length } && (_next?.Length ?? 0) < length)
-            Grow(ref _next, length, 0);
+            SharedArrays<Entry>.Grow(ref _next, length, 0);
     }
 
     readonly bool Unchanged()
@@ -331,27 +331,6 @@ public struct Dependencies
         if (_next is not null && _nextCount > 0)
             Array.Clear(_next, 0, _nextCount);
         _nextCount = 0;
-    }
-
-    static void Grow([NotNull] ref Entry[]? array, int needed, int count)
-    {
-        if (array is not null && array.Length >= needed)
-            return;
-        var grown = SharedArrays<Entry>.Rent(Math.Max(needed, (array?.Length ?? 0) * 2));
-        if (array is not null)
-        {
-            array.AsSpan(0, count).CopyTo(grown);
-            SharedArrays<Entry>.Return(array);
-        }
-        array = grown;
-    }
-
-    static void Return(ref Entry[]? array)
-    {
-        if (array is null)
-            return;
-        SharedArrays<Entry>.Return(array);
-        array = null;
     }
 
     internal record struct Entry(IObservable Source, ulong Mask, int Slot);
@@ -382,30 +361,36 @@ public struct ObserverSet
     /// posted to it from any other.</summary>
     public readonly void Notify(object source, int property)
     {
-        var bit = Observation.Bit(property);
         var held = default(HeldFault);
+        Notify(source, property, ref held);
+        held.Rethrow();
+    }
+
+    internal readonly void Notify(object source, int property, ref HeldFault held)
+    {
+        var bit = Observation.Bit(property);
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (!TryGet(i, out var link) || (link.Mask & bit) == 0 || link.Observer is null)
+            if (
+                !TryGet(i, out var link)
+                || (link.Mask & bit) == 0
+                || link.Observer is not { } observer
+            )
                 continue;
-            try
-            {
-                UserCode.Count();
-                if (link.Dispatcher is not null && !link.Dispatcher.CheckAccess())
-                    link.Dispatcher.Post(
-                        new Notice(link.Observer, source, property),
-                        Notice.Deliver
-                    );
-                else
-                    link.Observer.OnChanged(source, property);
-            }
-            catch (Exception fault)
-            {
-                if (!UserCode.Claim(fault))
-                    held.Hold(fault);
-            }
+            UserCode.Tell(
+                ref held,
+                observer,
+                source,
+                (Property: property, link.Dispatcher),
+                static (observer, source, at) =>
+                {
+                    if (at.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+                        dispatcher.Post(new Notice(observer, source, at.Property), Notice.Deliver);
+                    else
+                        observer.OnChanged(source, at.Property);
+                }
+            );
         }
-        held.Rethrow();
     }
 
     /// <summary>Unlinks every observer, as a pooled source does before it is used again.</summary>

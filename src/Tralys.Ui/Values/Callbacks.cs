@@ -82,14 +82,14 @@ public readonly struct Callback : IEquatable<Callback>
     /// context's <see cref="UiContext.OnFault"/> while the framework runs it, and to the caller otherwise.</summary>
     public void Invoke()
     {
-        if (_fn is not { } fn)
-            return;
-        try
-        {
-            UserCode.Count();
+        if (_fn is not null)
+            UserCode.Run(this, static callback => callback.InvokeUnguarded());
+    }
+
+    internal void InvokeUnguarded()
+    {
+        if (_fn is { } fn)
             Invokers<Invoker>.At(_invoker).Invoke(fn, _a, _b, _value);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     public bool Equals(Callback other) =>
@@ -259,14 +259,14 @@ public readonly struct Callback<TArg> : IEquatable<Callback<TArg>>
     /// it, and to the caller otherwise.</summary>
     public void Invoke(TArg arg)
     {
-        if (_fn is not { } fn)
-            return;
-        try
-        {
-            UserCode.Count();
+        if (_fn is not null)
+            UserCode.Run(this, arg, static (callback, arg) => callback.InvokeUnguarded(arg));
+    }
+
+    void InvokeUnguarded(TArg arg)
+    {
+        if (_fn is { } fn)
             Invokers<Invoker>.At(_invoker).Invoke(fn, _a, _b, _value, arg);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
     }
 
     public bool Equals(Callback<TArg> other) =>

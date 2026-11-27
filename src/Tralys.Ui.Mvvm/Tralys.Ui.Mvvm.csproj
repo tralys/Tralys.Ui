@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Tralys.Ui.Core/Tralys.Ui.Core.csproj" ExactVersion="true" />
     <ProjectReference
       Include="../Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj"
       OutputItemType="Analyzer"
@@ -22,13 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Tralys.Ui.Engine" />
     <InternalsVisibleTo Include="Tralys.Ui" />
-    <InternalsVisibleTo Include="Tralys.Ui.Docking" />
-    <InternalsVisibleTo Include="Tralys.Ui.DevTools" />
-    <InternalsVisibleTo Include="Tralys.Ui.Testing" />
-    <InternalsVisibleTo Include="Tralys.Ui.Tests" />
-    <InternalsVisibleTo Include="Tralys.Ui.Demo.Tests" />
   </ItemGroup>
 
   <Import Project="../Shared/PackAnalyzers.targets" />

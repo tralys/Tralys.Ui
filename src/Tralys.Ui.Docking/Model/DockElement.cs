@@ -196,7 +196,8 @@ public sealed class DockElement : INotifyPropertyChanged, IObservable
     public DockElement(string title, DockType type = DockType.Tool)
         : this(Guid.NewGuid().ToString("N"), title, type) { }
 
-    private void Raise(PropertyChangedEventArgs args) => Events.Raise(PropertyChanged, this, args);
+    private void Raise(PropertyChangedEventArgs args) =>
+        UserCode.Raise(PropertyChanged, this, args);
 
     internal void RaisePropertyChanged(PropertyChangedEventArgs args) => Raise(args);
 

@@ -1,6 +1,5 @@
 using System.Numerics;
 using Tralys.Ui.Gallery;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
@@ -238,7 +237,7 @@ public sealed class StorySweepAllocationTests
         var stories = StoryRegistry.All;
         for (var i = 0; i < stories.Count; i++)
         {
-            var before = Misses;
+            var before = PoolMisses.Count;
             var story = stories[i];
             stage.Settle(story);
             if (sweeps[i] is null)
@@ -253,11 +252,9 @@ public sealed class StorySweepAllocationTests
                 for (var frame = 0; frame < WalkFrames; frame++)
                     sweep.Frame();
             }
-            misses[i] = Misses - before;
+            misses[i] = PoolMisses.Count - before;
         }
     }
-
-    static long Misses => PoolMisses.Count + Mvvm.PoolMisses.Count;
 
     sealed class Sweep
     {

@@ -66,9 +66,7 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         catch (Exception e)
         {
             scope.Complete(keepDropped: true);
-            if (_onFault is { } onFault)
-                UserCode.Run((onFault, e), static f => f.onFault(f.e));
-            else if (!UserCode.Claim(e))
+            if (!Reported(e) && !UserCode.Claim(e))
                 throw;
             value = default;
             return false;
@@ -88,10 +86,16 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         }
         catch (Exception e)
         {
-            if (_onFault is { } onFault)
-                UserCode.Run((onFault, e), static f => f.onFault(f.e));
-            else if (!UserCode.Claim(e))
+            if (!Reported(e) && !UserCode.Claim(e))
                 throw;
         }
+    }
+
+    bool Reported(Exception fault)
+    {
+        if (_onFault is not { } onFault)
+            return false;
+        UserCode.Run((onFault, fault), static f => f.onFault(f.fault));
+        return true;
     }
 }

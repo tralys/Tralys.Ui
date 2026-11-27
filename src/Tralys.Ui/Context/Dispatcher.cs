@@ -38,7 +38,7 @@ public sealed class Dispatcher : IUiDispatcher
 
     /// <summary>Runs <paramref name="callback"/> at the context's next update; one made over a handle or model that has
     /// moved on by then does nothing. From the context's thread it allocates nothing.</summary>
-    public void Post(Callback callback) => Post(callback, static run => run.Invoke());
+    public void Post(Callback callback) => Post(callback, static run => run.InvokeUnguarded());
 
     /// <summary>Runs <paramref name="action"/> with <paramref name="state"/> at the context's next update. From the
     /// context's thread it allocates nothing once its state type has been seen; from another, it allocates there.</summary>
@@ -68,14 +68,7 @@ public sealed class Dispatcher : IUiDispatcher
 
         var cross = _inbox.Count;
         for (var i = 0; i < cross && _inbox.TryDequeue(out var post); i++)
-        {
-            try
-            {
-                UserCode.Count();
-                post.Run();
-            }
-            catch (Exception e) when (UserCode.Claim(e)) { }
-        }
+            UserCode.Run(post, static post => post.Run());
     }
 
     abstract class PostQueue
@@ -90,12 +83,7 @@ public sealed class Dispatcher : IUiDispatcher
         public override void RunNext()
         {
             var (state, action) = Items.Dequeue();
-            try
-            {
-                UserCode.Count();
-                action(state);
-            }
-            catch (Exception fault) when (UserCode.Claim(fault)) { }
+            UserCode.Run(state, action);
         }
     }
 

@@ -68,18 +68,8 @@ public sealed partial class UiView
         return -1;
     }
 
-    bool CanRun(Callback callback)
-    {
-        try
-        {
-            UserCode.Count();
-            return callback.CanRun;
-        }
-        catch (Exception fault) when (UserCode.Claim(fault))
-        {
-            return false;
-        }
-    }
+    internal static bool CanRun(Callback callback) =>
+        UserCode.Run(callback, static callback => callback.CanRun, false);
 
     ActionScopeState RootScope =>
         _rootScope ??= new ActionScopeState
@@ -205,7 +195,7 @@ public sealed partial class UiView
                     action.Action,
                     action.Label,
                     bindings[action.Action],
-                    action.OnRun.CanRun
+                    CanRun(action.OnRun)
                 )
             );
         }

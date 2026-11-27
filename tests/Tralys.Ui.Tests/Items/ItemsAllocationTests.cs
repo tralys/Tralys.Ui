@@ -1,6 +1,6 @@
 using Tralys.Ui.Testing;
 
-namespace Tralys.Ui.Engine.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class ItemsAllocationTests
 {

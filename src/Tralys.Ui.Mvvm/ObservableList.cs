@@ -73,6 +73,12 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
 {
     const int Shape = 0;
 
+    static readonly Action<ListChangedHandler<T>, ObservableList<T>, ListChange<T>> Tell = static (
+        handler,
+        list,
+        change
+    ) => handler(list, in change);
+
     T[] _items;
     int _count;
     int _version;
@@ -249,7 +255,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         if (count == 0)
             return;
 
-        Grow(ref _removed, count);
+        Reserve(ref _removed, count);
         Array.Copy(_items, 0, _removed, 0, count);
         Array.Clear(_items, 0, count);
         _count = 0;
@@ -273,7 +279,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         if (count == 0 && items.IsEmpty)
             return;
 
-        Grow(ref _removed, count);
+        Reserve(ref _removed, count);
         Array.Copy(_items, 0, _removed, 0, count);
         Array.Clear(_items, 0, count);
         EnsureCapacity(items.Length);
@@ -303,7 +309,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         var count = 0;
         if (items is ICollection<T> collection)
         {
-            Grow(ref _incoming, collection.Count);
+            Reserve(ref _incoming, collection.Count);
             collection.CopyTo(_incoming, 0);
             count = collection.Count;
         }
@@ -349,7 +355,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
             for (var j = 0; j < desired.Length; j++)
                 wanted.TryAdd(keyOf(desired[j]), j);
 
-            Grow(ref _targets, Math.Max(_count, desired.Length));
+            Reserve(ref _targets, Math.Max(_count, desired.Length));
             for (var i = 0; i < _count; i++)
             {
                 var target = -1;
@@ -411,7 +417,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
 
     void RemoveCore(int index, int count)
     {
-        Grow(ref _removed, count);
+        Reserve(ref _removed, count);
         Array.Copy(_items, index, _removed, 0, count);
         _count -= count;
         Array.Copy(_items, index + count, _items, index, _count - index);
@@ -429,7 +435,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
 
     void ReplaceCore(int index, int count, ReadOnlySpan<T> items)
     {
-        Grow(ref _removed, count);
+        Reserve(ref _removed, count);
         Array.Copy(_items, index, _removed, 0, count);
         items.CopyTo(_items.AsSpan(index));
         _version++;
@@ -543,9 +549,9 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
 
     int KeepLongestRun(int count)
     {
-        Grow(ref _tails, count);
-        Grow(ref _links, count);
-        Grow(ref _settled, count);
+        Reserve(ref _tails, count);
+        Reserve(ref _links, count);
+        Reserve(ref _settled, count);
         Array.Clear(_settled, 0, count);
 
         var length = 0;
@@ -633,7 +639,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
     void ResetTo(ReadOnlySpan<T> desired, Action<T, T>? update)
     {
         var count = _count;
-        Grow(ref _links, desired.Length);
+        Reserve(ref _links, desired.Length);
         Array.Fill(_links, -1, 0, desired.Length);
         for (var i = 0; i < count; i++)
             _links[_targets[i]] = i;
@@ -647,7 +653,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
             }
         }
 
-        Grow(ref _removed, count);
+        Reserve(ref _removed, count);
         Array.Copy(_items, 0, _removed, 0, count);
         EnsureCapacity(desired.Length);
         Array.Clear(_items, 0, count);
@@ -683,24 +689,11 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         try
         {
             var change = new ListChange<T>(kind, oldIndex, newIndex, oldItems, newItems);
-            _observers.Notify(this, Shape);
-            if (_mirrors is { } mirrors)
-            {
-                try
-                {
-                    UserCode.Count();
-                    mirrors(this, change);
-                }
-                catch (Exception fault) when (UserCode.Claim(fault)) { }
-            }
-            if (_changed is not { } changed)
-                return;
-            try
-            {
-                UserCode.Count();
-                changed(this, change);
-            }
-            catch (Exception fault) when (UserCode.Claim(fault)) { }
+            var held = default(HeldFault);
+            _observers.Notify(this, Shape, ref held);
+            UserCode.Raise(ref held, _mirrors, this, change, Tell);
+            UserCode.Raise(ref held, _changed, this, change, Tell);
+            held.Rethrow();
         }
         finally
         {
@@ -745,7 +738,7 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
             Array.Clear(_removed, 0, count);
     }
 
-    static void Grow<TElement>(ref TElement[] array, int needed)
+    static void Reserve<TElement>(ref TElement[] array, int needed)
     {
         if (array.Length < needed)
             array = new TElement[Math.Max(needed, array.Length * 2)];

@@ -135,7 +135,7 @@ public readonly ref partial struct Ui
             return true;
         var b = Builder;
         var hook = b.UseHook<CanRunHook>(default, CanRunHook.Site, 0, out _);
-        var can = action.CanRun;
+        var can = UiView.CanRun(action);
         hook.Refuse(b.View, can ? null : b.CurrentHost?.Node);
         return can;
     }

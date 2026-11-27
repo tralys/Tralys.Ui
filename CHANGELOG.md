@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   hand-written `Rent`/`Dispose` pools.
 - `Dispatcher.Post(Callback)`: a posted tick checks its state's generation, so one posted for an earlier mount does
   nothing.
+- `Tralys.Ui.Core`, the package `Tralys.Ui.Mvvm` and `Tralys.Ui.Engine` build on: `[FramePath]`, `[ColdPath]` and the
+  runtime they share. Either brings it.
 - `ScrollGutter` and `GutterMode`, with a `gutter:` parameter on `Box` and `VirtualList`: room a scroller keeps for
   its bars, inside its border. An auto gutter is kept exactly when the content laid out without it overflows. A bar
   drawn over it covers no content and can't make the content fit and hide itself.
@@ -54,7 +56,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   manager. `IDockSource.DockElement` is gone. Dock events fire once, after each operation, and a tab docked into the
   group showing the active element becomes the active element. The saved layout keeps format "2", and a split saves
   its share pair.
-- **Breaking:** `FramePathAttribute` moved to Tralys.Ui.Mvvm, and Tralys.Ui.Engine forwards it.
+- **Breaking:** `FramePathAttribute` and `ColdPathAttribute` moved to Tralys.Ui.Core, and Tralys.Ui.Engine forwards
+  them. Tralys.Ui.Engine no longer brings Tralys.Ui.Mvvm with it.
+- **Breaking:** the item sources (`IItemsSource`, `ItemsSource`, `ItemsSourceListeners`, `RowList<T>`, `TreeRows<T>`,
+  `TreeRow`, `RowFilter`) moved from Tralys.Ui.Engine to Tralys.Ui, in the same namespaces, so code compiled against
+  an earlier Tralys.Ui.Engine has to be rebuilt.
 - **Breaking:** `ScrollArea` draws its bars over room its scroller keeps. `Padding` sits inside the viewport and
   scrolls with the children. The area clips, so like any scroll container it shrinks to nothing in a flex line or a
   grid's auto track.
@@ -66,7 +72,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Performance hints such as TRL2101 stay configurable.
 - A throw in a render, handler, effect, posted tick or model hook goes to `UiContext.OnFault`, and the framework
   carries on. With no `OnFault`, the first fault is thrown when the outermost call into the framework ends. When one
-  observer throws, the others are still told.
+  observer or event handler throws, the others are still told.
 - `Remember` disposes the old value once `create` has returned, not before.
 - `UiModel.Mounted` runs after the first render completes. A faulted effect run or `Mounted` runs again after the
   host's next render.

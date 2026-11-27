@@ -106,7 +106,7 @@ public sealed class FloatingWindow : IObservable
 
         field = value;
         _observers.Notify(this, 0);
-        Events.Raise(BoundsChanged, this);
+        UserCode.Raise(BoundsChanged, this);
     }
 
     /// <inheritdoc cref="DockManager.CloseWindow"/>

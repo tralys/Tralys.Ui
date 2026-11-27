@@ -1,5 +1,3 @@
-using Tralys.Ui.Mvvm;
-
 namespace Tralys.Ui;
 
 /// <summary>A component's model, as <c>ui.Model</c> rents it. The framework pools it across mounts, gives it a new

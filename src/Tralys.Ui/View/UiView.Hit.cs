@@ -1,5 +1,4 @@
 using System.Numerics;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui;
@@ -156,18 +155,12 @@ public sealed partial class UiView
         }
     }
 
-    bool CanvasHits(CanvasPayload canvas, Vector2 point, Size size)
-    {
-        try
-        {
-            UserCode.Count();
-            return canvas.HitTest(point, size);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault))
-        {
-            return false;
-        }
-    }
+    static bool CanvasHits(CanvasPayload canvas, Vector2 point, Size size) =>
+        UserCode.Run(
+            (canvas, point, size),
+            static hit => hit.canvas.HitTest(hit.point, hit.size),
+            false
+        );
 
     static bool InClip(Node node, Size size, Vector2 point)
     {

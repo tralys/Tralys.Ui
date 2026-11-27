@@ -50,12 +50,12 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
             var compilation = start.Compilation;
             if (
                 compilation.GetTypeByMetadataName(Attribute) is not { } attribute
-                || compilation.GetTypeByMetadataName("Tralys.Ui.Mvvm.UserCode") is not { } seam
+                || compilation.GetTypeByMetadataName("Tralys.Ui.UserCode") is not { } seam
             )
                 return;
             var ui = compilation.GetTypeByMetadataName(UiShapes.Ui);
             var trusted = compilation.GetTypeByMetadataName(Trust);
-            var held = compilation.GetTypeByMetadataName("Tralys.Ui.Mvvm.HeldFault");
+            var held = compilation.GetTypeByMetadataName("Tralys.Ui.HeldFault");
             var types = new Types(attribute, seam, ui, trusted, held);
             start.RegisterOperationAction(c => Invoked(c, types), OperationKind.Invocation);
             start.RegisterSymbolAction(c => Declared(c, types), SymbolKind.Method);

@@ -864,17 +864,17 @@ public sealed class DockManager : IObservable
                 element.RaisePropertyChanged(args);
                 break;
             case PendingKind.Active:
-                Events.Raise(
+                UserCode.Raise(
                     ActiveElementChanged,
                     this,
                     pending.Element?.Activated ?? ActiveElementChangedEventArgs.None
                 );
                 break;
             case PendingKind.FloatAdded when pending.Window is { } window:
-                Events.Raise(FloatingWindowAdded, this, new FloatingWindowEventArgs(window));
+                UserCode.Raise(FloatingWindowAdded, this, new FloatingWindowEventArgs(window));
                 break;
             case PendingKind.FloatRemoved when pending.Window is { } window:
-                Events.Raise(FloatingWindowRemoved, this, new FloatingWindowEventArgs(window));
+                UserCode.Raise(FloatingWindowRemoved, this, new FloatingWindowEventArgs(window));
                 break;
             case PendingKind.Closed when pending.Element is { Source: { } source } element:
                 UserCode.Run(
@@ -890,7 +890,7 @@ public sealed class DockManager : IObservable
                 UserCode.Run(handler, handed, static (h, elements) => h.RequestClose(elements));
                 break;
             case PendingKind.Layout:
-                Events.Raise(LayoutChanged, this);
+                UserCode.Raise(LayoutChanged, this);
                 break;
         }
     }

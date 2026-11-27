@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Tralys.Ui.Fonts;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui;

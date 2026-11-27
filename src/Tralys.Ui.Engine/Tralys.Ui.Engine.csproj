@@ -5,7 +5,7 @@
     <IsPackable>true</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);TRL5001</NoWarn>
-    <Description>The engines under Tralys.Ui: drawing, fonts on FreeType, text layout and editing, input contracts, items data, popup placement and themes.</Description>
+    <Description>The engines under Tralys.Ui: drawing, fonts on FreeType, text layout and editing, input contracts, popup placement and themes.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Tralys.Ui.Mvvm/Tralys.Ui.Mvvm.csproj" />
+    <ProjectReference Include="../Tralys.Ui.Core/Tralys.Ui.Core.csproj" ExactVersion="true" />
     <ProjectReference
       Include="../Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj"
       OutputItemType="Analyzer"

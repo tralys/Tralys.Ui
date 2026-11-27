@@ -240,8 +240,7 @@ public sealed class CheckListFilter
     public void Commit()
     {
         _applied.CopyFrom(_checked);
-        if (Applied is { } applied)
-            UserCode.Run((this, applied), static a => a.applied(a.Item1, EventArgs.Empty));
+        UserCode.Raise(Applied, this);
     }
 
     /// <summary>Checks the applied keys, and only those.</summary>

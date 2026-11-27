@@ -1,6 +1,7 @@
+using System.ComponentModel;
 using System.Runtime.ExceptionServices;
 
-namespace Tralys.Ui.Mvvm;
+namespace Tralys.Ui;
 
 /// <summary>Where a fault in code the framework calls but doesn't own goes: an app's <c>OnFault</c>, or held until the
 /// operation it interrupted finishes.</summary>
@@ -134,6 +135,82 @@ internal static class UserCode
             return false;
         }
     }
+
+    public static void Tell<THandler, TSender, TArgs>(
+        ref HeldFault held,
+        THandler handler,
+        TSender sender,
+        TArgs args,
+        Action<THandler, TSender, TArgs> tell
+    )
+        where TArgs : allows ref struct
+    {
+        try
+        {
+            Count();
+            tell(handler, sender, args);
+        }
+        catch (Exception fault) when (Claim(fault)) { }
+        catch (Exception fault)
+        {
+            held.Hold(fault);
+        }
+    }
+
+    public static void Raise<THandler, TSender, TArgs>(
+        ref HeldFault held,
+        THandler? handlers,
+        TSender sender,
+        TArgs args,
+        Action<THandler, TSender, TArgs> tell
+    )
+        where THandler : Delegate
+        where TArgs : allows ref struct
+    {
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
+            Tell(ref held, handler, sender, args, tell);
+    }
+
+    public static void Raise<THandler, TSender, TArgs>(
+        THandler? handlers,
+        TSender sender,
+        TArgs args,
+        Action<THandler, TSender, TArgs> tell
+    )
+        where THandler : Delegate
+        where TArgs : allows ref struct
+    {
+        var held = default(HeldFault);
+        Raise(ref held, handlers, sender, args, tell);
+        held.Rethrow();
+    }
+
+    public static void Raise(ref HeldFault held, Action? handlers) =>
+        Raise(ref held, handlers, 0, 0, static (handler, _, _) => handler());
+
+    public static void Raise(Action? handlers)
+    {
+        var held = default(HeldFault);
+        Raise(ref held, handlers);
+        held.Rethrow();
+    }
+
+    public static void Raise(EventHandler? handlers, object sender) =>
+        Raise(
+            handlers,
+            sender,
+            EventArgs.Empty,
+            static (handler, sender, args) => handler(sender, args)
+        );
+
+    public static void Raise<TArgs>(EventHandler<TArgs>? handlers, object sender, TArgs args) =>
+        Raise(handlers, sender, args, static (handler, sender, args) => handler(sender, args));
+
+    public static void Raise(
+        PropertyChangedEventHandler? handlers,
+        object sender,
+        PropertyChangedEventArgs args
+    ) => Raise(handlers, sender, args, static (handler, sender, args) => handler(sender, args));
 
     /// <summary>From now on this thread, throws an <see cref="InjectedFault"/> in place of call
     /// <paramref name="first"/> of user code, counting from 1, and of every <paramref name="every"/>th call after it

@@ -102,8 +102,9 @@ public sealed class ObservableText : IObservable
         _length = text.Length;
         _version++;
         _caret = caret;
-        _observers.Notify(this, Content);
-        if (Changed is { } changed)
-            UserCode.Run(changed, static c => c());
+        var held = default(HeldFault);
+        _observers.Notify(this, Content, ref held);
+        UserCode.Raise(ref held, Changed);
+        held.Rethrow();
     }
 }

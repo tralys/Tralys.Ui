@@ -1,5 +1,3 @@
-using Tralys.Ui.Mvvm;
-
 namespace Tralys.Ui;
 
 /// <summary>How much room a view's layout has, ordered from least to most.</summary>

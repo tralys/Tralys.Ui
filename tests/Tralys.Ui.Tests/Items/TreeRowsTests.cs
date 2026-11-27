@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using Tralys.Ui.Controls;
 using TUnit.Assertions.Enums;
 
-namespace Tralys.Ui.Engine.Tests;
+namespace Tralys.Ui.Tests;
 
 public sealed class TreeRowsTests
 {
@@ -115,72 +115,72 @@ public sealed class TreeRowsTests
     {
         public void OnItemsChanged(IItemsSource source, in ItemsChange change) { }
     }
-}
 
-/// <summary>A node of a test tree, holding its children.</summary>
-sealed class Node(string name, params Node[] children) : TreeRow
-{
-    public string Name { get; } = name;
-
-    public Node[] Children { get; } = children;
-
-    public int Score { get; set; }
-
-    public override string ToString() => Name;
-}
-
-/// <summary>A test tree, every row expanded.</summary>
-sealed class Forest : ITreeChildren<Node>
-{
-    readonly Node[] _roots;
-
-    public Forest(params Node[] roots)
+    /// <summary>A node of a test tree, holding its children.</summary>
+    sealed class Node(string name, params Node[] children) : TreeRow
     {
-        _roots = roots;
-        foreach (var root in roots)
-            Expand(root);
+        public string Name { get; } = name;
+
+        public Node[] Children { get; } = children;
+
+        public int Score { get; set; }
+
+        public override string ToString() => Name;
     }
 
-    public static Forest Fleet() =>
-        new(
-            new Node(
-                "Fleet",
-                new Node("Wing", new Node("Ace"), new Node("Rookie")),
-                new Node("Tanker")
-            ),
-            new Node("Depot", new Node("Crate"))
-        );
-
-    public TreeRows<Node> Rows()
+    /// <summary>A test tree, every row expanded.</summary>
+    sealed class Forest : ITreeChildren<Node>
     {
-        var rows = new TreeRows<Node>(this);
-        rows.Refresh();
-        return rows;
-    }
+        readonly Node[] _roots;
 
-    public Node Find(string name) =>
-        Find(_roots, name) ?? throw new InvalidOperationException($"No node is named {name}.");
-
-    public int ChildCount(Node? parent) => (parent?.Children ?? _roots).Length;
-
-    public Node ChildAt(Node? parent, int index) => (parent?.Children ?? _roots)[index];
-
-    static void Expand(Node node)
-    {
-        node.IsExpanded = true;
-        foreach (var child in node.Children)
-            Expand(child);
-    }
-
-    static Node? Find(Node[] nodes, string name)
-    {
-        foreach (var node in nodes)
+        public Forest(params Node[] roots)
         {
-            if (node.Name == name)
-                return node;
-            if (Find(node.Children, name) is { } found)
-                return found;
+            _roots = roots;
+            foreach (var root in roots)
+                Expand(root);
         }
-        return null;
+
+        public static Forest Fleet() =>
+            new(
+                new Node(
+                    "Fleet",
+                    new Node("Wing", new Node("Ace"), new Node("Rookie")),
+                    new Node("Tanker")
+                ),
+                new Node("Depot", new Node("Crate"))
+            );
+
+        public TreeRows<Node> Rows()
+        {
+            var rows = new TreeRows<Node>(this);
+            rows.Refresh();
+            return rows;
+        }
+
+        public Node Find(string name) =>
+            Find(_roots, name) ?? throw new InvalidOperationException($"No node is named {name}.");
+
+        public int ChildCount(Node? parent) => (parent?.Children ?? _roots).Length;
+
+        public Node ChildAt(Node? parent, int index) => (parent?.Children ?? _roots)[index];
+
+        static void Expand(Node node)
+        {
+            node.IsExpanded = true;
+            foreach (var child in node.Children)
+                Expand(child);
+        }
+
+        static Node? Find(Node[] nodes, string name)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Name == name)
+                    return node;
+                if (Find(node.Children, name) is { } found)
+                    return found;
+            }
+            return null;
+        }
     }
 }

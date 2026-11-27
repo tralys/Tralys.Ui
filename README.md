@@ -10,8 +10,9 @@ Every component's stories run [in the browser](https://tralys.github.io/Tralys.U
 
 | Package | Role |
 |---|---|
-| `Tralys.Ui` | The core: components, flex and grid layout, input, focus, text editing, virtual lists, overlays, animation, theming and the built-in components. Carries the generators and analyzers. |
-| `Tralys.Ui.Engine` | What the core and renderers build on: draw lists, tessellation, fonts on FreeType, text layout, input contracts, item sources, popup placement, themes and their token compiler, and `AllocationGate`. |
+| `Tralys.Ui` | The core: components, flex and grid layout, input, focus, text editing, virtual lists and their item sources, overlays, animation, theming and the built-in components. Carries the generators and analyzers. |
+| `Tralys.Ui.Engine` | What the core and renderers build on: draw lists, tessellation, fonts on FreeType, text layout, input contracts, popup placement, themes and their token compiler, and `AllocationGate`. |
+| `Tralys.Ui.Core` | What every other package builds on: `[FramePath]` and `[ColdPath]`, which the analyzers hold frame code to, and the pools and fault handling the runtime shares. Comes with any of them. |
 | `Tralys.Ui.Bgfx` | The bgfx renderer, with SPIR-V, D3D11, Metal and WGSL shaders embedded. |
 | `Tralys.Ui.Mvvm` | `ObservableObject`, `[ObservableProperty]`, `[NotifyPropertyChangedFor]` and `[DelegateCommand]` with their generators, plus `Command`, `ObservableText`, `ObservableList` and `ObservableListView`. |
 | `Tralys.Ui.Docking` | Tab groups that split, float and tear out into windows, with layouts that save and load. |
@@ -19,8 +20,9 @@ Every component's stories run [in the browser](https://tralys.github.io/Tralys.U
 | `Tralys.Ui.Testing` | `UiDriver`, which mounts UI headless and clicks, types, drags and presses through real hit testing. |
 
 - Targets `net11.0`. The runtime packages are trim- and NativeAOT-compatible.
-- Keep every Tralys.Ui package on one version: `Tralys.Ui.DevTools` and `Tralys.Ui.Testing` pin the core, and the
-  core pins `Tralys.Ui.Engine`, each to the exact version of its own release.
+- Keep every Tralys.Ui package on one version: `Tralys.Ui.DevTools` and `Tralys.Ui.Testing` pin the core, the core
+  pins `Tralys.Ui.Engine`, and `Tralys.Ui.Engine` and `Tralys.Ui.Mvvm` pin `Tralys.Ui.Core`, each to the exact version
+  of its own release.
 - Preview: a release before 1.0 can break the API, and the
   [changelog](https://github.com/tralys/Tralys.Ui/blob/master/CHANGELOG.md) lists every break.
 

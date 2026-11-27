@@ -9,6 +9,7 @@
     <Project Path="src/Tralys.Ui.Docking/Tralys.Ui.Docking.csproj" />
     <Project Path="src/Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj" />
     <Project Path="src/Tralys.Ui.Analyzers.CodeFixes/Tralys.Ui.Analyzers.CodeFixes.csproj" />
+    <Project Path="src/Tralys.Ui.Core/Tralys.Ui.Core.csproj" />
     <Project Path="src/Tralys.Ui.Generators/Tralys.Ui.Generators.csproj" />
     <Project Path="src/Tralys.Ui.Mvvm/Tralys.Ui.Mvvm.csproj" />
     <Project Path="src/Tralys.Ui.Mvvm.Generators/Tralys.Ui.Mvvm.Generators.csproj" />

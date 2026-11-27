@@ -200,12 +200,8 @@ public sealed class ObservableListView<TItem, TRow>
         _shownCount = 0;
         Raise(RowChange.Reset);
         Changed = null;
-        if (_transform is null)
-            return;
-
-        var rows = _rows.Items;
-        for (var i = 0; i < rows.Length; i++)
-            (rows[i] as IDisposable)?.Dispose();
+        if (_transform is not null)
+            DisposeRows(_rows.Items);
     }
 
     void OnItemsChanged(ObservableList<TItem> _, in ListChange<TItem> change)
@@ -287,7 +283,7 @@ public sealed class ObservableListView<TItem, TRow>
         try
         {
             _rows.RemoveRange(index, count);
-            DisposeMade(count);
+            DisposeRows(_made.AsSpan(0, count));
         }
         finally
         {
@@ -317,7 +313,7 @@ public sealed class ObservableListView<TItem, TRow>
                 _rows[index + i] = _made[i];
                 _made[i] = old;
             }
-            DisposeMade(count);
+            DisposeRows(_made.AsSpan(0, count));
         }
         finally
         {
@@ -349,7 +345,7 @@ public sealed class ObservableListView<TItem, TRow>
             try
             {
                 _rows.Clear();
-                DisposeMade(old);
+                DisposeRows(_made.AsSpan(0, old));
             }
             finally
             {
@@ -446,7 +442,7 @@ public sealed class ObservableListView<TItem, TRow>
         }
         catch (Exception fault)
         {
-            DisposeMade(made);
+            DisposeRows(_made.AsSpan(0, made));
             Array.Clear(_made, 0, made);
             Dispose();
             if (!UserCode.Claim(fault))
@@ -485,24 +481,25 @@ public sealed class ObservableListView<TItem, TRow>
         return indexes.TryGetValue(source, out var index) ? index : -1;
     }
 
-    void DisposeMade(int count)
+    static void DisposeRows(ReadOnlySpan<TRow> rows)
     {
-        for (var i = 0; i < count; i++)
-            if (_made[i] is IDisposable disposable)
+        for (var i = 0; i < rows.Length; i++)
+            if (rows[i] is IDisposable disposable)
                 UserCode.Run(disposable, static d => d.Dispose());
     }
 
     void Raise(in RowChange change)
     {
-        _observers.Notify(this, 0);
-        if (Changed is not { } changed)
-            return;
-        try
-        {
-            UserCode.Count();
-            changed(this, change);
-        }
-        catch (Exception fault) when (UserCode.Claim(fault)) { }
+        var held = default(HeldFault);
+        _observers.Notify(this, 0, ref held);
+        UserCode.Raise(
+            ref held,
+            Changed,
+            this,
+            change,
+            static (handler, rows, change) => handler(rows, in change)
+        );
+        held.Rethrow();
     }
 
     sealed class RowsView(ObservableList<TRow> rows) : IReadOnlyList<object>

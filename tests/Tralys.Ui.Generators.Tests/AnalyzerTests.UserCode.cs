@@ -8,17 +8,14 @@ public sealed partial class AnalyzerTests
 
     const string Seam = """
         using System;
-        using Tralys.Ui.Mvvm;
+        using Tralys.Ui;
 
         namespace Tralys.Ui
         {
             sealed class UserCodeAttribute : Attribute;
 
             sealed class TrustedAttribute : Attribute;
-        }
 
-        namespace Tralys.Ui.Mvvm
-        {
             static class UserCode
             {
                 public static bool Claim(Exception fault) => true;

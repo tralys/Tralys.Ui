@@ -1,5 +1,3 @@
-using Tralys.Ui.Mvvm;
-
 namespace Tralys.Ui;
 
 /// <summary>The listeners of an <see cref="IItemsSource"/>: a source keeps one in a field, hands it
@@ -59,23 +57,28 @@ public struct ItemsSourceListeners
         if (_listeners.IsRaising)
             ThrowRaising();
 
+        var held = default(HeldFault);
         var count = _listeners.Enter();
         try
         {
             for (var i = 0; i < count; i++)
             {
-                try
-                {
-                    UserCode.Count();
-                    _listeners[i]?.OnItemsChanged(source, change);
-                }
-                catch (Exception fault) when (UserCode.Claim(fault)) { }
+                if (_listeners[i] is { } listener)
+                    UserCode.Tell(
+                        ref held,
+                        listener,
+                        source,
+                        change,
+                        static (listener, source, change) =>
+                            listener.OnItemsChanged(source, in change)
+                    );
             }
         }
         finally
         {
             _listeners.Exit();
         }
+        held.Rethrow();
     }
 
     static void ThrowRaising() =>

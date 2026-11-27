@@ -29,7 +29,7 @@
     <ItemGroup>
       <_HarnessReference
         Include="@(ReferencePathWithRefAssemblies)"
-        Condition="'%(ReferencePathWithRefAssemblies.FrameworkReferenceName)' == 'Microsoft.NETCore.App' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui.Engine' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui.Mvvm'"
+        Condition="'%(ReferencePathWithRefAssemblies.FrameworkReferenceName)' == 'Microsoft.NETCore.App' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui.Engine' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui.Mvvm' or '%(ReferencePathWithRefAssemblies.Filename)' == 'Tralys.Ui.Core'"
       />
     </ItemGroup>
     <MakeDir Directories="$(OutDir)" />

@@ -1,5 +1,3 @@
-using Tralys.Ui.Mvvm;
-
 namespace Tralys.Ui.Controls;
 
 /// <summary>Which rows a <c>DataTable</c> holding its rows, or a <see cref="TreeRows{T}"/>, shows. What it matches
@@ -15,11 +13,7 @@ public abstract class RowFilter
     /// <summary>Has every table in a view showing the filter filter its rows again, once its layout settles, and every
     /// tree with listeners lay its rows out again at once.</summary>
     [FramePath]
-    public void Refresh()
-    {
-        if (Refreshed is { } refreshed)
-            UserCode.Run(refreshed, static r => r());
-    }
+    public void Refresh() => UserCode.Raise(Refreshed);
 }
 
 /// <summary>A <see cref="RowFilter"/> showing the <typeparamref name="TRow"/> rows <c>matches</c> accepts.</summary>

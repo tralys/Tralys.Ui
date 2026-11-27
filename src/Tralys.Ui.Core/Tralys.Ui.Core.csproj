@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Tralys.Ui</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+    <Description>The runtime under every Tralys.Ui package: the [FramePath] and [ColdPath] markers its analyzers hold frame code to, the pools a frame rents its storage from, and the seam that sends a throw in an app's code to OnFault.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference
+      Include="../Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tralys.Ui.Mvvm" />
+    <InternalsVisibleTo Include="Tralys.Ui.Engine" />
+    <InternalsVisibleTo Include="Tralys.Ui" />
+    <InternalsVisibleTo Include="Tralys.Ui.Docking" />
+    <InternalsVisibleTo Include="Tralys.Ui.DevTools" />
+    <InternalsVisibleTo Include="Tralys.Ui.Testing" />
+    <InternalsVisibleTo Include="Tralys.Ui.Demo.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Reflection;
 using Tralys.Ui.Gallery;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 

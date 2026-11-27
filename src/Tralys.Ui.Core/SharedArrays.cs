@@ -41,8 +41,9 @@ static class SharedArrays<T>
         Return(old);
     }
 
-    public static void Grow(ref T[] array, int needed, int count)
+    public static void Grow([NotNull] ref T[]? array, int needed, int count)
     {
+        array ??= [];
         if (array.Length >= needed)
             return;
         var old = array;
@@ -51,9 +52,10 @@ static class SharedArrays<T>
         Return(old);
     }
 
-    public static void Release(ref T[] array)
+    public static void Release([NotNull] ref T[]? array)
     {
-        Return(array);
+        if (array is not null)
+            Return(array);
         array = [];
     }
 

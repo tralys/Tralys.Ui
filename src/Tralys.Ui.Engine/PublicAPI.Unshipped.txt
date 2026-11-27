@@ -1,3 +1,87 @@
 #nullable enable
-Tralys.Ui.FramePathAttribute (forwarded, contained in Tralys.Ui.Mvvm)
-Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained in Tralys.Ui.Mvvm)
+Tralys.Ui.FramePathAttribute (forwarded, contained in Tralys.Ui.Core)
+Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
+*REMOVED*Tralys.Ui.ColdPathAttribute
+*REMOVED*Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void
+Tralys.Ui.ColdPathAttribute (forwarded, contained in Tralys.Ui.Core)
+Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
+*REMOVED*Tralys.Ui.Controls.RowFilter
+*REMOVED*abstract Tralys.Ui.Controls.RowFilter.Matches(object? row) -> bool
+*REMOVED*Tralys.Ui.Controls.RowFilter.Refresh() -> void
+*REMOVED*Tralys.Ui.Controls.RowFilter.RowFilter() -> void
+*REMOVED*Tralys.Ui.Controls.RowFilter<TRow>
+*REMOVED*override Tralys.Ui.Controls.RowFilter<TRow>.Matches(object? row) -> bool
+*REMOVED*Tralys.Ui.Controls.RowFilter<TRow>.RowFilter(System.Func<TRow!, bool>! matches) -> void
+*REMOVED*Tralys.Ui.DeferredRefresh
+*REMOVED*Tralys.Ui.DeferredRefresh.DeferredRefresh() -> void
+*REMOVED*Tralys.Ui.DeferredRefresh.Dispose() -> void
+*REMOVED*Tralys.Ui.IItemsSource
+*REMOVED*Tralys.Ui.IItemsSource.AddListener(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.IItemsSource.Count.get -> int
+*REMOVED*Tralys.Ui.IItemsSource.IndexOf(object? item) -> int
+*REMOVED*Tralys.Ui.IItemsSource.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.IItemsSource.this[int index].get -> object?
+*REMOVED*Tralys.Ui.IItemsSource<T>
+*REMOVED*Tralys.Ui.IItemsSource<T>.ItemAt(int index) -> T
+*REMOVED*Tralys.Ui.IItemsSourceListener
+*REMOVED*Tralys.Ui.IItemsSourceListener.OnItemsChanged(Tralys.Ui.IItemsSource! source, in Tralys.Ui.ItemsChange change) -> void
+*REMOVED*Tralys.Ui.ItemsChange
+*REMOVED*static Tralys.Ui.ItemsChange.Added(int index, int count) -> Tralys.Ui.ItemsChange
+*REMOVED*Tralys.Ui.ItemsChange.Count.get -> int
+*REMOVED*Tralys.Ui.ItemsChange.ItemsChange() -> void
+*REMOVED*Tralys.Ui.ItemsChange.Kind.get -> Tralys.Ui.ItemsChangeKind
+*REMOVED*static Tralys.Ui.ItemsChange.Moved(int oldIndex, int newIndex, int count) -> Tralys.Ui.ItemsChange
+*REMOVED*Tralys.Ui.ItemsChange.NewIndex.get -> int
+*REMOVED*Tralys.Ui.ItemsChange.OldIndex.get -> int
+*REMOVED*static Tralys.Ui.ItemsChange.Removed(int index, int count) -> Tralys.Ui.ItemsChange
+*REMOVED*static Tralys.Ui.ItemsChange.Replaced(int index, int count) -> Tralys.Ui.ItemsChange
+*REMOVED*static Tralys.Ui.ItemsChange.Reset.get -> Tralys.Ui.ItemsChange
+*REMOVED*Tralys.Ui.ItemsChangeKind
+*REMOVED*Tralys.Ui.ItemsChangeKind.Add = 0 -> Tralys.Ui.ItemsChangeKind
+*REMOVED*Tralys.Ui.ItemsChangeKind.Move = 3 -> Tralys.Ui.ItemsChangeKind
+*REMOVED*Tralys.Ui.ItemsChangeKind.Remove = 1 -> Tralys.Ui.ItemsChangeKind
+*REMOVED*Tralys.Ui.ItemsChangeKind.Replace = 2 -> Tralys.Ui.ItemsChangeKind
+*REMOVED*Tralys.Ui.ItemsChangeKind.Reset = 4 -> Tralys.Ui.ItemsChangeKind
+*REMOVED*Tralys.Ui.ItemsSource
+*REMOVED*static Tralys.Ui.ItemsSource.From<T>(System.Collections.Generic.IReadOnlyList<T>! items) -> Tralys.Ui.IItemsSource<T>!
+*REMOVED*static Tralys.Ui.ItemsSource.FromValues<T>(System.Collections.Generic.IReadOnlyList<T>! items) -> Tralys.Ui.IItemsSource!
+*REMOVED*static Tralys.Ui.ItemsSource.Matching(Tralys.Ui.Mvvm.IFilteredRows? source) -> Tralys.Ui.IItemsSource?
+*REMOVED*static Tralys.Ui.ItemsSource.Matching<T>(Tralys.Ui.Mvvm.IFilteredRows? source) -> Tralys.Ui.IItemsSource<T!>?
+*REMOVED*Tralys.Ui.ItemsSourceListeners
+*REMOVED*Tralys.Ui.ItemsSourceListeners.Add(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.ItemsSourceListeners.ItemsSourceListeners() -> void
+*REMOVED*Tralys.Ui.ItemsSourceListeners.Raise(Tralys.Ui.IItemsSource! source, in Tralys.Ui.ItemsChange change) -> void
+*REMOVED*Tralys.Ui.ItemsSourceListeners.Remove(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.ITreeChildren<T>
+*REMOVED*Tralys.Ui.ITreeChildren<T>.ChildAt(T? parent, int index) -> T!
+*REMOVED*Tralys.Ui.ITreeChildren<T>.ChildCount(T? parent) -> int
+*REMOVED*Tralys.Ui.RowList<T>
+*REMOVED*Tralys.Ui.RowList<T>.Add(T row) -> void
+*REMOVED*Tralys.Ui.RowList<T>.AddListener(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.RowList<T>.Apply() -> bool
+*REMOVED*Tralys.Ui.RowList<T>.Count.get -> int
+*REMOVED*Tralys.Ui.RowList<T>.GetEnumerator() -> System.Collections.Generic.List<T>.Enumerator
+*REMOVED*Tralys.Ui.RowList<T>.IndexOf(object? item) -> int
+*REMOVED*Tralys.Ui.RowList<T>.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.RowList<T>.RowList() -> void
+*REMOVED*Tralys.Ui.RowList<T>.this[int index].get -> T
+*REMOVED*Tralys.Ui.TreeRow
+*REMOVED*Tralys.Ui.TreeRow.Depth.get -> int
+*REMOVED*Tralys.Ui.TreeRow.HasChildren.get -> bool
+*REMOVED*Tralys.Ui.TreeRow.IsExpanded.get -> bool
+*REMOVED*Tralys.Ui.TreeRow.IsExpanded.set -> void
+*REMOVED*Tralys.Ui.TreeRow.TreeRow() -> void
+*REMOVED*Tralys.Ui.TreeRows<T>
+*REMOVED*Tralys.Ui.TreeRows<T>.AddListener(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.TreeRows<T>.Comparer.get -> System.Collections.Generic.IComparer<T!>?
+*REMOVED*Tralys.Ui.TreeRows<T>.Comparer.set -> void
+*REMOVED*Tralys.Ui.TreeRows<T>.Count.get -> int
+*REMOVED*Tralys.Ui.TreeRows<T>.DeferRefresh() -> Tralys.Ui.DeferredRefresh
+*REMOVED*Tralys.Ui.TreeRows<T>.Filter.get -> Tralys.Ui.Controls.RowFilter?
+*REMOVED*Tralys.Ui.TreeRows<T>.Filter.set -> void
+*REMOVED*Tralys.Ui.TreeRows<T>.GetEnumerator() -> System.Collections.Generic.List<T!>.Enumerator
+*REMOVED*Tralys.Ui.TreeRows<T>.IndexOf(object? item) -> int
+*REMOVED*Tralys.Ui.TreeRows<T>.Refresh() -> bool
+*REMOVED*Tralys.Ui.TreeRows<T>.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
+*REMOVED*Tralys.Ui.TreeRows<T>.this[int index].get -> T!
+*REMOVED*Tralys.Ui.TreeRows<T>.TreeRows(Tralys.Ui.ITreeChildren<T!>! children) -> void
