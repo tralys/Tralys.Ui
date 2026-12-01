@@ -87,7 +87,12 @@ internal readonly record struct SelectContext(
 
 internal readonly record struct SelectRowContext(bool Disabled, bool Face);
 
-internal readonly record struct SelectRows<TItem>(Slot<TItem> Item, Func<TItem, bool>? Disabled);
+internal readonly record struct SelectRows<TItem>(
+    Slot<TItem> Item,
+    KeyOf<TItem> Key,
+    TextOf<TItem>? Text,
+    Func<TItem, bool>? Disabled
+);
 
 /// <summary>A <see cref="Select{TItem}"/>'s parts.</summary>
 public static partial class Select
@@ -210,7 +215,7 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         ui.Provide(Select.RowContext, new SelectRowContext(Disabled: false, Face: true));
         ui.Provide(
             SelectModel<TItem>.Rows,
-            new SelectRows<TItem>(p.Item.IsEmpty ? model.DefaultItem : p.Item, p.ItemDisabled)
+            new SelectRows<TItem>(p.Item, p.ItemKey, p.ItemText, p.ItemDisabled)
         );
         var face = selected >= 0 && !(p.ValueContent.IsEmpty && p.Item.IsEmpty);
         var field = ui.Ref();
@@ -343,7 +348,10 @@ internal sealed class SelectModel<TItem>
                 Select.RowContext,
                 new SelectRowContext(rows.Disabled is { } off && off(item), Face: false)
             );
-            rows.Item.Render(ui, item, index);
+            if (!rows.Item.IsEmpty)
+                rows.Item.Render(ui, item, index);
+            else if (rows.Text is { } text)
+                ui.SelectItem(value: rows.Key(item), text: text(item));
         }
     );
 
@@ -371,17 +379,6 @@ internal sealed class SelectModel<TItem>
 
     internal Handler<KeyEvent> SearchKey =>
         Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnSearch(ref e));
-
-    internal Slot<TItem> DefaultItem =>
-        Slot<TItem>.Of(
-            this,
-            static (ui, m, item, _) =>
-            {
-                ref readonly var p = ref m.Props;
-                if (p.ItemText is { } itemText)
-                    ui.SelectItem(value: p.ItemKey(item), text: itemText(item));
-            }
-        );
 
     internal Slot Face => Slot.Of(this, static (ui, m) => m.RenderFace(ui));
 

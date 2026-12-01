@@ -113,4 +113,55 @@ public sealed class RepeatButtonTests
         );
         driver.Get("now");
     }
+
+    [Test]
+    public async Task An_endless_delay_or_interval_is_refused()
+    {
+        await Assert
+            .That(() =>
+                UiDriver.Render(static ui => ui.RepeatButton(delay: float.PositiveInfinity))
+            )
+            .Throws<ArgumentOutOfRangeException>();
+        await Assert
+            .That(() =>
+                UiDriver.Render(static ui => ui.RepeatButton(interval: float.PositiveInfinity))
+            )
+            .Throws<ArgumentOutOfRangeException>();
+    }
+
+    [Test]
+    public async Task A_delay_or_interval_longer_than_the_clock_holds_never_comes_round()
+    {
+        var clicks = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
+            {
+                ui.RepeatButton(
+                    text: "Late",
+                    delay: float.MaxValue,
+                    onClick: Callback.Of(clicks, static c => c.Value++),
+                    id: "late"
+                );
+                ui.RepeatButton(
+                    text: "Slow",
+                    delay: 0f,
+                    interval: float.MaxValue,
+                    onClick: Callback.Of(clicks, static c => c.Value++),
+                    id: "slow"
+                );
+            }
+        });
+
+        var late = driver.Hold(driver.Get("late"), settle: false);
+        driver.Frame(3600f);
+        late.Release(settle: false);
+        var once = clicks.Value;
+        var slow = driver.Hold(driver.Get("slow"), settle: false);
+        driver.Frame(0f);
+        driver.Frame(3600f);
+        slow.Release(settle: false);
+
+        await Assert.That((once, clicks.Value)).IsEqualTo((1, 3));
+    }
 }

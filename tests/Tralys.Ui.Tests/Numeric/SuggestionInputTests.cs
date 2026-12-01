@@ -649,6 +649,89 @@ public sealed class SuggestionInputTests
     }
 
     [Test]
+    public async Task A_remote_answer_whose_writer_throws_on_the_views_thread_throws_there()
+    {
+        var asks = new List<TaskCompletionSource<string[]>>();
+        var owner = new SuggestOwner
+        {
+            Source = new RemoteSuggestions<string[]>(
+                _ =>
+                {
+                    var reply = new TaskCompletionSource<string[]>();
+                    asks.Add(reply);
+                    return new ValueTask<string[]>(reply.Task);
+                },
+                static (_, _) => throw new InvalidOperationException("written")
+            ),
+        };
+        using var driver = owner.Render();
+        driver.Focus(Suggests.Text(driver));
+
+        driver.Type("d", settle: false);
+        driver.Frame(0.3f);
+        driver.Frame(0f);
+        asks[0].SetResult(["Dreamland"]);
+        var thrown = Assert.Throws<InvalidOperationException>(() => driver.Frame(0f));
+
+        var failure = await Assert.That(thrown).IsNotNull();
+        await Assert.That(failure.Message).IsEqualTo("written");
+    }
+
+    [Test]
+    public async Task Rows_a_view_stopped_showing_take_an_answer_where_the_fetch_finishes()
+    {
+        var server = new FakeServer();
+        var source = server.Source();
+        var rows = new SuggestionList(5);
+        var shown = true;
+        using var driver = UiDriver.Render(ui =>
+        {
+            if (shown)
+                ui.SuggestionRows(rows: rows);
+        });
+        source.Suggest("d", rows);
+        driver.Frame(0.3f);
+        driver.Frame(0f);
+        shown = false;
+        driver.Rerender();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            source.Suggest("dr", rows);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        var answering = new Thread(() => server.Answer(1, "Dreamland"));
+        answering.Start();
+        answering.Join();
+
+        await Assert.That(server.Queries).IsEquivalentTo(["d", "dr"]);
+        await Assert.That((rows.Count, server.Writer)).IsEqualTo((1, answering.ManagedThreadId));
+    }
+
+    [Test]
+    public async Task Rows_moved_to_another_view_from_one_closed_mid_pause_wait_out_the_pause_there()
+    {
+        var server = new FakeServer();
+        var source = server.Source();
+        var rows = new SuggestionList(5);
+        var closed = UiDriver.Render(ui => ui.SuggestionRows(rows: rows));
+        source.Suggest("d", rows);
+        closed.Dispose();
+        using var driver = UiDriver.Render(ui => ui.SuggestionRows(rows: rows));
+
+        source.Suggest("dr", rows);
+        driver.Frame(0.3f);
+        driver.Frame(0f);
+
+        await Assert.That(server.Queries).IsEquivalentTo(["dr"]);
+    }
+
+    [Test]
     public async Task A_fresh_answer_keeps_a_row_the_arrows_lit_a_default_pick_follows_it_and_a_refused_one_never_opens()
     {
         var server = new FakeServer();

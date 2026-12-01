@@ -25,5 +25,5 @@ RootComponent[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[7]/Box[0
 RootComponent[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[7]/Box[0]/Card[0]/Box[0]/Box[0]/Text[1]: glyphs 3 in -0.22,1.85 23.06x10.89 #bfc7d2
 RootComponent[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #2a313a
-RootComponent[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x143 radius 3,3,3,3 fill #2a313a
+RootComponent[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x143 radius 3,3,3,3 fill #2a313a
 RootComponent[0]/Box[0]/ListBox[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #2a313a

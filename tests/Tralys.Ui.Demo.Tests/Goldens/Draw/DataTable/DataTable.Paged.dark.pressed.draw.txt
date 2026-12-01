@@ -46,7 +46,7 @@ RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/Virtua
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[7]/Row[0]/Box[0]/Fragment[0]/Box[1]: clip 0,0 120x18
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/Box[0]/VirtualList[1]/VirtualListRow[7]/Row[0]/Box[0]/Fragment[0]/Box[1]/Fragment[0]/Text[0]: glyphs 6 in -0.78,1.64 44.45x13.22 #bfc7d2
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #949ca7
-RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x64 radius 3,3,3,3 fill #949ca7
+RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x64 radius 3,3,3,3 fill #949ca7
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Box[0]/Table[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #949ca7
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Separator[1]/Box[0]/Box[0]: box 0,0 320x1 fill #2a313a
 RootComponent[0]/Box[0]/DataTable[0]/Box[0]/Pagination[2]/Box[0]/Text[0]: glyphs 8 in -0.26,1.64 74.2x16.07 #bfc7d2

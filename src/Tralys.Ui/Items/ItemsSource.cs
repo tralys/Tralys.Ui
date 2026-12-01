@@ -22,14 +22,12 @@ public static class ItemsSource
         return items as IItemsSource<T> ?? Adapters<T>.Table.GetValue(items, Adapters<T>.Create);
     }
 
-    /// <summary>The source showing a list of values, each kept boxed until it changes. It is read as it is and never
-    /// heard from.</summary>
+    /// <summary>The source showing a list of values, each kept boxed until it changes: the one
+    /// <see cref="From{T}(IReadOnlyList{T})"/> gives, following the same lists.</summary>
+    /// <exception cref="ArgumentException"><paramref name="items"/> raises the BCL <c>INotifyCollectionChanged</c>,
+    /// which no list here hears: hold the items in an <see cref="Tralys.Ui.Mvvm.ObservableList{T}"/>.</exception>
     public static IItemsSource FromValues<T>(IReadOnlyList<T> items)
-        where T : struct
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        return ValueAdapters<T>.Table.GetValue(items, static list => new ValueItemsSource<T>(list));
-    }
+        where T : struct => From(items);
 
     /// <summary>The source showing the rows of <paramref name="source"/> its filter shows, kept in step with each
     /// <see cref="IFilteredRows.Changed"/>, which names the rows it touched, so a change costs only those rows and a row
@@ -64,12 +62,6 @@ public static class ItemsSource
         >.CreateValueCallback Create = static rows => new MatchingItemsSource<T>(rows);
     }
 
-    static class ValueAdapters<T>
-        where T : struct
-    {
-        public static readonly ConditionalWeakTable<IReadOnlyList<T>, IItemsSource> Table = new();
-    }
-
     static class Adapters<T>
     {
         public static readonly ConditionalWeakTable<IReadOnlyList<T>, IItemsSource<T>> Table =
@@ -90,42 +82,6 @@ public static class ItemsSource
                 _ => new ListItemsSource<T>(items),
             };
     }
-}
-
-sealed class ValueItemsSource<T>(IReadOnlyList<T> items) : IItemsSource
-    where T : struct
-{
-    readonly ItemBoxes<T> _boxes = new();
-
-    public int Count
-    {
-        [FramePath]
-        get => items.Count;
-    }
-
-    public object? this[int index]
-    {
-        [FramePath]
-        get => _boxes.Of(index, items[index]);
-    }
-
-    [FramePath]
-    public int IndexOf(object? item)
-    {
-        if (item is not T typed)
-            return -1;
-
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (EqualityComparer<T>.Default.Equals(items[i], typed))
-                return i;
-        }
-        return -1;
-    }
-
-    public void AddListener(IItemsSourceListener listener) { }
-
-    public void RemoveListener(IItemsSourceListener listener) { }
 }
 
 abstract class ItemsSourceAdapter<T>(IReadOnlyList<T> items) : IItemsSource<T>

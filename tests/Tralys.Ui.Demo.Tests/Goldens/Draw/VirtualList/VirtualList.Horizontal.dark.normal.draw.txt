@@ -30,5 +30,5 @@ RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/Fr
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/Fragment[0]/VirtualList[0]/VirtualListRow[8]/Box[0]/Box[0]/Text[1]: glyphs 4 in -0.26,1.64 29.03x12.96 #9fa7b1
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 4x8 4 verbs 3 points #ce3b4617 even-odd fill #7f8791
-RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 24x8 radius 3,3,3,3 fill #7f8791
+RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 24x8 radius 3,3,3,3 fill #7f8791
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ScrollFrame[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 4x8 4 verbs 3 points #41b78e87 even-odd fill #7f8791

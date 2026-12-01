@@ -325,10 +325,9 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
     string _asked = "";
     int _generation;
     SuggestionList? _rows;
-    UiContext? _clock;
+    UiContext? _ticking;
     TimeSpan _due;
     bool _waiting;
-    bool _ticking;
     bool _disposed;
 
     /// <param name="fetch">Asks the server for the text; called once per pause, not per keystroke.</param>
@@ -363,7 +362,6 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
             Ask();
             return;
         }
-        _clock = clock;
         _due = clock.Now + Pause;
         _waiting = true;
         Wait(clock);
@@ -385,21 +383,26 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
     [FramePath]
     void Wait(UiContext clock)
     {
-        if (_ticking)
+        if (_ticking == clock)
             return;
-        _ticking = true;
-        clock.Dispatcher.Post(Callback.Of(this, static source => source.Tick()));
+        _ticking = clock;
+        clock.Dispatcher.Post(
+            (Source: this, Clock: clock),
+            static tick => tick.Source.Tick(tick.Clock)
+        );
     }
 
     [FramePath]
-    void Tick()
+    void Tick(UiContext clock)
     {
-        _ticking = false;
-        if (!_waiting || _clock is not { } clock)
+        if (_ticking != clock)
             return;
-        if (clock.Now < _due)
+        _ticking = null;
+        if (!_waiting)
+            return;
+        if (_rows?.ShownIn is { } shown && shown.Now < _due)
         {
-            Wait(clock);
+            Wait(shown);
             return;
         }
         _waiting = false;
@@ -479,36 +482,50 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         {
             answer = await reply;
         }
-        catch (Exception e) when (_clock is { } clock)
+        catch (Exception e) when (Elsewhere() is { } clock)
         {
-            if (!clock.Dispatcher.CheckAccess())
-                clock.Dispatcher.Post(
-                    (Source: this, Error: ExceptionDispatchInfo.Capture(e), Generation: generation),
-                    static failed => failed.Source.Fail(failed.Error, failed.Generation)
-                );
-            else if (generation == _generation && !UserCode.Claim(e))
-                Rethrow(Task.FromException(e));
+            clock.Dispatcher.Post(
+                (Source: this, Error: ExceptionDispatchInfo.Capture(e), Generation: generation),
+                static failed => failed.Source.Fail(failed.Error, failed.Generation)
+            );
             return;
         }
         catch (Exception e)
         {
-            if (generation == _generation)
-                Rethrow(Task.FromException(e));
+            Fault(e, generation);
             return;
         }
-        if (_clock is { } context && !context.Dispatcher.CheckAccess())
+        if (Elsewhere() is { } context)
+        {
             context.Dispatcher.Post(
                 (Source: this, Reply: answer, Generation: generation),
                 static answered => answered.Source.Answer(answered.Reply, answered.Generation)
             );
-        else
+            return;
+        }
+        try
+        {
             Answer(answer, generation);
+        }
+        catch (Exception e)
+        {
+            Fault(e, generation);
+        }
     }
+
+    UiContext? Elsewhere() =>
+        _rows?.ShownIn is { } clock && !clock.Dispatcher.CheckAccess() ? clock : null;
 
     void Fail(ExceptionDispatchInfo error, int generation)
     {
         if (generation == _generation)
             error.Throw();
+    }
+
+    void Fault(Exception fault, int generation)
+    {
+        if (generation == _generation && !(_rows?.ShownIn is not null && UserCode.Claim(fault)))
+            Rethrow(Task.FromException(fault));
     }
 
     // Nothing awaits the fetch: its fault goes where an async void's does.

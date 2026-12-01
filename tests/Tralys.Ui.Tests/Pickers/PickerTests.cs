@@ -353,6 +353,37 @@ public sealed class CollectionPickerTests
         await Assert.That(Shown(narrow)).IsEquivalentTo(["Cape", "Hood"]);
         await Assert.That(narrow.View.Layers.Length).IsEqualTo(1);
     }
+
+    [Test]
+    public async Task An_open_popup_takes_a_new_item_text_and_value()
+    {
+        var picked = new Picked();
+        var shouted = false;
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.CollectionPicker(
+                    items: Garments,
+                    itemKey: Towns.ByName,
+                    itemText: shouted ? Shouted : Towns.Named,
+                    value: picked.Value,
+                    onValueChange: picked.OnValueChange,
+                    width: 240
+                ),
+            context: TestIcons.Use
+        );
+        driver.Click(driver.RootOf<CollectionPicker<string>>());
+
+        shouted = true;
+        picked.Value = "Linen Robe";
+        driver.Settle();
+
+        await Assert.That(driver.Shows("SILK ROBE")).IsTrue();
+        await Assert
+            .That(driver.Get<ListBox<string>>().Props<ListBoxProps<string>>().Value)
+            .IsEqualTo((UiKey)"Linen Robe");
+    }
+
+    static readonly TextOf<string> Shouted = static name => name.ToUpperInvariant();
 }
 
 public sealed class PaginationTests

@@ -97,8 +97,6 @@ public sealed class Scrollbar : Component<ScrollbarProps>
         d.Vertical = vertical;
         var drag = ui.Model<ThumbDrag>();
         drag.Bind(default, bar.Moved, default);
-        var shortest = t.Metrics(ComponentSize.Xs).Height;
-        var length = vertical ? d.Track.Size.Height : d.Track.Size.Width;
         var direction = vertical ? Direction.Column : Direction.Row;
         using (
             ui.Box(
@@ -118,8 +116,14 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                 nodeRef: d.BackArrow
             );
             using (
-                ui.Box(
-                    direction: direction,
+                ui.Layout(
+                    algorithm: ScrollbarTrackLayout.Instance,
+                    state: new ScrollbarTrack(
+                        vertical,
+                        range > 0f ? (value - min) / range : 0f,
+                        range > 0f ? viewport / (range + viewport) : 0f,
+                        t.Metrics(ComponentSize.Xs).Height
+                    ),
                     grow: 1f,
                     width: vertical ? Breadth : Length.Auto,
                     height: vertical ? Length.Auto : Breadth,
@@ -131,13 +135,8 @@ public sealed class Scrollbar : Component<ScrollbarProps>
             {
                 if (range > 0f)
                 {
-                    var share = (value - min) / range;
-                    var grip = viewport / (range + viewport);
-                    var rest = 1f - grip;
                     using (
                         ui.Box(
-                            grow: rest * share,
-                            basis: 0f,
                             onClick: bar.PageBack,
                             pressMode: PressMode.Press,
                             focusable: false,
@@ -147,18 +146,9 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                             nodeRef: d.BackPage
                         )
                     ) { }
-                    ui.ScrollbarThumb(
-                        drag: drag,
-                        vertical: vertical,
-                        minLength: length > shortest ? shortest : 0f,
-                        nodeRef: d.Grip,
-                        grow: grip,
-                        basis: 0f
-                    );
+                    ui.ScrollbarThumb(drag: drag, nodeRef: d.Grip);
                     using (
                         ui.Box(
-                            grow: rest * (1f - share),
-                            basis: 0f,
                             onClick: bar.PageForward,
                             pressMode: PressMode.Press,
                             focusable: false,
@@ -276,11 +266,6 @@ internal readonly record struct ScrollbarThumbProps
 {
     public required ThumbDrag Drag { get; init; }
 
-    public bool Vertical { get; init; }
-
-    /// <summary>The shortest it gets along the bar; across, it fills the track.</summary>
-    public float MinLength { get; init; }
-
     public NodeRef NodeRef { get; init; }
 }
 
@@ -296,8 +281,6 @@ internal sealed class ScrollbarThumb : Component<ScrollbarThumbProps>
         var drag = p.Drag;
         using (
             ui.Box(
-                minWidth: p.Vertical ? Length.Auto : p.MinLength,
-                minHeight: p.Vertical ? p.MinLength : Length.Auto,
                 radius: t.Radius(RadiusToken.Md),
                 background: ui.Animate(color),
                 onPointerDown: drag.Down,
@@ -310,12 +293,61 @@ internal sealed class ScrollbarThumb : Component<ScrollbarThumbProps>
     }
 }
 
+internal readonly record struct ScrollbarTrack(
+    bool Vertical,
+    float Share,
+    float Grip,
+    float Shortest
+);
+
+[FramePath]
+internal sealed class ScrollbarTrackLayout : LayoutAlgorithm<ScrollbarTrack>
+{
+    public static readonly ScrollbarTrackLayout Instance = new();
+
+    public override Size Measure(
+        ref LayoutContext cx,
+        ScrollbarTrack track,
+        AvailableSpace width,
+        AvailableSpace height
+    ) => track.Vertical ? new Size(Scrollbar.Breadth, 0f) : new Size(0f, Scrollbar.Breadth);
+
+    public override void Arrange(ref LayoutContext cx, ScrollbarTrack track, Size size)
+    {
+        if (cx.ChildCount < 3)
+            return;
+        var length = track.Vertical ? size.Height : size.Width;
+        var across = track.Vertical ? size.Width : size.Height;
+        var grip = MathF.Min(
+            length,
+            MathF.Max(length * track.Grip, length > track.Shortest ? track.Shortest : 0f)
+        );
+        var back = (length - grip) * track.Share;
+        Place(ref cx, 0, 0f, back, across, track.Vertical);
+        Place(ref cx, 1, back, grip, across, track.Vertical);
+        Place(ref cx, 2, back + grip, length - back - grip, across, track.Vertical);
+    }
+
+    static void Place(
+        ref LayoutContext cx,
+        int index,
+        float start,
+        float length,
+        float across,
+        bool vertical
+    ) =>
+        cx.PlaceChild(
+            index,
+            vertical ? new Rect(0f, start, across, length) : new Rect(start, 0f, length, across)
+        );
+}
+
 [FramePath]
 internal sealed class ScrollbarModel : UiModel<ScrollbarModel.Values>
 {
-    static readonly TimeSpan Delay = TimeSpan.FromSeconds(0.25);
-    static readonly TimeSpan LineInterval = TimeSpan.FromSeconds(0.05);
-    static readonly TimeSpan PageInterval = TimeSpan.FromSeconds(0.1);
+    const double Delay = 0.25;
+    const double LineInterval = 0.05;
+    const double PageInterval = 0.1;
 
     internal Callback LineBack => Callback.Of(this, static b => b.Step(ScrollbarStep.LineDecrease));
 

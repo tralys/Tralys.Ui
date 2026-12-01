@@ -41,5 +41,5 @@ RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]/Item[7]/Box[0]/Checkbox[0]/Bo
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/Box[0]/Item[7]/Box[0]/Checkbox[0]/Box[0]/Box[2]: box 0,0 208x24 radius 5,5,5,5 fill none border 2,2,2,2 #97bcff
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #7f8791
-RootComponent[0]/Box[0]/CheckList[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x156 radius 3,3,3,3 fill #7f8791
+RootComponent[0]/Box[0]/CheckList[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x156 radius 3,3,3,3 fill #7f8791
 RootComponent[0]/Box[0]/CheckList[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #7f8791

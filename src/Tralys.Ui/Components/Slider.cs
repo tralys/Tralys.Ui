@@ -348,8 +348,8 @@ internal sealed class SliderThumb : Component<SliderThumbProps>
 [FramePath]
 internal sealed class SliderModel : UiModel<SliderModel.Values>
 {
-    static readonly TimeSpan Delay = TimeSpan.FromSeconds(0.25);
-    static readonly TimeSpan Interval = TimeSpan.FromSeconds(0.1);
+    const double Delay = 0.25;
+    const double Interval = 0.1;
     const float Reach = 8f;
 
     internal Handler<KeyEvent> Keys =>

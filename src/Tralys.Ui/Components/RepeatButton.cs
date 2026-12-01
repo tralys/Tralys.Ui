@@ -17,10 +17,11 @@ public readonly record struct RepeatButtonProps
 
     public ComponentVariant Variant { get; init; }
 
-    /// <summary>Seconds a held press waits before it clicks again: 0.5 by default, and never negative.</summary>
+    /// <summary>Seconds a held press waits before it clicks again: 0.5 by default, finite, and never
+    /// negative.</summary>
     public float? Delay { get; init; }
 
-    /// <summary>Seconds between later clicks: 0.033 by default, and more than 0.</summary>
+    /// <summary>Seconds between later clicks: 0.033 by default, finite, and more than 0.</summary>
     public float? Interval { get; init; }
 
     public bool Disabled { get; init; }
@@ -45,13 +46,17 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
 
     protected override void Render(Ui ui, in RepeatButtonProps p)
     {
-        if (p.Delay is { } delay && !(delay >= 0f))
-            throw Refused(nameof(p.Delay), delay, "A repeat button's delay is 0 or more.");
-        if (p.Interval is { } interval && !(interval > 0f))
+        if (p.Delay is { } delay && !(delay >= 0f && float.IsFinite(delay)))
+            throw Refused(
+                nameof(p.Delay),
+                delay,
+                "A repeat button's delay is finite and 0 or more."
+            );
+        if (p.Interval is { } interval && !(interval > 0f && float.IsFinite(interval)))
             throw Refused(
                 nameof(p.Interval),
                 interval,
-                "A repeat button's interval is more than 0."
+                "A repeat button's interval is finite and more than 0."
             );
         var t = ui.Theme;
         var m = t.Metrics(p.Size ?? ComponentSize.Md);
@@ -174,7 +179,7 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
         {
             ref var d = ref Data;
             if (d.Host.View is { } view)
-                d.Repeat.Start(view.Context, Seconds(d.Host.Props.Delay ?? DefaultDelay), Tick);
+                d.Repeat.Start(view.Context, d.Host.Props.Delay ?? DefaultDelay, Tick);
         }
 
         void OnTick()
@@ -190,14 +195,12 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
                 && d.Repeat.Due(
                     view.Context,
                     d.Space || (root is not null && (root.States & InputStates.Pressed) != 0),
-                    Seconds(d.Host.Props.Interval ?? DefaultInterval),
+                    d.Host.Props.Interval ?? DefaultInterval,
                     Tick
                 )
             )
                 Run();
         }
-
-        static TimeSpan Seconds(float seconds) => TimeSpan.FromSeconds(seconds);
 
         internal struct Values
         {
@@ -217,24 +220,24 @@ internal struct HoldRepeat
     TimeSpan _due;
     bool _held;
 
-    public void Start(UiContext context, TimeSpan delay, in Callback tick)
+    public void Start(UiContext context, double delay, in Callback tick)
     {
         _held = true;
-        _due = context.Now + delay;
+        _due = DueTick.After(context.Now, delay);
         _tick.Post(context, _due, tick);
     }
 
     public void Stop() => _held = false;
 
-    public bool Due(UiContext context, bool pressed, TimeSpan interval, in Callback tick)
+    public bool Due(UiContext context, bool pressed, double interval, in Callback tick)
     {
         if (!_tick.Take(context) || !_held)
             return false;
         var now = context.Now;
         var due = pressed && now >= _due;
         if (due)
-            _due = now + interval;
-        _tick.Post(context, _due > now ? _due : now + interval, tick);
+            _due = DueTick.After(now, interval);
+        _tick.Post(context, _due > now ? _due : DueTick.After(now, interval), tick);
         return due;
     }
 }

@@ -169,6 +169,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   raise `LayoutChanged`, since a saved layout records both.
 - TRL2102 is gone: `ItemsSource.From` follows an `ObservableList` handed to it through a wider element type, such as
   an `ObservableList<Dog>` as an `IReadOnlyList<IAnimal>`, as it follows any other.
+- `ItemsSource.FromValues` gives the source `ItemsSource.From` gives for the list, so it refuses one that raises
+  `INotifyCollectionChanged` as `From` does.
 - TRL3016 rejects a callback state whose size it can't tell: a struct of explicit or automatic layout, or one a
   reference assembly hides behind a placeholder field, apart from `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`,
   `Index`, `Range`, `Half` and `Rune`. Pass a class instead.
@@ -356,6 +358,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `onScrollChange` fire twice, the second time with no change.
 - A box that stopped scrolling in the same render as an earlier box took its scroll handle kept its content shifted
   by the old offset.
+- An open `Select` with no `item` slot kept its rows' text when `itemText` changed.
+- An open `CollectionPicker` kept its rows, tiles and selected item as they were when `itemText`, `item`, `card`,
+  `itemWidth`, `itemHeight` or `value` changed.
+- `ItemsSource.FromValues` read an `ObservableList` but never heard it change.
+- A `RemoteSuggestions` whose `write` threw as an answer landed on the view's thread lost the fault. It now goes to
+  `UiContext.OnFault`, as a fetch's failure does.
+- `RemoteSuggestions` sent answers for rows that had stopped showing in any view to the context that last showed
+  them, instead of taking them where the fetch finished. A context closed while typing paused left the source never
+  asking again, in any view.
+- A `Scrollbar` whose track shrank below the extra-small control height kept the thumb at that height for a frame,
+  overflowing the track.
+- A `RepeatButton`'s `Delay` or `Interval` of +∞ passed its check and faulted every press, and one longer than a
+  `TimeSpan` holds faulted too; like a tooltip's delay, both are finite, and one too long never comes round.
 
 ## [0.2.0] - 2026-11-24
 

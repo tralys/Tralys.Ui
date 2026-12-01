@@ -7,5 +7,5 @@ RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/Box[0]/VirtualList[0]/
 RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/Box[0]/VirtualList[0]/VirtualListRow[1]/Item[0]/Box[0]/Box[2]/Text[0]: glyphs 34 in -0.78,1.64 301.14x16.07 #113478
 RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/ScrollAreaBar[2]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 4x8 4 verbs 3 points #ce3b4617 even-odd fill #616973
-RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 89x8 radius 3,3,3,3 fill #616973
+RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 89x8 radius 3,3,3,3 fill #616973
 RootComponent[0]/Box[0]/Fragment[0]/Box[0]/Tree[0]/Box[0]/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 4x8 4 verbs 3 points #41b78e87 even-odd fill #616973

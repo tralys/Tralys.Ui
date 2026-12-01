@@ -163,6 +163,26 @@ public sealed class ScrollbarTests
     }
 
     [Test]
+    public async Task A_track_shortened_past_the_shortest_thumb_in_one_frame_gives_its_thumb_the_viewports_share_in_that_frame()
+    {
+        var height = default(State<float>);
+        using var driver = UiDriver.Render(ui =>
+        {
+            height = ui.State(224f);
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+                ui.Scrollbar(value: 0f, max: 300f, viewportSize: 100f, height: height.Value);
+        });
+
+        height.Value = 40f;
+        driver.Frame();
+        var thumb = Bars.Thumb(driver).ViewBounds;
+        var track = Bars.TrackOf(Bars.Thumb(driver)).ViewBounds;
+
+        await Assert.That(thumb.Height).IsEqualTo(track.Height / 4f);
+        await Assert.That(thumb.Bottom).IsLessThanOrEqualTo(track.Bottom);
+    }
+
+    [Test]
     public async Task On_a_track_shorter_than_the_shortest_thumb_the_thumb_takes_the_viewports_share()
     {
         var owner = new BarOwner();

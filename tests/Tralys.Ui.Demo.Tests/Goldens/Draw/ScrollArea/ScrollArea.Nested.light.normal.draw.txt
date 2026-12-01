@@ -11,7 +11,7 @@ RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inn
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inner/Box[0]/Box[0]/Box[2]/Text[0]: glyphs 6 in -0.26,2.16 48.57x12.7 #2a313a
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inner/ScrollAreaBar[2]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inner/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 4x8 4 verbs 3 points #ce3b4617 even-odd fill #616973
-RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inner/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 162x8 radius 3,3,3,3 fill #616973
+RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inner/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 162x8 radius 3,3,3,3 fill #616973
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/ScrollArea[1]/Box#inner/ScrollAreaBar[2]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 4x8 4 verbs 3 points #41b78e87 even-odd fill #616973
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/Text[2]: glyphs 4 in -0.26,2.16 42.49x12.7 #2a313a
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/Text[3]: glyphs 4 in -0.26,2.16 43.01x12.7 #2a313a
@@ -21,5 +21,5 @@ RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/Text[6]: glyphs 4 in 
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/Text[7]: glyphs 4 in -0.26,2.16 42.49x12.7 #2a313a
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #616973
-RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x78 radius 3,3,3,3 fill #616973
+RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x78 radius 3,3,3,3 fill #616973
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #616973

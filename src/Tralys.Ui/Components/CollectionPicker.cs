@@ -94,6 +94,10 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
         d.Search = ui.Ref();
         d.Items.Switch(items, model);
         model.Shown.Bind(items, itemText);
+        ui.Provide(
+            CollectionPickerModel<TItem>.Entries,
+            new CollectionPickerEntries<TItem>(p.Item, p.Card, itemText)
+        );
         var size = p.Size ?? ComponentSize.Md;
         ui.Effect(model, disabled, CollectionPickerModel<TItem>.ShutWhenDisabled);
         var field = ui.Ref();
@@ -128,7 +132,12 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
             ui.CollectionPickerPopup<TItem>(
                 model: model,
                 itemKey: itemKey,
+                itemText: itemText,
+                value: p.Value,
+                onValueChange: p.OnValueChange,
                 layout: p.Layout ?? d.OwnLayout.Value,
+                itemWidth: p.ItemWidth > 0f ? p.ItemWidth : 80f,
+                itemHeight: p.ItemHeight > 0f ? p.ItemHeight : 96f,
                 size: size
             );
     }
@@ -143,10 +152,26 @@ internal readonly record struct CollectionPickerPopupProps<TItem>
 
     public required KeyOf<TItem> ItemKey { get; init; }
 
+    public required TextOf<TItem> ItemText { get; init; }
+
+    public UiKey Value { get; init; }
+
+    public Callback<UiKey> OnValueChange { get; init; }
+
     public ListLayout Layout { get; init; }
+
+    public float ItemWidth { get; init; }
+
+    public float ItemHeight { get; init; }
 
     public ComponentSize Size { get; init; }
 }
+
+internal readonly record struct CollectionPickerEntries<TItem>(
+    Slot<TItem> Item,
+    Slot<TItem> Card,
+    TextOf<TItem>? Text
+);
 
 internal sealed partial class CollectionPickerPopup<TItem>
     : Component<CollectionPickerPopupProps<TItem>>
@@ -155,7 +180,6 @@ internal sealed partial class CollectionPickerPopup<TItem>
     {
         var model = p.Model;
         ref readonly var d = ref model.Data;
-        var props = d.Host.Props;
         var t = ui.Theme;
         var m = t.Metrics(p.Size);
         var grid = p.Layout == ListLayout.Grid;
@@ -199,15 +223,15 @@ internal sealed partial class CollectionPickerPopup<TItem>
             ui.ListBox(
                 items: model.Shown,
                 itemKey: p.ItemKey,
-                itemText: props.ItemText,
+                itemText: p.ItemText,
                 item: model.Row,
                 card: model.Tile,
-                value: props.Value,
-                onValueChange: props.OnValueChange,
+                value: p.Value,
+                onValueChange: p.OnValueChange,
                 onItemActivate: model.Activated,
                 layout: p.Layout,
-                itemWidth: props.ItemWidth > 0f ? props.ItemWidth : 80f,
-                itemHeight: props.ItemHeight > 0f ? props.ItemHeight : 96f,
+                itemWidth: p.ItemWidth,
+                itemHeight: p.ItemHeight,
                 emptyText: "No results",
                 scroll: d.Scroll,
                 nodeRef: d.List,
@@ -236,8 +260,8 @@ internal sealed partial class CollectionPickerEntry<TItem>
 {
     protected override void Render(Ui ui, in CollectionPickerEntryProps<TItem> p)
     {
-        var props = p.Model.Data.Host.Props;
-        var slot = p.Tile && !props.Card.IsEmpty ? props.Card : props.Item;
+        var entries = ui.Use(CollectionPickerModel<TItem>.Entries);
+        var slot = p.Tile && !entries.Card.IsEmpty ? entries.Card : entries.Item;
         using (
             ui.Box(
                 direction: p.Tile ? Direction.Column : Direction.Row,
@@ -250,7 +274,7 @@ internal sealed partial class CollectionPickerEntry<TItem>
         {
             if (!slot.IsEmpty)
                 slot.Render(ui, p.Item, p.Index);
-            else if (props.ItemText is { } itemText)
+            else if (entries.Text is { } itemText)
                 ui.Text(
                     itemText(p.Item),
                     grow: p.Tile ? 0f : 1f,
@@ -266,6 +290,11 @@ internal sealed class CollectionPickerModel<TItem>
     : UiModel<CollectionPickerModel<TItem>.Values>,
         IItemsSourceListener
 {
+    internal static readonly ContextKey<CollectionPickerEntries<TItem>> Entries = new(
+        "CollectionPicker.Entries",
+        default
+    );
+
     internal readonly TextMatches<TItem> Shown = new();
     internal readonly ObservableText Query = new(pooled: true);
 

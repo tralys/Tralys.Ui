@@ -835,7 +835,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         var current = _display.Style;
         var lays =
             current.LaysOutLike(style) && _lineHeight.Equals(lineHeight) && _align == env.TextAlign;
-        if (lays && current.PaintsLike(style) && !Recolors(env.Theme))
+        if (lays && current.PaintsLike(style) && !Recolors(env.Theme, env.Color))
             return;
         _textFill = env.Color;
         _lineHeight = lineHeight;
@@ -851,9 +851,16 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         view.MarkCaret(node);
     }
 
-    bool Recolors(Theme? theme) =>
+    bool Recolors(Theme? theme, Paint text) =>
         theme is not null
-        && (SelectionFill(theme) != _selectionFill || PlaceholderFill(theme) != _placeholderFill);
+        && (
+            SelectionFill(theme) != _selectionFill
+            || PlaceholderFill(theme) != _placeholderFill
+            || CaretFill(text) != _caretFill
+        );
+
+    Paint CaretFill(Paint text) =>
+        Props.CaretColor.Kind != PaintKind.None ? Props.CaretColor : text;
 
     Paint SelectionFill(Theme theme) =>
         Props.SelectionColor.Kind != PaintKind.None
@@ -871,7 +878,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         if (theme is null)
             return;
         _selectionFill = SelectionFill(theme);
-        _caretFill = Props.CaretColor.Kind != PaintKind.None ? Props.CaretColor : _textFill;
+        _caretFill = CaretFill(_textFill);
         _placeholderFill = PlaceholderFill(theme);
         var style = _display.Style;
         _placeholder.Style = new TextStyle(

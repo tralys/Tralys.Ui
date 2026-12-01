@@ -833,5 +833,5 @@ RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/Box[276]/Icon[0]/Box[
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/Box[0]/Box[0]/Box[276]/Text[1]: glyphs 7 in -0.41,1.69 51.25x9.98 #9fa7b1
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]: layer 0.35
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[0]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #835e94f7 even-odd fill #7f8791
-RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Box[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x123 radius 3,3,3,3 fill #7f8791
+RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/Layout[1]/ScrollbarThumb[1]/Box[0]: box 0,0 8x123 radius 3,3,3,3 fill #7f8791
 RootComponent[0]/Box[0]/ScrollArea[0]/Box[0]/ScrollAreaBar[1]/Box[0]/Scrollbar[0]/Box[0]/ScrollbarArrow[2]/Box[0]/Canvas[0]: path 0,0 8x4 4 verbs 3 points #da92b547 even-odd fill #7f8791

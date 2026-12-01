@@ -91,6 +91,21 @@ public sealed class ItemsTests
     sealed class Dog : IAnimal;
 
     [Test]
+    public async Task An_observable_list_of_values_is_heard_changing()
+    {
+        var values = new ObservableList<int>();
+        var items = ItemsSource.FromValues(values);
+        var heard = new Recorder();
+        items.AddListener(heard);
+
+        values.Add(7);
+
+        await Assert
+            .That(heard.Changes)
+            .IsEquivalentTo([(ItemsChangeKind.Add, 0)], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task AListenerChangingItsSourceWhileToldOfAChange_Throws()
     {
         var list = new ObservableList<string>();
