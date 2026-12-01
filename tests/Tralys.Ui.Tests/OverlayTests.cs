@@ -893,6 +893,51 @@ public sealed class OverlayTests
     }
 
     [Test]
+    public async Task Closing_a_modal_layer_hands_the_focus_straight_to_one_opened_beneath_it_which_returns_it_to_the_first_ones_opener()
+    {
+        var open = new Switches();
+        var heard = new List<bool>();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    focusable: true,
+                    width: 20,
+                    height: 20,
+                    onFocusChange: Callback<FocusChange>.Of(
+                        heard,
+                        static (h, change) => h.Add(change.Focused)
+                    ),
+                    id: "page"
+                )
+            ) { }
+            if (open.B)
+                using (ui.Layer(modal: true, restoreFocus: true))
+                using (ui.Box(focusable: true, width: 20, height: 20, id: "lower")) { }
+            if (open.A)
+                using (ui.Layer(modal: true, restoreFocus: true))
+                using (ui.Box(focusable: true, width: 20, height: 20, id: "upper")) { }
+        });
+        var page = driver.Get("page");
+        driver.Focus(page);
+        open.A = true;
+        driver.Settle();
+        open.B = true;
+        driver.Settle();
+
+        open.A = false;
+        driver.Settle();
+        var entered = driver.Focused;
+        var lower = driver.Get("lower");
+        open.B = false;
+        driver.Settle();
+
+        await Assert.That(entered).IsSameReferenceAs(lower);
+        await Assert.That(driver.Focused).IsSameReferenceAs(page);
+        await Assert.That(heard).IsEquivalentTo([true, false, true], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task Layers_that_rows_of_a_list_write_stack_in_row_order_and_come_back_so_once_a_faulted_row_renders()
     {
         var lines = Line.Many(3);

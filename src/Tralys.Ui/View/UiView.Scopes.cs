@@ -54,18 +54,20 @@ public sealed partial class UiView
             CheckFocusOutside();
     }
 
-    Node? TopmostModal()
+    Node? TopmostModal() => TopmostScope()?.Node;
+
+    FocusScope? TopmostScope()
     {
-        Node? top = null;
+        FocusScope? top = null;
         for (var i = 0; i < _activeModals.Count; i++)
         {
             var scope = _activeModals[i];
             if (
                 scope.IsLive
                 && Reaches(scope.Node)
-                && (top is null || StacksAbove(scope.Node, top))
+                && (top is not { Node: { } above } || StacksAbove(scope.Node, above))
             )
-                top = scope.Node;
+                top = scope;
         }
         return top;
     }
@@ -376,7 +378,24 @@ public sealed partial class UiView
         }
         _return = default;
         _returnAncestors.Release();
-        return target;
+        return target is null ? null : Trapped(target);
+    }
+
+    Node Trapped(Node target)
+    {
+        if (
+            TopmostScope() is not { Node: { } modal } scope
+            || modal.IsAncestorOrSelfOf(target)
+            || FirstStop(modal) is not { } first
+        )
+            return target;
+        // A modal that took the focus once keeps the opener it took then.
+        if (scope.Beneath)
+        {
+            scope.Beneath = false;
+            scope.Opened(target);
+        }
+        return first;
     }
 
     Node? Returnable(Held<Node> held) => held.Item is { } node && CanFocus(node) ? node : null;

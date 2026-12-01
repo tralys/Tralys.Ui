@@ -6,7 +6,7 @@ namespace Tralys.Ui;
 public sealed partial class UiView
 {
     ValueList<EditorPayload> _reconciling;
-    ValueList<EditorPayload> _leftEditors;
+    ValueList<Callback> _leftCommits;
     EditorPayload? _typing;
     TextInputKind _typingKind;
     Rect _typingArea;
@@ -61,13 +61,7 @@ public sealed partial class UiView
         _reconciling.Clear();
     }
 
-    internal void QueueLeft(EditorPayload editor)
-    {
-        if (editor.Leaving)
-            return;
-        editor.Leaving = true;
-        _leftEditors.Add(editor);
-    }
+    internal void QueueCommit(in Callback onCommit) => _leftCommits.Add(onCommit);
 
     internal void ForgetReconcile(EditorPayload editor)
     {
@@ -84,13 +78,9 @@ public sealed partial class UiView
 
     void DeliverEditorNotices()
     {
-        for (var i = 0; i < _leftEditors.Count; i++)
-        {
-            var editor = _leftEditors[i];
-            editor.Leaving = false;
-            editor.Commit();
-        }
-        _leftEditors.Clear();
+        for (var i = 0; i < _leftCommits.Count; i++)
+            _leftCommits[i].Invoke();
+        _leftCommits.Clear();
     }
 
     void UpdateEditors()

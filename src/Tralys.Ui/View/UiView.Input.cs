@@ -1069,10 +1069,7 @@ public sealed partial class UiView
                         notice.OnHoverChange.Invoke(false);
                         break;
                     case NoticeKind.FocusLost:
-                        var lost = new FocusChange(false, FocusCause.Code);
-                        if (notice.Node.Item is { Payload: EditorPayload editor })
-                            editor.FocusChanged(lost);
-                        notice.OnFocusChange.Invoke(lost);
+                        notice.OnFocusChange.Invoke(new FocusChange(false, FocusCause.Code));
                         break;
                     case NoticeKind.DragLeft:
                         notice.OnDragLeave.Invoke();

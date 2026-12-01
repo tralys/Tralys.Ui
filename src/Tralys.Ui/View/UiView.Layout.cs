@@ -97,6 +97,10 @@ public sealed partial class UiView
         node.EnvBelow = false;
         if (changed)
             node.Payload?.Restyle(this, node);
+#if DEBUG
+        if (changed && node.FaultHidden)
+            _compositeDirty = true;
+#endif
         for (var child = node._first; child is not null; child = child._next)
             ResolveEnv(child, env, changed);
     }

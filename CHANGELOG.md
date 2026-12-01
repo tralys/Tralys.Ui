@@ -371,6 +371,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   overflowing the track.
 - A `RepeatButton`'s `Delay` or `Interval` of +∞ passed its check and faulted every press, and one longer than a
   `TimeSpan` holds faulted too; like a tooltip's delay, both are finite, and one too long never comes round.
+- In a Debug build, the error box over a faulted component kept the colour of the theme it was first drawn in when
+  the theme changed while it was faulted.
+- Closing a modal layer with another opened beneath it gave the focus back to what the upper one had taken it from,
+  then moved it into the lower one, so that node heard the focus arrive and leave. The focus now goes straight into
+  the lower one, which gives it back there as it closes.
+- An editable text in a virtual list row put aside as its item went away dropped an edit it hadn't committed; it now
+  commits it to that item, as one leaving the view does.
+- An editable text in a virtual list row reused for another item reported a commit to the new item and kept the old
+  item's undo steps, so an undo wrote the old item's text into the new one's.
 
 ## [0.2.0] - 2026-11-24
 

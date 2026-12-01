@@ -227,6 +227,31 @@ public sealed class ComponentAllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
     }
 
+    [Test]
+    public async Task A_faulted_component_under_a_theme_swapped_every_10_frames_allocates_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(
+            ui => ui.Thrower(model: model),
+            onFault: static _ => { }
+        );
+        model.Count = 1;
+        driver.Settle();
+
+        var bytes = driver.WorstFrameBytes(
+            new Counter(),
+            static (d, frames) =>
+            {
+                if (++frames.Value % 10 == 0)
+                    d.View.Context.Theme =
+                        d.View.Context.Theme == Themes.Dark ? Themes.Light : Themes.Dark;
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
     sealed record SkinSwap(Model Model, Skin Skin);
 
     sealed record Fields(Node First, Node Second);

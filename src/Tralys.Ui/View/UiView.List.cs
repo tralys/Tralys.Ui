@@ -69,10 +69,11 @@ public sealed partial class UiView
         _compositeDirty = true;
     }
 
-    static void Retire(Node node)
+    void Retire(Node node)
     {
         node.Expire();
         node.MeasurePending = false;
+        node.Payload?.Retired(this);
         if (node.Host is { } host)
         {
             var caller = host.Caller;

@@ -76,6 +76,25 @@ public sealed class ListAllocationTests
     }
 
     [Test]
+    public async Task Recycling_rows_whose_editable_texts_bind_texts_of_their_own_allocates_nothing()
+    {
+        var edits = new RowEdits(10_000);
+        using var driver = edits.Render();
+
+        var bytes = driver.WorstFrameBytes(
+            (edits, frames: new Counter()),
+            static (d, s) =>
+            {
+                s.frames.Value += 37;
+                s.edits.Scroll.ScrollToIndex(s.frames.Value % 10_000);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task Arrows_moving_a_lists_selection_and_focus_allocate_nothing()
     {
         var lines = Line.Many(10_000);

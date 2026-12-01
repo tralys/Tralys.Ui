@@ -273,7 +273,6 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
                     _dirtyHosts.Add(_deferred[i]);
             }
             _deferred.Clear();
-            Context.ScheduleWake();
         }
         finally
         {

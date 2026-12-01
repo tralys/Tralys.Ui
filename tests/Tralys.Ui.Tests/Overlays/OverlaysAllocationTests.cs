@@ -103,6 +103,47 @@ public sealed class OverlaysAllocationTests
     }
 
     [Test]
+    public async Task A_modal_layer_opened_beneath_another_taking_the_focus_as_that_one_closes_every_40_frames_allocates_nothing()
+    {
+        var open = new Switches();
+        var frames = new Counter();
+        var entered = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(focusable: true, width: 20, height: 20, id: "page")) { }
+            if (open.B)
+                using (ui.Layer(modal: true, restoreFocus: true))
+                using (ui.Box(focusable: true, width: 20, height: 20, id: "lower")) { }
+            if (open.A)
+                using (ui.Layer(modal: true, restoreFocus: true))
+                using (ui.Box(focusable: true, width: 20, height: 20)) { }
+        });
+        driver.Focus(driver.Get("page"));
+
+        var bytes = driver.WorstFrameBytes(
+            (open, frames, entered),
+            static (d, s) =>
+            {
+                var n = ++s.frames.Value % 40;
+                if (n == 0)
+                    s.open.A = true;
+                else if (n == 10)
+                    s.open.B = true;
+                else if (n == 20)
+                    s.open.A = false;
+                else if (n == 30)
+                    s.open.B = false;
+                d.Frame();
+                if (n == 20 && d.Focused?.Id == "lower")
+                    s.entered.Value++;
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(entered.Value).IsGreaterThan(0);
+    }
+
+    [Test]
     public async Task A_window_moving_over_a_panel_whose_layer_draws_with_it_allocates_nothing()
     {
         var model = new Model();

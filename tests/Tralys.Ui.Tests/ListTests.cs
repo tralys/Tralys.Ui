@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Mvvm;
@@ -202,6 +203,48 @@ public sealed class ListTests
 
         await Assert.That(spare.IsSpareRow).IsFalse();
         await Assert.That(handle.IsNone).IsTrue();
+    }
+
+    [Test]
+    public async Task A_focused_editor_retired_with_its_item_commits_the_edit_to_that_item_though_its_row_shows_another_by_then()
+    {
+        var edits = new RowEdits(3);
+        using var driver = edits.Render();
+        var shown = driver.Get("line 0");
+        driver.Focus(shown);
+        driver.Type("x");
+
+        edits.RemoveFirstAndAddOneInOneUpdate();
+        driver.Settle();
+
+        await Assert.That(shown.Id).IsEqualTo("line 3");
+        await Assert.That(edits.Commits).IsEquivalentTo([0]);
+    }
+
+    [Test]
+    public async Task A_rows_editor_shown_again_for_another_item_commits_nothing_and_undoes_nothing_of_the_item_it_showed()
+    {
+        var edits = new RowEdits(1000);
+        using var driver = edits.Render();
+        var shown = driver.Get("line 0");
+
+        edits.Scroll.ScrollToIndex(500);
+        driver.Settle();
+        edits.Scroll.ScrollToIndex(700);
+        driver.Settle();
+        var now = shown.Id ?? "";
+        var kept = driver.Draw();
+        driver.View.RelayoutAll();
+        driver.Settle();
+        var afresh = driver.Draw();
+        driver.Focus(shown);
+        driver.Press(Key.Z, ModifierKeys.Control);
+
+        await Assert.That(now).IsNotEqualTo("line 0");
+        await Assert.That(kept).IsEqualTo(afresh);
+        await Assert.That(edits.Commits).IsEmpty();
+        var id = int.Parse(now.AsSpan(5), CultureInfo.InvariantCulture);
+        await Assert.That(edits.TextOf(id).ToString()).IsEqualTo("text " + id);
     }
 
     [Test]
@@ -1652,6 +1695,74 @@ internal sealed class Bounce
                                 )
                             ) { }
                         }
+                    ),
+                    scroll: Scroll,
+                    height: 200
+                );
+            },
+            new Size(300, 200)
+        );
+}
+
+internal sealed class RowEdits
+{
+    public readonly List<int> Commits = [];
+    readonly ObservableText[] _texts;
+    readonly ObservableList<Line> _lines;
+    readonly Line _added;
+    readonly Model _step = new();
+    public ScrollHandle Scroll;
+
+    public RowEdits(int count)
+    {
+        _lines = Line.Many(count);
+        _added = new Line { Id = count, Name = "line " + count };
+        _texts = new ObservableText[count + 1];
+        for (var i = 0; i < _texts.Length; i++)
+            _texts[i] = new ObservableText("text " + i);
+    }
+
+    public void RemoveFirstAndAddOneInOneUpdate()
+    {
+        _step.Count = 1;
+        _lines.RemoveAt(0);
+    }
+
+    public ObservableText TextOf(int id) => _texts[id];
+
+    public UiDriver Render() =>
+        UiDriver.Render(
+            ui =>
+            {
+                Scroll = ui.ScrollHandle();
+                ui.Effect(
+                    this,
+                    _step.Count,
+                    static (edits, step, _) =>
+                    {
+                        if (step != 1)
+                            return;
+                        edits._step.Count = 2;
+                        edits._lines.Add(edits._added);
+                    }
+                );
+                ui.VirtualList(
+                    items: ItemsSource.From(_lines),
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        this,
+                        static (ui, edits, line, _) =>
+                            ui.EditableText(
+                                text: edits.TextOf(line.Id),
+                                onCommit: Callback.Of(
+                                    edits.Commits,
+                                    line,
+                                    static (commits, line) => commits.Add(line.Id)
+                                ),
+                                id: line.Name,
+                                width: 100,
+                                height: 20
+                            )
                     ),
                     scroll: Scroll,
                     height: 200

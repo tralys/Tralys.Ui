@@ -88,7 +88,6 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
     internal RecordedSpan CaretRecorded;
     internal bool CaretDirty;
     internal bool Reconciling;
-    internal bool Leaving;
     internal bool ByContact;
 
     bool _written;
@@ -208,7 +207,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         View = null;
         CaretRecorded.Release();
         CaretDirty = false;
-        Reconciling = Leaving = ByContact = false;
+        Reconciling = ByContact = false;
         _written = false;
         _text = null;
         _synced = Unsynced;
@@ -313,6 +312,8 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
             Editor.SetText(text.Span);
             _shownCaret = Editor.Caret;
             _shownAnchor = Editor.Anchor;
+            view.InvalidateMeasure(node);
+            view.MarkPaint(node);
             return true;
         }
         if (!ReferenceEquals(text, _text))
@@ -481,8 +482,24 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         _drag.Stop();
         view.StopTyping(this);
         if (_commitPending)
-            view.QueueLeft(this);
+        {
+            _commitPending = false;
+            view.QueueCommit(Props.OnCommit);
+        }
         view.ForgetReconcile(this);
+    }
+
+    public override void Retired(UiView view)
+    {
+        Detached(view);
+        Editor.Release();
+        _written = false;
+        _text = null;
+        _scrollX = _scrollY = 0f;
+        _reveal = true;
+        _upstream = false;
+        _column = float.NaN;
+        ByContact = false;
     }
 
     internal void CaretToEnd() => MoveTo(Editor.Length, extend: false, upstream: false);

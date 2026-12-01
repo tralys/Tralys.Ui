@@ -323,6 +323,8 @@ internal abstract class NodePayload : Pooled
     public virtual void StatesChanged(UiView view, Node node, InputStates changed) { }
 
     public virtual void Detached(UiView view) { }
+
+    public virtual void Retired(UiView view) { }
 }
 
 internal interface IPropsHost<TProps>

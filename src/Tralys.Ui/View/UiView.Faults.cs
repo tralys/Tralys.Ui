@@ -27,8 +27,7 @@ public sealed partial class UiView
         var space = Space(host, default);
         if (space.IsEmpty)
             return;
-        var theme = ThemeAt(host);
-        var danger = theme.Color(ColorToken.BorderDanger);
+        var danger = host.Env.Theme.Color(ColorToken.BorderDanger);
         var dc = (_faultBox ??= new RenderCommandBuffer()).Open();
         dc.DrawBox(space, default, new Thickness(2f), danger.WithOpacity(0.25f), danger);
         dc.DrawLine(
