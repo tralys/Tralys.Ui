@@ -19,3 +19,11 @@ TRL3203 | Tralys.Ui | Error | [ObservableProperty] must be a partial instance pr
 TRL3204 | Tralys.Ui | Error | Struct observable property type does not implement IEquatable<T>
 TRL3205 | Tralys.Ui | Error | [NotifyPropertyChangedFor] names no property of its type
 TRL3206 | Tralys.Ui | Warning | [ObservableProperty] setter callback name is taken
+
+## Release 0.3.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------
+TRL3106 | Tralys.Ui | Error | [DelegateCommand] method is generic or takes a parameter a command can't pass

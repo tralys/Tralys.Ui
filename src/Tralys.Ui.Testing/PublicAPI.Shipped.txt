@@ -1,21 +1,10 @@
 #nullable enable
-override Tralys.Ui.Testing.DrawCommandStream.Equals(object? obj) -> bool
-override Tralys.Ui.Testing.DrawCommandStream.GetHashCode() -> int
-override Tralys.Ui.Testing.DrawCommandStream.ToString() -> string!
 override Tralys.Ui.Testing.FrameStats.GetHashCode() -> int
 override Tralys.Ui.Testing.TextInputState.GetHashCode() -> int
-static Tralys.Ui.Testing.DrawCommandStream.Of(Tralys.Ui.UiView! view) -> Tralys.Ui.Testing.DrawCommandStream!
-static Tralys.Ui.Testing.DrawCommandStream.operator !=(Tralys.Ui.Testing.DrawCommandStream? a, Tralys.Ui.Testing.DrawCommandStream? b) -> bool
-static Tralys.Ui.Testing.DrawCommandStream.operator ==(Tralys.Ui.Testing.DrawCommandStream? a, Tralys.Ui.Testing.DrawCommandStream? b) -> bool
 static Tralys.Ui.Testing.FrameStats.operator !=(Tralys.Ui.Testing.FrameStats left, Tralys.Ui.Testing.FrameStats right) -> bool
 static Tralys.Ui.Testing.FrameStats.operator ==(Tralys.Ui.Testing.FrameStats left, Tralys.Ui.Testing.FrameStats right) -> bool
 static Tralys.Ui.Testing.TextInputState.operator !=(Tralys.Ui.Testing.TextInputState left, Tralys.Ui.Testing.TextInputState right) -> bool
 static Tralys.Ui.Testing.TextInputState.operator ==(Tralys.Ui.Testing.TextInputState left, Tralys.Ui.Testing.TextInputState right) -> bool
-static Tralys.Ui.Testing.UiDriver.Render(System.Action<Tralys.Ui.Ui>! root, Tralys.Ui.Size size = default(Tralys.Ui.Size), Tralys.Ui.Theming.Theme? theme = null, Tralys.Ui.Theming.Density density = Tralys.Ui.Theming.Density.Pointer, float scale = 1, Tralys.Ui.Rendering.ITextureProvider? textures = null, Tralys.Ui.Fonts.TextServices? text = null) -> Tralys.Ui.Testing.UiDriver!
-static Tralys.Ui.Testing.UiDriver.Run(System.Action<Tralys.Ui.Ui>! root, System.Func<Tralys.Ui.Testing.UiDriver!, System.Threading.Tasks.Task!>! test, Tralys.Ui.Size size = default(Tralys.Ui.Size), Tralys.Ui.Theming.Theme? theme = null, Tralys.Ui.Theming.Density density = Tralys.Ui.Theming.Density.Pointer, float scale = 1, Tralys.Ui.Rendering.ITextureProvider? textures = null, Tralys.Ui.Fonts.TextServices? text = null) -> System.Threading.Tasks.Task!
-Tralys.Ui.Testing.DrawCommandStream
-Tralys.Ui.Testing.DrawCommandStream.Equals(Tralys.Ui.Testing.DrawCommandStream? other) -> bool
-Tralys.Ui.Testing.DrawCommandStream.Lines.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Tralys.Ui.Testing.FrameStats
 Tralys.Ui.Testing.FrameStats.Deconstruct(out int Renders, out int NodeWrites, out int Mounts, out int Unmounts, out int Layouts, out int Paints, out bool DrawListRebuilt) -> void
 Tralys.Ui.Testing.FrameStats.DrawListRebuilt.get -> bool
@@ -70,7 +59,6 @@ Tralys.Ui.Testing.UiDriver.Cursor.get -> Tralys.Ui.Cursor?
 Tralys.Ui.Testing.UiDriver.Dispose() -> void
 Tralys.Ui.Testing.UiDriver.DoubleClick(Tralys.Ui.Node! target, bool settle = true) -> void
 Tralys.Ui.Testing.UiDriver.Drag(Tralys.Ui.Node! from, System.Numerics.Vector2 by, Tralys.Ui.PointerKind kind = Tralys.Ui.PointerKind.Mouse, bool settle = true) -> void
-Tralys.Ui.Testing.UiDriver.Draw() -> Tralys.Ui.Testing.DrawCommandStream!
 Tralys.Ui.Testing.UiDriver.Fling(Tralys.Ui.Node! from, System.Numerics.Vector2 by, float seconds = 0.1, bool settle = true) -> void
 Tralys.Ui.Testing.UiDriver.Focus(Tralys.Ui.Node! target, bool settle = true) -> bool
 Tralys.Ui.Testing.UiDriver.Focused.get -> Tralys.Ui.Node?
@@ -109,3 +97,39 @@ Tralys.Ui.Testing.UiDriver.WorstFrameBytes<TState>(TState state, System.Action<T
 ~override Tralys.Ui.Testing.TextInputState.ToString() -> string
 Tralys.Ui.Testing.UiDriver.SystemGestureExclusions.get -> System.ReadOnlySpan<Tralys.Ui.Rect>
 Tralys.Ui.Testing.UiDriver.SystemGestureExclusionsSent.get -> int
+Tralys.Ui.Testing.HeldPointer.MoveTo(System.Numerics.Vector2 point, bool settle = true) -> void
+Tralys.Ui.Testing.UiChecks
+static Tralys.Ui.Testing.UiChecks.Enable(Tralys.Ui.UiContext! context) -> void
+Tralys.Ui.Testing.HeadlessRecorder
+Tralys.Ui.Testing.HeadlessRecorder.HeadlessRecorder() -> void
+Tralys.Ui.Testing.HeadlessRecorder.Record(Tralys.Ui.Rendering.IRenderedView! view) -> bool
+Tralys.Ui.Testing.NodeQueries
+Tralys.Ui.Testing.TestHost
+Tralys.Ui.Testing.TestHost.Clipboard.get -> string?
+Tralys.Ui.Testing.TestHost.Clipboard.set -> void
+Tralys.Ui.Testing.TestHost.Cursor.get -> Tralys.Ui.Cursor?
+Tralys.Ui.Testing.TestHost.Exclusions.get -> System.ReadOnlySpan<Tralys.Ui.Rect>
+Tralys.Ui.Testing.TestHost.ExclusionsSent.get -> int
+Tralys.Ui.Testing.TestHost.GetClipboardText() -> string?
+Tralys.Ui.Testing.TestHost.MoveTextInput(Tralys.Ui.Rect area) -> void
+Tralys.Ui.Testing.TestHost.SetClipboardText(System.ReadOnlySpan<char> text) -> void
+Tralys.Ui.Testing.TestHost.SetCursor(Tralys.Ui.Cursor? cursor) -> void
+Tralys.Ui.Testing.TestHost.SetSystemGestureExclusions(System.ReadOnlySpan<Tralys.Ui.Rect> rects) -> void
+Tralys.Ui.Testing.TestHost.StartTextInput(Tralys.Ui.TextInputKind kind, Tralys.Ui.Rect area, bool byContact) -> void
+Tralys.Ui.Testing.TestHost.StopTextInput() -> void
+Tralys.Ui.Testing.TestHost.TestHost() -> void
+Tralys.Ui.Testing.TestHost.TextInput.get -> Tralys.Ui.Testing.TextInputState?
+Tralys.Ui.Testing.UiDriver.CentreOf(Tralys.Ui.Node! target) -> System.Numerics.Vector2
+Tralys.Ui.Testing.UiDriver.Drag(System.Numerics.Vector2 from, System.Numerics.Vector2 by, Tralys.Ui.PointerKind kind = Tralys.Ui.PointerKind.Mouse, bool settle = true) -> void
+Tralys.Ui.Testing.UiDriver.Draw() -> Tralys.Ui.DrawCommandStream!
+Tralys.Ui.Testing.UiDriver.Has(string! id) -> bool
+Tralys.Ui.Testing.UiDriver.ScrollOf(Tralys.Ui.Node! target) -> Tralys.Ui.ScrollHandle
+Tralys.Ui.Testing.UiDriver.SelectionOf(Tralys.Ui.Node! target) -> Tralys.Ui.TextSelection
+Tralys.Ui.Testing.UiDriver.Shows(string! text) -> bool
+static Tralys.Ui.Testing.NodeQueries.Above(this Tralys.Ui.Node! node, System.Func<Tralys.Ui.Node!, bool>! match) -> Tralys.Ui.Node?
+static Tralys.Ui.Testing.NodeQueries.All(this Tralys.Ui.Node! within, System.Func<Tralys.Ui.Node!, bool>! match) -> System.Collections.Generic.IReadOnlyList<Tralys.Ui.Node!>!
+static Tralys.Ui.Testing.NodeQueries.Any(this Tralys.Ui.Node! within, System.Func<Tralys.Ui.Node!, bool>! match) -> bool
+static Tralys.Ui.Testing.NodeQueries.Single(this Tralys.Ui.Node! within, System.Func<Tralys.Ui.Node!, bool>! match) -> Tralys.Ui.Node!
+static Tralys.Ui.Testing.UiDriver.Render(System.Action<Tralys.Ui.Ui>! root, Tralys.Ui.Size size = default(Tralys.Ui.Size), Tralys.Ui.Theming.Theme? theme = null, Tralys.Ui.Theming.Density density = Tralys.Ui.Theming.Density.Pointer, float scale = 1, Tralys.Ui.Rendering.ITextureProvider? textures = null, Tralys.Ui.Fonts.TextServices? text = null, System.Action<Tralys.Ui.UiContext!>? context = null, System.Action<System.Exception!>? onFault = null) -> Tralys.Ui.Testing.UiDriver!
+static Tralys.Ui.Testing.UiDriver.RootOf(Tralys.Ui.Node! node) -> Tralys.Ui.Node!
+static Tralys.Ui.Testing.UiDriver.Run(System.Action<Tralys.Ui.Ui>! root, System.Func<Tralys.Ui.Testing.UiDriver!, System.Threading.Tasks.Task!>! test, Tralys.Ui.Size size = default(Tralys.Ui.Size), Tralys.Ui.Theming.Theme? theme = null, Tralys.Ui.Theming.Density density = Tralys.Ui.Theming.Density.Pointer, float scale = 1, Tralys.Ui.Rendering.ITextureProvider? textures = null, Tralys.Ui.Fonts.TextServices? text = null, System.Action<Tralys.Ui.UiContext!>? context = null, System.Action<System.Exception!>? onFault = null) -> System.Threading.Tasks.Task!

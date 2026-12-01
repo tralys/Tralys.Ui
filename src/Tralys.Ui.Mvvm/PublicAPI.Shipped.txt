@@ -160,3 +160,7 @@ Tralys.Ui.Mvvm.RowChangeKind.Replace = 2 -> Tralys.Ui.Mvvm.RowChangeKind
 Tralys.Ui.Mvvm.RowChangeKind.Reset = 5 -> Tralys.Ui.Mvvm.RowChangeKind
 Tralys.Ui.Mvvm.RowsChangedHandler
 virtual Tralys.Ui.Mvvm.RowsChangedHandler.Invoke(Tralys.Ui.Mvvm.IFilteredRows! rows, in Tralys.Ui.Mvvm.RowChange change) -> void
+Tralys.Ui.Mvvm.ObservableObject.OnPropertyChanged(int property, System.ComponentModel.PropertyChangedEventArgs! args, System.ReadOnlySpan<System.ComponentModel.PropertyChangedEventArgs!> dependents = default(System.ReadOnlySpan<System.ComponentModel.PropertyChangedEventArgs!>)) -> void
+Tralys.Ui.Mvvm.ObservedByHandAttribute
+Tralys.Ui.Mvvm.ObservedByHandAttribute.Count.get -> int
+Tralys.Ui.Mvvm.ObservedByHandAttribute.ObservedByHandAttribute(int count) -> void

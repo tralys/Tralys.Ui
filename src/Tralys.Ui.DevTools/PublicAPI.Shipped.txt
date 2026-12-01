@@ -27,3 +27,5 @@ Tralys.Ui.DevTools.Inspector.Update() -> void
 Tralys.Ui.DevTools.Inspector.View.get -> Tralys.Ui.UiView!
 Tralys.Ui.DevTools.Inspector.Wheel(System.Numerics.Vector2 at, System.Numerics.Vector2 notches, Tralys.Ui.ModifierKeys m) -> bool
 Tralys.Ui.DevTools.Inspector.WindowFocus(bool focused) -> void
+Tralys.Ui.DevTools.Inspector.PixelHeight.get -> int
+Tralys.Ui.DevTools.Inspector.PixelWidth.get -> int

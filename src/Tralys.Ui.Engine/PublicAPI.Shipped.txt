@@ -133,8 +133,6 @@ Tralys.Ui.AlignmentY
 Tralys.Ui.AlignmentY.Bottom = 2 -> Tralys.Ui.AlignmentY
 Tralys.Ui.AlignmentY.Center = 1 -> Tralys.Ui.AlignmentY
 Tralys.Ui.AlignmentY.Top = 0 -> Tralys.Ui.AlignmentY
-Tralys.Ui.ColdPathAttribute
-Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void
 Tralys.Ui.Color
 Tralys.Ui.Color.A.get -> byte
 Tralys.Ui.Color.A.init -> void
@@ -161,13 +159,6 @@ Tralys.Ui.Color.ToPremultipliedRgba(float opacity) -> uint
 static Tralys.Ui.Color.Transparent.get -> Tralys.Ui.Color
 static Tralys.Ui.Color.TryParse(System.ReadOnlySpan<char> hex, out Tralys.Ui.Color color) -> bool
 Tralys.Ui.Color.WithOpacity(float opacity) -> Tralys.Ui.Color
-Tralys.Ui.Controls.RowFilter
-abstract Tralys.Ui.Controls.RowFilter.Matches(object? row) -> bool
-Tralys.Ui.Controls.RowFilter.Refresh() -> void
-Tralys.Ui.Controls.RowFilter.RowFilter() -> void
-Tralys.Ui.Controls.RowFilter<TRow>
-override Tralys.Ui.Controls.RowFilter<TRow>.Matches(object? row) -> bool
-Tralys.Ui.Controls.RowFilter<TRow>.RowFilter(System.Func<TRow!, bool>! matches) -> void
 Tralys.Ui.CornerRadius
 Tralys.Ui.CornerRadius.BottomLeft.get -> float
 Tralys.Ui.CornerRadius.BottomLeft.init -> void
@@ -225,9 +216,6 @@ Tralys.Ui.CursorType.SizeNwSe = 5 -> Tralys.Ui.CursorType
 Tralys.Ui.CursorType.SizeWe = 7 -> Tralys.Ui.CursorType
 Tralys.Ui.CursorType.Wait = 2 -> Tralys.Ui.CursorType
 Tralys.Ui.CursorType.WaitArrow = 4 -> Tralys.Ui.CursorType
-Tralys.Ui.DeferredRefresh
-Tralys.Ui.DeferredRefresh.DeferredRefresh() -> void
-Tralys.Ui.DeferredRefresh.Dispose() -> void
 Tralys.Ui.DragThreshold
 static Tralys.Ui.DragThreshold.IsCrossed(Tralys.Ui.PointerKind kind, System.Numerics.Vector2 offset) -> bool
 Tralys.Ui.Fonts.AtlasGlyph
@@ -400,8 +388,6 @@ Tralys.Ui.Fonts.TextTrimming.WordEllipsis = 2 -> Tralys.Ui.Fonts.TextTrimming
 Tralys.Ui.Fonts.TextWrapping
 Tralys.Ui.Fonts.TextWrapping.NoWrap = 0 -> Tralys.Ui.Fonts.TextWrapping
 Tralys.Ui.Fonts.TextWrapping.Wrap = 1 -> Tralys.Ui.Fonts.TextWrapping
-Tralys.Ui.FramePathAttribute
-Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void
 Tralys.Ui.GamepadButton
 Tralys.Ui.GamepadButton.Back = 4 -> Tralys.Ui.GamepadButton
 Tralys.Ui.GamepadButton.DPadDown = 14 -> Tralys.Ui.GamepadButton
@@ -433,50 +419,10 @@ Tralys.Ui.HapticFeedback
 Tralys.Ui.HapticFeedback.LongPress = 0 -> Tralys.Ui.HapticFeedback
 Tralys.Ui.IEasingFunction
 Tralys.Ui.IEasingFunction.Ease(double normalizedTime) -> double
-Tralys.Ui.IItemsSource
-Tralys.Ui.IItemsSource.AddListener(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.IItemsSource.Count.get -> int
-Tralys.Ui.IItemsSource.IndexOf(object? item) -> int
-Tralys.Ui.IItemsSource.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.IItemsSource.this[int index].get -> object?
-Tralys.Ui.IItemsSource<T>
-Tralys.Ui.IItemsSource<T>.ItemAt(int index) -> T
-Tralys.Ui.IItemsSourceListener
-Tralys.Ui.IItemsSourceListener.OnItemsChanged(Tralys.Ui.IItemsSource! source, in Tralys.Ui.ItemsChange change) -> void
 Tralys.Ui.InputDevice
 Tralys.Ui.InputDevice.Gamepad = 2 -> Tralys.Ui.InputDevice
 Tralys.Ui.InputDevice.KeyboardMouse = 0 -> Tralys.Ui.InputDevice
 Tralys.Ui.InputDevice.Touch = 1 -> Tralys.Ui.InputDevice
-Tralys.Ui.ItemsChange
-static Tralys.Ui.ItemsChange.Added(int index, int count) -> Tralys.Ui.ItemsChange
-Tralys.Ui.ItemsChange.Count.get -> int
-Tralys.Ui.ItemsChange.ItemsChange() -> void
-Tralys.Ui.ItemsChange.Kind.get -> Tralys.Ui.ItemsChangeKind
-static Tralys.Ui.ItemsChange.Moved(int oldIndex, int newIndex, int count) -> Tralys.Ui.ItemsChange
-Tralys.Ui.ItemsChange.NewIndex.get -> int
-Tralys.Ui.ItemsChange.OldIndex.get -> int
-static Tralys.Ui.ItemsChange.Removed(int index, int count) -> Tralys.Ui.ItemsChange
-static Tralys.Ui.ItemsChange.Replaced(int index, int count) -> Tralys.Ui.ItemsChange
-static Tralys.Ui.ItemsChange.Reset.get -> Tralys.Ui.ItemsChange
-Tralys.Ui.ItemsChangeKind
-Tralys.Ui.ItemsChangeKind.Add = 0 -> Tralys.Ui.ItemsChangeKind
-Tralys.Ui.ItemsChangeKind.Move = 3 -> Tralys.Ui.ItemsChangeKind
-Tralys.Ui.ItemsChangeKind.Remove = 1 -> Tralys.Ui.ItemsChangeKind
-Tralys.Ui.ItemsChangeKind.Replace = 2 -> Tralys.Ui.ItemsChangeKind
-Tralys.Ui.ItemsChangeKind.Reset = 4 -> Tralys.Ui.ItemsChangeKind
-Tralys.Ui.ItemsSource
-static Tralys.Ui.ItemsSource.From<T>(System.Collections.Generic.IReadOnlyList<T>! items) -> Tralys.Ui.IItemsSource<T>!
-static Tralys.Ui.ItemsSource.FromValues<T>(System.Collections.Generic.IReadOnlyList<T>! items) -> Tralys.Ui.IItemsSource!
-static Tralys.Ui.ItemsSource.Matching(Tralys.Ui.Mvvm.IFilteredRows? source) -> Tralys.Ui.IItemsSource?
-static Tralys.Ui.ItemsSource.Matching<T>(Tralys.Ui.Mvvm.IFilteredRows? source) -> Tralys.Ui.IItemsSource<T!>?
-Tralys.Ui.ItemsSourceListeners
-Tralys.Ui.ItemsSourceListeners.Add(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.ItemsSourceListeners.ItemsSourceListeners() -> void
-Tralys.Ui.ItemsSourceListeners.Raise(Tralys.Ui.IItemsSource! source, in Tralys.Ui.ItemsChange change) -> void
-Tralys.Ui.ItemsSourceListeners.Remove(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.ITreeChildren<T>
-Tralys.Ui.ITreeChildren<T>.ChildAt(T? parent, int index) -> T!
-Tralys.Ui.ITreeChildren<T>.ChildCount(T? parent) -> int
 Tralys.Ui.IViewHost
 Tralys.Ui.IViewHost.GetClipboardText() -> string?
 Tralys.Ui.IViewHost.MoveTextInput(Tralys.Ui.Rect area) -> void
@@ -992,16 +938,6 @@ Tralys.Ui.Rendering.WritableTexture
 abstract Tralys.Ui.Rendering.WritableTexture.Dispose() -> void
 Tralys.Ui.Rendering.WritableTexture.WritableTexture() -> void
 abstract Tralys.Ui.Rendering.WritableTexture.Write(int x, int y, int width, int height, System.ReadOnlySpan<byte> texels, int stride) -> void
-Tralys.Ui.RowList<T>
-Tralys.Ui.RowList<T>.Add(T row) -> void
-Tralys.Ui.RowList<T>.AddListener(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.RowList<T>.Apply() -> bool
-Tralys.Ui.RowList<T>.Count.get -> int
-Tralys.Ui.RowList<T>.GetEnumerator() -> System.Collections.Generic.List<T>.Enumerator
-Tralys.Ui.RowList<T>.IndexOf(object? item) -> int
-Tralys.Ui.RowList<T>.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.RowList<T>.RowList() -> void
-Tralys.Ui.RowList<T>.this[int index].get -> T
 Tralys.Ui.Size
 Tralys.Ui.Size.Deconstruct(out float Width, out float Height) -> void
 ~override Tralys.Ui.Size.Equals(object obj) -> bool
@@ -1262,23 +1198,8 @@ Tralys.Ui.Thickness.Thickness(float uniform) -> void
 Tralys.Ui.Thickness.Top.get -> float
 Tralys.Ui.Thickness.Top.init -> void
 ~override Tralys.Ui.Thickness.ToString() -> string
-Tralys.Ui.TreeRow
-Tralys.Ui.TreeRow.Depth.get -> int
-Tralys.Ui.TreeRow.HasChildren.get -> bool
-Tralys.Ui.TreeRow.IsExpanded.get -> bool
-Tralys.Ui.TreeRow.IsExpanded.set -> void
-Tralys.Ui.TreeRow.TreeRow() -> void
-Tralys.Ui.TreeRows<T>
-Tralys.Ui.TreeRows<T>.AddListener(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.TreeRows<T>.Comparer.get -> System.Collections.Generic.IComparer<T!>?
-Tralys.Ui.TreeRows<T>.Comparer.set -> void
-Tralys.Ui.TreeRows<T>.Count.get -> int
-Tralys.Ui.TreeRows<T>.DeferRefresh() -> Tralys.Ui.DeferredRefresh
-Tralys.Ui.TreeRows<T>.Filter.get -> Tralys.Ui.Controls.RowFilter?
-Tralys.Ui.TreeRows<T>.Filter.set -> void
-Tralys.Ui.TreeRows<T>.GetEnumerator() -> System.Collections.Generic.List<T!>.Enumerator
-Tralys.Ui.TreeRows<T>.IndexOf(object? item) -> int
-Tralys.Ui.TreeRows<T>.Refresh() -> bool
-Tralys.Ui.TreeRows<T>.RemoveListener(Tralys.Ui.IItemsSourceListener! listener) -> void
-Tralys.Ui.TreeRows<T>.this[int index].get -> T!
-Tralys.Ui.TreeRows<T>.TreeRows(Tralys.Ui.ITreeChildren<T!>! children) -> void
+Tralys.Ui.FramePathAttribute (forwarded, contained in Tralys.Ui.Core)
+Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
+Tralys.Ui.ColdPathAttribute (forwarded, contained in Tralys.Ui.Core)
+Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
+Tralys.Ui.Fonts.FontCollection.Add(System.IO.Stream! fontData, int faceIndex = 0) -> Tralys.Ui.Fonts.Font!
