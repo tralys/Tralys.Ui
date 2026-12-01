@@ -1,14 +1,26 @@
+using System.Runtime.ExceptionServices;
+
 namespace Tralys.Ui.Mvvm;
+
+internal interface ISettlesRuns
+{
+    void Watch(InFlight run);
+}
 
 // An async method would box its state machine on every run in a Debug build, and on every suspension in any.
 sealed class InFlight : IObservable
 {
-    readonly Action _settle;
+    static readonly SendOrPostCallback SettlePosted = static state =>
+        (state as InFlight)?.SettleIfDone();
+
+    readonly Action _completed;
     ObserverSet _observers;
     ValueTask _pending;
+    SynchronizationContext? _started;
+    int _waiting;
     volatile bool _running;
 
-    public InFlight() => _settle = Settle;
+    public InFlight() => _completed = Completed;
 
     public ref ObserverSet Observers => ref _observers;
 
@@ -51,6 +63,19 @@ sealed class InFlight : IObservable
         Await(running);
     }
 
+    internal bool SettleIfDone()
+    {
+        if (Volatile.Read(ref _waiting) == 0)
+            return true;
+        var running = _pending;
+        if (!running.IsCompleted)
+            return false;
+        if (Interlocked.CompareExchange(ref _waiting, 0, 1) == 1)
+            Settle(running);
+        return true;
+    }
+
+    // A completion awaited without capturing the context never runs inline under it, so the context asks too.
     void Await(ValueTask running)
     {
         if (running.IsCompleted)
@@ -60,29 +85,36 @@ sealed class InFlight : IObservable
         }
 
         _pending = running;
-        running.GetAwaiter().UnsafeOnCompleted(_settle);
+        _started = SynchronizationContext.Current;
+        Volatile.Write(ref _waiting, 1);
+        (_started as ISettlesRuns)?.Watch(this);
+        running.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(_completed);
     }
 
-    void Settle()
+    // Settled on the context it started in, where a UI context's update has its fault sink.
+    void Completed()
     {
-        var running = _pending;
-        _pending = default;
-        Settle(running);
+        var started = _started;
+        if (started is null || started == SynchronizationContext.Current)
+            SettleIfDone();
+        else
+            started.Post(SettlePosted, this);
     }
 
     void Settle(ValueTask running)
     {
+        ExceptionDispatchInfo? fault = null;
         try
         {
-            if (running.IsCompletedSuccessfully)
-                running.GetAwaiter().GetResult();
-            else
-                Rethrow(running);
+            running.GetAwaiter().GetResult();
         }
-        finally
+        catch (Exception e)
         {
-            Set(false);
+            fault = ExceptionDispatchInfo.Capture(e);
         }
+        Set(false);
+        if (fault is not null && !UserCode.Claim(fault.SourceException))
+            fault.Throw();
     }
 
     void Set(bool running)
@@ -90,7 +122,4 @@ sealed class InFlight : IObservable
         _running = running;
         _observers.Notify(this, 0);
     }
-
-    // Nothing awaits the handler, so its fault goes where an async void's would: the context, or the thread pool.
-    static async void Rethrow(ValueTask faulted) => await faulted;
 }

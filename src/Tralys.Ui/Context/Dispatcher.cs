@@ -4,7 +4,9 @@ using Tralys.Ui.Mvvm;
 namespace Tralys.Ui;
 
 /// <summary>The thread a <see cref="UiContext"/> runs on, and the work posted to it, run in post order at its next
-/// update.</summary>
+/// update. While a call into the context runs, such as an update, input or posted work, the thread's
+/// <see cref="SynchronizationContext"/> posts here, so code after an await in a handler, effect or render resumes on
+/// the context's thread at a later update.</summary>
 [FramePath]
 public sealed class Dispatcher : IUiDispatcher
 {
@@ -12,14 +14,19 @@ public sealed class Dispatcher : IUiDispatcher
     readonly Dictionary<Type, PostQueue> _queues = [];
     readonly Queue<PostQueue> _order = new();
     readonly ConcurrentQueue<CrossPost> _inbox = new();
+    readonly Posting _posting;
     ValueList<TimedPost> _timed;
     TimeSpan _nextDue = TimeSpan.MaxValue;
 
-    internal Dispatcher() { }
+    internal Dispatcher() => _posting = new Posting(this);
+
+    internal SynchronizationContext Synchronization => _posting;
 
     internal TimeSpan NextDue => _nextDue;
 
     internal bool HasWork(TimeSpan now) => _order.Count > 0 || !_inbox.IsEmpty || _nextDue <= now;
+
+    internal void SettleRuns() => _posting.SettleRuns();
 
     /// <summary>Whether the calling thread is the context's.</summary>
     public bool CheckAccess() => Environment.CurrentManagedThreadId == _thread;
@@ -141,6 +148,45 @@ public sealed class Dispatcher : IUiDispatcher
     {
         public override void Run() => action(state);
     }
+
+    sealed class Posting(Dispatcher dispatcher) : SynchronizationContext, ISettlesRuns
+    {
+        readonly List<InFlight> _watched = [];
+
+        public void Watch(InFlight run) => _watched.Add(run);
+
+        public void SettleRuns()
+        {
+            for (var i = _watched.Count - 1; i >= 0; i--)
+            {
+                if (_watched[i].SettleIfDone())
+                    _watched.RemoveAt(i);
+            }
+        }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            ArgumentNullException.ThrowIfNull(d);
+            dispatcher.Post(new Continuation(d, state), static post => post.Run());
+        }
+
+        public override void Send(SendOrPostCallback d, object? state)
+        {
+            ArgumentNullException.ThrowIfNull(d);
+            if (!dispatcher.CheckAccess())
+                throw new NotSupportedException(
+                    "A UI context runs work from another thread only as it is posted; post it with Dispatcher.Post."
+                );
+            d(state);
+        }
+
+        public override SynchronizationContext CreateCopy() => this;
+
+        readonly struct Continuation(SendOrPostCallback callback, object? state)
+        {
+            public void Run() => callback(state);
+        }
+    }
 }
 
 [FramePath]
@@ -148,6 +194,15 @@ internal struct DueTick
 {
     TimeSpan _at;
     bool _posted;
+
+    public static TimeSpan After(TimeSpan from, double seconds)
+    {
+        var ticks = seconds * TimeSpan.TicksPerSecond;
+        // Strictly below the room left as a double, the truncated ticks never pass it.
+        return ticks < TimeSpan.MaxValue.Ticks - from.Ticks
+            ? from + new TimeSpan((long)ticks)
+            : TimeSpan.MaxValue;
+    }
 
     public void Post(UiContext context, TimeSpan at, in Callback tick)
     {

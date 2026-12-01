@@ -1,3 +1,4 @@
+using Tralys.Ui.Components;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
@@ -54,6 +55,62 @@ public sealed class UiDriverTests
 
         await Assert.That(threw).IsTrue();
         await Assert.That(presses.Value).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Settling_under_a_held_repeat_button_is_still_busy_as_its_repeats_outlast_the_frames()
+    {
+        using var driver = UiDriver.Render(static ui => ui.RepeatButton(text: "More", id: "more"));
+        driver.Hold(driver.Get("more"), settle: false);
+
+        string? busy = null;
+        try
+        {
+            driver.Settle();
+        }
+        catch (InvalidOperationException e)
+        {
+            busy = e.Message;
+        }
+
+        await Assert.That(busy).Contains("still busy");
+    }
+
+    [Test]
+    public async Task A_post_timed_for_the_last_two_frames_of_a_settle_waits_unrun_and_the_view_is_settled()
+    {
+        var ran = new Counter();
+        using var driver = UiDriver.Render(static _ => { });
+        var context = driver.View.Context;
+        context.Dispatcher.PostAt(
+            context.Now + TimeSpan.FromSeconds(9.99),
+            Callback.Of(ran, static r => r.Value++)
+        );
+
+        driver.Settle();
+
+        await Assert.That(ran.Value).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task A_test_the_driver_runs_that_fails_fails_with_its_own_exception_not_the_sweeps_after_it()
+    {
+        var renders = new Counter();
+        var failure = new InvalidOperationException("the test's own");
+        Exception? thrown = null;
+        try
+        {
+            await UiDriver.Run(
+                ui => ui.Text(ui.Format($"{renders.Value++}")),
+                _ => Task.FromException(failure)
+            );
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await Assert.That(thrown).IsSameReferenceAs(failure);
     }
 
     [Test]

@@ -678,6 +678,45 @@ public sealed partial class TooltipTests
             .IsEqualTo(((string?)null, (string?)"Saves the file"));
     }
 
+    [Test]
+    public async Task A_tip_on_text_the_hover_leaves_unrendered_wakes_a_host_waiting_for_a_frame_once_its_delay_is_out()
+    {
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Box(padding: 60))
+                using (ui.Tooltip(text: "Saves the file"))
+                    ui.Text("Save");
+            },
+            context: c => c.Time = clock
+        );
+
+        driver.Hover(driver.GetText("Save"), settle: false);
+        var waiting = driver.View.NeedsFrame;
+        clock.Advance(TimeSpan.FromSeconds(Wait));
+
+        await Assert.That((waiting, driver.View.NeedsFrame)).IsEqualTo((false, true));
+    }
+
+    [Test]
+    public async Task A_tip_given_an_endless_delay_refuses_it()
+    {
+        var faults = new List<Exception>();
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Tooltip(text: "Saves the file", delay: float.PositiveInfinity))
+                    ui.Text("Save");
+            },
+            onFault: faults.Add
+        );
+
+        await Assert
+            .That(faults.Select(f => (f.GetType(), ((ArgumentException)f).ParamName ?? "")))
+            .IsEquivalentTo([(typeof(ArgumentOutOfRangeException), "Delay")]);
+    }
+
     sealed partial class TipModel : ObservableObject
     {
         [ObservableProperty]

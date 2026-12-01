@@ -1,7 +1,9 @@
 namespace Tralys.Ui.Mvvm;
 
 /// <summary>A verb a view model offers: what it runs, and whether it can run now. A control handed one greys while it
-/// can't, and a run it refuses does nothing. An asynchronous one refuses until its handler completes.</summary>
+/// can't, and a run it refuses does nothing. An asynchronous one refuses until its handler completes, and settles on
+/// the synchronization context it ran on, so a throw in its handler, before or after an await, goes to the UI
+/// context's <c>OnFault</c> as a synchronous one's does.</summary>
 public sealed class Command
 {
     readonly Action? _run;

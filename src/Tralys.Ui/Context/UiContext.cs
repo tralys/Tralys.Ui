@@ -173,11 +173,14 @@ public sealed partial class UiContext : IDisposable, IFaultSink
     internal Entry Enter()
     {
         _entered++;
-        return new Entry(this, UserCode.Enter(this));
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(Dispatcher.Synchronization);
+        return new Entry(this, UserCode.Enter(this), previous);
     }
 
     void Left()
     {
+        ScheduleWake();
         var held = _held;
         _held = default;
         // A fault injected in place of user code is claimed like a real one; the framework then has to have kept itself whole.
@@ -194,18 +197,29 @@ public sealed partial class UiContext : IDisposable, IFaultSink
     {
         readonly UiContext _context;
         readonly UserCode.Entered _sink;
+        readonly SynchronizationContext? _previous;
 
-        internal Entry(UiContext context, UserCode.Entered sink)
+        internal Entry(UiContext context, UserCode.Entered sink, SynchronizationContext? previous)
         {
             _context = context;
             _sink = sink;
+            _previous = previous;
         }
 
         public void Dispose()
         {
-            _sink.Dispose();
-            if (--_context._entered == 0)
-                _context.Left();
+            try
+            {
+                if (_context._entered == 1)
+                    _context.Dispatcher.SettleRuns();
+            }
+            finally
+            {
+                _sink.Dispose();
+                SynchronizationContext.SetSynchronizationContext(_previous);
+                if (--_context._entered == 0)
+                    _context.Left();
+            }
         }
     }
 

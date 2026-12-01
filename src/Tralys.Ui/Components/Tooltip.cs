@@ -21,7 +21,7 @@ public readonly record struct TooltipProps
     /// default.</summary>
     public PlacementMode? Placement { get; init; }
 
-    /// <summary>Seconds a pointer rests on the trigger before the tooltip shows: 0.3 by default, and never
+    /// <summary>Seconds a pointer rests on the trigger before the tooltip shows: 0.3 by default, finite, and never
     /// negative.</summary>
     public float? Delay { get; init; }
 
@@ -50,7 +50,7 @@ public sealed class Tooltip : Component<TooltipProps>
 {
     protected override void Render(Ui ui, in TooltipProps p)
     {
-        if (p.Delay is { } delay && !(delay >= 0f))
+        if (p.Delay is { } delay && !(delay >= 0f && float.IsFinite(delay)))
             throw Refused(nameof(p.Delay), delay);
         var model = ui.Model<TooltipModel>();
         ref var d = ref model.Data;
@@ -105,7 +105,7 @@ public sealed class Tooltip : Component<TooltipProps>
     }
 
     static ArgumentOutOfRangeException Refused(string prop, float value) =>
-        new(prop, value, "A tooltip's delay is 0 or more.");
+        new(prop, value, "A tooltip's delay is finite and 0 or more.");
 }
 
 [FramePath]
@@ -131,7 +131,7 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>
 
     internal bool HasTip => Shows(Data.Host.Props);
 
-    internal TimeSpan Delay => TimeSpan.FromSeconds(Data.Host.Props.Delay ?? DefaultDelay);
+    internal float Delay => Data.Host.Props.Delay ?? DefaultDelay;
 
     internal static bool Shows(in TooltipProps p) =>
         p.Text.IsNull ? !p.Content.IsEmpty : !p.Text.Span.IsWhiteSpace();
@@ -345,7 +345,7 @@ internal sealed class TooltipCoordinator
         _touch = touch;
         if (delayed && !hop)
         {
-            _revealAt = now + model.Delay;
+            _revealAt = DueTick.After(now, model.Delay);
             Tick();
         }
         else

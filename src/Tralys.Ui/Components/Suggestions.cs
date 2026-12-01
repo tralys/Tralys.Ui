@@ -481,10 +481,13 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         }
         catch (Exception e) when (_clock is { } clock)
         {
-            clock.Dispatcher.Post(
-                (Source: this, Error: ExceptionDispatchInfo.Capture(e), Generation: generation),
-                static failed => failed.Source.Fail(failed.Error, failed.Generation)
-            );
+            if (!clock.Dispatcher.CheckAccess())
+                clock.Dispatcher.Post(
+                    (Source: this, Error: ExceptionDispatchInfo.Capture(e), Generation: generation),
+                    static failed => failed.Source.Fail(failed.Error, failed.Generation)
+                );
+            else if (generation == _generation && !UserCode.Claim(e))
+                Rethrow(Task.FromException(e));
             return;
         }
         catch (Exception e)

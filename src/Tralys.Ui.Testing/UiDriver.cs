@@ -97,7 +97,8 @@ public sealed partial class UiDriver : IDisposable
     }
 
     /// <summary>Runs <paramref name="test"/> with a driver on a thread of its own, which pumps a synchronization
-    /// context so every await in the test resumes there. The rest is as <see cref="Render"/> takes it.</summary>
+    /// context so every await in the test resumes there. A test that fails fails as it threw, with no sweep after it
+    /// (see <see cref="Dispose"/>). The rest is as <see cref="Render"/> takes it.</summary>
     public static Task Run(
         Action<Ui> root,
         Func<UiDriver, Task> test,
@@ -120,19 +121,18 @@ public sealed partial class UiDriver : IDisposable
             SynchronizationContext.SetSynchronizationContext(pump);
             try
             {
-                using (
-                    var driver = Render(
-                        root,
-                        size,
-                        theme,
-                        density,
-                        scale,
-                        textures,
-                        text,
-                        context,
-                        onFault
-                    )
-                )
+                var driver = Render(
+                    root,
+                    size,
+                    theme,
+                    density,
+                    scale,
+                    textures,
+                    text,
+                    context,
+                    onFault
+                );
+                try
                 {
                     var running = test(driver);
                     running.ContinueWith(
@@ -147,6 +147,12 @@ public sealed partial class UiDriver : IDisposable
                     pump.Run();
                     running.GetAwaiter().GetResult();
                 }
+                catch
+                {
+                    driver.Close(sweep: false);
+                    throw;
+                }
+                driver.Dispose();
                 done.SetResult();
             }
             catch (Exception e)
@@ -231,7 +237,9 @@ public sealed partial class UiDriver : IDisposable
 
     /// <summary>Runs frames until two in a row leave the view without work (<see cref="UiView.HasWork"/>); a forever
     /// loop doesn't hold it up, while a post timed to run within the frames left (<see cref="Dispatcher.PostAt"/>)
-    /// does: the clock moves on to it in one frame, which counts as the frames it passes over.</summary>
+    /// does: the clock moves on to it in one frame, which counts as the frames it passes over. Once the clock has moved
+    /// on to one, a timed post still waiting as the frames run out, as a hold-repeating control's next repeat does,
+    /// leaves the view busy.</summary>
     /// <exception cref="InvalidOperationException">The view was still busy after <paramref name="maxFrames"/>.</exception>
     public void Settle(int maxFrames = MostFrames)
     {
@@ -244,23 +252,27 @@ public sealed partial class UiDriver : IDisposable
     internal bool Settled(int maxFrames)
     {
         var idle = 0;
+        var moved = false;
         for (var frame = 0; frame < maxFrames; frame++)
         {
             var step = FrameTime;
             if (idle == 2)
             {
                 var wait = _context.Dispatcher.NextDue - _context.Now;
-                if (wait / FrameTime > maxFrames - frame)
-                    return true;
+                if (wait / FrameTime > maxFrames - frame - 2)
+                    return Idle(moved);
                 step = wait;
                 frame += (int)Math.Ceiling(wait / FrameTime) - 1;
                 idle = 0;
+                moved = true;
             }
             Step(step);
             idle = View.HasWork ? 0 : idle + 1;
         }
-        return idle == 2;
+        return idle == 2 && Idle(moved);
     }
+
+    bool Idle(bool moved) => !moved || _context.Dispatcher.NextDue == TimeSpan.MaxValue;
 
     /// <summary>The one node whose id is <paramref name="id"/>.</summary>
     public Node Get(string id)
@@ -551,14 +563,16 @@ public sealed partial class UiDriver : IDisposable
     /// faults or throws mounted afresh is left unswept.</summary>
     /// <exception cref="InvalidOperationException">Under an injected fault, a check failed or the framework threw, or
     /// the view didn't come back.</exception>
-    public void Dispose()
+    public void Dispose() => Close(_sweeps);
+
+    void Close(bool sweep)
     {
         if (_disposed)
             return;
         _disposed = true;
         View.Dispose();
         _context.Dispose();
-        if (_sweeps)
+        if (sweep)
             FaultSweep.Run(_setup, _context.Time);
     }
 

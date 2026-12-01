@@ -161,7 +161,7 @@ internal sealed class ToastEntry : UiModel<ToastEntry.Values>
     {
         ref var d = ref Data;
         var shown = d.Shown ??= view.Context.Now;
-        d.Timer?.Schedule(view, shown + TimeSpan.FromSeconds(d.Life - Toast.LeaveSeconds));
+        d.Timer?.Schedule(view, DueTick.After(shown, d.Life - Toast.LeaveSeconds));
     }
 
     internal TimeSpan? Report(TimeSpan now)
@@ -171,7 +171,7 @@ internal sealed class ToastEntry : UiModel<ToastEntry.Values>
             return null;
         var life = d.Life - Toast.LeaveSeconds;
         if ((now - shown).TotalSeconds < life)
-            return shown + TimeSpan.FromSeconds(life);
+            return DueTick.After(shown, life);
         d.Reported = true;
         d.Host.Props.OnDismiss.Invoke();
         return null;

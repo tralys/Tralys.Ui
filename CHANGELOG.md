@@ -135,6 +135,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A throw in a render, handler, effect, posted tick or model hook goes to `UiContext.OnFault`, and the framework
   carries on. With no `OnFault`, the first fault is thrown when the outermost call into the framework ends. When one
   observer or event handler throws, the others are still told.
+- While a call into a `UiContext` runs, such as an update, input or posted work, the thread's `SynchronizationContext`
+  posts to the context's `Dispatcher`, so code after an `await` in a handler, effect or render resumes on the context's
+  thread at a later update. A handler that blocks that thread on a task whose continuation needs it waits forever.
 - `Remember` disposes the old value once `create` has returned, not before.
 - `UiModel.Mounted` runs after the first render completes. A faulted effect run or `Mounted` runs again after the
   host's next render.
@@ -310,6 +313,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `Scrollbar` whose track changed length placed its thumb and paging areas from the old length for a frame, past the
   track's end.
 - An overflowing `Marquee` allocated each time its width changed.
+- An async `Command` whose handler threw, before or after an await, ended the process instead of reaching
+  `UiContext.OnFault`, and code after an await in its handler resumed on the thread pool, where an observed
+  `ObservableList` refuses changes.
+- A tooltip around content its hover doesn't render again, such as plain text, never showed in a host that runs frames
+  only while `NeedsFrame` is true: a post timed during input set no wake.
+- A toaster or toast whose duration is longer than a `TimeSpan` holds faulted as it showed; it now never reports.
+- A tooltip's `Delay` of +∞ passed its check and faulted every hover; like a toast's duration, a delay is finite.
+- `UiDriver.Settle` under a hold-repeating control returned after about ten seconds of repeats as if settled. Once it
+  has moved the clock on to a timed post, one still waiting as its frames run out leaves the view busy.
+- `UiDriver.Settle` threw that the view was still busy when a lone timed post came due in its last two frames.
+- A test that `UiDriver.Run` ran and that failed reported the failure of the fault sweep after it in place of its own.
 
 ## [0.2.0] - 2026-11-24
 

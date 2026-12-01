@@ -174,6 +174,21 @@ public sealed class ToastTests
     }
 
     [Test]
+    public async Task A_toast_given_more_time_than_the_clock_holds_shows_and_never_reports()
+    {
+        var dismissed = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Toaster(duration: float.MaxValue))
+                ui.Toast(title: "Saved", onDismiss: Callback.Of(dismissed, static d => d.Value++));
+        });
+
+        driver.Frame(3600f);
+
+        await Assert.That((driver.Shows("Saved"), dismissed.Value)).IsEqualTo((true, 0));
+    }
+
+    [Test]
     public async Task A_toast_on_the_skins_toast_frame_sits_inside_its_slice_with_no_card_of_its_own()
     {
         using var driver = UiDriver.Render(
