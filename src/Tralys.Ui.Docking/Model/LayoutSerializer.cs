@@ -10,7 +10,7 @@ internal static class LayoutSerializer
 
     public static string Serialize(DockManager manager)
     {
-        var tabs = new Dictionary<DockNodeId, List<string>>();
+        var tabs = new Dictionary<DockNodeId, ISavedTabs>();
         var current = manager.Current;
         var layout = new SavedLayout
         {
@@ -39,10 +39,11 @@ internal static class LayoutSerializer
 
         var placed = new HashSet<DockElement>();
         foreach (var position in DockPositionExtensions.RootRegions)
-            edit.SetRegion(
-                position,
-                Build(manager, edit, unplaced, position, layout.Region(position), placed)
-            );
+        {
+            var region = layout.Region(position);
+            unplaced.Remember(manager, position, region);
+            edit.SetRegion(position, Build(manager, edit, region, placed));
+        }
 
         // A panel since removed drops out rather than the window; a torn-out window comes back as an in-app float.
         foreach (var window in layout.FloatingWindows)
@@ -87,23 +88,18 @@ internal static class LayoutSerializer
     static DockNode? Build(
         DockManager manager,
         DockEdit edit,
-        SavedPlaces unplaced,
-        DockPosition position,
         SavedGroup saved,
         HashSet<DockElement> placed
     )
     {
         if (saved.Children.Count == 0)
-        {
-            unplaced.Remember(manager, position, saved.Elements, saved.ActiveElementId);
             return Tabs(manager, edit, saved.Elements, saved.ActiveElementId, placed);
-        }
 
         DockNode? built = null;
         var share = 1f;
         foreach (var child in saved.Children)
         {
-            if (Build(manager, edit, unplaced, position, child, placed) is not { } node)
+            if (Build(manager, edit, child, placed) is not { } node)
                 continue;
             if (built is null)
             {
@@ -122,7 +118,7 @@ internal static class LayoutSerializer
         return built;
     }
 
-    static float FirstShare(float first, float second)
+    internal static float FirstShare(float first, float second)
     {
         var total = first + second;
         return first > 0f && second > 0f && float.IsFinite(total)
@@ -194,7 +190,7 @@ internal static class LayoutSerializer
         DockManager manager,
         DockNode node,
         float proportion,
-        Dictionary<DockNodeId, List<string>> tabs
+        Dictionary<DockNodeId, ISavedTabs> tabs
     )
     {
         if (node is DockSplit split)
@@ -212,20 +208,21 @@ internal static class LayoutSerializer
             };
         }
         var group = (DockTabs)node;
-        return new SavedGroup
+        var leaf = new SavedGroup
         {
             SizeProportion = proportion,
-            Elements = Ids(group, tabs),
+            Elements = Ids(group),
             ActiveElementId = manager.CurrentActiveTab(group).Id,
         };
+        tabs[group.Id] = leaf;
+        return leaf;
     }
 
-    private static List<string> Ids(DockTabs group, Dictionary<DockNodeId, List<string>> tabs)
+    private static List<string> Ids(DockTabs group)
     {
         var ids = new List<string>(group.Elements.Length);
         foreach (var element in group.Elements)
             ids.Add(element.Id);
-        tabs[group.Id] = ids;
         return ids;
     }
 
@@ -247,24 +244,24 @@ internal static class LayoutSerializer
     private static List<SavedFloatingWindow> SerializeFloatingWindows(
         DockManager manager,
         ImmutableArray<DockFloatPart> floats,
-        Dictionary<DockNodeId, List<string>> tabs
+        Dictionary<DockNodeId, ISavedTabs> tabs
     )
     {
         var saved = new List<SavedFloatingWindow>(floats.Length);
         foreach (var (window, held) in floats)
         {
             var bounds = window.CurrentBounds;
-            saved.Add(
-                new SavedFloatingWindow
-                {
-                    X = bounds.X,
-                    Y = bounds.Y,
-                    Width = bounds.Width,
-                    Height = bounds.Height,
-                    Elements = Ids(held, tabs),
-                    ActiveElementId = manager.CurrentActiveTab(held).Id,
-                }
-            );
+            var floating = new SavedFloatingWindow
+            {
+                X = bounds.X,
+                Y = bounds.Y,
+                Width = bounds.Width,
+                Height = bounds.Height,
+                Elements = Ids(held),
+                ActiveElementId = manager.CurrentActiveTab(held).Id,
+            };
+            tabs[held.Id] = floating;
+            saved.Add(floating);
         }
         return saved;
     }
@@ -328,7 +325,13 @@ internal sealed class SavedElementPosition
     public DockPosition Position { get; set; }
 }
 
-internal sealed class SavedGroup
+internal interface ISavedTabs
+{
+    List<string> Elements { get; }
+    string? ActiveElementId { get; set; }
+}
+
+internal sealed class SavedGroup : ISavedTabs
 {
     public SplitOrientation Orientation { get; set; }
     public float SizeProportion { get; set; } = 1.0f;
@@ -337,7 +340,7 @@ internal sealed class SavedGroup
     public string? ActiveElementId { get; set; }
 }
 
-internal sealed class SavedFloatingWindow
+internal sealed class SavedFloatingWindow : ISavedTabs
 {
     public float X { get; set; }
     public float Y { get; set; }

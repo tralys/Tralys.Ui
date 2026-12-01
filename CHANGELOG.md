@@ -178,6 +178,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and hits above it, and `UiView.Layers` lists them so. A layer whose row's render faulted, and so opened late,
   stacked above the layers of the rows after it. The modal that holds the focus and takes keys is the topmost one the
   same way, so a modal that opens beneath another takes the focus only once the one above it closes.
+- Docking: an element a loaded layout named that registers later, with nothing left of the group it was saved in,
+  splits that group off where the layout saved it, with its saved orientation and share, instead of joining the tabs of
+  the group showing the active element. Elements that all register late build their region's saved splits back
+  whatever order they register in.
 
 ### Fixed
 
@@ -371,6 +375,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   overflowing the track.
 - A `RepeatButton`'s `Delay` or `Interval` of +∞ passed its check and faulted every press, and one longer than a
   `TimeSpan` holds faulted too; like a tooltip's delay, both are finite, and one too long never comes round.
+- Docking: elements a loaded layout named that registered later landed in another tab order, or with their group
+  showing another tab, when the layout was saved and loaded again before they registered, or when they registered in
+  another order.
 - In a Debug build, the error box over a faulted component kept the colour of the theme it was first drawn in when
   the theme changed while it was faulted.
 - Closing a modal layer with another opened beneath it gave the focus back to what the upper one had taken it from,

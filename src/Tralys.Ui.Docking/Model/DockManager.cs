@@ -212,7 +212,8 @@ public sealed class DockManager : IObservable
     }
 
     /// <summary>Adds the element to the dock, hidden, unless the last layout loaded placed an element of its ID that
-    /// was not registered then: it takes that place, beside the tabs it shared, or hidden there.</summary>
+    /// was not registered then: it takes that place, beside the tabs it shared, split off where the layout saved its
+    /// group, or hidden there.</summary>
     /// <exception cref="InvalidOperationException">An element with the same ID is registered.</exception>
     public void Register(DockElement element)
     {

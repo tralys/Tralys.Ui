@@ -145,7 +145,7 @@ public sealed class LayoutSerializerTests
         m.Register(new DockElement("f", "f"));
         m.Register(new DockElement("b", "b"));
 
-        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a* b]");
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a b*]");
         await Assert.That(m.Element("f").State).IsEqualTo(DockState.Floating);
         await Assert.That(m.FloatingWindows.Single().Width).IsEqualTo(300f);
         await Assert.That(m.Element("h").State).IsEqualTo(DockState.Hidden);
@@ -165,6 +165,125 @@ public sealed class LayoutSerializerTests
         await Assert.That(m.Shape(DockPosition.Right)).IsEqualTo("[r*]");
         await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
     }
+
+    [Test]
+    [Arguments(
+        """
+            {
+              "version": "2", "activeElementId": "f",
+              "left": { "children": [{ "children": [{ "elements": ["e"] }, { "elements": ["f"] }] }, { "elements": ["x"] }] }
+            }
+            """,
+        "e f",
+        "x",
+        ""
+    )]
+    [Arguments(
+        """
+            {
+              "version": "2",
+              "left": {
+                "orientation": 1,
+                "children": [
+                  {
+                    "sizeProportion": 0.6,
+                    "children": [
+                      { "sizeProportion": 0.3, "elements": ["a"] },
+                      { "sizeProportion": 0.7, "elements": ["b", "c"], "activeElementId": "c" }
+                    ]
+                  },
+                  { "sizeProportion": 0.4, "elements": ["d"] }
+                ]
+              }
+            }
+            """,
+        "",
+        "a b c d",
+        ""
+    )]
+    [Arguments(
+        """
+            {
+              "version": "2",
+              "center": {
+                "children": [
+                  { "sizeProportion": 0.2, "elements": ["x"] },
+                  { "sizeProportion": 0.3, "elements": ["y"] },
+                  { "sizeProportion": 0.5, "elements": ["z"] }
+                ]
+              }
+            }
+            """,
+        "",
+        "x y z",
+        ""
+    )]
+    [Arguments(
+        """{ "version": "2", "center": { "children": [{ "elements": ["x"] }, { "elements": ["y"] }] } }""",
+        "",
+        "x y",
+        "doc"
+    )]
+    [Arguments("""{ "version": "2", "left": { "elements": ["x", "y"] } }""", "", "x y", "")]
+    public async Task LateElements_TakeTheLayoutTheyWouldHaveLoadedIn_InAnyOrder_EvenThroughASaveMadeBeforeThey(
+        string layout,
+        string registered,
+        string late,
+        string documents
+    )
+    {
+        var ids = late.Split(' ');
+        var loaded = Settle(layout, $"{registered} {late}", documents, [], resave: false);
+        var settled = new HashSet<string>();
+        foreach (var order in Orders(ids))
+        {
+            settled.Add(Settle(layout, registered, documents, order, resave: false));
+            settled.Add(Settle(layout, registered, documents, order, resave: true));
+        }
+
+        await Assert.That(settled).IsEquivalentTo([loaded]).Because(string.Join("\n", settled));
+    }
+
+    static string Settle(
+        string layout,
+        string registered,
+        string documents,
+        string[] order,
+        bool resave
+    )
+    {
+        DockManager Loaded(string json)
+        {
+            var m = DockView.NewManager(
+                registered.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            );
+            foreach (var id in documents.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                m.Add(id, DockPosition.Center, DockType.Document);
+            m.LoadLayout(json);
+            return m;
+        }
+        var m = Loaded(layout);
+        if (resave)
+            m = Loaded(m.SaveLayout());
+        foreach (var id in order)
+            m.Register(new DockElement(id, id));
+        return string.Join(
+                " ",
+                DockPositionExtensions.RootRegions.Select(p => WithShares(m, m.Region(p)))
+            ) + $" active {m.ActiveElement?.Id}";
+    }
+
+    static string WithShares(DockManager m, DockNode? node) =>
+        node is DockSplit split
+            ? $"{(split.Orientation == SplitOrientation.Horizontal ? "H" : "V")}{m.ShareOf(split):0.###}({WithShares(m, split.First)} {WithShares(m, split.Second)})"
+            : m.Shape(node);
+
+    static IEnumerable<string[]> Orders(string[] ids) =>
+        ids.Length <= 1
+            ? [ids]
+            : ids.SelectMany(first =>
+                Orders([.. ids.Where(id => id != first)]).Select(rest => (string[])[first, .. rest])
+            );
 
     [Test]
     public async Task Load_NamingAHiddenElementActive_LeavesNothingActive()
