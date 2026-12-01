@@ -192,7 +192,7 @@ public sealed class ThemeCompilerTests
     }
 
     [Test]
-    public async Task AThemeContextNamingAMemberTheThemesClassDeclares_IsAnErrorNamingThatContext()
+    public async Task AThemeContextNamingAMemberTheThemesClassHas_IsAnErrorNamingThatContext()
     {
         var files = await WithResolver(
             await TokenFiles(null),
@@ -201,7 +201,7 @@ public sealed class ThemeCompilerTests
                     path,
                     text.Replace(
                         "\"dark\": [],",
-                        "\"dark\": [], \"default\": [], \"create-dark\": [],"
+                        "\"dark\": [], \"default\": [], \"create-dark\": [], \"to-string\": [],"
                     )
                 )
         );
@@ -215,6 +215,7 @@ public sealed class ThemeCompilerTests
         await Assert.That(errors.All(e => e.Id == "TRL4001")).IsTrue();
         await Assert.That(errors.Any(e => e.Message.Contains("'default'"))).IsTrue();
         await Assert.That(errors.Any(e => e.Message.Contains("'create-dark'"))).IsTrue();
+        await Assert.That(errors.Any(e => e.Message.Contains("'to-string'"))).IsTrue();
     }
 
     [Test]

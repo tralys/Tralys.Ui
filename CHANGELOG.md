@@ -244,13 +244,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An `ObservableListView` with no `OnFault`: a handler or observer that threw as its items changed kept a filter that
   reads the list, or one due a full pass, from checking every row again; and a filter that threw partway through the
   rows left those it had checked shown or hidden with no one told.
+- An `ObservableListView` with no `OnFault`: a filter that threw for an added item left a transforming view without
+  that item's row and miscounted the rows shown; setting a filter that threw kept it, though the rows still showed what
+  the last one chose; and a handler or observer of a transforming view's rows, a handler of the view's own as it was
+  disposed, or a row's `Dispose` that threw left the change half done: rows that had left undisposed, the view's
+  handlers not told, or a reset with no rows.
 - `ListChange.Count` was the new item count for a reset that carried items, where its doc says 0.
-- A theme context whose name would be a member the generated `Themes` class already declares, such as `default` or
-  `all`, generated code that didn't compile instead of reporting TRL4001.
+- A theme context whose name would be a member the generated `Themes` class already has, such as `default`, `all` or
+  `to-string`, generated code that didn't compile, or hid `object`'s member with a warning, instead of reporting
+  TRL4001.
 - `[DelegateCommand]` on a generic method, or on one taking its parameter by reference, generated code that didn't
   compile instead of reporting an error; it is TRL3106.
-- A generic component beside another of its name in one namespace, such as `Chip<T>` beside `Chip`, generated a call
-  class of the same name, which didn't compile. The generic one's class carries its arity: `Chip_1Calls`.
+- Components in one namespace whose call classes would share a name, such as `Chip<T>` beside `Chip` or `Outer.Chip`
+  beside `OuterChip`, generated classes of that name, which didn't compile. Such a class carries its component's arity,
+  as `Chip_1Calls`, and where that still shares a name, its nesting too, as `Outer_ChipCalls`; every other keeps its
+  name.
 - A list asked to scroll to an item that was then replaced before it laid out never scrolled.
 - A render that walked a `RowList` or `TreeRows` with `foreach` didn't render again as its rows changed.
 - A `TreeRows` whose children, filter or a row's handler threw while it laid them out dropped or doubled rows on every

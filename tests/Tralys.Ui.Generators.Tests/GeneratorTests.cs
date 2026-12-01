@@ -178,6 +178,105 @@ public sealed class GeneratorTests
     }
 
     [Test]
+    public async Task A_nested_component_beside_a_generic_one_of_its_name_keeps_its_call_class_name()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            public readonly record struct ChipProps
+            {
+                public string? Label { get; init; }
+            }
+
+            public readonly record struct ChipProps<TItem>
+            {
+                public TItem? Item { get; init; }
+            }
+
+            public static partial class Outer
+            {
+                public sealed class Chip : Component<ChipProps>
+                {
+                    protected override void Render(Ui ui, in ChipProps p) { }
+                }
+
+                public sealed partial class Chip<TItem> : Component<ChipProps<TItem>>
+                {
+                    protected override void Render(Ui ui, in ChipProps<TItem> p) { }
+                }
+            }
+
+            public sealed class Board : Component<ChipProps>
+            {
+                protected override void Render(Ui ui, in ChipProps p) =>
+                    OuterChipCalls.OuterChip(ui, label: p.Label);
+            }
+            """;
+
+        var compiled = Harness.Generate(source, out _);
+
+        await Assert
+            .That(compiled.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task Components_in_one_namespace_spelled_alike_across_nesting_all_compile_their_calls()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            public readonly record struct ChipProps
+            {
+                public string? Label { get; init; }
+            }
+
+            public readonly record struct BadgeProps
+            {
+                public int Count { get; init; }
+            }
+
+            public static class Outer
+            {
+                public sealed class Chip : Component<ChipProps>
+                {
+                    protected override void Render(Ui ui, in ChipProps p) { }
+                }
+            }
+
+            public sealed class OuterChip : Component<BadgeProps>
+            {
+                protected override void Render(Ui ui, in BadgeProps p) { }
+            }
+
+            public sealed class Outer_Chip : Component<ChipProps>
+            {
+                protected override void Render(Ui ui, in ChipProps p) { }
+            }
+
+            public sealed class Board : Component<ChipProps>
+            {
+                protected override void Render(Ui ui, in ChipProps p)
+                {
+                    ui.OuterChip(label: p.Label);
+                    ui.OuterChip(count: 3);
+                    ui.Outer_Chip(label: p.Label);
+                }
+            }
+            """;
+
+        var compiled = Harness.Generate(source, out _);
+
+        await Assert
+            .That(compiled.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
     public async Task A_caller_with_nullable_disabled_compiles_its_generic_and_reference_props_calls_without_a_warning()
     {
         const string source = """

@@ -70,7 +70,9 @@ public sealed class ObservableListView<TItem, TRow>
             : new ObservableList<TRow>();
         _rowsView = new RowsView(_rows);
         _subscription = items.Mirror(OnItemsChanged);
-        Rebuild();
+        var held = default(HeldFault);
+        Rebuild(ref held);
+        held.Rethrow();
     }
 
     /// <summary>Every row, shown or hidden, in the order of their items; none once disposed.</summary>
@@ -119,12 +121,14 @@ public sealed class ObservableListView<TItem, TRow>
         return false;
     }
 
-    /// <summary>Shows only the rows whose item <paramref name="filter"/> accepts, every row when it is null.</summary>
+    /// <summary>Shows only the rows whose item <paramref name="filter"/> accepts, every row when it is null. A
+    /// <paramref name="filter"/> that throws with no <c>OnFault</c> to take it leaves the last one in place.</summary>
     public ObservableListView<TItem, TRow> Filter(Func<TItem, bool>? filter)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        MatchAll(filter);
         _filter = filter;
-        Refresh();
+        ShowMatched();
         return this;
     }
 
@@ -133,14 +137,19 @@ public sealed class ObservableListView<TItem, TRow>
     {
         if (_disposed)
             return;
+        MatchAll(_filter);
+        ShowMatched();
+    }
 
+    void MatchAll(Func<TItem, bool>? filter)
+    {
         var items = _items.Items;
         Grow(ref _matches, items.Length);
         var scope = Observation.Track(this);
         try
         {
             for (var i = 0; i < items.Length; i++)
-                _matches[i] = Matches(items[i]);
+                _matches[i] = Matches(filter, items[i]);
         }
         catch
         {
@@ -148,14 +157,18 @@ public sealed class ObservableListView<TItem, TRow>
             throw;
         }
         scope.Dispose();
+    }
 
+    void ShowMatched()
+    {
+        var count = _items.Items.Length;
         var flipped = false;
-        for (var i = 0; i < items.Length; i++)
+        for (var i = 0; i < count; i++)
             flipped |= SetShown(i, _matches[i]);
         _departed = 0;
 
         if (flipped)
-            Raise(RowChange.Matched(0, items.Length));
+            Raise(RowChange.Matched(0, count));
     }
 
     /// <summary>Checks the row at <paramref name="index"/> against the filter again, for a filter that reads what is
@@ -197,6 +210,13 @@ public sealed class ObservableListView<TItem, TRow>
     /// are disposed: the items may change after, and a reader still holding the view must not see them.</summary>
     public void Dispose()
     {
+        var held = default(HeldFault);
+        Dispose(ref held);
+        held.Rethrow();
+    }
+
+    void Dispose(ref HeldFault held)
+    {
         if (_disposed)
             return;
         _disposed = true;
@@ -205,10 +225,10 @@ public sealed class ObservableListView<TItem, TRow>
         _rowsView.Detach();
         _shown = [];
         _shownCount = 0;
-        Raise(RowChange.Reset);
+        Raise(RowChange.Reset, ref held);
         Changed = null;
         if (_transform is not null)
-            DisposeRows(_rows.Items);
+            DisposeRows(_rows.Items, ref held);
     }
 
     void OnItemsChanged(ObservableList<TItem> _, in ListChange<TItem> change)
@@ -217,70 +237,74 @@ public sealed class ObservableListView<TItem, TRow>
             return;
 
         _indexesStale = true;
+        var held = default(HeldFault);
         RowChange rows;
         switch (change.Kind)
         {
             case ListChangeKind.Add:
-                Inserted(change.NewIndex, change.NewItems);
+                Inserted(change.NewIndex, change.NewItems, ref held);
                 rows = RowChange.Added(change.NewIndex, change.Count);
                 break;
             case ListChangeKind.Remove:
-                Removed(change.OldIndex, change.Count);
+                Removed(change.OldIndex, change.Count, ref held);
                 rows = RowChange.Removed(change.OldIndex, change.Count);
                 break;
             case ListChangeKind.Replace:
-                Replaced(change.NewIndex, change.NewItems);
+                Replaced(change.NewIndex, change.NewItems, ref held);
                 rows = RowChange.Replaced(change.NewIndex, change.Count);
                 break;
             case ListChangeKind.Move:
-                Moved(change.OldIndex, change.NewIndex);
+                Moved(change.OldIndex, change.NewIndex, ref held);
                 rows = RowChange.Moved(change.OldIndex, change.NewIndex, 1);
                 break;
             default:
-                Rebuild();
+                Rebuild(ref held);
                 rows = RowChange.Reset;
                 break;
         }
 
-        try
+        Raise(rows, ref held);
+        // A full pass drops the links to departed items, so it runs once a quarter of the rows have left.
+        if (
+            _readsItems
+            || (_filter is not null && _departed > Math.Max(16, _items.Items.Length / 4))
+        )
         {
-            Raise(rows);
-        }
-        finally
-        {
-            // A full pass drops the links to departed items, so it runs once a quarter of the rows have left.
-            if (
-                _readsItems
-                || (_filter is not null && _departed > Math.Max(16, _items.Items.Length / 4))
-            )
+            _readsItems = false;
+            try
             {
-                _readsItems = false;
                 Refresh();
             }
+            catch (Exception fault)
+            {
+                held.Hold(fault);
+            }
         }
+        held.Rethrow();
     }
 
-    void Inserted(int index, ReadOnlySpan<TItem> items)
+    void Inserted(int index, ReadOnlySpan<TItem> items, ref HeldFault held)
     {
         var count = items.Length;
         var size = _rows.Items.Length + (_transform is null ? 0 : count);
         Grow(ref _shown, size);
         Array.Copy(_shown, index, _shown, index + count, size - count - index);
-        MatchRange(index, items);
+        MatchRange(index, items, ref held);
 
-        if (_transform is not { } transform || !MakeRows(transform, items))
+        if (_transform is not { } transform || !MakeRows(transform, items, ref held))
             return;
         try
         {
             _rows.InsertRange(index, _made.AsSpan(0, count));
         }
-        finally
+        catch (Exception fault)
         {
-            Array.Clear(_made, 0, count);
+            held.Hold(fault);
         }
+        Array.Clear(_made, 0, count);
     }
 
-    void Removed(int index, int count)
+    void Removed(int index, int count, ref HeldFault held)
     {
         _departed += count;
         for (var i = index; i < index + count; i++)
@@ -298,15 +322,16 @@ public sealed class ObservableListView<TItem, TRow>
         try
         {
             _rows.RemoveRange(index, count);
-            DisposeRows(_made.AsSpan(0, count));
         }
-        finally
+        catch (Exception fault)
         {
-            Array.Clear(_made, 0, count);
+            held.Hold(fault);
         }
+        DisposeRows(_made.AsSpan(0, count), ref held);
+        Array.Clear(_made, 0, count);
     }
 
-    void Replaced(int index, ReadOnlySpan<TItem> items)
+    void Replaced(int index, ReadOnlySpan<TItem> items, ref HeldFault held)
     {
         var count = items.Length;
         _departed += count;
@@ -316,27 +341,28 @@ public sealed class ObservableListView<TItem, TRow>
                 _shownCount--;
             _shown[i] = false;
         }
-        MatchRange(index, items);
+        MatchRange(index, items, ref held);
 
-        if (_transform is not { } transform || !MakeRows(transform, items))
+        if (_transform is not { } transform || !MakeRows(transform, items, ref held))
             return;
-        try
+        for (var i = 0; i < count; i++)
         {
-            for (var i = 0; i < count; i++)
+            var old = _rows[index + i];
+            try
             {
-                var old = _rows[index + i];
                 _rows[index + i] = _made[i];
-                _made[i] = old;
             }
-            DisposeRows(_made.AsSpan(0, count));
+            catch (Exception fault)
+            {
+                held.Hold(fault);
+            }
+            _made[i] = old;
         }
-        finally
-        {
-            Array.Clear(_made, 0, count);
-        }
+        DisposeRows(_made.AsSpan(0, count), ref held);
+        Array.Clear(_made, 0, count);
     }
 
-    void Moved(int from, int to)
+    void Moved(int from, int to, ref HeldFault held)
     {
         var shown = _shown[from];
         if (from < to)
@@ -345,11 +371,19 @@ public sealed class ObservableListView<TItem, TRow>
             Array.Copy(_shown, to, _shown, to + 1, from - to);
         _shown[to] = shown;
 
-        if (_transform is not null)
+        if (_transform is null)
+            return;
+        try
+        {
             _rows.Move(from, to);
+        }
+        catch (Exception fault)
+        {
+            held.Hold(fault);
+        }
     }
 
-    void Rebuild()
+    void Rebuild(ref HeldFault held)
     {
         var items = _items.Items;
         if (_transform is { } transform)
@@ -360,23 +394,25 @@ public sealed class ObservableListView<TItem, TRow>
             try
             {
                 _rows.Clear();
-                DisposeRows(_made.AsSpan(0, old));
             }
-            finally
+            catch (Exception fault)
             {
-                Array.Clear(_made, 0, old);
+                held.Hold(fault);
             }
+            DisposeRows(_made.AsSpan(0, old), ref held);
+            Array.Clear(_made, 0, old);
 
-            if (!MakeRows(transform, items))
+            if (!MakeRows(transform, items, ref held))
                 return;
             try
             {
                 _rows.AddRange(_made.AsSpan(0, items.Length));
             }
-            finally
+            catch (Exception fault)
             {
-                Array.Clear(_made, 0, items.Length);
+                held.Hold(fault);
             }
+            Array.Clear(_made, 0, items.Length);
         }
 
         _shown = new bool[items.Length];
@@ -384,10 +420,10 @@ public sealed class ObservableListView<TItem, TRow>
         _dependencies.Clear();
         _readsItems = false;
         _departed = 0;
-        MatchRange(0, items);
+        MatchRange(0, items, ref held);
     }
 
-    void MatchRange(int index, ReadOnlySpan<TItem> items)
+    void MatchRange(int index, ReadOnlySpan<TItem> items, ref HeldFault held)
     {
         if (_filter is null)
         {
@@ -402,7 +438,7 @@ public sealed class ObservableListView<TItem, TRow>
         {
             for (var i = 0; i < items.Length; i++)
             {
-                var shown = Matches(items[i]);
+                var shown = Matches(items[i], ref held);
                 _shown[index + i] = shown;
                 if (shown)
                     _shownCount++;
@@ -419,7 +455,7 @@ public sealed class ObservableListView<TItem, TRow>
         var scope = Observation.Track(this);
         try
         {
-            return Matches(item);
+            return Matches(_filter, item);
         }
         finally
         {
@@ -427,13 +463,26 @@ public sealed class ObservableListView<TItem, TRow>
         }
     }
 
-    bool Matches(TItem item) =>
-        _filter is not { } filter
+    bool Matches(TItem item, ref HeldFault held)
+    {
+        try
+        {
+            return Matches(_filter, item);
+        }
+        catch (Exception fault)
+        {
+            held.Hold(fault);
+            return false;
+        }
+    }
+
+    static bool Matches(Func<TItem, bool>? filter, TItem item) =>
+        filter is null
         || UserCode.Run((Filter: filter, Item: item), static m => m.Filter(m.Item), false);
 
     // A transform that throws leaves its item with no row, so the view stops following its list rather than show rows
     // out of step with the items.
-    bool MakeRows(Func<TItem, TRow> transform, ReadOnlySpan<TItem> items)
+    bool MakeRows(Func<TItem, TRow> transform, ReadOnlySpan<TItem> items, ref HeldFault held)
     {
         Grow(ref _made, items.Length);
         var made = 0;
@@ -446,11 +495,11 @@ public sealed class ObservableListView<TItem, TRow>
         }
         catch (Exception fault)
         {
-            DisposeRows(_made.AsSpan(0, made));
+            DisposeRows(_made.AsSpan(0, made), ref held);
             Array.Clear(_made, 0, made);
-            Dispose();
+            Dispose(ref held);
             if (!UserCode.Claim(fault))
-                throw;
+                held.Hold(fault);
             return false;
         }
     }
@@ -485,16 +534,22 @@ public sealed class ObservableListView<TItem, TRow>
         return indexes.TryGetValue(source, out var index) ? index : -1;
     }
 
-    static void DisposeRows(ReadOnlySpan<TRow> rows)
+    static void DisposeRows(ReadOnlySpan<TRow> rows, ref HeldFault held)
     {
         for (var i = 0; i < rows.Length; i++)
             if (rows[i] is IDisposable disposable)
-                UserCode.Run(disposable, static d => d.Dispose());
+                UserCode.Tell(ref held, disposable, 0, 0, static (d, _, _) => d.Dispose());
     }
 
     void Raise(in RowChange change)
     {
         var held = default(HeldFault);
+        Raise(change, ref held);
+        held.Rethrow();
+    }
+
+    void Raise(in RowChange change, ref HeldFault held)
+    {
         _observers.Notify(this, 0, ref held);
         UserCode.Raise(
             ref held,
@@ -503,7 +558,6 @@ public sealed class ObservableListView<TItem, TRow>
             change,
             static (handler, rows, change) => handler(rows, in change)
         );
-        held.Rethrow();
     }
 
     sealed class RowsView(ObservableList<TRow> rows) : IReadOnlyList<object>

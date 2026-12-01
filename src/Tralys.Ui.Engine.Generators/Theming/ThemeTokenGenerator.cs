@@ -178,15 +178,26 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
 
     static List<string> Clashes(ThemeModel model)
     {
-        var declared = new HashSet<string>(StringComparer.Ordinal) { "Themes", "Default", "All" };
+        var taken = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Themes",
+            "Default",
+            "All",
+            "Equals",
+            "GetHashCode",
+            "GetType",
+            "MemberwiseClone",
+            "ReferenceEquals",
+            "ToString",
+        };
         foreach (var theme in model.Themes)
-            declared.Add("Create" + theme.Member);
+            taken.Add("Create" + theme.Member);
         return
         [
             .. model
-                .Themes.Where(t => declared.Contains(t.Member))
+                .Themes.Where(t => taken.Contains(t.Member))
                 .Select(t =>
-                    $"the theme context '{t.Context}' would be Themes.{t.Member}, a name the class already declares"
+                    $"the theme context '{t.Context}' would be Themes.{t.Member}, a name the class already has"
                 ),
         ];
     }

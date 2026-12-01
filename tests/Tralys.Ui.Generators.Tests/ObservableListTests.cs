@@ -126,6 +126,68 @@ public sealed class ObservableListTests
     }
 
     [Test]
+    public async Task A_filter_throwing_with_no_sink_at_an_insert_hides_that_row_and_keeps_every_row()
+    {
+        var items = new ObservableList<string> { "a" };
+        using var view = items
+            .ToView(static item => new Row(item))
+            .Filter(static item => item == "x" ? throw new InvalidOperationException() : true);
+
+        await Assert
+            .That(() => items.InsertRange(0, ["x", "y"]))
+            .Throws<InvalidOperationException>();
+        await Assert
+            .That((view.Rows.Count, view.ShownCount, view.IsShown(0), view.IsShown(1)))
+            .IsEqualTo((3, 2, false, true));
+    }
+
+    [Test]
+    public async Task A_filter_set_that_throws_with_no_sink_leaves_the_last_one_filtering()
+    {
+        var items = new ObservableList<string> { "a", "b" };
+        using var view = items.ToView().Filter(static item => item == "a");
+
+        await Assert
+            .That(() => view.Filter(static _ => throw new InvalidOperationException()))
+            .Throws<InvalidOperationException>();
+        items.Add("a");
+
+        await Assert.That((view.IsShown(1), view.IsShown(2))).IsEqualTo((false, true));
+    }
+
+    [Test]
+    public async Task An_observer_of_the_rows_throwing_with_no_sink_leaves_them_in_step_and_disposed()
+    {
+        var items = new ObservableList<string> { "a", "b" };
+        using var view = items.ToView(static item => new Row(item));
+        var (a, b) = (view.Rows[0], view.Rows[1]);
+        var heard = 0;
+        view.Changed += (_, in _) => heard++;
+        using (Observation.Track(new Throwing()))
+            _ = view.Rows.Count;
+
+        await Assert.That(() => items.RemoveAt(0)).Throws<InvalidOperationException>();
+        await Assert.That(() => items.ReplaceAll(["c"])).Throws<InvalidOperationException>();
+
+        await Assert.That((a.Disposed, b.Disposed, heard)).IsEqualTo((true, true, 2));
+        await Assert
+            .That(view.Rows.Select(static row => row.Item))
+            .IsEquivalentTo(["c"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Disposing_a_view_whose_handler_and_first_row_throw_with_no_sink_disposes_every_row()
+    {
+        var items = new ObservableList<string> { "!", "b" };
+        var view = items.ToView(static item => new Row(item));
+        var b = view.Rows[1];
+        view.Changed += static (_, in _) => throw new InvalidOperationException();
+
+        await Assert.That(view.Dispose).Throws<InvalidOperationException>();
+        await Assert.That(b.Disposed).IsTrue();
+    }
+
+    [Test]
     public async Task Replacing_every_item_raises_one_reset_carrying_the_old_and_the_new()
     {
         var list = new ObservableList<string> { "a", "b" };
@@ -176,6 +238,20 @@ public sealed class ObservableListTests
                 _on = value;
                 _observers.Notify(this, 0);
             }
+        }
+    }
+
+    sealed class Row(string item) : IDisposable
+    {
+        public string Item => item;
+
+        public bool Disposed { get; private set; }
+
+        public void Dispose()
+        {
+            Disposed = true;
+            if (item == "!")
+                throw new InvalidOperationException();
         }
     }
 
@@ -230,5 +306,14 @@ public sealed class ObservableListTests
         public ref Dependencies Dependencies => ref _dependencies;
 
         public void OnChanged(object source, int property) => list.Clear();
+    }
+
+    sealed class Throwing : IChangeObserver
+    {
+        Dependencies _dependencies;
+
+        public ref Dependencies Dependencies => ref _dependencies;
+
+        public void OnChanged(object source, int property) => throw new InvalidOperationException();
     }
 }

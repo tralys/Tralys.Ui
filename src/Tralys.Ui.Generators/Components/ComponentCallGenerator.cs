@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -30,22 +31,13 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             )
             .Present();
 
-        var shared = calls
-            .Select(static (model, _) => new CallClass(model.Namespace, model.ClassName))
+        var renamed = calls
+            .Select(static (model, _) => CallClass.Of(model))
             .Collect()
-            .Select(
-                static (all, _) =>
-                    new EquatableArray<CallClass>([
-                        .. all.GroupBy(c => c)
-                            .Where(g => g.Count() > 1)
-                            .Select(g => g.Key)
-                            .OrderBy(c => c.Namespace, StringComparer.Ordinal)
-                            .ThenBy(c => c.Name, StringComparer.Ordinal),
-                    ])
-            );
+            .Select(static (all, _) => Renamed(all));
 
         context.RegisterSourceOutput(
-            calls.Combine(shared),
+            calls.Combine(renamed),
             static (spc, input) =>
                 Output.Add(
                     spc,
@@ -55,11 +47,49 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         );
     }
 
-    // Only a name two components share carries the arity, so every other class keeps its shipped name.
-    static string ClassName(CallModel model, EquatableArray<CallClass> shared) =>
-        shared.Items.Contains(new CallClass(model.Namespace, model.ClassName))
-            ? model.ArityClassName
-            : model.ClassName;
+    static string ClassName(CallModel model, EquatableArray<RenamedClass> renamed)
+    {
+        var own = CallClass.Of(model);
+        foreach (var r in renamed.Items)
+        {
+            if (r.Class == own)
+                return r.Name;
+        }
+        return model.ClassName;
+    }
+
+    // A class moves to its next name only while another shares its name, so no class that compiled before is renamed.
+    static EquatableArray<RenamedClass> Renamed(ImmutableArray<CallClass> all)
+    {
+        var level = new Dictionary<CallClass, int>();
+        foreach (var c in all)
+            level[c] = 0;
+        for (var moved = true; moved; )
+        {
+            moved = false;
+            var shared = all.GroupBy(c => (c.Namespace, Name: c.NameAt(level[c])))
+                .Where(g => g.Count() > 1)
+                .ToList();
+            foreach (var group in shared)
+            {
+                foreach (var c in group)
+                {
+                    if (level[c] < CallClass.Last)
+                    {
+                        level[c]++;
+                        moved = true;
+                    }
+                }
+            }
+        }
+        return new([
+            .. level
+                .Where(l => l.Value > 0)
+                .Select(l => new RenamedClass(l.Key, l.Key.NameAt(l.Value)))
+                .OrderBy(r => r.Class.Namespace, StringComparer.Ordinal)
+                .ThenBy(r => r.Name, StringComparer.Ordinal),
+        ]);
+    }
 
     static CallModel? Read(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
@@ -124,6 +154,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
                 : type.ContainingNamespace.ToDisplayString(),
             UiShapes.Chain(type, "") + "Calls",
             ArityChain(type) + "Calls",
+            DistinctChain(type) + "Calls",
             UiShapes.Chain(type, ""),
             reach == UiShapes.Reach.Public ? "public" : "internal",
             ObliviousArgs(props) ? Annotated(type).FqNullable() : type.Fq(),
@@ -151,6 +182,19 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             names.Add(t.Arity == 0 ? t.Name : $"{t.Name}_{t.Arity}");
         names.Reverse();
         return string.Concat(names);
+    }
+
+    // "_0" stands for an underscore in a name, so "_" between levels and "_<arity>" read one way only.
+    static string DistinctChain(INamedTypeSymbol type)
+    {
+        var names = new List<string>();
+        for (var t = type; t is not null; t = t.ContainingType)
+        {
+            var name = t.Name.Replace("_", "_0");
+            names.Add(t.Arity == 0 ? name : $"{name}_{t.Arity}");
+        }
+        names.Reverse();
+        return string.Join("_", names);
     }
 
     static bool ObliviousArgs(INamedTypeSymbol props) => props.TypeArguments.Any(CallArg.Oblivious);
@@ -381,6 +425,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         string? Namespace,
         string ClassName,
         string ArityClassName,
+        string DistinctClassName,
         string MethodName,
         string Access,
         string Component,
@@ -398,5 +443,26 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         EquatableArray<string> Declarations
     );
 
-    readonly record struct CallClass(string? Namespace, string Name);
+    readonly record struct CallClass(
+        string? Namespace,
+        string Name,
+        string ArityName,
+        string DistinctName
+    )
+    {
+        public const int Last = 2;
+
+        public static CallClass Of(CallModel model) =>
+            new(model.Namespace, model.ClassName, model.ArityClassName, model.DistinctClassName);
+
+        public string NameAt(int level) =>
+            level switch
+            {
+                0 => Name,
+                1 => ArityName,
+                _ => DistinctName,
+            };
+    }
+
+    readonly record struct RenamedClass(CallClass Class, string Name);
 }
