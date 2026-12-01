@@ -54,6 +54,25 @@ public sealed class SuggestionInputTests
     }
 
     [Test]
+    public async Task A_rows_item_slot_shows_the_value_a_fresh_answer_gives_it_under_the_same_text()
+    {
+        var owner = new SuggestOwner
+        {
+            Source = new OneName(),
+            Item = Slot<SuggestionSlot>.Of(
+                static (ui, slot, _) => ui.Text(slot.Value as string ?? "")
+            ),
+        };
+        using var driver = owner.Render();
+        driver.Focus(Suggests.Text(driver));
+
+        driver.Type("a");
+        driver.Type("l");
+
+        driver.GetText("alex@2");
+    }
+
+    [Test]
     public async Task Typing_offers_the_names_starting_with_the_text_then_those_holding_it_ignoring_case_once_each()
     {
         var owner = new SuggestOwner { Source = Local(Projects) };
@@ -569,6 +588,67 @@ public sealed class SuggestionInputTests
     }
 
     [Test]
+    public async Task Typing_past_a_remote_answer_leaves_a_header_whose_group_lost_its_rows_off_the_next_groups()
+    {
+        var owner = new SuggestOwner
+        {
+            Source = new RemoteSuggestions<string[][]>(
+                static _ => new ValueTask<string[][]>([
+                    ["Dover"],
+                    ["Drake"],
+                ]),
+                static (reply, rows) =>
+                {
+                    rows.AddGroup(reply[0], "", static (_, _) => true, Row, static _ => "Towns", 5);
+                    rows.AddGroup(reply[1], "", static (_, _) => true, Row, static _ => "", 5);
+                    return true;
+                }
+            ),
+        };
+        using var driver = owner.Render();
+        driver.Focus(Suggests.Text(driver));
+
+        driver.Type("d", settle: false);
+        driver.Frame(0.3f);
+        driver.Frame(0f);
+        var answered = Suggests.Rows(driver);
+        driver.Type("r", settle: false);
+        driver.Frame(0f);
+
+        await Assert.That(answered).IsEquivalentTo(["Dover", "Drake"]);
+        await Assert.That(Suggests.Rows(driver)).IsEquivalentTo(["Drake"]);
+        await Assert.That(Suggests.Header(driver, 0)).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task Rows_shown_in_no_view_take_a_failure_where_the_fetch_finishes_only_for_the_text_last_asked()
+    {
+        var server = new FakeServer();
+        var source = server.Source();
+        var rows = new SuggestionList(5);
+        var posts = new Posts();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(posts);
+        InvalidOperationException? thrown;
+        try
+        {
+            source.Suggest("d", rows);
+            source.Suggest("dr", rows);
+            server.Fail(0, "d");
+            posts.Run();
+            server.Fail(1, "dr");
+            thrown = Assert.Throws<InvalidOperationException>(posts.Run);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        var failure = await Assert.That(thrown).IsNotNull();
+        await Assert.That(failure.Message).IsEqualTo("dr");
+    }
+
+    [Test]
     public async Task A_fresh_answer_keeps_a_row_the_arrows_lit_a_default_pick_follows_it_and_a_refused_one_never_opens()
     {
         var server = new FakeServer();
@@ -628,6 +708,34 @@ public sealed class SuggestionInputTests
 
         await Assert.That(open).IsTrue();
         await Assert.That(Suggests.IsOpen(driver)).IsFalse();
+    }
+
+    static (string Text, object? Value, string Detail) Row(string name) => (name, null, "");
+
+    sealed class OneName : ISuggestionSource
+    {
+        public void Suggest(ReadOnlySpan<char> query, SuggestionList rows)
+        {
+            rows.BeginRows();
+            rows.AddRow("Alex", value: query.Length == 1 ? "alex@1" : "alex@2");
+            rows.EndRows(final: true);
+        }
+
+        public void Cancel() { }
+    }
+
+    sealed class Posts : SynchronizationContext
+    {
+        readonly Queue<(SendOrPostCallback Callback, object? State)> _posts = new();
+
+        public override void Post(SendOrPostCallback d, object? state) =>
+            _posts.Enqueue((d, state));
+
+        public void Run()
+        {
+            while (_posts.TryDequeue(out var post))
+                post.Callback(post.State);
+        }
     }
 
     sealed class GroupedNames : ISuggestionSource

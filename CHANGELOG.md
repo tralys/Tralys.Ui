@@ -288,6 +288,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   context provider, that it had read before the fault changed.
 - A canvas whose draw threw stopped following what the draw read after the throw, so it stayed blank once the cause
   cleared.
+- An `Editable` whose owner held `editing` true stopped committing after its first Enter: its edit reset on every
+  render, and Enter and Escape did nothing. It now goes on editing from its value, with the focus in its input.
+- An `Editable` disabled mid-edit hid its input without ending the edit, so it never reported
+  `OnEditingChange(false)` and took the focus again once enabled. It now ends, dropping the edit.
+- A `SuggestionInput` row drawn by its `Item` slot kept showing the value of the answer before when a new answer
+  changed only the row's `Value`, while Enter and a click took the new one.
+- Typing past a `RemoteSuggestions` answer put a group's header on the next group's first row once none of the
+  headed group's rows matched.
+- A `RemoteSuggestions` fetch that failed for rows shown in no view was never observed. Its fault now goes where an
+  async void's does, unless the text changed or the rows were dismissed since it was asked.
+- A `ColorPicker.Select` disabled while open opened again by itself once enabled.
+- A `Combobox` shut while filtering, by being disabled or through a controlled `Open`, kept showing the typed text.
+- A `CollectionPicker` closed through a controlled `Open` showed its old search when it opened again.
+- A translucent `ColorPicker` swatch was never ringed, even when it was the colour.
+- A `SliderField` whose step doesn't divide its range reported a value past `Max` at the end of a drag, and one with a
+  fractional step reported float noise such as `0.30000000000000004` for 0.3.
+- A finger on a `Slider`'s track while another dragged its thumb started a second drag: `OnDragStart` and `OnDragEnd`
+  ran twice, the value jumped, and a `SliderField` with `CommitOnRelease` committed mid-drag.
+- An unkeyed tab given another `Value` showed no tab selected until its `Tabs` rendered again.
+- A `Scrollbar` whose track changed length placed its thumb and paging areas from the old length for a frame, past the
+  track's end.
+- An overflowing `Marquee` allocated each time its width changed.
 
 ## [0.2.0] - 2026-11-24
 

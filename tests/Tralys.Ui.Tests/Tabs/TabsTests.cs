@@ -333,6 +333,26 @@ public sealed class TabsTests
     }
 
     [Test]
+    public async Task An_unkeyed_tab_given_a_new_value_with_the_strip_shows_selected_at_once()
+    {
+        var value = "1";
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Tabs(value: value))
+            using (ui.TabsList())
+            {
+                ui.TabsTab(value: value, text: "First", id: "first");
+                ui.TabsTab(value: "2", text: "Two", id: "2");
+            }
+        });
+
+        value = "one";
+        driver.Rerender();
+
+        await Assert.That(TabLog.SelectedOf(driver)).IsEqualTo("first");
+    }
+
+    [Test]
     public async Task Removing_the_selected_tab_reports_the_tab_now_in_its_place_or_before_it_passing_a_disabled_one()
     {
         var log = new Log();

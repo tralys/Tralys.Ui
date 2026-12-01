@@ -36,8 +36,9 @@ public readonly record struct EditableProps
 
 /// <summary>Text that turns into an <see cref="Input"/> in its place when clicked, or on Enter or F2 while focused.
 /// Typing makes no string: Enter, or the focus leaving the input, reports the edit through
-/// <see cref="EditableProps.OnValueChange"/> once, when it changed, and ends editing; Escape drops it. It shows <see cref="EditableProps.Value"/>, so a source that normalises or
-/// refuses an edit shows what it kept.</summary>
+/// <see cref="EditableProps.OnValueChange"/> once, when it changed, and ends editing; Escape drops it, and so does
+/// disabling it. An <see cref="EditableProps.Editing"/> held true goes on editing from its value. It shows
+/// <see cref="EditableProps.Value"/>, so a source that normalises or refuses an edit shows what it kept.</summary>
 public sealed class Editable : Component<EditableProps>
 {
     protected override void Render(Ui ui, in EditableProps p)
@@ -46,13 +47,32 @@ public sealed class Editable : Component<EditableProps>
         var size = p.Size ?? ComponentSize.Md;
         var m = t.Metrics(size);
         var model = ui.Model<EditableModel>();
-        model.Bind(ui.Self(p), ui.State(p.DefaultEditing), ui.Ref(), ui.Ref());
+        model.Bind(ui.Self(p), ui.State(p.DefaultEditing), ui.State(false), ui.Ref(), ui.Ref());
         var disabled = ui.IsDisabled;
         var editing = model.IsEditing && !disabled;
-        if (!model.IsOpen)
+        var open = model.IsOpen;
+        if (!open)
             model.Draft.Set(p.Value.Span);
-        var within = ui.IsFocusWithin;
+        var within = ui.IsFocused || ui.IsFocusWithin;
+        ui.Effect(
+            model,
+            disabled,
+            static (m, disabled, _) =>
+            {
+                if (disabled)
+                    m.Shut();
+            }
+        );
         ui.Effect(model, editing, static (m, editing, _) => m.Opened(editing));
+        ui.Effect(
+            model,
+            editing && !open,
+            static (m, ended, _) =>
+            {
+                if (ended)
+                    m.Resume();
+            }
+        );
         ui.Effect(model, within, static (m, within, _) => m.FocusWithin(within));
 
         var hovered = ui.IsHovered && !editing && !disabled;
@@ -131,15 +151,22 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
 
     internal bool IsEditing => Props.Editing ?? Data.Own.Peek;
 
-    internal bool IsOpen => Data.Open;
+    internal bool IsOpen => Data.Open.Value;
 
     ref readonly EditableProps Props => ref Data.Host.Props;
 
-    internal void Bind(Host<EditableProps> host, State<bool> own, NodeRef root, NodeRef text)
+    internal void Bind(
+        Host<EditableProps> host,
+        State<bool> own,
+        State<bool> open,
+        NodeRef root,
+        NodeRef text
+    )
     {
         ref var d = ref Data;
         d.Host = host;
         d.Own = own;
+        d.Open = open;
         d.Root = root;
         d.Text = text;
     }
@@ -154,7 +181,7 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
     {
         if (e.Modifiers != ModifierKeys.None)
             return;
-        if (Data.Open)
+        if (Data.Open.Peek)
         {
             if (e.Key is not (Key.Enter or Key.Escape))
                 return;
@@ -170,10 +197,22 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
 
     internal void Opened(bool editing)
     {
-        Data.Open = editing;
+        Data.Open.Value = editing;
         if (editing)
             Data.Text.Focus();
     }
+
+    internal void Resume()
+    {
+        ref var d = ref Data;
+        if (d.Open.Peek)
+            return;
+        d.Open.Value = true;
+        if (d.Within)
+            d.Text.Focus();
+    }
+
+    internal void Shut() => End(keep: false, refocus: false);
 
     internal void FocusWithin(bool within)
     {
@@ -187,9 +226,9 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
     void End(bool keep, bool refocus)
     {
         ref var d = ref Data;
-        if (!d.Open)
+        if (!d.Open.Peek)
             return;
-        d.Open = false;
+        d.Open.Value = false;
         Set(false);
         if (keep && !Draft.Span.SequenceEqual(Props.Value.Span))
             Props.OnValueChange.Invoke(Draft.ToString());
@@ -210,9 +249,9 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
     {
         public Host<EditableProps> Host;
         public State<bool> Own;
+        public State<bool> Open;
         public NodeRef Root;
         public NodeRef Text;
-        public bool Open;
         public bool Within;
     }
 }

@@ -107,10 +107,8 @@ public sealed class Slider : Component<SliderProps>
         d.Vertical = vertical;
         d.Inverted = p.Inverted;
         var drag = ui.Model<ThumbDrag>();
-        drag.Bind(model.DragStarted, model.Dragged, model.DragEnded, focus: d.Root);
-        var track = ui.Model<ThumbDrag>();
-        track.Bind(default, model.TrackDragged, model.TrackEnded, focus: d.Root);
-        d.TrackDrag = track;
+        drag.Bind(default, model.Dragged, model.DragEnded, focus: d.Root);
+        d.Drag = drag;
 
         var disabled = ui.IsDisabled;
         var fill = t.Color(disabled ? ColorToken.BorderDisabled : ColorToken.BgSelected);
@@ -142,9 +140,9 @@ public sealed class Slider : Component<SliderProps>
                 ui.Box(
                     grow: 1f,
                     onPointerDown: model.TrackDown,
-                    onPointerMove: track.Move,
-                    onPointerUp: track.Up,
-                    onPointerCancel: track.Cancel,
+                    onPointerMove: drag.Move,
+                    onPointerUp: drag.Up,
+                    onPointerCancel: drag.Cancel,
                     nodeRef: d.Track
                 )
             )
@@ -223,6 +221,7 @@ public sealed class Slider : Component<SliderProps>
                 var across = (Breadth - thumb) / 2f;
                 ui.SliderThumb(
                     drag: drag,
+                    onPress: model.ThumbDown,
                     size: thumb,
                     hovered: ui.IsHovered,
                     dragged: p.MoveToPress && ui.IsCapturing,
@@ -299,6 +298,8 @@ internal readonly record struct SliderThumbProps
 {
     public required ThumbDrag Drag { get; init; }
 
+    public Handler<PointerEvent> OnPress { get; init; }
+
     public float Size { get; init; }
 
     public bool Hovered { get; init; }
@@ -327,7 +328,7 @@ internal sealed class SliderThumb : Component<SliderThumbProps>
                 radius: p.Size / 2f,
                 background: art is null ? ui.Animate(color) : default(Paint),
                 cursor: disabled ? null : Cursors.Hand,
-                onPointerDown: drag.Down,
+                onPointerDown: p.OnPress,
                 onPointerMove: drag.Move,
                 onPointerUp: drag.Up,
                 onPointerCancel: drag.Cancel
@@ -357,23 +358,14 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
     internal Handler<PointerEvent> TrackDown =>
         Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
-    internal Callback<Vector2> TrackDragged =>
-        Callback<Vector2>.Of(this, static (m, moved) => m.TrackMoved(moved));
-
-    internal Callback<bool> TrackEnded =>
-        Callback<bool>.Of(this, static (m, cancelled) => m.Released(cancelled));
-
-    internal Callback DragStarted =>
-        Callback.Of(this, static m => m.Data.Host.Props.OnDragStart.Invoke());
+    internal Handler<PointerEvent> ThumbDown =>
+        Handler<PointerEvent>.Of(this, static (m, ref e) => m.ThumbPressed(ref e));
 
     internal Callback<Vector2> Dragged =>
-        Callback<Vector2>.Of(this, static (m, moved) => m.DraggedBy(moved));
+        Callback<Vector2>.Of(this, static (m, moved) => m.Moved(moved));
 
     internal Callback<bool> DragEnded =>
-        Callback<bool>.Of(
-            this,
-            static (m, cancelled) => m.Data.Host.Props.OnDragEnd.Invoke(cancelled)
-        );
+        Callback<bool>.Of(this, static (m, cancelled) => m.Ended(cancelled));
 
     Callback Tick => Callback.Of(this, static m => m.OnTick());
 
@@ -497,11 +489,37 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
             Props.OnValueChange.Invoke(value);
     }
 
+    void ThumbPressed(ref PointerEvent e)
+    {
+        ref var d = ref Data;
+        if (d.Drag is not { } drag || !drag.Press(ref e))
+            return;
+        d.FromThumb = true;
+        Props.OnDragStart.Invoke();
+    }
+
+    void Moved(Vector2 moved)
+    {
+        if (Data.FromThumb)
+            DraggedBy(moved);
+        else
+            TrackMoved(moved);
+    }
+
+    void Ended(bool cancelled)
+    {
+        if (Data.FromThumb)
+            Props.OnDragEnd.Invoke(cancelled);
+        else
+            Released(cancelled);
+    }
+
     void Pressed(ref PointerEvent e)
     {
         ref var d = ref Data;
-        if (d.TrackDrag is not { } track || !track.Press(ref e))
+        if (d.Drag is not { } drag || !drag.Press(ref e))
             return;
+        d.FromThumb = false;
         d.Pressed = d.At = e.Position;
         if (Props.MoveToPress)
         {
@@ -599,7 +617,8 @@ internal sealed class SliderModel : UiModel<SliderModel.Values>
         public float Max;
         public bool Vertical;
         public bool Inverted;
-        public ThumbDrag? TrackDrag;
+        public ThumbDrag? Drag;
+        public bool FromThumb;
         public Vector2 Pressed;
         public Vector2 At;
         public bool Sliding;

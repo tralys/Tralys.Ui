@@ -132,22 +132,12 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                 if (range > 0f)
                 {
                     var share = (value - min) / range;
-                    var grip = MathF.Min(
-                        length,
-                        MathF.Max(
-                            length * viewport / (range + viewport),
-                            length > shortest ? shortest : 0f
-                        )
-                    );
-                    var start = (length - grip) * share;
-                    var end = start + grip;
+                    var grip = viewport / (range + viewport);
+                    var rest = 1f - grip;
                     using (
                         ui.Box(
-                            position: Position.Absolute,
-                            left: 0f,
-                            top: 0f,
-                            width: vertical ? Length.Full : start,
-                            height: vertical ? start : Length.Full,
+                            grow: rest * share,
+                            basis: 0f,
                             onClick: bar.PageBack,
                             pressMode: PressMode.Press,
                             focusable: false,
@@ -160,19 +150,15 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                     ui.ScrollbarThumb(
                         drag: drag,
                         vertical: vertical,
+                        minLength: length > shortest ? shortest : 0f,
                         nodeRef: d.Grip,
-                        length: grip,
-                        position: Position.Absolute,
-                        left: vertical ? 0f : start,
-                        top: vertical ? start : 0f
+                        grow: grip,
+                        basis: 0f
                     );
                     using (
                         ui.Box(
-                            position: Position.Absolute,
-                            left: vertical ? 0f : end,
-                            top: vertical ? end : 0f,
-                            width: vertical ? Length.Full : length - end,
-                            height: vertical ? length - end : Length.Full,
+                            grow: rest * (1f - share),
+                            basis: 0f,
                             onClick: bar.PageForward,
                             pressMode: PressMode.Press,
                             focusable: false,
@@ -292,8 +278,8 @@ internal readonly record struct ScrollbarThumbProps
 
     public bool Vertical { get; init; }
 
-    /// <summary>Its length along the bar; across, it fills the track.</summary>
-    public float Length { get; init; }
+    /// <summary>The shortest it gets along the bar; across, it fills the track.</summary>
+    public float MinLength { get; init; }
 
     public NodeRef NodeRef { get; init; }
 }
@@ -310,8 +296,8 @@ internal sealed class ScrollbarThumb : Component<ScrollbarThumbProps>
         var drag = p.Drag;
         using (
             ui.Box(
-                width: p.Vertical ? Length.Full : p.Length,
-                height: p.Vertical ? p.Length : Length.Full,
+                minWidth: p.Vertical ? Length.Auto : p.MinLength,
+                minHeight: p.Vertical ? p.MinLength : Length.Auto,
                 radius: t.Radius(RadiusToken.Md),
                 background: ui.Animate(color),
                 onPointerDown: drag.Down,

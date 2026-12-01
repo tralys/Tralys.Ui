@@ -44,6 +44,55 @@ public sealed class SliderFieldTests
     }
 
     [Test]
+    public async Task A_step_that_does_not_divide_its_range_stops_a_drag_at_the_maximum()
+    {
+        var owner = new FieldOwner<double>();
+        using var driver = owner.Render(
+            0.0,
+            static (ui, o) =>
+                ui.SliderField(
+                    label: "Volume",
+                    value: o.Shown,
+                    onValueChange: o.Set,
+                    step: 15,
+                    id: "field"
+                ),
+            width: 360f
+        );
+
+        var held = driver.Hold(Sliders.Thumb(driver));
+        held.MoveBy(new Vector2(900f, 0f));
+        held.Release();
+
+        await Assert.That(owner.Reports[^1]).IsEqualTo(100.0);
+    }
+
+    [Test]
+    public async Task A_fractional_step_reports_values_with_only_its_digits()
+    {
+        var owner = new FieldOwner<double>();
+        using var driver = owner.Render(
+            0.0,
+            static (ui, o) =>
+                ui.SliderField(
+                    label: "Depth",
+                    value: o.Shown,
+                    onValueChange: o.Set,
+                    max: 1,
+                    step: 0.1,
+                    mode: NumberMode.Decimal,
+                    id: "field"
+                ),
+            width: 360f
+        );
+        var track = Sliders.Track(driver).ViewBounds;
+
+        driver.Click(new Vector2(track.X + track.Width * 0.3f, track.Y + track.Height / 2f));
+
+        await Assert.That(owner.Reports).IsEquivalentTo([0.3]);
+    }
+
+    [Test]
     public async Task A_number_typed_into_its_readout_settles_there_and_moves_its_slider_and_a_given_value_keeps_its_precision()
     {
         var owner = new FieldOwner<double>();

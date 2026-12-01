@@ -66,6 +66,13 @@ public sealed class Marquee : Component<MarqueeProps>
         static readonly Color Clear = Color.FromArgb(0, 255, 255, 255);
         static readonly Color Opaque = Color.FromRgb(255, 255, 255);
 
+        readonly GradientStops _stops = new([
+            new ColorStop(0f, Clear),
+            new ColorStop(0f, Opaque),
+            new ColorStop(1f, Opaque),
+            new ColorStop(1f, Clear),
+        ]);
+
         public Paint Fade(float width)
         {
             ref var d = ref Data;
@@ -74,16 +81,13 @@ public sealed class Marquee : Component<MarqueeProps>
             d.Faded = true;
             d.FadeWidth = width;
             var share = MathF.Min(EdgeFade / width, 0.5f);
-            d.Fade = Paint.Linear(
-                new GradientStops([
-                    new ColorStop(0f, Clear),
-                    new ColorStop(share, Opaque),
-                    new ColorStop(1f - share, Opaque),
-                    new ColorStop(1f, Clear),
-                ]),
-                Vector2.Zero,
-                Vector2.UnitX
-            );
+            _stops.Set([
+                new ColorStop(0f, Clear),
+                new ColorStop(share, Opaque),
+                new ColorStop(1f - share, Opaque),
+                new ColorStop(1f, Clear),
+            ]);
+            d.Fade = Paint.Linear(_stops, Vector2.Zero, Vector2.UnitX);
             return d.Fade;
         }
 

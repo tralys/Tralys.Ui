@@ -149,7 +149,6 @@ public sealed partial class Combobox<TItem> : Component<ComboboxProps<TItem>>
         var disabled = ui.IsDisabled;
         var disclosure = ui.Model<Disclosure>();
         var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
-        ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
         var model = ui.Model<ComboboxModel<TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
@@ -158,6 +157,7 @@ public sealed partial class Combobox<TItem> : Component<ComboboxProps<TItem>>
         d.Active = ui.State<UiKey>(default);
         d.Scroll = ui.ScrollHandle();
         d.Text = ui.Ref();
+        ui.Effect(model, open, ComboboxModel<TItem>.ShutWhenClosed);
         model.Shown.Bind(p.Items, p.ItemText);
         var field = ui.Ref();
         var filtering = d.Filtering.Value;
@@ -269,6 +269,13 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
 
     internal readonly TextMatches<TItem> Shown = new();
     internal readonly ObservableText Search = new(pooled: true);
+
+    internal static EffectFn<ComboboxModel<TItem>, bool> ShutWhenClosed =>
+        static (m, open, _) =>
+        {
+            if (!open)
+                m.Close();
+        };
 
     internal Callback<UiKey> Select =>
         Callback<UiKey>.Of(this, static (m, key) => m.Pick(key, close: true));

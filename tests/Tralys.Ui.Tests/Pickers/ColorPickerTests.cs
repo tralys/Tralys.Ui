@@ -152,6 +152,20 @@ public sealed class ColorPickerTests
     }
 
     [Test]
+    public async Task A_translucent_swatch_its_pick_made_the_colour_is_ringed()
+    {
+        var colors = new Colors();
+        var swatch = Color.FromArgb(0x80, 0x66, 0xCC, 0xFF);
+        using var driver = Render(colors, swatches: [swatch]);
+        var shown = driver.All<ColorPickerSwatch>()[0];
+
+        driver.Click(shown);
+
+        await Assert.That(colors.Value).IsEqualTo(swatch with { A = 0xFF });
+        await Assert.That(shown.Props<ColorPickerSwatchProps>().Selected).IsTrue();
+    }
+
+    [Test]
     public async Task A_typed_hex_is_the_colour_at_once_and_the_box_shows_the_colours_hex_once_enter_or_the_focus_lets_go()
     {
         var colors = new Colors { Value = Red };
@@ -327,6 +341,34 @@ public sealed class ColorPickerTests
                 Color.FromArgb(0x80, 0xFF, 0x55, 0x00),
             ]);
         await Assert.That(driver.All<ColorPicker>().Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Its_select_disabled_while_open_shuts_and_stays_shut_once_enabled()
+    {
+        var colors = new Colors();
+        var open = new Reports();
+        var disabled = false;
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(padding: 20, align: Align.Start))
+                ui.ColorPickerSelect(
+                    value: colors.Value,
+                    onValueChange: colors.OnValueChange,
+                    onOpenChange: open.OnOpenChange,
+                    disabled: disabled,
+                    id: "select"
+                );
+        });
+
+        driver.Click(UiDriver.RootOf(driver.Get<ColorPicker.Select>("select")));
+        disabled = true;
+        driver.Rerender();
+        disabled = false;
+        driver.Rerender();
+
+        await Assert.That(open.Opens).IsEquivalentTo([true, false]);
+        await Assert.That(driver.All<ColorPicker>().Count).IsEqualTo(0);
     }
 }
 

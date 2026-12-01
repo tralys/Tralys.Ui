@@ -300,10 +300,11 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
             )
         )
         {
+            var opaque = value with { A = 255 };
             for (var i = 0; i < colors.Count; i++)
                 ui.ColorPickerSwatch(
                     color: colors[i],
-                    selected: colors[i] == (value with { A = 255 }),
+                    selected: (colors[i] with { A = 255 }) == opaque,
                     onPick: model.Pick,
                     margin: grid ? new Thickness(2f) : default,
                     key: i
@@ -432,6 +433,7 @@ public sealed partial class ColorPicker : Component<ColorPickerProps>
             var disclosure = ui.Model<Disclosure>();
             var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange);
             var disabled = ui.IsDisabled;
+            ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
             ui.Provide(SelectContext, new ColorPickerSelectContext(p, disclosure.Close));
             using (
                 ui.Popover(

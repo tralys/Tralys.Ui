@@ -74,6 +74,27 @@ public sealed class SliderTests
     }
 
     [Test]
+    public async Task A_second_finger_on_the_track_while_one_drags_the_thumb_starts_nothing()
+    {
+        var owner = new SliderOwner { MoveToPress = true };
+        using var driver = owner.Render(2f, width: 216f);
+        var track = Sliders.Track(driver).ViewBounds;
+
+        var first = driver.Hold(Sliders.ThumbCentre(driver), PointerKind.Touch);
+        var second = driver.Hold(
+            new Vector2(track.X + 150f, track.Y + track.Height / 2f),
+            PointerKind.Touch
+        );
+        var pressed = owner.Value.Peek;
+        second.Release();
+        var lifted = owner.Ends.Count;
+        first.Release();
+
+        await Assert.That((pressed, lifted)).IsEqualTo((2f, 0));
+        await Assert.That(owner.Ends).IsEquivalentTo([false]);
+    }
+
+    [Test]
     public async Task Its_keys_step_by_step_and_page_reach_its_ends_and_turn_round_when_inverted()
     {
         var owner = new SliderOwner { Step = 1f, PageStep = 3f };

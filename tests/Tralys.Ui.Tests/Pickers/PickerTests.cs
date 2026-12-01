@@ -158,6 +158,37 @@ public sealed class CollectionPickerTests
     }
 
     [Test]
+    public async Task Closed_by_its_owner_and_opened_again_it_forgets_its_search()
+    {
+        var open = default(State<bool>);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                open = ui.State(true);
+                ui.CollectionPicker(
+                    items: Garments,
+                    itemKey: Towns.ByName,
+                    itemText: Towns.Named,
+                    open: open.Value,
+                    onOpenChange: open.Setter,
+                    width: 240
+                );
+            },
+            context: TestIcons.Use
+        );
+        var every = Shown(driver).Length;
+
+        driver.Type("VELvet");
+        open.Value = false;
+        driver.Settle();
+        open.Value = true;
+        driver.Settle();
+
+        await Assert.That(Shown(driver).Length).IsEqualTo(every);
+        await Assert.That(driver.Focused?.Text.ToString()).IsEqualTo("");
+    }
+
+    [Test]
     public async Task The_clear_button_in_its_search_empties_it_and_shows_every_item_again()
     {
         var picked = new Picked();

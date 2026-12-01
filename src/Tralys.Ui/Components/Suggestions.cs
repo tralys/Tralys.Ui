@@ -34,13 +34,16 @@ public sealed class SuggestionSlot
     /// <summary>What the source attached to the row, for an owner that needs more than its text.</summary>
     public object? Value { get; private set; }
 
+    internal bool StartsGroup { get; private set; }
+
     [FramePath]
-    internal void Show(string text, string header, object? value, string detail)
+    internal void Show(string text, string header, object? value, string detail, bool startsGroup)
     {
         Text = text;
         Header = header;
         Value = value;
         Detail = detail;
+        StartsGroup = startsGroup;
     }
 }
 
@@ -143,11 +146,15 @@ public sealed class SuggestionList : IObservable
 
     /// <summary>Counts a match, and shows it while a slot is free.</summary>
     [FramePath]
-    public void AddRow(string text, string header = "", object? value = null, string detail = "")
+    public void AddRow(string text, string header = "", object? value = null, string detail = "") =>
+        Add(text, header, value, detail, startsGroup: header.Length > 0);
+
+    [FramePath]
+    internal void Add(string text, string header, object? value, string detail, bool startsGroup)
     {
         _matches++;
         if (_count < _slots.Length)
-            _slots[_count++].Show(text, header, value, detail);
+            _slots[_count++].Show(text, header, value, detail, startsGroup);
     }
 
     /// <summary>Counts matches a writer leaves out of the rows, so <see cref="MoreCount"/> still counts them.</summary>
@@ -182,7 +189,7 @@ public sealed class SuggestionList : IObservable
         for (var i = 0; i < rows; i++)
         {
             var (text, value, detail) = rowOf(items[shown[i]]);
-            AddRow(text, i == 0 ? header(count) : "", value, detail);
+            Add(text, i == 0 ? header(count) : "", value, detail, startsGroup: i == 0);
         }
         CountMore(count - rows);
     }
@@ -406,21 +413,29 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
             _held = new Held[rows.Slots.Count];
         var held = 0;
         var header = "";
+        var starts = false;
         var shown = rows.IsOpen ? rows.Count : 0;
         for (var i = _serverStart; i < shown; i++)
         {
             var slot = rows.Slots[i];
-            if (slot.Header.Length > 0)
+            if (slot.StartsGroup)
+            {
                 header = slot.Header;
+                starts = true;
+            }
             if (!slot.Text.AsSpan().Contains(query, StringComparison.OrdinalIgnoreCase))
                 continue;
-            _held[held++] = new Held(slot.Text, header, slot.Value, slot.Detail);
+            _held[held++] = new Held(slot.Text, header, slot.Value, slot.Detail, starts);
             header = "";
+            starts = false;
         }
         rows.BeginRows();
         WriteLocal(query, rows);
         for (var i = 0; i < held; i++)
-            rows.AddRow(_held[i].Text, _held[i].Header, _held[i].Value, _held[i].Detail);
+        {
+            ref readonly var row = ref _held[i];
+            rows.Add(row.Text, row.Header, row.Value, row.Detail, row.StartsGroup);
+        }
         Array.Clear(_held, 0, held);
         rows.EndRows(final: false);
     }
@@ -472,6 +487,12 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
             );
             return;
         }
+        catch (Exception e)
+        {
+            if (generation == _generation)
+                Rethrow(Task.FromException(e));
+            return;
+        }
         if (_clock is { } context && !context.Dispatcher.CheckAccess())
             context.Dispatcher.Post(
                 (Source: this, Reply: answer, Generation: generation),
@@ -486,6 +507,9 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         if (generation == _generation)
             error.Throw();
     }
+
+    // Nothing awaits the fetch: its fault goes where an async void's does.
+    static async void Rethrow(Task faulted) => await faulted;
 
     void Answer(TReply reply, int generation)
     {
@@ -520,5 +544,11 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         }
     }
 
-    readonly record struct Held(string Text, string Header, object? Value, string Detail);
+    readonly record struct Held(
+        string Text,
+        string Header,
+        object? Value,
+        string Detail,
+        bool StartsGroup
+    );
 }

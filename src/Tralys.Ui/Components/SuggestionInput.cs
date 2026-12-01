@@ -216,6 +216,7 @@ public sealed class SuggestionRows : Component<SuggestionRowsProps>
                         text: slot.Text,
                         header: slot.Header,
                         detail: slot.Detail,
+                        value: slot.Value,
                         item: p.Item,
                         index: i,
                         lit: open.IsLit(slot),
@@ -276,6 +277,8 @@ internal readonly record struct SuggestionRowProps
     public string? Header { get; init; }
 
     public string? Detail { get; init; }
+
+    public object? Value { get; init; }
 
     public Slot<SuggestionSlot> Item { get; init; }
 

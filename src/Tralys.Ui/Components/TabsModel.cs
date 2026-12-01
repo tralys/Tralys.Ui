@@ -44,6 +44,8 @@ internal sealed class TabsModel : UiModel<TabsModel.Values>
         Data.Version.Value++;
     }
 
+    internal void Renamed() => Data.Version.Value++;
+
     internal void Unregister(TabEntry tab)
     {
         ref var d = ref Data;
@@ -411,8 +413,11 @@ internal sealed class TabEntry : UiModel<TabEntry.Values>, IRoving
     internal void Bind(TabsModel? model, UiKey value, NodeRef node)
     {
         ref var d = ref Data;
+        var renamed = d.Bound && d.Value != value;
         d.Value = value;
         d.Ref = node;
+        if (renamed)
+            d.Model?.Renamed();
         if (d.Bound)
             return;
         d.Bound = true;

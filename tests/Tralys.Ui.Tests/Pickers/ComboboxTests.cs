@@ -220,6 +220,47 @@ public sealed class ComboboxTests
     }
 
     [Test]
+    public async Task Shut_while_filtering_by_its_owner_or_by_being_disabled_it_shows_the_selection_again()
+    {
+        var picked = new Picked { Value = "Cherry" };
+        var open = default(State<bool>);
+        var disabled = false;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                open = ui.State(false);
+                ui.Combobox(
+                    items: Fruits.Items,
+                    itemKey: Fruits.ByName,
+                    itemText: Fruits.Named,
+                    value: picked.Value,
+                    onValueChange: picked.OnValueChange,
+                    open: open.Value,
+                    onOpenChange: open.Setter,
+                    disabled: disabled,
+                    width: 200
+                );
+            },
+            context: TestIcons.Use
+        );
+        var text = Text(driver);
+        driver.Focus(text);
+
+        driver.Type("an");
+        var filtering = text.Text.ToString();
+        open.Value = false;
+        driver.Settle();
+        var closed = text.Text.ToString();
+        driver.Type("x");
+        disabled = true;
+        driver.Rerender();
+
+        await Assert.That((filtering, closed)).IsEqualTo(("an", "Cherry"));
+        await Assert.That(text.Text.ToString()).IsEqualTo("Cherry");
+        await Assert.That(open.Peek).IsFalse();
+    }
+
+    [Test]
     public async Task Gamepad_east_closes_it_before_the_scopes_back_runs()
     {
         var picked = new Picked();

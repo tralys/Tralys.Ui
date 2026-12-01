@@ -149,6 +149,51 @@ public sealed class EditableTests
     }
 
     [Test]
+    public async Task Held_editing_it_keeps_its_input_after_an_enter_and_commits_the_next_edit()
+    {
+        var entry = new Entry("Old");
+        using var driver = Render(entry, editing: true);
+
+        driver.Press(Key.Enter);
+        driver.Click(driver.Get("editable"));
+        driver.Press(Key.End);
+        driver.Type("N");
+        driver.Press(Key.Enter);
+
+        await Assert.That(entry.Reports).IsEquivalentTo(["OldN"]);
+    }
+
+    [Test]
+    public async Task Disabled_mid_edit_it_ends_dropping_the_edit_and_stays_shut_once_enabled()
+    {
+        var entry = new Entry("Old");
+        var editing = new List<bool>();
+        var disabled = false;
+        using var driver = UiDriver.Render(ui =>
+            ui.Editable(
+                value: entry.Value,
+                onValueChange: entry.Set,
+                onEditingChange: Callback<bool>.Of(editing, static (l, on) => l.Add(on)),
+                disabled: disabled,
+                width: 200,
+                id: "editable"
+            )
+        );
+        driver.Focus(driver.Get("editable"));
+
+        driver.Press(Key.Enter);
+        driver.Type("New");
+        disabled = true;
+        driver.Rerender();
+        disabled = false;
+        driver.Rerender();
+
+        await Assert.That(editing).IsEquivalentTo([true, false]);
+        await Assert.That(Editing(driver)).IsFalse();
+        await Assert.That(entry.Reports).IsEmpty();
+    }
+
+    [Test]
     public async Task It_shows_what_its_source_kept_of_an_edit()
     {
         var hex = new Entry("#000000");

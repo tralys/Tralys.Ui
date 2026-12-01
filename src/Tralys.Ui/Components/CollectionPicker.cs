@@ -110,7 +110,10 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
             field: field
         );
         if (!open)
+        {
+            model.Shown.Match("");
             return;
+        }
         using (
             ui.Positioner(
                 anchor: field,
@@ -370,12 +373,7 @@ internal sealed class CollectionPickerModel<TItem>
         Props.OnLayoutChange.Invoke(layout);
     }
 
-    void SetOpen(bool open)
-    {
-        if (!open)
-            Shown.Match("");
-        Data.Open?.Set(open);
-    }
+    void SetOpen(bool open) => Data.Open?.Set(open);
 
     public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
         Data.Changes.Value = Data.Changes.Peek + 1;
