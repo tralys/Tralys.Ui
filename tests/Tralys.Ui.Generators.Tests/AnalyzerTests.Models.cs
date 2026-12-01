@@ -94,6 +94,10 @@ public sealed partial class AnalyzerTests
                     public System.Collections.Generic.HashSet<Node> Seen = [];
                     public NodeHandle Fine;
                     public System.Func<Node, string?>? Label;
+                    public Callback<Node> Picked;
+                    public Handler<Node> Pressed;
+                    public Slot<Node> Row;
+                    public Tralys.Ui.Mvvm.Command<Node>? Run;
 
                     public Node? Current { get; set; }
                 }

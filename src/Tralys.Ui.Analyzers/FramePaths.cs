@@ -31,6 +31,14 @@ static class FramePaths
             && Marked(type.OriginalDefinition)
         || UiCore.ArgumentOf(lambda) is { Parameter: { } parameter } && Marked(parameter);
 
+    public static bool IsRoot(IOperation operation) =>
+        operation switch
+        {
+            IAnonymousFunctionOperation lambda => IsCarrier(lambda),
+            ILocalFunctionOperation local => Marked(local.Symbol),
+            _ => false,
+        };
+
     public static bool Marked(ISymbol symbol) =>
         symbol.HasAttribute(MetadataNames.FramePathAttribute);
 

@@ -87,6 +87,10 @@ public sealed partial class AnalyzerTests
                     public int X;
                 }
 
+                public readonly record struct Wrap(Spot Spot);
+
+                public readonly record struct Fine(int X);
+
                 public readonly record struct PlacedProps
                 {
                     public float Grow { get; init; }
@@ -94,6 +98,10 @@ public sealed partial class AnalyzerTests
                     public Spot Spot { get; init; }
 
                     public (int Index, Spot Spot) Pinned { get; init; }
+
+                    public Wrap Wrapped { get; init; }
+
+                    public Fine Kept { get; init; }
                 }
 
                 public sealed class Placed : Component<PlacedProps>
@@ -150,6 +158,7 @@ public sealed partial class AnalyzerTests
                 ("TRL3001", Harness.LineOf(source, "float Grow")),
                 ("TRL3001", Harness.LineOf(source, "Spot Spot { get")),
                 ("TRL3001", Harness.LineOf(source, "Spot Spot) Pinned")),
+                ("TRL3001", Harness.LineOf(source, "Wrap Wrapped")),
                 ("TRL3006", Harness.LineOf(source, "class Open")),
                 ("TRL3006", Harness.LineOf(source, "int _renders")),
                 ("TRL3006", Harness.LineOf(source, "string Name")),
@@ -666,6 +675,7 @@ public sealed partial class AnalyzerTests
                     protected override void Render(Ui ui, in CardProps p)
                     {
                         using (ui.Box()) { }
+                        using (p.Items switch { null => ui.Box(), _ => ui.Grid() }) { }
                         using var row = ui.Box();
                         ui.Grid();
                     }

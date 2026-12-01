@@ -35,7 +35,9 @@ public sealed partial class AnalyzerTests
                         Func<int, int> twice = x => x * 2;
                         Action<Hud> raise = static hud => hud._hp++;
                         const string label = "hp" + ":";
-                        return Same(total, total) ? twice(total) : label.Length;
+                        const int bonus = 2;
+                        Func<int, int> boosted = x => x + bonus;
+                        return Same(total, total) ? twice(total) : boosted(label.Length);
                     }
 
                     static bool Same<T>(T a, T b) where T : IEquatable<T> => a.Equals(b);
@@ -96,7 +98,17 @@ public sealed partial class AnalyzerTests
                 sealed class Shop
                 {
                     readonly int[] _prices = new int[4];
+                    readonly int[] _stock = new int[4];
                     string _name = "";
+
+                    public ref int this[int at]
+                    {
+                        get
+                        {
+                            _ = _prices.Average();
+                            return ref _stock[at];
+                        }
+                    }
 
                     public Shop(string name) => _name = name + "!";
 
@@ -124,6 +136,7 @@ public sealed partial class AnalyzerTests
                         var total = shop.Total;
                         var name = shop.Name;
                         var label = shop.Label(name);
+                        shop[0] = 1;
                     }
                 }
             }
@@ -137,6 +150,7 @@ public sealed partial class AnalyzerTests
                 ("TRL2004", Harness.LineOf(source, "name + \"!\"")),
                 ("TRL2001", Harness.LineOf(source, "_prices.Sum()")),
                 ("TRL2004", Harness.LineOf(source, "unit + \"s\"")),
+                ("TRL2001", Harness.LineOf(source, "_prices.Average()")),
             ]);
         await Assert.That(reported.All(d => d.GetMessage().Contains("View.Frame"))).IsTrue();
     }
@@ -181,6 +195,54 @@ public sealed partial class AnalyzerTests
         var reported = await Harness.Analyze(new FramePathReachAnalyzer(), source);
 
         await Assert.That(reported).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_local_function_marked_for_the_frame_path_is_one_wherever_it_is_written()
+    {
+        const string source = """
+            using System.Linq;
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            static class Startup
+            {
+                static readonly int[] Prices = new int[4];
+
+                static void Main()
+                {
+                    var hits = 0;
+
+                    [FramePath]
+                    int Frame(int value)
+                    {
+                        object boxed = value;
+                        _ = Callback.Of(() => hits++);
+                        return Total();
+                    }
+
+                    int Setup() => Prices.Max();
+
+                    Frame(Setup());
+                }
+
+                static int Total() => Prices.Sum();
+            }
+            """;
+
+        var direct = await Harness.Analyze(new FramePathAnalyzer(), source);
+        var reached = await Harness.Analyze(new FramePathReachAnalyzer(), source);
+
+        await Assert
+            .That(direct)
+            .IsEquivalentTo([
+                ("TRL2006", Harness.LineOf(source, "object boxed")),
+                ("TRL2005", Harness.LineOf(source, "() => hits++")),
+            ]);
+        await Assert
+            .That(reached)
+            .IsEquivalentTo([("TRL2001", Harness.LineOf(source, "Prices.Sum()"))]);
     }
 
     [Test]

@@ -56,6 +56,14 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
     [Kept, HandPooled, Made, Subscribed, Posted, Outlives];
 
+    static readonly string[] CalledWith =
+    [
+        MetadataNames.CallbackOfT,
+        MetadataNames.Handler,
+        MetadataNames.SlotOfT,
+        MetadataNames.CommandOfT,
+    ];
+
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -239,6 +247,8 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
             case IArrayTypeSymbol array:
                 return PooledIn(array.ElementType, pooled, self: true);
             case INamedTypeSymbol { TypeKind: TypeKind.Delegate }:
+                return null;
+            case INamedTypeSymbol called when CalledWith.Any(name => called.IsDefinition(name)):
                 return null;
             case INamedTypeSymbol { IsGenericType: true } generic:
                 foreach (var argument in generic.TypeArguments)

@@ -9,9 +9,10 @@ using Tralys.Ui.CodeGen;
 namespace Tralys.Ui.Analyzers;
 
 /// <summary>Bans what allocates on a frame path from members marked <c>[Tralys.Ui.FramePath]</c>, from every override
-/// and interface implementation of one, from their accessors, from every member of a type so marked, and from every
-/// lambda converted to a marked delegate type or passed to a marked parameter: LINQ, iterators and allocating
-/// enumerators, <c>params</c> arrays, string concatenation, capturing delegates and boxing.</summary>
+/// and interface implementation of one, from their accessors, from every member of a type so marked, from every local
+/// function so marked, and from every lambda converted to a marked delegate type or passed to a marked parameter: LINQ,
+/// iterators and allocating enumerators, <c>params</c> arrays, string concatenation, capturing delegates and
+/// boxing.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class FramePathAnalyzer : DiagnosticAnalyzer
 {
@@ -89,20 +90,24 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
         if (FramePaths.OnFramePath(context.OwningSymbol))
             context.RegisterOperationAction(c => Check(c.Operation, c.ReportDiagnostic), Checked);
         else
-            context.RegisterOperationAction(Carrier, OperationKind.AnonymousFunction);
+            context.RegisterOperationAction(
+                Root,
+                OperationKind.AnonymousFunction,
+                OperationKind.LocalFunction
+            );
     }
 
-    static void Carrier(OperationAnalysisContext context)
+    static void Root(OperationAnalysisContext context)
     {
-        var lambda = (IAnonymousFunctionOperation)context.Operation;
-        if (!FramePaths.IsCarrier(lambda))
+        var root = context.Operation;
+        if (!FramePaths.IsRoot(root))
             return;
-        for (var outer = lambda.Parent; outer is not null; outer = outer.Parent)
+        for (var outer = root.Parent; outer is not null; outer = outer.Parent)
         {
-            if (outer is IAnonymousFunctionOperation enclosing && FramePaths.IsCarrier(enclosing))
+            if (FramePaths.IsRoot(outer))
                 return;
         }
-        foreach (var operation in lambda.DescendantsAndSelf())
+        foreach (var operation in root.DescendantsAndSelf())
             Check(operation, context.ReportDiagnostic);
     }
 
@@ -303,7 +308,8 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
                     ReferenceKind: InstanceReferenceKind.ContainingTypeInstance,
                 }:
                     return "this";
-                case ILocalReferenceOperation local when !Within(local.Local, function):
+                case ILocalReferenceOperation local
+                    when !local.Local.IsConst && !Within(local.Local, function):
                     return local.Local.Name;
                 case IParameterReferenceOperation parameter
                     when !Within(parameter.Parameter, function):

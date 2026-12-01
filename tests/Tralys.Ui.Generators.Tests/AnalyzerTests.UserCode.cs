@@ -90,6 +90,19 @@ public sealed partial class AnalyzerTests
                             }
                             UserCode.Run(listener, static l => l.Heard());
                         }
+
+                        public void Render(Ui ui, IListener listener)
+                        {
+                            listener.Heard();
+                            Action later = () => listener.Heard();
+                            void Local() => listener.Heard();
+                            try
+                            {
+                                Action caught = () => listener.Heard();
+                            }
+                            catch (Exception fault) when (UserCode.Claim(fault)) { }
+                            _ = Slot.Of(listener, static (ui, l) => l.Heard());
+                        }
                     }
                 }
                 """;
@@ -108,6 +121,9 @@ public sealed partial class AnalyzerTests
                 ("TRL3024", Harness.LineOf(source, "virtual void Changed()")),
                 ("TRL3023", Harness.LineOf(source, "listener.Heard();")),
                 ("TRL3023", Harness.LineOf(source, "_done?.Invoke();")),
+                ("TRL3023", Harness.LineOf(source, "Action later")),
+                ("TRL3023", Harness.LineOf(source, "void Local()")),
+                ("TRL3023", Harness.LineOf(source, "Action caught")),
             ]);
         await Assert.That(unpacked).IsEmpty();
     }

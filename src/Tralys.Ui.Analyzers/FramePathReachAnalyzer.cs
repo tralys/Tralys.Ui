@@ -13,7 +13,8 @@ namespace Tralys.Ui.Analyzers;
 /// <summary>Holds every member a frame path calls in its own compilation to <see cref="FramePathAnalyzer"/>'s bans
 /// (TRL2001–2006): a method, accessor, indexer, constructor, operator or local function that a frame-path member calls,
 /// directly or through other members of the compilation, reports what it allocates under the same rule, naming the
-/// frame-path member that reaches it. Only calls reach: a method group, an event handler or a lambda carries none of
+/// frame-path member that reaches it; a local function marked <c>[Tralys.Ui.FramePath]</c> is a frame-path member
+/// wherever it is written. Only calls reach: a method group, an event handler or a lambda carries none of
 /// what it would run, and neither a call into another assembly nor one that builds what a <c>throw</c> throws, which
 /// runs only as the frame faults, is followed; nor is a member marked <c>[Tralys.Ui.ColdPath]</c>. A call through an
 /// interface or a virtual member reaches only that member's own body, never an implementation or override.</summary>
@@ -121,10 +122,12 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                         member = null;
                     break;
                 case ILocalFunctionOperation local:
-                    if (member is not null)
+                    var marked = FramePaths.Marked(local.Symbol);
+                    if (member is not null || marked)
                     {
-                        member = new Member(Definition(local.Symbol), root: false);
+                        member = new Member(Definition(local.Symbol), marked);
                         _members.Add(member);
+                        bans &= !marked;
                         follows = true;
                     }
                     break;
@@ -202,6 +205,8 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
 
         static (bool Reads, bool Writes) Uses(IPropertyReferenceOperation reference)
         {
+            if (reference.Property.ReturnsByRef)
+                return (true, false);
             IOperation target = reference;
             var parent = reference.Parent;
             while (parent is ITupleOperation)

@@ -91,11 +91,31 @@ static class SymbolText
             return inner.ComparesWithoutBoxing();
         if (type.TupleElementTypes() is { } elements)
             return elements.All(ComparesWithoutBoxing);
-        return type.AllInterfaces.Any(i =>
-            i.IsDefinition("System.IEquatable`1")
-            && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
-        );
+        if (
+            !type.AllInterfaces.Any(i =>
+                i.IsDefinition("System.IEquatable`1")
+                && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
+            )
+        )
+            return false;
+        // A record struct's generated Equals compares each field through EqualityComparer<T>.Default.
+        return !HasGeneratedEquals(type)
+            || type.GetMembers()
+                .OfType<IFieldSymbol>()
+                .All(f => f.IsStatic || f.IsConst || f.Type.ComparesWithoutBoxing());
     }
+
+    static bool HasGeneratedEquals(ITypeSymbol type) =>
+        type.GetMembers("Equals")
+            .OfType<IMethodSymbol>()
+            .Any(m =>
+                m.Parameters.Length == 1
+                && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, type)
+                && (
+                    m.IsImplicitlyDeclared
+                    || m.HasAttribute("System.Runtime.CompilerServices.CompilerGeneratedAttribute")
+                )
+            );
 
     public static ImmutableArray<string> EnumMemberNames(this INamedTypeSymbol type) =>
         [

@@ -10,7 +10,8 @@ namespace Tralys.Ui.Analyzers;
 /// so a throw in it goes to <c>OnFault</c> instead of unwinding the framework mid-change: a <c>[UserCode]</c> method, or a
 /// delegate returning nothing that a field, property, event or local holds, is called inside a <c>try</c> whose catch claims its fault with
 /// <c>UserCode.Claim</c>, inside a
-/// lambda <c>UserCode.Run</c> takes, or in render code, which the render's own seam covers (TRL3023). Every method
+/// lambda <c>UserCode.Run</c> takes, or in render code, which the render's own seam covers (TRL3023); a call in a lambda
+/// or local function is judged by that function alone, since it may run after the code around it. Every method
 /// returning nothing that an app can implement or override carries <c>[UserCode]</c>, or <c>[Trusted]</c> on it or its
 /// type (TRL3024). A query, which returns a value, is trusted.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -154,15 +155,18 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
                 && Claims(tried, types)
             )
                 return true;
-            if (
-                parent is IAnonymousFunctionOperation lambda
-                && UiCore.ArgumentOf(lambda) is { Parent: IInvocationOperation run }
-                && SymbolEqualityComparer.Default.Equals(
-                    run.TargetMethod.ContainingType,
-                    types.Seam
-                )
-            )
-                return true;
+            switch (parent)
+            {
+                case IAnonymousFunctionOperation lambda:
+                    return UiCore.ArgumentOf(lambda) is { Parent: IInvocationOperation run }
+                            && SymbolEqualityComparer.Default.Equals(
+                                run.TargetMethod.ContainingType,
+                                types.Seam
+                            )
+                        || Renders(lambda.Symbol, types.Core);
+                case ILocalFunctionOperation local:
+                    return Renders(local.Symbol, types.Core);
+            }
         }
         return Renders(container, types.Core);
     }
@@ -188,19 +192,8 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
         || method.Name == "Hold"
             && SymbolEqualityComparer.Default.Equals(method.ContainingType, types.Held);
 
-    static bool Renders(ISymbol container, UiCore? core)
-    {
-        if (core is null)
-            return false;
-        for (var at = container; at is IMethodSymbol method; at = method.ContainingSymbol)
-        {
-            if (core.TakesUi(method))
-                return true;
-            if (method.MethodKind is not (MethodKind.AnonymousFunction or MethodKind.LocalFunction))
-                break;
-        }
-        return false;
-    }
+    static bool Renders(ISymbol container, UiCore? core) =>
+        core is not null && container is IMethodSymbol method && core.TakesUi(method);
 
     static void Declared(SymbolAnalysisContext context, Types types)
     {

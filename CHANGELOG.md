@@ -166,6 +166,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   raise `LayoutChanged`, since a saved layout records both.
 - TRL2102 is gone: `ItemsSource.From` follows an `ObservableList` handed to it through a wider element type, such as
   an `ObservableList<Dog>` as an `IReadOnlyList<IAnimal>`, as it follows any other.
+- TRL3016 rejects a callback state whose size it can't tell: a struct of explicit or automatic layout, or one a
+  reference assembly hides behind a placeholder field, apart from `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`,
+  `Index`, `Range`, `Half` and `Rune`. Pass a class instead.
 
 ### Fixed
 
@@ -254,6 +257,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `DataTable` mounted past its last page showed the last page without reporting it.
 - After a `Table`'s column count changed, a header the change left as it was could no longer be resized by its
   gripper or dragged to a new place.
+- TRL3016 sized a callback's state from the fields a reference assembly shows, so a `Guid`, `DateTimeOffset`,
+  `Int128`, `Complex`, a nullable or record struct over one, or an inline array passed, and the callback threw on
+  every render.
+- TRL3001, TRL3012 and TRL3204 passed a record struct holding a struct that isn't `IEquatable<T>`, whose generated
+  equality boxes it on every compare.
+- The frame-path rules (TRL2001–2006) skipped a local function marked `[FramePath]`, such as a render function in
+  top-level statements, and what it calls; and missed what a `ref`-returning property's getter allocates when the
+  frame path wrote through it.
+- TRL2005 reported a lambda that reads only a `const` local, TRL3010 a scope a switch expression picks for a `using`,
+  and TRL3022 a field holding a `Callback<T>`, `Handler<T>`, `Slot<T>` or `Command<T>` of a node or model type.
 
 ## [0.2.0] - 2026-11-24
 

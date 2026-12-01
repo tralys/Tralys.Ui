@@ -42,6 +42,7 @@ static class MetadataNames
     public const string HeldFault = "Tralys.Ui.HeldFault";
 
     public const string UiDispatcher = "Tralys.Ui.Mvvm.IUiDispatcher";
+    public const string CommandOfT = "Tralys.Ui.Mvvm.Command`1";
     public const string ObservableObject = "Tralys.Ui.Mvvm.ObservableObject";
     public const string ObservablePropertyAttribute = "Tralys.Ui.Mvvm.ObservablePropertyAttribute";
     public const string ObservedByHandAttribute = "Tralys.Ui.Mvvm.ObservedByHandAttribute";

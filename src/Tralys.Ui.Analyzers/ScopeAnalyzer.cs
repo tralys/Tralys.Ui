@@ -48,9 +48,17 @@ public sealed class ScopeAnalyzer : DiagnosticAnalyzer
 
     static bool Closed(IOperation operation)
     {
+        var child = operation;
         var parent = operation.Parent;
-        while (parent is IConversionOperation or IConditionalOperation or ICoalesceOperation)
+        while (
+            parent is IConversionOperation or IConditionalOperation or ICoalesceOperation
+            || parent is ISwitchExpressionArmOperation arm && arm.Value == child
+            || parent is ISwitchExpressionOperation && child is ISwitchExpressionArmOperation
+        )
+        {
+            child = parent;
             parent = parent.Parent;
+        }
         while (
             parent
                 is IVariableInitializerOperation

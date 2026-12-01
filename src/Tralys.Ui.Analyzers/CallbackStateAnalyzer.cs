@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -7,9 +9,11 @@ using Tralys.Ui.CodeGen;
 namespace Tralys.Ui.Analyzers;
 
 /// <summary>Holds the state of a <c>Callback</c>, <c>Handler</c> or <c>Slot</c>, and the parameter a command is bound
-/// to with <c>With</c>, to the shapes the callback can keep: a class, a ui handle, or a value of at most 8 bytes that
-/// holds no references; a callback with two states takes only a class or a ui handle in each (TRL3016). A state whose
-/// type is an open type parameter is left to the runtime check.</summary>
+/// to with <c>With</c>, to the shapes the callback can keep: a class, a ui handle, or a value it can tell is at most 8
+/// bytes and holds no references; a callback with two states takes only a class or a ui handle in each (TRL3016). A
+/// struct of explicit or automatic layout, or one a reference assembly shows only through a placeholder field, has a
+/// size it can't tell, apart from the few such BCL structs it knows. A state whose type is an open type parameter, or
+/// is built on one, is left to the runtime check.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
 {
@@ -85,10 +89,42 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
             return "is a value, and a callback with two states keeps only classes and ui handles";
         if (!type.IsUnmanagedType)
             return "is a value that holds references, which a callback can't keep inline";
-        return LayoutOf(type) is { Size: > sizeof(long) }
-            ? "is a value of more than 8 bytes, which a callback can't keep inline"
-            : null;
+        if (IsOpen(type))
+            return null;
+        return LayoutOf(type) switch
+        {
+            null =>
+                "is a value whose size can't be told from its declaration, and a callback keeps inline only a value it knows is at most 8 bytes",
+            { Size: > sizeof(long) } =>
+                "is a value of more than 8 bytes, which a callback can't keep inline",
+            _ => null,
+        };
     }
+
+    static bool IsOpen(ITypeSymbol type) =>
+        type is ITypeParameterSymbol
+        || type is INamedTypeSymbol named
+            && (
+                named.TypeArguments.Any(IsOpen)
+                || named.ContainingType is { } outer && IsOpen(outer)
+            );
+
+    const string StructLayout = "System.Runtime.InteropServices.StructLayoutAttribute";
+    const string InlineArray = "System.Runtime.CompilerServices.InlineArrayAttribute";
+    const string ReferenceAssembly = "System.Runtime.CompilerServices.ReferenceAssemblyAttribute";
+
+    // A reference assembly gives these a placeholder field; their run-time layout on 64 bits.
+    static readonly (string Name, int Size, int Align)[] Hidden =
+    [
+        ("System.DateTime", 8, 8),
+        ("System.TimeSpan", 8, 8),
+        ("System.TimeOnly", 8, 8),
+        ("System.DateOnly", 4, 4),
+        ("System.Index", 4, 4),
+        ("System.Range", 8, 4),
+        ("System.Half", 2, 2),
+        ("System.Text.Rune", 4, 4),
+    ];
 
     static (int Size, int Align)? LayoutOf(ITypeSymbol type)
     {
@@ -109,26 +145,84 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
             case SpecialType.System_Decimal:
                 return (16, 8);
         }
-        if (
-            type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying }
-        )
-            return LayoutOf(underlying);
-        if (
-            type is not INamedTypeSymbol { TypeKind: TypeKind.Struct } named
-            || named.HasAttribute("System.Runtime.InteropServices.StructLayoutAttribute")
-        )
-            return null;
-        var size = 0;
-        var align = 1;
+        switch (type)
+        {
+            case IPointerTypeSymbol or IFunctionPointerTypeSymbol:
+                return (8, 8);
+            case INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying }:
+                return LayoutOf(underlying);
+            case not INamedTypeSymbol { TypeKind: TypeKind.Struct }:
+                return null;
+        }
+        var named = (INamedTypeSymbol)type;
+        if (named.NullableOf() is { } inner)
+            return Sequential([(1, 1), LayoutOf(inner)]);
+        if (named.IsDefinition("System.Collections.Generic.KeyValuePair`2"))
+            return Sequential([LayoutOf(named.TypeArguments[0]), LayoutOf(named.TypeArguments[1])]);
+        foreach (var (name, size, align) in Hidden)
+        {
+            if (named.IsDefinition(name))
+                return (size, align);
+        }
+
+        var least = 0;
+        if (named.Attribute(StructLayout) is { } layout)
+        {
+            if (
+                layout.ConstructorArguments.Length != 1
+                || Convert.ToInt32(
+                    layout.ConstructorArguments[0].Value,
+                    CultureInfo.InvariantCulture
+                ) != (int)LayoutKind.Sequential
+            )
+                return null;
+            foreach (var argument in layout.NamedArguments)
+            {
+                if (argument is { Key: "Size", Value.Value: int size })
+                    least = size;
+            }
+        }
+        var fields = new List<(int Size, int Align)?>();
         foreach (var field in named.GetMembers().OfType<IFieldSymbol>())
         {
             if (field.IsStatic || field.IsConst)
                 continue;
-            if (field.IsFixedSizeBuffer || LayoutOf(field.Type) is not { } part)
+            if (IsPlaceholder(field))
+                return null;
+            fields.Add(
+                field is { IsFixedSizeBuffer: true, Type: IPointerTypeSymbol buffer }
+                    ? Repeated(LayoutOf(buffer.PointedAtType), field.FixedSize)
+                    : LayoutOf(field.Type)
+            );
+        }
+        if (
+            named.Attribute(InlineArray) is { ConstructorArguments: { Length: 1 } arguments }
+            && arguments[0].Value is int count
+        )
+            return fields.Count == 1 ? Repeated(fields[0], count) : null;
+        return Sequential(fields, least);
+    }
+
+    static bool IsPlaceholder(IFieldSymbol field) =>
+        field
+            is { DeclaredAccessibility: Accessibility.Private, Name: "_dummy" or "_dummyPrimitive" }
+        && field.ContainingAssembly.HasAttribute(ReferenceAssembly);
+
+    static (int Size, int Align)? Repeated((int Size, int Align)? element, int count) =>
+        element is { } known ? (known.Size * count, known.Align) : null;
+
+    static (int Size, int Align)? Sequential(List<(int Size, int Align)?> fields, int least = 0)
+    {
+        var size = 0;
+        var align = 1;
+        foreach (var field in fields)
+        {
+            if (field is not { } part)
                 return null;
             size = (size + part.Align - 1) / part.Align * part.Align + part.Size;
             align = Math.Max(align, part.Align);
         }
-        return (size == 0 ? 1 : (size + align - 1) / align * align, align);
+        size = Math.Max(size == 0 ? 1 : size, least);
+        return ((size + align - 1) / align * align, align);
     }
 }
