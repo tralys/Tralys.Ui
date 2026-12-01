@@ -91,4 +91,40 @@ public sealed class CommandTests
                 ("TRL3105", Harness.LineOf(source, "void Open(int slot)")),
             ]);
     }
+
+    [Test]
+    public async Task AGenericCommandMethod_OrOneTakingItsParameterByReferenceOrAsARefStruct_IsAnError()
+    {
+        const string source = """
+            using System;
+            using Tralys.Ui.Mvvm;
+
+            namespace Sample;
+
+            public sealed partial class Inventory
+            {
+                [DelegateCommand]
+                void Sort<T>() { }
+
+                [DelegateCommand]
+                void Open(ref int slot) { }
+
+                [DelegateCommand]
+                void Find(ReadOnlySpan<char> name) { }
+            }
+            """;
+
+        var errors = Harness
+            .Diagnostics(new DelegateCommandGenerator(), source)
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Located());
+
+        await Assert
+            .That(errors)
+            .IsEquivalentTo([
+                ("TRL3106", Harness.LineOf(source, "void Sort<T>")),
+                ("TRL3106", Harness.LineOf(source, "void Open(ref int slot)")),
+                ("TRL3106", Harness.LineOf(source, "void Find(")),
+            ]);
+    }
 }

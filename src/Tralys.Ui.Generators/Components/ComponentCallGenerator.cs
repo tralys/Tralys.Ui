@@ -30,11 +30,36 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             )
             .Present();
 
+        var shared = calls
+            .Select(static (model, _) => new CallClass(model.Namespace, model.ClassName))
+            .Collect()
+            .Select(
+                static (all, _) =>
+                    new EquatableArray<CallClass>([
+                        .. all.GroupBy(c => c)
+                            .Where(g => g.Count() > 1)
+                            .Select(g => g.Key)
+                            .OrderBy(c => c.Namespace, StringComparer.Ordinal)
+                            .ThenBy(c => c.Name, StringComparer.Ordinal),
+                    ])
+            );
+
         context.RegisterSourceOutput(
-            calls,
-            static (spc, model) => Output.Add(spc, model.HintName, Source(model))
+            calls.Combine(shared),
+            static (spc, input) =>
+                Output.Add(
+                    spc,
+                    input.Left.HintName,
+                    Source(input.Left, ClassName(input.Left, input.Right))
+                )
         );
     }
+
+    // Only a name two components share carries the arity, so every other class keeps its shipped name.
+    static string ClassName(CallModel model, EquatableArray<CallClass> shared) =>
+        shared.Items.Contains(new CallClass(model.Namespace, model.ClassName))
+            ? model.ArityClassName
+            : model.ClassName;
 
     static CallModel? Read(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
@@ -98,6 +123,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
                 ? null
                 : type.ContainingNamespace.ToDisplayString(),
             UiShapes.Chain(type, "") + "Calls",
+            ArityChain(type) + "Calls",
             UiShapes.Chain(type, ""),
             reach == UiShapes.Reach.Public ? "public" : "internal",
             ObliviousArgs(props) ? Annotated(type).FqNullable() : type.Fq(),
@@ -116,6 +142,15 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             Literals.Identifier(type.Name),
             declarations
         );
+    }
+
+    static string ArityChain(INamedTypeSymbol type)
+    {
+        var names = new List<string>();
+        for (var t = type; t is not null; t = t.ContainingType)
+            names.Add(t.Arity == 0 ? t.Name : $"{t.Name}_{t.Arity}");
+        names.Reverse();
+        return string.Concat(names);
     }
 
     static bool ObliviousArgs(INamedTypeSymbol props) => props.TypeArguments.Any(CallArg.Oblivious);
@@ -199,7 +234,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
 
     static UiShapes.Reach Min(UiShapes.Reach a, UiShapes.Reach b) => a < b ? a : b;
 
-    static string Source(CallModel m)
+    static string Source(CallModel m, string className)
     {
         var w = new CodeWriter();
         Output.Header(w);
@@ -213,7 +248,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         var shape = m.GenericProps ? Shape + typeParameters : Shape;
 
         Output.GeneratedCode(w, UiShapes.GeneratedBy);
-        using (w.Block($"{m.Access} static class {Literals.Identifier(m.ClassName)}"))
+        using (w.Block($"{m.Access} static class {Literals.Identifier(className)}"))
         {
             w.Line($"/// <inheritdoc cref=\"{m.Cref}\"/>");
             w.Line($"[global::{MetadataNames.FramePathAttribute}]");
@@ -345,6 +380,7 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         string HintName,
         string? Namespace,
         string ClassName,
+        string ArityClassName,
         string MethodName,
         string Access,
         string Component,
@@ -361,4 +397,6 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         string TypeName,
         EquatableArray<string> Declarations
     );
+
+    readonly record struct CallClass(string? Namespace, string Name);
 }

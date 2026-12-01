@@ -192,6 +192,32 @@ public sealed class ThemeCompilerTests
     }
 
     [Test]
+    public async Task AThemeContextNamingAMemberTheThemesClassDeclares_IsAnErrorNamingThatContext()
+    {
+        var files = await WithResolver(
+            await TokenFiles(null),
+            static (path, text) =>
+                new Harness.Text(
+                    path,
+                    text.Replace(
+                        "\"dark\": [],",
+                        "\"dark\": [], \"default\": [], \"create-dark\": [],"
+                    )
+                )
+        );
+
+        var errors = Harness
+            .Diagnostics(new ThemeTokenGenerator(), Source, files)
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Id, Message: d.GetMessage()))
+            .ToList();
+
+        await Assert.That(errors.All(e => e.Id == "TRL4001")).IsTrue();
+        await Assert.That(errors.Any(e => e.Message.Contains("'default'"))).IsTrue();
+        await Assert.That(errors.Any(e => e.Message.Contains("'create-dark'"))).IsTrue();
+    }
+
+    [Test]
     public async Task AResolverOutsideTheTokensFolder_NamesThemByRelativePath()
     {
         var files = await WithResolver(

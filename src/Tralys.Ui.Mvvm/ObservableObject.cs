@@ -40,7 +40,8 @@ public abstract class ObservableObject : INotifyPropertyChanged, IObservable
     ) => SetProperty(ref field, value, PropertyChangedArgs.For(propertyName));
 
     /// <summary>As <see cref="SetProperty{T}(ref T, T, string)"/>, raising each of <paramref name="dependents"/> too
-    /// when the value changed, for properties derived from this one.</summary>
+    /// when the value changed, for properties derived from this one. Each is raised though one before it throws, and
+    /// the first throw no fault sink claims is thrown once all are.</summary>
     protected bool SetProperty<T>(
         ref T field,
         T value,
@@ -48,11 +49,15 @@ public abstract class ObservableObject : INotifyPropertyChanged, IObservable
         [CallerMemberName] string propertyName = ""
     )
     {
-        if (!SetProperty(ref field, value, propertyName))
+        if (EqualityComparer<T>.Default.Equals(field, value))
             return false;
 
+        field = value;
+        var held = default(HeldFault);
+        Raise(ref held, PropertyChangedArgs.For(propertyName));
         foreach (var dependent in dependents)
-            OnPropertyChanged(dependent);
+            Raise(ref held, PropertyChangedArgs.For(dependent));
+        held.Rethrow();
         return true;
     }
 

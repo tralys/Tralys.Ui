@@ -41,6 +41,12 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
         "'{0}' has another [DelegateCommand] overload, and {0}Command runs only one"
     );
 
+    static readonly DiagnosticDescriptor Uncallable = Descriptors.Correctness(
+        "TRL3106",
+        "No command can call the command method",
+        "'{0}' {1}; a command calls a non-generic method, passing its parameter by value as its type argument"
+    );
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var commands = context
@@ -78,6 +84,8 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
                 method.Name,
                 method.Parameters.Length.ToString(CultureInfo.InvariantCulture)
             );
+        else if (Uncallability(method) is { } reason)
+            problem = new Problem(Uncallable, location, method.Name, reason);
 
         var declaration = "";
         if (problem is null)
@@ -93,6 +101,24 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
             problem,
             location
         );
+    }
+
+    static string? Uncallability(IMethodSymbol method)
+    {
+        if (method.IsGenericMethod)
+            return "is generic";
+        if (method.Parameters.Length != 1)
+            return null;
+        var parameter = method.Parameters[0];
+        if (parameter.RefKind != RefKind.None)
+            return $"takes '{parameter.Name}' by reference";
+        return
+            parameter.Type
+                is { IsRefLikeType: true }
+                    or IPointerTypeSymbol
+                    or IFunctionPointerTypeSymbol
+            ? $"takes '{parameter.Name}' as '{parameter.Type.ToDisplayString()}', which can't be a type argument"
+            : null;
     }
 
     static void Emit(SourceProductionContext context, ImmutableArray<Command> owned)

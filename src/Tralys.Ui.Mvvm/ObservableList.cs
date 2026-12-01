@@ -50,7 +50,13 @@ public readonly ref struct ListChange<T>
     public ReadOnlySpan<T> NewItems { get; }
 
     /// <summary>How many items were added, removed, replaced or moved; 0 for a reset.</summary>
-    public int Count => Kind == ListChangeKind.Remove ? OldItems.Length : NewItems.Length;
+    public int Count =>
+        Kind switch
+        {
+            ListChangeKind.Remove => OldItems.Length,
+            ListChangeKind.Reset => 0,
+            _ => NewItems.Length,
+        };
 }
 
 /// <summary>Hears each change of a list, as a struct whose spans hold only while it runs.</summary>

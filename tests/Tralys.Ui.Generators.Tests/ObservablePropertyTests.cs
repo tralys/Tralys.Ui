@@ -54,6 +54,18 @@ public sealed class ObservablePropertyTests
     }
 
     [Test]
+    public async Task AHandlerThrowingWithNoSinkToTakeIt_LeavesAHandWrittenSetsDependentsRaised_ThenThrows()
+    {
+        var person = new Person();
+        var raised = new List<string?>();
+        person.PropertyChanged += static (_, _) => throw new InvalidOperationException();
+        person.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        await Assert.That(() => person.First = "Ada").Throws<InvalidOperationException>();
+        await Assert.That(raised.SequenceEqual(["First", "FullName"])).IsTrue();
+    }
+
+    [Test]
     public async Task AGeneratedProperty_TellsNoReaderOfWhatItsTypeOrABaseObservesByHand()
     {
         var row = new Labelled();
@@ -145,6 +157,19 @@ sealed partial class Reading : ObservableObject
         Log.Add($"OnLevelChanging {oldValue} {newValue}");
         newValue = Math.Clamp(newValue, 0, 10);
     }
+}
+
+sealed class Person : ObservableObject
+{
+    string _first = "";
+
+    public string First
+    {
+        get => _first;
+        set => SetProperty(ref _first, value, ["FullName"]);
+    }
+
+    public string FullName => _first;
 }
 
 [ObservedByHand(1)]

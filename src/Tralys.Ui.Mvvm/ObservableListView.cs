@@ -43,6 +43,7 @@ public sealed class ObservableListView<TItem, TRow>
     readonly RowsView _rowsView;
     readonly IDisposable _subscription;
     bool[] _shown = [];
+    bool[] _matches = [];
     int _shownCount;
     TRow[] _made = [];
     Func<TItem, bool>? _filter;
@@ -134,17 +135,23 @@ public sealed class ObservableListView<TItem, TRow>
             return;
 
         var items = _items.Items;
-        var flipped = false;
+        Grow(ref _matches, items.Length);
         var scope = Observation.Track(this);
         try
         {
             for (var i = 0; i < items.Length; i++)
-                flipped |= SetShown(i, Matches(items[i]));
+                _matches[i] = Matches(items[i]);
         }
-        finally
+        catch
         {
-            scope.Dispose();
+            scope.Complete(keepDropped: true);
+            throw;
         }
+        scope.Dispose();
+
+        var flipped = false;
+        for (var i = 0; i < items.Length; i++)
+            flipped |= SetShown(i, _matches[i]);
         _departed = 0;
 
         if (flipped)
@@ -210,38 +217,46 @@ public sealed class ObservableListView<TItem, TRow>
             return;
 
         _indexesStale = true;
+        RowChange rows;
         switch (change.Kind)
         {
             case ListChangeKind.Add:
                 Inserted(change.NewIndex, change.NewItems);
-                Raise(RowChange.Added(change.NewIndex, change.Count));
+                rows = RowChange.Added(change.NewIndex, change.Count);
                 break;
             case ListChangeKind.Remove:
                 Removed(change.OldIndex, change.Count);
-                Raise(RowChange.Removed(change.OldIndex, change.Count));
+                rows = RowChange.Removed(change.OldIndex, change.Count);
                 break;
             case ListChangeKind.Replace:
                 Replaced(change.NewIndex, change.NewItems);
-                Raise(RowChange.Replaced(change.NewIndex, change.Count));
+                rows = RowChange.Replaced(change.NewIndex, change.Count);
                 break;
             case ListChangeKind.Move:
                 Moved(change.OldIndex, change.NewIndex);
-                Raise(RowChange.Moved(change.OldIndex, change.NewIndex, 1));
+                rows = RowChange.Moved(change.OldIndex, change.NewIndex, 1);
                 break;
             default:
                 Rebuild();
-                Raise(RowChange.Reset);
+                rows = RowChange.Reset;
                 break;
         }
 
-        // A full pass drops the links to departed items, so it runs once a quarter of the rows have left.
-        if (
-            _readsItems
-            || (_filter is not null && _departed > Math.Max(16, _items.Items.Length / 4))
-        )
+        try
         {
-            _readsItems = false;
-            Refresh();
+            Raise(rows);
+        }
+        finally
+        {
+            // A full pass drops the links to departed items, so it runs once a quarter of the rows have left.
+            if (
+                _readsItems
+                || (_filter is not null && _departed > Math.Max(16, _items.Items.Length / 4))
+            )
+            {
+                _readsItems = false;
+                Refresh();
+            }
         }
     }
 

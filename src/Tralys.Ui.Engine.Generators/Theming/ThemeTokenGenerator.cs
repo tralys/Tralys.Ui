@@ -165,7 +165,30 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
             return;
         }
 
+        var clashes = Clashes(model);
+        if (clashes.Count > 0)
+        {
+            foreach (var clash in clashes)
+                Fail(context, resolver.Path, clash);
+            return;
+        }
+
         Output.Add(context, "Tralys.Ui.Themes.g.cs", Source(model, ns));
+    }
+
+    static List<string> Clashes(ThemeModel model)
+    {
+        var declared = new HashSet<string>(StringComparer.Ordinal) { "Themes", "Default", "All" };
+        foreach (var theme in model.Themes)
+            declared.Add("Create" + theme.Member);
+        return
+        [
+            .. model
+                .Themes.Where(t => declared.Contains(t.Member))
+                .Select(t =>
+                    $"the theme context '{t.Context}' would be Themes.{t.Member}, a name the class already declares"
+                ),
+        ];
     }
 
     static string RelativeTo(string folder, string path)

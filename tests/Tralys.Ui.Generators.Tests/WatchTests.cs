@@ -108,6 +108,22 @@ public sealed class WatchTests
     }
 
     [Test]
+    public async Task AFirstSelectThrowingWithNoOnFault_LeavesTheWatchUnlinked()
+    {
+        var gauge = new Gauge();
+
+        await Assert
+            .That(() =>
+                Observation.Watch(
+                    () => gauge.Value > 0 ? 0 : throw new InvalidOperationException(),
+                    static _ => { }
+                )
+            )
+            .Throws<InvalidOperationException>();
+        await Assert.That(ObserversOf(gauge)).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task Disposing_UnlinksTheWatchFromEverythingItRead()
     {
         var gauge = new Gauge();

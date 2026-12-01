@@ -96,6 +96,36 @@ public sealed class ObservableListTests
     }
 
     [Test]
+    public async Task A_handler_throwing_with_no_sink_at_an_insert_leaves_a_filter_reading_its_list_rechecked()
+    {
+        var first = new Flag();
+        var flags = new ObservableList<Flag> { first };
+        var rows = flags.ToView().Filter(flag => flags.IndexOf(flag) % 2 == 0);
+        rows.Changed += static (_, in _) => throw new InvalidOperationException();
+
+        await Assert.That(() => flags.Insert(0, new Flag())).Throws<InvalidOperationException>();
+        await Assert.That(rows.IsShown(first)).IsFalse();
+    }
+
+    [Test]
+    public async Task A_filter_throwing_partway_with_no_sink_shows_and_hides_no_row()
+    {
+        var gate = new Gate();
+        var first = new Flag();
+        var second = new Flag();
+        var flags = new ObservableList<Flag> { first, second };
+        using var rows = flags
+            .ToView()
+            .Filter(flag =>
+                gate.Query.Length == 0
+                || (ReferenceEquals(flag, second) ? throw new InvalidOperationException() : false)
+            );
+
+        await Assert.That(() => gate.Query = "zzz").Throws<InvalidOperationException>();
+        await Assert.That(rows.IsShown(first)).IsTrue();
+    }
+
+    [Test]
     public async Task Replacing_every_item_raises_one_reset_carrying_the_old_and_the_new()
     {
         var list = new ObservableList<string> { "a", "b" };

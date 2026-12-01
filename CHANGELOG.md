@@ -72,6 +72,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     user code.
   - TRL3025: a custom layout keeps instance state.
   - TRL3026: a hook keeps text it can't copy.
+  - TRL3106: a `[DelegateCommand]` method no command can call: a generic one, or one taking its parameter by
+    reference, as a ref struct or as a pointer.
 
 ### Changed
 
@@ -223,6 +225,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `TreeRows` laid out inside a render made the render follow every row's `IsExpanded`.
 - A virtual list, a component's host, a focus or action scope, a dock's tab strips, a grouped list's folds and the
   text a picker or field edits kept the storage they grew while they waited in their pools.
+- An `Observation.Watch` whose first select or reaction threw with no `onFault` threw, but stayed linked to what it
+  read and ran again on every later change.
+- `ObservableObject.SetProperty` with dependents raised none of them when a `PropertyChanged` handler threw with no
+  `OnFault` to take it.
+- An `ObservableListView` with no `OnFault`: a handler or observer that threw as its items changed kept a filter that
+  reads the list, or one due a full pass, from checking every row again; and a filter that threw partway through the
+  rows left those it had checked shown or hidden with no one told.
+- `ListChange.Count` was the new item count for a reset that carried items, where its doc says 0.
+- A theme context whose name would be a member the generated `Themes` class already declares, such as `default` or
+  `all`, generated code that didn't compile instead of reporting TRL4001.
+- `[DelegateCommand]` on a generic method, or on one taking its parameter by reference, generated code that didn't
+  compile instead of reporting an error; it is TRL3106.
+- A generic component beside another of its name in one namespace, such as `Chip<T>` beside `Chip`, generated a call
+  class of the same name, which didn't compile. The generic one's class carries its arity: `Chip_1Calls`.
 
 ## [0.2.0] - 2026-11-24
 

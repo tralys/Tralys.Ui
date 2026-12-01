@@ -26,11 +26,19 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         _react = react;
         _onFault = onFault;
         _dependencies = new Dependencies(dispatcher);
-        if (!TrySelect(out var first))
-            return;
-        _value = first;
-        if (now)
-            RunReact(first);
+        try
+        {
+            if (!TrySelect(out var first))
+                return;
+            _value = first;
+            if (now)
+                RunReact(first);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     ref Dependencies IChangeObserver.Dependencies => ref _dependencies;
