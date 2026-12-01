@@ -83,26 +83,29 @@ static class SymbolText
         return outermost;
     }
 
-    public static bool ComparesWithoutBoxing(this ITypeSymbol type)
+    public static ITypeSymbol? BoxedOnCompare(this ITypeSymbol type)
     {
         if (type.TypeKind != TypeKind.Struct)
-            return true;
+            return null;
         if (type.NullableOf() is { } inner)
-            return inner.ComparesWithoutBoxing();
+            return inner.BoxedOnCompare();
         if (type.TupleElementTypes() is { } elements)
-            return elements.All(ComparesWithoutBoxing);
+            return elements.Select(BoxedOnCompare).FirstOrDefault(boxed => boxed is not null);
         if (
             !type.AllInterfaces.Any(i =>
                 i.IsDefinition("System.IEquatable`1")
                 && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], type)
             )
         )
-            return false;
+            return type;
+        if (!HasGeneratedEquals(type))
+            return null;
         // A record struct's generated Equals compares each field through EqualityComparer<T>.Default.
-        return !HasGeneratedEquals(type)
-            || type.GetMembers()
-                .OfType<IFieldSymbol>()
-                .All(f => f.IsStatic || f.IsConst || f.Type.ComparesWithoutBoxing());
+        return type.GetMembers()
+            .OfType<IFieldSymbol>()
+            .Where(f => !f.IsStatic && !f.IsConst)
+            .Select(f => f.Type.BoxedOnCompare())
+            .FirstOrDefault(boxed => boxed is not null);
     }
 
     static bool HasGeneratedEquals(ITypeSymbol type) =>

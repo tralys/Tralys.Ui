@@ -51,7 +51,8 @@ public sealed class ScopeAnalyzer : DiagnosticAnalyzer
         var child = operation;
         var parent = operation.Parent;
         while (
-            parent is IConversionOperation or IConditionalOperation or ICoalesceOperation
+            parent is IConversionOperation { OperatorMethod: null } or ICoalesceOperation
+            || parent is IConditionalOperation conditional && conditional.Condition != child
             || parent is ISwitchExpressionArmOperation arm && arm.Value == child
             || parent is ISwitchExpressionOperation && child is ISwitchExpressionArmOperation
         )

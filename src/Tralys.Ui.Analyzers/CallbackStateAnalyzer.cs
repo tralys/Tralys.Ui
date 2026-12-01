@@ -1,5 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -87,10 +90,10 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
             return null;
         if (!single)
             return "is a value, and a callback with two states keeps only classes and ui handles";
-        if (!type.IsUnmanagedType)
-            return "is a value that holds references, which a callback can't keep inline";
         if (IsOpen(type))
             return null;
+        if (!type.IsUnmanagedType)
+            return "is a value that holds references, which a callback can't keep inline";
         return LayoutOf(type) switch
         {
             null =>
@@ -165,23 +168,8 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
                 return (size, align);
         }
 
-        var least = 0;
-        if (named.Attribute(StructLayout) is { } layout)
-        {
-            if (
-                layout.ConstructorArguments.Length != 1
-                || Convert.ToInt32(
-                    layout.ConstructorArguments[0].Value,
-                    CultureInfo.InvariantCulture
-                ) != (int)LayoutKind.Sequential
-            )
-                return null;
-            foreach (var argument in layout.NamedArguments)
-            {
-                if (argument is { Key: "Size", Value.Value: int size })
-                    least = size;
-            }
-        }
+        if (Declared(named) is not { Kind: LayoutKind.Sequential } declared)
+            return null;
         var fields = new List<(int Size, int Align)?>();
         foreach (var field in named.GetMembers().OfType<IFieldSymbol>())
         {
@@ -200,7 +188,57 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
             && arguments[0].Value is int count
         )
             return fields.Count == 1 ? Repeated(fields[0], count) : null;
-        return Sequential(fields, least);
+        return Sequential(fields, declared.Size, declared.Pack);
+    }
+
+    // StructLayout is a pseudo-attribute: a type read from metadata never shows it among its attributes.
+    static (LayoutKind Kind, int Size, int Pack)? Declared(INamedTypeSymbol type)
+    {
+        var definition = type.OriginalDefinition;
+        if (
+            definition.MetadataToken != 0
+            && definition.ContainingModule?.GetMetadata() is { } module
+            && MetadataTokens.EntityHandle(definition.MetadataToken)
+                is { Kind: HandleKind.TypeDefinition } handle
+        )
+        {
+            var row = module.GetMetadataReader().GetTypeDefinition((TypeDefinitionHandle)handle);
+            var layout = row.GetLayout();
+            var kind = (row.Attributes & TypeAttributes.LayoutMask) switch
+            {
+                TypeAttributes.SequentialLayout => LayoutKind.Sequential,
+                TypeAttributes.ExplicitLayout => LayoutKind.Explicit,
+                _ => LayoutKind.Auto,
+            };
+            return (kind, layout.Size, layout.PackingSize);
+        }
+        if (definition.Attribute(StructLayout) is not { } attribute)
+            return (LayoutKind.Sequential, 0, 0);
+        if (attribute.ConstructorArguments.Length != 1)
+            return null;
+        var size = 0;
+        var pack = 0;
+        foreach (var argument in attribute.NamedArguments)
+        {
+            switch (argument)
+            {
+                case { Key: "Size", Value.Value: int given }:
+                    size = given;
+                    break;
+                case { Key: "Pack", Value.Value: int given }:
+                    pack = given;
+                    break;
+            }
+        }
+        return (
+            (LayoutKind)
+                Convert.ToInt32(
+                    attribute.ConstructorArguments[0].Value,
+                    CultureInfo.InvariantCulture
+                ),
+            size,
+            pack
+        );
     }
 
     static bool IsPlaceholder(IFieldSymbol field) =>
@@ -211,7 +249,11 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
     static (int Size, int Align)? Repeated((int Size, int Align)? element, int count) =>
         element is { } known ? (known.Size * count, known.Align) : null;
 
-    static (int Size, int Align)? Sequential(List<(int Size, int Align)?> fields, int least = 0)
+    static (int Size, int Align)? Sequential(
+        List<(int Size, int Align)?> fields,
+        int least = 0,
+        int pack = 0
+    )
     {
         var size = 0;
         var align = 1;
@@ -219,10 +261,11 @@ public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
         {
             if (field is not { } part)
                 return null;
-            size = (size + part.Align - 1) / part.Align * part.Align + part.Size;
-            align = Math.Max(align, part.Align);
+            var at = pack > 0 ? Math.Min(part.Align, pack) : part.Align;
+            size = (size + at - 1) / at * at + part.Size;
+            align = Math.Max(align, at);
         }
-        size = Math.Max(size == 0 ? 1 : size, least);
-        return ((size + align - 1) / align * align, align);
+        // An explicit Size past the fields is the size as given, not rounded up to the alignment.
+        return (Math.Max((size + align - 1) / align * align, Math.Max(least, 1)), align);
     }
 }

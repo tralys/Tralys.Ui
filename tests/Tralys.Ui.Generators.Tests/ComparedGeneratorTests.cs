@@ -83,12 +83,15 @@ public sealed class ComparedGeneratorTests
                 }
                 """;
 
-        var reported = Harness.Diagnostics(new ComparedGenerator(), source).Select(d => d.Id);
+        var diagnostics = Harness.Diagnostics(new ComparedGenerator(), source);
+        var reported = diagnostics.Select(d => d.Id);
 
         await Assert.That(reported).Contains("TRL4201");
         await Assert.That(reported).Contains("TRL4202");
         await Assert.That(reported).Contains("TRL4203");
-        await Assert.That(reported).Contains("TRL4204");
+        await Assert
+            .That(diagnostics.Single(d => d.Id == "TRL4204").GetMessage())
+            .Contains("IEquatable<Sample.Spot>");
     }
 
     [Test]

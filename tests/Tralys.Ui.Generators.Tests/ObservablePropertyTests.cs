@@ -119,11 +119,21 @@ public sealed class ObservablePropertyTests
             }
             """;
 
-        var errors = Harness
+        var diagnostics = Harness
             .Diagnostics(new ObservablePropertyGenerator(), source)
             .Where(d => d.Id.StartsWith("TRL32", StringComparison.Ordinal))
-            .Select(d => d.Located());
+            .ToList();
+        var errors = diagnostics.Select(d => d.Located());
 
+        await Assert
+            .That(
+                diagnostics
+                    .Single(d =>
+                        d.Located() == ("TRL3204", Harness.LineOf(source, "Spot Spot) Target"))
+                    )
+                    .GetMessage()
+            )
+            .Contains("IEquatable<Sample.Spot>");
         await Assert
             .That(errors)
             .IsEquivalentTo([

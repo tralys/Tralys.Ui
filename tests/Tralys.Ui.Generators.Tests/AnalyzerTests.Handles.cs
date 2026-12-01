@@ -73,10 +73,24 @@ public sealed partial class AnalyzerTests
                     public int A;
                 }
 
+                [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 1)]
+                public struct Packed
+                {
+                    public byte A;
+                    public int B;
+                    public short C;
+                    public byte D;
+                }
+
                 [InlineArray(4)]
                 public struct Four
                 {
                     int _a;
+                }
+
+                public struct Box<T> where T : struct
+                {
+                    public T Value;
                 }
 
                 public static class Calls
@@ -96,11 +110,15 @@ public sealed partial class AnalyzerTests
                         _ = Callback.Of(new Overlaid(), static o => { });
                         _ = Callback.Of(new Padded(), static o => { });
                         _ = Callback.Of(new Laid(), static o => { });
+                        _ = Callback.Of(new Packed(), static o => { });
                         _ = Slot.Of(new Four(), static (ui, f) => { });
                     }
 
                     public static Callback Open<T>(T value) where T : unmanaged =>
                         Callback.Of((T?)value, static v => { });
+
+                    public static Callback Boxed<T>(T value) where T : struct =>
+                        Callback.Of(new Box<T> { Value = value }, static b => { });
                 }
                 """;
 
@@ -175,6 +193,76 @@ public sealed partial class AnalyzerTests
                     .Where(state => !state.Kept)
                     .Select(state => ("TRL3016", Harness.LineOf(source, $"default({state.Name})")))
             );
+    }
+
+    [Test]
+    public async Task A_callback_state_from_another_assembly_is_sized_by_the_layout_its_metadata_declares()
+    {
+        var library = Harness.Image(
+            "Library",
+            """
+            using System.Runtime.InteropServices;
+
+            namespace Library;
+
+            [StructLayout(LayoutKind.Sequential, Size = 12)]
+            public struct Padded
+            {
+                public int A;
+            }
+
+            [StructLayout(LayoutKind.Explicit)]
+            public struct Overlaid
+            {
+                [FieldOffset(8)]
+                public int A;
+            }
+
+            [StructLayout(LayoutKind.Auto)]
+            public struct Loose
+            {
+                public int A;
+            }
+
+            [StructLayout(LayoutKind.Sequential, Pack = 1)]
+            public struct Packed
+            {
+                public byte A;
+                public int B;
+                public short C;
+                public byte D;
+            }
+
+            public struct Plain
+            {
+                public int A;
+            }
+            """
+        );
+        string[] states = ["Padded", "Overlaid", "Loose", "Packed", "Plain"];
+        var source =
+            Preamble
+            + "public static class Calls\n{\n    public static void Make()\n    {\n"
+            + string.Concat(
+                states.Select(state =>
+                    $"        _ = Callback.Of(default(Library.{state}), static _ => {{ }});\n"
+                )
+            )
+            + "    }\n}\n";
+
+        var reported = await Harness.Analyze(
+            new CallbackStateAnalyzer(),
+            source,
+            references: [library]
+        );
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL3016", Harness.LineOf(source, "default(Library.Padded)")),
+                ("TRL3016", Harness.LineOf(source, "default(Library.Overlaid)")),
+                ("TRL3016", Harness.LineOf(source, "default(Library.Loose)")),
+            ]);
     }
 
     static bool Kept<T>(T state)

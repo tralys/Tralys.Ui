@@ -48,13 +48,26 @@ static class Harness
     public static Compilation Generate(
         string source,
         out ImmutableArray<Diagnostic> reported,
-        NullableContextOptions nullable = NullableContextOptions.Enable
+        NullableContextOptions nullable = NullableContextOptions.Enable,
+        IEnumerable<MetadataReference>? references = null
     ) =>
         Run(
             [new ComponentCallGenerator(), new StoryRegistryGenerator()],
-            Compile(source).WithOptions(Options.WithNullableContextOptions(nullable)),
+            Compile(source)
+                .AddReferences(references ?? [])
+                .WithOptions(Options.WithNullableContextOptions(nullable)),
             out reported
         );
+
+    // Emitted, not a compilation reference: only a type read from metadata hides its StructLayout.
+    public static MetadataReference Image(string name, string source)
+    {
+        using var image = new MemoryStream();
+        var emitted = Compile(source).WithAssemblyName(name).Emit(image);
+        if (!emitted.Success)
+            throw new InvalidOperationException(string.Join("\n", emitted.Diagnostics));
+        return MetadataReference.CreateFromImage(image.ToArray());
+    }
 
     /// <summary>What <paramref name="generator"/> reports on <paramref name="source"/>, and the errors of the
     /// compilation it leaves.</summary>
@@ -131,17 +144,19 @@ static class Harness
         DiagnosticAnalyzer analyzer,
         string source,
         Func<CompilationOptions, CompilationOptions>? options = null,
-        IReadOnlyDictionary<string, string>? buildProperties = null
-    ) => (await Reported(analyzer, source, options, buildProperties)).Select(Located);
+        IReadOnlyDictionary<string, string>? buildProperties = null,
+        IEnumerable<MetadataReference>? references = null
+    ) => (await Reported(analyzer, source, options, buildProperties, references)).Select(Located);
 
     public static async Task<ImmutableArray<Diagnostic>> Reported(
         DiagnosticAnalyzer analyzer,
         string source,
         Func<CompilationOptions, CompilationOptions>? options = null,
-        IReadOnlyDictionary<string, string>? buildProperties = null
+        IReadOnlyDictionary<string, string>? buildProperties = null,
+        IEnumerable<MetadataReference>? references = null
     )
     {
-        var compilation = Generate(source, out _);
+        var compilation = Generate(source, out _, references: references);
         if (options is not null)
             compilation = compilation.WithOptions(options(compilation.Options));
         var broken = compilation

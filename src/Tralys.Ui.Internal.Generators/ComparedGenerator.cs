@@ -34,7 +34,7 @@ public sealed class ComparedGenerator : IIncrementalGenerator
     static readonly DiagnosticDescriptor Boxing = Descriptors.Correctness(
         "TRL4204",
         "A compared field compares by boxing",
-        "'{0}' is a '{1}', a struct that isn't IEquatable<{1}>, so comparing it boxes; make it IEquatable<{1}> or [Compared]"
+        "'{0}' is a '{1}', so comparing it boxes a '{2}'; make '{2}' IEquatable<{2}>, or give the field a [Compared] type"
     );
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -66,9 +66,15 @@ public sealed class ComparedGenerator : IIncrementalGenerator
                 if (!readers.Contains(reader))
                     problems.Add(new Problem(Unknown, location, named.Name, reader));
             var isCompared = field.Type.HasAttribute(MetadataNames.ComparedAttribute);
-            if (!isCompared && !field.Type.ComparesWithoutBoxing())
+            if (!isCompared && field.Type.BoxedOnCompare() is { } boxed)
                 problems.Add(
-                    new Problem(Boxing, location, named.Name, field.Type.ToDisplayString())
+                    new Problem(
+                        Boxing,
+                        location,
+                        named.Name,
+                        field.Type.ToDisplayString(),
+                        boxed.ToDisplayString()
+                    )
                 );
             fields.Add(
                 new Field(

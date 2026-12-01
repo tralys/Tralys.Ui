@@ -146,8 +146,16 @@ public sealed partial class AnalyzerTests
                 }
                 """;
 
-        var reported = await Harness.Analyze(new ComponentShapeAnalyzer(), source);
+        var diagnostics = await Harness.Reported(new ComponentShapeAnalyzer(), source);
+        var reported = diagnostics.Select(d => d.Located());
 
+        await Assert
+            .That(
+                diagnostics
+                    .Single(d => d.Located() == ("TRL3001", Harness.LineOf(source, "Wrap Wrapped")))
+                    .GetMessage()
+            )
+            .Contains("IEquatable<Sample.Spot>");
         await Assert
             .That(reported)
             .IsEquivalentTo([
@@ -670,12 +678,20 @@ public sealed partial class AnalyzerTests
         const string source =
             Preamble
             + """
+                public readonly struct Opened : System.IDisposable
+                {
+                    public static explicit operator Opened(Scope scope) => default;
+
+                    public void Dispose() { }
+                }
+
                 public sealed class Scopes : Component<CardProps>
                 {
                     protected override void Render(Ui ui, in CardProps p)
                     {
                         using (ui.Box()) { }
                         using (p.Items switch { null => ui.Box(), _ => ui.Grid() }) { }
+                        using ((Opened)ui.Box()) { }
                         using var row = ui.Box();
                         ui.Grid();
                     }
@@ -690,7 +706,10 @@ public sealed partial class AnalyzerTests
 
         await Assert
             .That(reported)
-            .IsEquivalentTo([("TRL3010", Harness.LineOf(source, "ui.Grid();"))]);
+            .IsEquivalentTo([
+                ("TRL3010", Harness.LineOf(source, "(Opened)ui.Box()")),
+                ("TRL3010", Harness.LineOf(source, "ui.Grid();")),
+            ]);
     }
 
     [Test]
@@ -739,8 +758,22 @@ public sealed partial class AnalyzerTests
                 }
                 """;
 
-        var reported = await Harness.Analyze(new HookArgumentAnalyzer(), source);
+        var diagnostics = await Harness.Reported(new HookArgumentAnalyzer(), source);
+        var reported = diagnostics.Select(d => d.Located());
 
+        await Assert
+            .That(
+                diagnostics
+                    .Single(d =>
+                        d.Located()
+                        == (
+                            "TRL3012",
+                            Harness.LineOf(source, "ui.Effect(cache, (Cache: cache, Spot:")
+                        )
+                    )
+                    .GetMessage()
+            )
+            .Contains("IEquatable<Sample.Spot>");
         await Assert
             .That(reported)
             .IsEquivalentTo([

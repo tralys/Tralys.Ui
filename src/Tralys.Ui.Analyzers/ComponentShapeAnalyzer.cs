@@ -196,10 +196,12 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
                             at,
                             $"has '{property.Name}' with an initializer; zero or null means the component's default"
                         );
-                    if (!property.Type.ComparesWithoutBoxing())
+                    if (property.Type.BoxedOnCompare() is { } boxed)
                         Report(
                             at,
-                            $"has '{property.Name}' of type '{property.Type.ToDisplayString()}', a struct that isn't IEquatable<{property.Type.ToDisplayString()}>, so comparing props would box it"
+                            SymbolEqualityComparer.Default.Equals(boxed, property.Type)
+                                ? $"has '{property.Name}' of type '{boxed.ToDisplayString()}', a struct that isn't IEquatable<{boxed.ToDisplayString()}>, so comparing props would box it"
+                                : $"has '{property.Name}' of type '{property.Type.ToDisplayString()}', which holds a '{boxed.ToDisplayString()}', a struct that isn't IEquatable<{boxed.ToDisplayString()}>, so comparing props would box it"
                         );
                     if (Omittable(property))
                         Report(

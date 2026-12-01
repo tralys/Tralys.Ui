@@ -17,7 +17,7 @@ public sealed class HookArgumentAnalyzer : DiagnosticAnalyzer
     static readonly DiagnosticDescriptor Unequatable = Descriptors.Correctness(
         "TRL3012",
         "A hook keeps a value it can only compare by boxing",
-        "'{0}' is compared on every render; make it IEquatable<{0}>, an enum or a class, since comparing it otherwise boxes"
+        "'{0}' is compared on every render; make '{1}' IEquatable<{1}>, an enum or a class, since comparing it otherwise boxes"
     );
 
     static readonly DiagnosticDescriptor NestedText = Descriptors.Correctness(
@@ -57,9 +57,14 @@ public sealed class HookArgumentAnalyzer : DiagnosticAnalyzer
             var type = method.TypeArguments[i];
             var at = invocation.Syntax.GetLocation();
             var compared = (holding & UiCore.Compared) != 0;
-            if (compared && !type.ComparesWithoutBoxing())
+            if (compared && type.BoxedOnCompare() is { } boxed)
                 context.ReportDiagnostic(
-                    Diagnostic.Create(Unequatable, at, type.ToDisplayString())
+                    Diagnostic.Create(
+                        Unequatable,
+                        at,
+                        type.ToDisplayString(),
+                        boxed.ToDisplayString()
+                    )
                 );
             if (
                 (holding & UiCore.Kept) != 0

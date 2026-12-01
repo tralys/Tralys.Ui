@@ -34,7 +34,7 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
     static readonly DiagnosticDescriptor NotEquatable = Descriptors.Correctness(
         "TRL3204",
         "Struct observable property type must be equatable",
-        "'{0}' is a '{1}', which must implement IEquatable<{1}>; comparing it otherwise boxes on every set"
+        "'{0}' is a '{1}', so '{2}' must implement IEquatable<{2}>; comparing it otherwise boxes on every set"
     );
 
     static readonly DiagnosticDescriptor UnknownDependent = Descriptors.Correctness(
@@ -116,12 +116,13 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
                 owner.ToDisplayString(),
                 property.Name
             );
-        else if (!property.Type.ComparesWithoutBoxing())
+        else if (property.Type.BoxedOnCompare() is { } boxed)
             problem = new Problem(
                 NotEquatable,
                 location,
                 property.Name,
-                property.Type.ToDisplayString()
+                property.Type.ToDisplayString(),
+                boxed.ToDisplayString()
             );
         else if (dependents.FirstOrDefault(name => !HasProperty(owner, name)) is { } unknown)
             problem = new Problem(UnknownDependent, location, property.Name, unknown);

@@ -277,6 +277,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every render.
 - TRL3001, TRL3012 and TRL3204 passed a record struct holding a struct that isn't `IEquatable<T>`, whose generated
   equality boxes it on every compare.
+- TRL3016 passed a callback state from another assembly whose `StructLayout` gave it explicit or automatic layout or
+  a `Size` past its fields, and the callback threw on every render. It also rejected a struct `Pack` keeps to 8
+  bytes, and a generic struct over a type parameter constrained only to `struct`, whose type argument decides it.
+- TRL3001, TRL3012 and TRL3204 named a nullable, tuple or record struct as the type to make `IEquatable<T>` when what
+  boxed was a struct inside it, which they name now.
+- TRL3010 passed a scope handed to a user-defined conversion, such as the resource of `using ((Wrapper)ui.Box())`,
+  though the conversion, not the `using`, holds the scope.
 - The frame-path rules (TRL2001–2006) skipped a local function marked `[FramePath]`, such as a render function in
   top-level statements, and what it calls; and missed what a `ref`-returning property's getter allocates when the
   frame path wrote through it.
