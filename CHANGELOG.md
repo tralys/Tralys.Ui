@@ -267,6 +267,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   frame path wrote through it.
 - TRL2005 reported a lambda that reads only a `const` local, TRL3010 a scope a switch expression picks for a `using`,
   and TRL3022 a field holding a `Callback<T>`, `Handler<T>`, `Slot<T>` or `Command<T>` of a node or model type.
+- Docking: closing an element already closed closed it again, so its source's `OnClosed` ran twice and `Close`
+  returned true.
+- Docking: an element a loaded layout placed alone in a region, saved again before it registered, came back as an
+  empty floating window in the corner.
+- Docking: an `Elements` subscriber that registered or unregistered an element, which the list refuses, left that
+  element half registered and the dock's lists out of step.
 
 ## [0.2.0] - 2026-11-24
 

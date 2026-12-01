@@ -231,7 +231,18 @@ public sealed class DockManager : IObservable
         element.Manager = this;
         element.Lifecycle = DockLifecycle.Open;
         _registered.Add(element);
-        Hold((_elements, element), static s => s._elements.Add(s.element));
+        try
+        {
+            ChangeElements((_elements, element), static s => s._elements.Add(s.element));
+        }
+        catch
+        {
+            _registered.RemoveAt(_registered.Count - 1);
+            element.Lifecycle = DockLifecycle.Unregistered;
+            element.Manager = null;
+            _elementsById.Remove(element.Id);
+            throw;
+        }
         var edit = new DockEdit(this);
         Unplaced.Place(edit, element);
         Finish(edit, drain: false);
@@ -261,15 +272,15 @@ public sealed class DockManager : IObservable
         if (!ReferenceEquals(GetElement(element.Id), element))
             return false;
 
+        var at = _registered.IndexOf(element);
+        ChangeElements((_elements, at), static s => s._elements.RemoveAt(s.at));
         var edit = new DockEdit(this);
         edit.Remove(element);
         if (element.Lifecycle != DockLifecycle.Closed)
             (edit.Closing ??= []).Add(element);
         Finish(edit, drain: false);
         _elementsById.Remove(element.Id);
-        var at = _registered.IndexOf(element);
         _registered.RemoveAt(at);
-        Hold((_elements, at), static s => s._elements.RemoveAt(s.at));
         element.Manager = null;
         element.Lifecycle = DockLifecycle.Unregistered;
         if (element.Source is DockSource source)
@@ -299,7 +310,7 @@ public sealed class DockManager : IObservable
 
     bool CloseIn(DockEdit edit, DockElement element, HashSet<DockElement>? handled, bool fromWindow)
     {
-        if (!ReferenceEquals(element.Manager, this))
+        if (!ReferenceEquals(element.Manager, this) || element.Lifecycle == DockLifecycle.Closed)
             return false;
         if (!element.CanClose)
         {
@@ -325,6 +336,7 @@ public sealed class DockManager : IObservable
         if (
             CloseHandler is { } handler
             && ReferenceEquals(element.Manager, this)
+            && element.Lifecycle != DockLifecycle.Closed
             && element.CanClose
             && UserCode.Run((handler, element), static h => h.handler.Handles(h.element), false)
         )
@@ -735,6 +747,21 @@ public sealed class DockManager : IObservable
             _held.Hold(fault);
         }
     }
+
+    void ChangeElements<T>(T state, Action<T> change)
+    {
+        var count = ElementCount();
+        try
+        {
+            change(state);
+        }
+        catch (Exception fault) when (ElementCount() != count)
+        {
+            _held.Hold(fault);
+        }
+    }
+
+    int ElementCount() => Observation.Untracked(_elements, static e => e.Count);
 
     // A handler that changes the dock runs its operation at once; what that raises waits behind what is queued.
     void Drain()

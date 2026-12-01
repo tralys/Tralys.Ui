@@ -286,14 +286,14 @@ static class VirtualListStories
         {
             var scroll = ui.ScrollHandle();
             using (
-                ui.Box(
-                    direction: Direction.Column,
+                ui.ScrollFrame(
+                    scroll: scroll,
+                    vertical: false,
                     width: 560,
                     height: 112,
                     background: t.Color(ColorToken.BgSunken)
                 )
             )
-            {
                 ui.VirtualList(
                     items: Many,
                     itemKey: ByName,
@@ -306,8 +306,6 @@ static class VirtualListStories
                     ),
                     grow: 1
                 );
-                ui.EdgeBar(scroll: scroll, vertical: false);
-            }
         }
     }
 }

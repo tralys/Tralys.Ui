@@ -586,12 +586,12 @@ static class BoxStories
             {
                 using (Turnable(ui, 3, default))
                     ui.Text("Turned a quarter");
-                using (Turnable(ui, 0, Transform.Rotate(30)))
-                    ui.Text("Turned 30°");
-                using (Turnable(ui, 0, Transform.Scale(1.5f)))
-                    ui.Text("Half again as big");
+                using (Turnable(ui, 1, default))
+                    ui.Text("Turned the other way");
                 using (Turnable(ui, 0, Transform.Rotate(30)))
                     ui.Text("Rendered at 30°");
+                using (Turnable(ui, 0, Transform.Scale(1.5f)))
+                    ui.Text("Half again as big");
             }
             ui.Caption("A stretched box turned a quarter fills its 160×72 slot at 72×160");
             using (

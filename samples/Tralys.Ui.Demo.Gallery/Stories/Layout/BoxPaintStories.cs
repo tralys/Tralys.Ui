@@ -221,7 +221,6 @@ static class BoxPaintStories
     public static void ThemeColours(Ui ui)
     {
         var t = ui.Theme;
-        var onAccent = t.Color(ColorToken.FgOnAccent);
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -233,11 +232,11 @@ static class BoxPaintStories
             using (Swatch(ui, t.Color(ColorToken.Bg)))
                 ui.Text("Bg");
             using (Swatch(ui, t.Color(ColorToken.BgAccent)))
-                ui.Text("BgAccent", color: onAccent);
+                ui.Text("BgAccent", color: t.Color(ColorToken.FgOnAccent));
             using (Swatch(ui, t.Color(ColorToken.BgDanger)))
-                ui.Text("BgDanger", color: onAccent);
+                ui.Text("BgDanger", color: t.Color(ColorToken.FgFilledDanger));
             using (Swatch(ui, t.Color(ColorToken.BgSuccess)))
-                ui.Text("BgSuccess", color: onAccent);
+                ui.Text("BgSuccess", color: t.Color(ColorToken.FgFilledSuccess));
         }
     }
 

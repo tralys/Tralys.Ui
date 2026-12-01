@@ -134,7 +134,7 @@ static class ThemeStories
         var t = ui.Theme;
         using (
             ui.Captioned(
-                text: "The size ramp under the context's density: the density menu above switches Pointer and Touch, and every height, padding and gap here follows",
+                text: "The size ramp under the context's density: the density menu above switches Pointer and Touch, and every height and padding here follows",
                 gap: 6,
                 weight: WeightToken.Interface
             )

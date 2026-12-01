@@ -254,20 +254,23 @@ public sealed class DockManagerTests
     }
 
     [Test]
-    public async Task RegisteringAndUnregistering_ReportEachChangeOnElements()
+    public async Task RegisteringAndUnregistering_ReportEachChangeOnElements_WhileTheElementIsRegistered()
     {
         var m = new DockManager();
         var a = new DockElement("a", "a");
         var changes = new List<string>();
         using var subscription = m.Elements.Subscribe(
             (_, in e) =>
-                changes.Add($"{e.Kind} {(e.NewItems.IsEmpty ? e.OldItems : e.NewItems)[0].Id}")
+            {
+                var id = (e.NewItems.IsEmpty ? e.OldItems : e.NewItems)[0].Id;
+                changes.Add($"{e.Kind} {id} {(m.GetElement(id) is null ? "unknown" : "known")}");
+            }
         );
 
         m.Register(a);
         m.Unregister(a);
 
-        await Assert.That(changes).IsEquivalentTo(["Add a", "Remove a"]);
+        await Assert.That(changes).IsEquivalentTo(["Add a known", "Remove a known"]);
     }
 
     [Test]
@@ -458,6 +461,34 @@ public sealed class DockManagerTests
         await Assert.That(unregistered).IsEqualTo((null, DockLifecycle.Unregistered));
         await Assert.That(a.Manager).IsSameReferenceAs(m);
         await Assert.That(m.Elements).IsEquivalentTo([a]);
+    }
+
+    [Test]
+    public async Task An_elements_subscriber_registering_is_refused_and_registers_nothing()
+    {
+        var m = new DockManager();
+        var late = new DockElement("late", "late");
+        using var registering = m.Elements.Subscribe((_, in _) => m.Register(late));
+
+        await Assert.That(() => m.Add("a")).Throws<InvalidOperationException>();
+
+        await Assert.That(late.Manager).IsNull();
+        await Assert.That(m.GetElement("late")).IsNull();
+        await Assert.That(m.Elements.Select(e => e.Id)).IsEquivalentTo(["a"]);
+    }
+
+    [Test]
+    public async Task An_elements_subscriber_unregistering_is_refused_and_unregisters_nothing()
+    {
+        var m = new DockManager();
+        var kept = m.Add("kept", DockPosition.Left);
+        using var unregistering = m.Elements.Subscribe((_, in _) => m.Unregister(kept));
+
+        await Assert.That(() => m.Add("a")).Throws<InvalidOperationException>();
+
+        await Assert.That(m.GetElement("kept")).IsSameReferenceAs(kept);
+        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[kept*]");
+        await Assert.That(m.Elements.Select(e => e.Id)).IsEquivalentTo(["kept", "a"]);
     }
 
     sealed class Failing : IChangeObserver

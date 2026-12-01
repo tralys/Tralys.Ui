@@ -84,10 +84,13 @@ internal sealed class SavedPlaces
                 continue;
             }
 
+            var active = waiting.Contains(place.ActiveId ?? "") ? place.ActiveId : null;
             var into =
                 HostOf(manager, null, place) is { } host ? tabs.GetValueOrDefault(host.Id)
-                : place.Window is null && manager.Current.Region(place.Position) is { } root
+                : place.Window is not null ? null
+                : manager.Current.Region(place.Position) is { } root
                     ? tabs.GetValueOrDefault(DockTree.FirstTabs(root).Id)
+                : place.Position.IsRootRegion() ? EmptyRegion(layout, place.Position, active)
                 : null;
             if (into is null)
             {
@@ -100,9 +103,7 @@ internal sealed class SavedPlaces
                         Width = window.Width,
                         Height = window.Height,
                         Elements = waiting,
-                        ActiveElementId = waiting.Contains(place.ActiveId ?? "")
-                            ? place.ActiveId
-                            : null,
+                        ActiveElementId = active,
                     }
                 );
                 continue;
@@ -111,6 +112,14 @@ internal sealed class SavedPlaces
             foreach (var id in waiting)
                 into.Insert(SlotFor(place, id, into, static tab => tab), id);
         }
+    }
+
+    static List<string> EmptyRegion(SavedLayout layout, DockPosition position, string? active)
+    {
+        var region = layout.Region(position);
+        if (region.Elements.Count == 0)
+            region.ActiveElementId = active;
+        return region.Elements;
     }
 
     static DockTabs? HostOf(DockManager manager, DockEdit? edit, SavedPlace place)

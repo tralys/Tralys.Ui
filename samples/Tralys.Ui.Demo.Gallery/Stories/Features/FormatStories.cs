@@ -12,7 +12,7 @@ static class FormatStories
     {
         var t = ui.Theme;
         var bar = 400 * ui.Loop(3);
-        var remaining = 5 * (1 - ui.Loop(5));
+        var remaining = 5 * (1 - ui.Loop(5, count: 1));
         using (
             ui.Captioned(
                 text: "Values that change every frame, formatted straight into each text: a format string, two values, a function, and spans",

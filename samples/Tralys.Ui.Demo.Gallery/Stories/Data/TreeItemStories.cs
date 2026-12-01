@@ -95,8 +95,7 @@ static class TreeItemStories
         )
         {
             var scroll = ui.ScrollHandle();
-            using (ui.Box(width: 240, height: 240))
-            {
+            using (ui.ScrollFrame(scroll: scroll, vertical: true, width: 240, height: 240))
                 ui.VirtualList(
                     items: forest.Rows,
                     itemKey: Branch.Key,
@@ -105,8 +104,6 @@ static class TreeItemStories
                     gutter: ScrollAreaBar.Gutter(ScrollbarVisibility.Auto),
                     grow: 1
                 );
-                ui.EdgeBar(scroll: scroll, vertical: true);
-            }
         }
     }
 }

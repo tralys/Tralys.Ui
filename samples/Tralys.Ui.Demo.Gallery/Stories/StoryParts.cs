@@ -1,11 +1,12 @@
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
+using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Gallery.Stories;
 
-/// <summary>The looks the stories share: a muted caption over a story's content, the raised, outlined cell that
-/// stands for a child in the layout stories, and a scroll bar laid over a bare list's edge.</summary>
+/// <summary>The looks the stories share: a muted caption over a story's content and the raised, outlined cell that
+/// stands for a child in the layout stories.</summary>
 static class StoryParts
 {
     [FramePath]
@@ -26,28 +27,6 @@ static class StoryParts
             key: key,
             file: file,
             line: line
-        );
-
-    [FramePath]
-    public static void EdgeBar(
-        this Ui ui,
-        ScrollHandle scroll,
-        bool vertical,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) =>
-        ui.Component<ScrollAreaBar, ScrollAreaBarProps>(
-            new ScrollAreaBarProps
-            {
-                Handle = scroll,
-                Vertical = vertical,
-                Shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
-            },
-            ScrollAreaBar.Edge(vertical),
-            key,
-            file,
-            line
         );
 
     [FramePath]
@@ -132,4 +111,59 @@ sealed class Captioned : Component<CaptionedProps>
                 ui.Children();
         }
     }
+}
+
+readonly record struct ScrollFrameProps
+{
+    public ScrollHandle Scroll { get; init; }
+
+    public bool Vertical { get; init; }
+
+    public Length Width { get; init; }
+
+    public Length Height { get; init; }
+
+    public Paint Background { get; init; }
+}
+
+[Children]
+sealed class ScrollFrame : Component<ScrollFrameProps>
+{
+    protected override void Render(Ui ui, in ScrollFrameProps p)
+    {
+        using (
+            ui.Box(
+                direction: Direction.Column,
+                width: p.Width,
+                height: p.Height,
+                background: p.Background
+            )
+        )
+        {
+            using (ui.Fragment())
+                ui.Children();
+            Bar(ui, p.Scroll, p.Vertical);
+        }
+    }
+
+    [FramePath]
+    static void Bar(
+        Ui ui,
+        ScrollHandle scroll,
+        bool vertical,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    ) =>
+        ui.Component<ScrollAreaBar, ScrollAreaBarProps>(
+            new ScrollAreaBarProps
+            {
+                Handle = scroll,
+                Vertical = vertical,
+                Shown = ui.IsHovered || ui.IsFocusWithin || ui.IsCapturing,
+            },
+            ScrollAreaBar.Edge(vertical),
+            default,
+            file,
+            line
+        );
 }

@@ -79,6 +79,41 @@ public sealed class GalleryTests
     }
 
     [Test]
+    public async Task Down_inside_a_story_moves_the_focus_there_and_leaves_the_story_shown()
+    {
+        var model = new GalleryModel("Focus.Arrows", false, null);
+        using var driver = Open(model);
+        driver.Click(driver.GetText("B"));
+
+        driver.Press(Key.Down);
+
+        await Assert.That(model.Stories[model.Shown].Key).IsEqualTo("Focus.Arrows");
+        await Assert.That(driver.View.Focused).IsEqualTo(driver.GetText("E").Parent);
+    }
+
+    [Test]
+    public async Task Down_during_a_search_opens_the_folded_category_of_the_match_it_shows()
+    {
+        var model = new GalleryModel(null, false, null);
+        using var driver = Open(model);
+        driver.KeyDown(Key.OemQuestion);
+        driver.Type("/");
+        driver.KeyUp(Key.OemQuestion);
+        driver.Type("switch.");
+        driver.Click(driver.GetText("Toggles"));
+        driver.Press(Key.Left);
+        var folded = model.Rows.Count;
+        var search = await Assert.That(Field(driver.Root, "switch.")).IsNotNull();
+        driver.Click(search);
+
+        driver.Press(Key.Down);
+
+        await Assert.That(model.Stories[model.Shown].Key).StartsWith("Switch.");
+        await Assert.That(model.Rows.Count).IsGreaterThan(folded);
+        await Assert.That(model.Rows.Any(row => row.Story == model.Shown)).IsTrue();
+    }
+
+    [Test]
     public async Task Picking_Light_from_the_theme_menu_shows_the_light_theme_and_names_it_on_the_menu()
     {
         var model = new GalleryModel(null, false, null);

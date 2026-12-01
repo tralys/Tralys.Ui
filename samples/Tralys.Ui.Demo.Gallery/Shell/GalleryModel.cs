@@ -93,6 +93,7 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
         Previous = Callback.Of(this, static m => m.Step(-1));
         Next = Callback.Of(this, static m => m.Step(1));
         Keys = Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
+        StageKeys = Handler<KeyEvent>.Of(KeepSteps);
         ThemePicks = Picks(
             ThemeNames.Length,
             static (m, i) => m.View?.Context.Theme = Themes.All[i]
@@ -152,6 +153,9 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
 
     public Handler<KeyEvent> Keys { get; }
 
+    /// <summary>Keeps Up and Down inside the stage, so they step through the stories only from outside it.</summary>
+    public Handler<KeyEvent> StageKeys { get; }
+
     public Callback<bool>[] ThemePicks { get; }
 
     public Callback<bool>[] DensityPicks { get; }
@@ -166,6 +170,8 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
         Shown = index;
         _categoryOf[index].IsExpanded = true;
         _componentOf[index]?.IsExpanded = true;
+        if (Found(index) is { } found)
+            found.Category.IsExpanded = true;
     }
 
     public void Step(int by)
@@ -184,16 +190,16 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
             scroll.ScrollToIndex(row, ScrollAlign.Nearest);
     }
 
-    GalleryEntry? RowOf(int story)
+    GalleryEntry? RowOf(int story) => Query.Length == 0 ? _entryOf[story] : Found(story)?.Entry;
+
+    (GalleryEntry Category, GalleryEntry Entry)? Found(int story)
     {
-        if (Query.Length == 0)
-            return _entryOf[story];
         foreach (var category in _found)
         {
             foreach (var entry in category.Children)
             {
                 if (entry.Story == story)
-                    return entry;
+                    return (category, entry);
             }
         }
         return null;
@@ -306,6 +312,12 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
                 e.PreventDefault();
                 break;
         }
+    }
+
+    static void KeepSteps(ref KeyEvent e)
+    {
+        if (e.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.Down)
+            e.StopPropagation();
     }
 
     void Fold()

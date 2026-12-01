@@ -153,6 +153,20 @@ public sealed class LayoutSerializerTests
     }
 
     [Test]
+    public async Task APanelAloneInItsRegion_RegisteredAfterALoad_DocksThere_EvenThroughASaveMadeBeforeIt()
+    {
+        var early = DockView.NewManager();
+        early.LoadLayout(DockView.Docked(("r", DockPosition.Right)).SaveLayout());
+        var m = DockView.NewManager();
+        m.LoadLayout(early.SaveLayout());
+
+        m.Register(new DockElement("r", "r"));
+
+        await Assert.That(m.Shape(DockPosition.Right)).IsEqualTo("[r*]");
+        await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task Load_NamingAHiddenElementActive_LeavesNothingActive()
     {
         const string layout = """

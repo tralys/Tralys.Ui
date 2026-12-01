@@ -364,7 +364,8 @@ sealed class GalleryStage : Component<GalleryPartProps>
                     direction: Direction.Column,
                     align: Align.Start,
                     padding: 8,
-                    containsLayers: true
+                    containsLayers: true,
+                    onKeyDown: model.StageKeys
                 )
             )
             {
@@ -374,7 +375,15 @@ sealed class GalleryStage : Component<GalleryPartProps>
             return;
         }
 
-        using (ui.Box(direction: Direction.Column, padding: 24, minHeight: 0, containsLayers: true))
+        using (
+            ui.Box(
+                direction: Direction.Column,
+                padding: 24,
+                minHeight: 0,
+                containsLayers: true,
+                onKeyDown: model.StageKeys
+            )
+        )
         {
             Description(ui, story, new Thickness(0f, 0f, 0f, 16f));
             using (ui.ScrollArea(horizontal: ScrollbarVisibility.Disabled, grow: 1))

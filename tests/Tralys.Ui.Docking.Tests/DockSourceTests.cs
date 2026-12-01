@@ -64,6 +64,19 @@ public sealed class DockSourceTests
     }
 
     [Test]
+    public async Task A_document_closed_twice_closes_once()
+    {
+        var manager = new DockManager();
+        var source = new RecordingSource("doc");
+        var element = manager.Add(source, DockPosition.Center, DockType.Document);
+
+        var closes = (manager.Close(element), manager.Close(element));
+
+        await Assert.That(closes).IsEqualTo((true, false));
+        await Assert.That(source.ClosedCalls).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_sources_visibility_follows_its_element_and_setting_it_shows_or_hides_without_closing()
     {
         var manager = new DockManager();
