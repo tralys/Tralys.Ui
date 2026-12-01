@@ -444,6 +444,40 @@ public sealed class InputTests
     }
 
     [Test]
+    public async Task A_press_beside_a_rounded_scroll_boxs_gutter_corner_reaches_the_content_drawn_there()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start))
+            using (
+                ui.Box(
+                    direction: Direction.Column,
+                    width: 120,
+                    height: 80,
+                    radius: 12,
+                    overflow: Overflow.ScrollY,
+                    gutter: new ScrollGutter(6, GutterMode.Always),
+                    id: "box"
+                )
+            )
+            using (
+                ui.Box(
+                    height: 200,
+                    shrink: 0,
+                    background: Ink,
+                    onClick: Callback.Of(model, static m => m.Count++)
+                )
+            ) { }
+        });
+        var box = driver.Get("box").ViewBounds;
+
+        driver.Click(new Vector2(box.X + 112, box.Y + 1));
+
+        await Assert.That(model.Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_press_is_taken_over_painted_ui_and_left_to_the_scene_over_bare_layout_until_a_dismissable_layer_opens()
     {
         var open = new Switches();

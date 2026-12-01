@@ -1,5 +1,7 @@
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
+using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Tests;
 
@@ -22,6 +24,68 @@ public sealed class DrawCommandStreamTests
 
         await Assert.That(lines[0]).StartsWith("(view): ");
         await Assert.That(lines[1]).Contains("Box#box: ");
+    }
+
+    [Test]
+    public async Task A_trace_between_frames_leaves_the_next_frame_to_draw_what_changed()
+    {
+        var text = new ObservableText();
+        using var driver = UiDriver.Render(ui =>
+            ui.EditableText(text: text, id: "field", width: 200)
+        );
+        driver.Focus(driver.Get("field"));
+
+        driver.Type("a", settle: false);
+        driver.Draw();
+
+        await Assert.That(() => driver.Frame()).ThrowsNothing();
+    }
+
+    [Test]
+    public async Task A_trace_between_frames_leaves_the_next_frame_to_move_the_caret()
+    {
+        var text = new ObservableText();
+        using var driver = UiDriver.Render(ui =>
+            ui.EditableText(text: text, id: "field", width: 200)
+        );
+        driver.Focus(driver.Get("field"));
+        driver.Type("ab");
+
+        driver.Press(Key.Left, settle: false);
+        driver.Draw();
+
+        await Assert.That(() => driver.Frame()).ThrowsNothing();
+    }
+
+    [Test]
+    public async Task A_rounded_scroll_box_keeping_a_gutter_clips_round_at_its_own_corners_and_square_at_the_gutter()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    width: 120,
+                    height: 80,
+                    radius: 12,
+                    overflow: Overflow.ScrollY,
+                    gutter: new ScrollGutter(6, GutterMode.Always),
+                    id: "box"
+                )
+            )
+            using (ui.Box(height: 200, shrink: 0)) { }
+        });
+
+        var clips = driver
+            .Draw()
+            .Commands.Where(static c => c.Path.EndsWith("Box#box") && c.Name == "clip")
+            .Select(static c => c.Operands);
+
+        await Assert
+            .That(clips)
+            .IsEquivalentTo(
+                ["0,0 120x80 radius 12,12,12,12", "0,0 114x80"],
+                CollectionOrdering.Matching
+            );
     }
 
     [Test]

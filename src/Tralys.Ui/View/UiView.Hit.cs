@@ -61,7 +61,7 @@ public sealed partial class UiView
             return null;
         var local = Vector2.Transform(point, toLocal);
         var size = FrameSize(node);
-        if (node.Layout.Overflow == Overflow.Visible || InClip(node, size, local))
+        if (node.Layout.Overflow == Overflow.Visible || ContentClipOf(node, size).Contains(local))
         {
             if (HitChildren(node, local + node.ScrollApplied, viewPoint, pick) is { } inner)
                 return inner;
@@ -152,13 +152,6 @@ public sealed partial class UiView
             static hit => hit.canvas.HitTest(hit.point, hit.size),
             false
         );
-
-    static bool InClip(Node node, Size size, Vector2 point)
-    {
-        var padding = PaddingBox(node, size);
-        return padding.Contains(point)
-            && InRounded(padding, node.Visual.Radius.Deflate(node.Layout.Border), point);
-    }
 
     static bool InRounded(Rect rect, CornerRadius radius, Vector2 point)
     {

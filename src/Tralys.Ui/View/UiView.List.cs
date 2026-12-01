@@ -65,6 +65,7 @@ public sealed partial class UiView
         Retire(row);
         row.SpareRow = true;
         row.Place = new Placement { Collapsed = true };
+        TreeStamp++;
         _compositeDirty = true;
     }
 
@@ -105,11 +106,13 @@ public sealed partial class UiView
         row.Site = row.Site.WithKey(key);
         Reuse(row, caller);
         row.HostOf<ComponentHost>().Caller = caller;
+        TreeStamp++;
         _compositeDirty = true;
     }
 
     void Reuse(Node node, ComponentHost? caller)
     {
+        node.Expire();
         if (node.Host is { } host)
         {
             host.Mounted(this, node, host.Caller ?? caller);

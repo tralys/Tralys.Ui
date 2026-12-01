@@ -153,6 +153,58 @@ public sealed class ListTests
     }
 
     [Test]
+    public async Task A_hovered_row_scrolled_out_of_reach_hears_the_pointer_leave()
+    {
+        var bounce = new Bounce();
+        using var driver = bounce.Render(Line.Many(1000));
+
+        driver.Hover(driver.Get("line 0"));
+        bounce.Scroll.ScrollToIndex(999);
+        driver.Settle();
+
+        await Assert.That(bounce.Hovers).Contains((0, false));
+    }
+
+    [Test]
+    public async Task A_hovered_row_reused_for_another_item_before_its_leave_is_told_tells_the_item_it_showed()
+    {
+        var bounce = new Bounce();
+        using var driver = bounce.Render(Line.Many(1000));
+        var shown = driver.Get("line 0");
+        driver.Hover(shown);
+
+        bounce.ScrollAwayAndBackInOneUpdate(500);
+        driver.Settle();
+
+        await Assert.That(shown.IsMounted).IsTrue();
+        await Assert.That(shown.Id).IsNotEqualTo("line 0");
+        await Assert
+            .That(bounce.Hovers)
+            .IsEquivalentTo([(0, true), (0, false), (0, true)], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task A_handle_taken_of_a_spare_rows_node_lets_go_once_the_row_is_reused()
+    {
+        var lines = Line.Many(1000);
+        var state = new ListState(lines);
+        using var driver = state.Render();
+        state.Scroll.ScrollTo(null, 4000);
+        driver.Settle();
+        Node? found = null;
+        foreach (var row in driver.Get("list").Children)
+            found ??= row.IsSpareRow ? row : null;
+        var spare = await Assert.That(found).IsNotNull();
+        var handle = spare.Handle;
+
+        state.Scroll.ScrollTo(null, 8000);
+        driver.Settle();
+
+        await Assert.That(spare.IsSpareRow).IsFalse();
+        await Assert.That(handle.IsNone).IsTrue();
+    }
+
+    [Test]
     public async Task Selection_follows_keys_as_items_come_and_move()
     {
         var lines = Line.Many(20);
@@ -1551,6 +1603,62 @@ public sealed class ListTests
         }
         return names;
     }
+}
+
+internal sealed class Bounce
+{
+    public readonly List<(int Id, bool On)> Hovers = [];
+    readonly Model _back = new();
+    public ScrollHandle Scroll;
+
+    public void ScrollAwayAndBackInOneUpdate(int index)
+    {
+        _back.Count = 1;
+        Scroll.ScrollToIndex(index);
+    }
+
+    public UiDriver Render(ObservableList<Line> lines) =>
+        UiDriver.Render(
+            ui =>
+            {
+                Scroll = ui.ScrollHandle();
+                ui.Effect(
+                    this,
+                    _back.Count,
+                    static (bounce, count, _) =>
+                    {
+                        if (count != 1)
+                            return;
+                        bounce._back.Count = 2;
+                        bounce.Scroll.ScrollToIndex(0);
+                    }
+                );
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        Hovers,
+                        static (ui, hovers, line, _) =>
+                        {
+                            using (
+                                ui.Box(
+                                    height: 20,
+                                    onHoverChange: Callback<bool>.Of(
+                                        hovers,
+                                        line,
+                                        static (hovers, line, on) => hovers.Add((line.Id, on))
+                                    ),
+                                    id: line.Name
+                                )
+                            ) { }
+                        }
+                    ),
+                    scroll: Scroll,
+                    height: 200
+                );
+            },
+            new Size(300, 200)
+        );
 }
 
 internal sealed class Everything : ISelection

@@ -365,12 +365,14 @@ internal sealed partial class InspectorModel : ObservableObject
         file = file.Replace('\\', '/');
         if (!file.StartsWith('/'))
             path.Append('/');
-        foreach (var c in file)
+        Span<byte> bytes = stackalloc byte[4];
+        foreach (var rune in file.EnumerateRunes())
         {
+            var c = rune.IsAscii ? (char)rune.Value : '\0';
             if (char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '.' or '_' or '~' or ':')
                 path.Append(c);
             else
-                foreach (var b in Encoding.UTF8.GetBytes(c.ToString()))
+                foreach (var b in bytes[..rune.EncodeToUtf8(bytes)])
                     path.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
         }
         return path.Append(':').Append(line.ToString(CultureInfo.InvariantCulture)).ToString();

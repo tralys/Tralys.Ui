@@ -186,6 +186,51 @@ public sealed class ScrollTests
     }
 
     [Test]
+    public async Task A_handle_an_earlier_box_takes_from_one_that_stops_scrolling_leaves_that_ones_content_unshifted()
+    {
+        var model = new Model();
+        var state = new ScrollState();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var scroll = ui.ScrollHandle();
+                state.Handle = scroll;
+                using (ui.Box(direction: Direction.Column))
+                {
+                    using (
+                        ui.Box(
+                            overflow: model.On ? Overflow.ScrollY : Overflow.Visible,
+                            scroll: model.On ? scroll : default,
+                            height: 50,
+                            shrink: 0
+                        )
+                    )
+                    using (ui.Box(height: 200, shrink: 0)) { }
+                    using (
+                        ui.Box(
+                            overflow: model.On ? Overflow.Visible : Overflow.ScrollY,
+                            scroll: model.On ? default : scroll,
+                            height: 50,
+                            shrink: 0
+                        )
+                    )
+                    using (ui.Box(height: 200, shrink: 0, id: "content")) { }
+                }
+            },
+            View
+        );
+        state.Handle.ScrollTo(null, 40);
+        driver.Settle();
+        var scrolled = driver.Get("content").ViewBounds.Y;
+
+        model.On = true;
+        driver.Settle();
+
+        await Assert.That(scrolled).IsEqualTo(10f);
+        await Assert.That(driver.Get("content").ViewBounds.Y).IsEqualTo(50f);
+    }
+
+    [Test]
     public async Task Wheel_steps_glide_and_a_step_mid_glide_adds_to_where_it_lands()
     {
         var state = new ScrollState();
@@ -238,6 +283,61 @@ public sealed class ScrollTests
         await Assert.That(changes[0].OffsetDelta).IsEqualTo(new Vector2(0, 200));
         await Assert.That(changes[0].Extent).IsEqualTo(new Size(200, 300));
         await Assert.That(changes[0].Viewport).IsEqualTo(new Size(200, 100));
+    }
+
+    [Test]
+    public async Task A_scroller_given_the_pooled_cell_another_let_go_of_in_the_same_update_reports_once()
+    {
+        var model = new Model();
+        var changes = new List<ScrollChange>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var given = ui.ScrollHandle();
+                ui.Effect(
+                    model,
+                    model.Count,
+                    static (m, count, _) =>
+                    {
+                        if (count == 1)
+                            m.Count = 2;
+                    }
+                );
+                using (ui.Box(direction: Direction.Column))
+                {
+                    using (
+                        ui.Box(
+                            overflow: Overflow.ScrollY,
+                            scroll: model.Count == 2 ? given : default,
+                            height: 50,
+                            shrink: 0
+                        )
+                    )
+                    using (ui.Box(height: model.Count > 0 ? 200 : 20, shrink: 0)) { }
+                    if (model.Count == 2)
+                    {
+                        using (
+                            ui.Box(
+                                overflow: Overflow.ScrollY,
+                                onScrollChange: Callback<ScrollChange>.Of(
+                                    changes,
+                                    static (c, change) => c.Add(change)
+                                ),
+                                height: 50,
+                                shrink: 0
+                            )
+                        )
+                        using (ui.Box(height: 100, shrink: 0)) { }
+                    }
+                }
+            },
+            View
+        );
+
+        model.Count = 1;
+        driver.Settle();
+
+        await Assert.That(changes.Count).IsEqualTo(1);
     }
 
     [Test]

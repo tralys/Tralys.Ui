@@ -83,6 +83,61 @@ public sealed class InspectorPanelTests
     static readonly string[] Ids = [.. Enumerable.Range(0, 80).Select(i => $"b{i}")];
 
     [Test]
+    public async Task List_rows_leave_the_tree_as_they_go_spare_and_come_back_as_they_are_reused()
+    {
+        var items = Enumerable.Range(0, 1000).ToArray();
+        var scroll = default(ScrollHandle);
+        using var app = UiDriver.Render(
+            ui =>
+            {
+                scroll = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: ItemsSource.From(items),
+                    itemKey: static i => i,
+                    item: Slot<int>.Of(
+                        static (ui, i, _) =>
+                        {
+                            using (ui.Box(height: 20))
+                                ui.Text(ui.Format($"item {i}"));
+                        }
+                    ),
+                    scroll: scroll,
+                    height: 200
+                );
+            },
+            new Size(300, 200)
+        );
+        using var h = PanelHarness.Over(app);
+        scroll.ScrollTo(null, 19700);
+        h.Sync();
+        h.Model.Select(app.GetText("item 990"));
+        h.Sync();
+
+        scroll.ScrollTo(null, 19800);
+        h.Sync();
+        var spareShown = h.Model.Tree.Rows.Any(static row => InSpareRow(row.Peek));
+        scroll.ScrollTo(null, 19700);
+        h.Sync();
+        var reused = app.GetText("item 980");
+        h.Model.Select(reused);
+        h.Sync();
+
+        await Assert.That(spareShown).IsFalse();
+        var row = await Assert.That(h.Model.Tree.RowOf(reused)).IsNotNull();
+        await Assert.That(h.Model.Tree.Rows.IndexOf(row)).IsGreaterThanOrEqualTo(0);
+    }
+
+    static bool InSpareRow(Node node)
+    {
+        for (Node? n = node; n is not null; n = n.Parent)
+        {
+            if (n.IsSpareRow)
+                return true;
+        }
+        return false;
+    }
+
+    [Test]
     public async Task Hovering_a_row_puts_the_hover_box_over_its_node_until_the_pointer_leaves()
     {
         var gauge = new Gauge();
@@ -224,4 +279,10 @@ public sealed class InspectorPanelTests
 
         await Assert.That(opened).IsEqualTo("vscode://file/work/c%23/My%20View.cs:3");
     }
+
+    [Test]
+    public async Task A_source_link_writes_a_character_past_the_basic_plane_as_its_four_utf8_bytes() =>
+        await Assert
+            .That(InspectorModel.SourceLink("/work/\U0001F600.cs", 7))
+            .IsEqualTo("vscode://file/work/%F0%9F%98%80.cs:7");
 }

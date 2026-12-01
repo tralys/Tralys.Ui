@@ -246,11 +246,15 @@ public sealed partial class UiView
         if (shadow is not null)
             list.Pop();
         if (node.Payload is EditorPayload editor)
+        {
+            var caretDirty = editor.CaretDirty;
             DrawCaret(editor, list, size);
+            if (_tracing)
+                editor.CaretDirty = caretDirty;
+        }
 
         var clips = node.Layout.Overflow != Overflow.Visible;
-        if (clips)
-            list.PushClip(PaddingBox(node, size), visual.Radius.Deflate(node.Layout.Border));
+        var gutters = clips && PushContentClip(node, size, list);
 
         var scrolled = node.ScrollApplied != default;
         if (scrolled)
@@ -259,6 +263,8 @@ public sealed partial class UiView
         if (scrolled)
             list.Pop();
 
+        if (gutters)
+            list.Pop();
         if (clips)
             list.Pop();
         if (HoldsLayers(node))
@@ -269,6 +275,35 @@ public sealed partial class UiView
             list.Pop();
         list.Pop();
         list.Trace?.Leave(outer);
+    }
+
+    static bool PushContentClip(Node node, Size size, DrawList list)
+    {
+        var clip = ContentClipOf(node, size);
+        list.PushClip(clip.Rounded, clip.Radius);
+        if (!clip.Cuts)
+            return false;
+        list.PushClip(clip.Box);
+        return true;
+    }
+
+    // Rounded at the box's own corners and cut square at its gutter, so content beside the gutter keeps its corners.
+    static ContentClip ContentClipOf(Node node, Size size)
+    {
+        var border = node.Layout.Border;
+        var radius = node.Visual.Radius.Deflate(border);
+        var box = PaddingBox(node, size);
+        return radius == default || node.Gutter == default
+            ? new ContentClip(box, radius, box)
+            : new ContentClip(new Rect(size).Deflate(border), radius, box);
+    }
+
+    readonly record struct ContentClip(Rect Rounded, CornerRadius Radius, Rect Box)
+    {
+        public bool Cuts => Rounded != Box;
+
+        public bool Contains(Vector2 point) =>
+            Box.Contains(point) && InRounded(Rounded, Radius, point);
     }
 
     static void DrawSpan(DrawList list, ref RecordedSpan recorded, RenderCommandBuffer commands)
@@ -327,17 +362,17 @@ public sealed partial class UiView
         }
         finally
         {
-            if (recorded)
+            if (!recorded)
+            {
+                buffer.Clear();
+                _compositeDirty = true;
+            }
+            else if (!_tracing)
             {
                 node.RecordedSize = size;
                 node.Dirty &= ~Dirty.Paint;
                 Stats.Paints++;
                 Recorded?.Add(node);
-            }
-            else
-            {
-                buffer.Clear();
-                _compositeDirty = true;
             }
         }
         return buffer;

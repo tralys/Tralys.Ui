@@ -960,8 +960,8 @@ public sealed partial class UiView
             for (var i = from; i < _notices.Count; i++)
             {
                 var notice = _notices[i];
-                if (notice.Kind == kind && notice.Node.Item?.Interaction is { } interaction)
-                    interaction.Props.OnHoverChange.Invoke(kind == NoticeKind.Entered);
+                if (notice.Kind == kind)
+                    notice.OnHoverChange.Invoke(kind == NoticeKind.Entered);
             }
         }
         _notices.Truncate(from);
@@ -1045,12 +1045,11 @@ public sealed partial class UiView
             for (var i = 0; i < _notices.Count; i++)
             {
                 var notice = _notices[i];
-                if (notice.Kind != kind || notice.Node.Item is not { } noticed)
+                if (notice.Kind != kind)
                     continue;
-                var props = noticed.Interaction?.Props ?? default;
                 switch (kind)
                 {
-                    case NoticeKind.CaptureLost when !props.OnPointerCancel.IsEmpty:
+                    case NoticeKind.CaptureLost when !notice.OnPointerCancel.IsEmpty:
                         var e = new PointerEvent(
                             PointerPhase.Cancel,
                             notice.Pointer,
@@ -1059,18 +1058,24 @@ public sealed partial class UiView
                             Context.Now,
                             notice.At,
                             0
-                        );
-                        AimAt(ref e, noticed);
-                        props.OnPointerCancel.Invoke(ref e);
+                        )
+                        {
+                            Position = notice.Position,
+                            Size = notice.Size,
+                        };
+                        notice.OnPointerCancel.Invoke(ref e);
                         break;
                     case NoticeKind.Exited:
-                        props.OnHoverChange.Invoke(false);
+                        notice.OnHoverChange.Invoke(false);
                         break;
                     case NoticeKind.FocusLost:
-                        FocusChanged(noticed, new FocusChange(false, FocusCause.Code));
+                        var lost = new FocusChange(false, FocusCause.Code);
+                        if (notice.Node.Item is { Payload: EditorPayload editor })
+                            editor.FocusChanged(lost);
+                        notice.OnFocusChange.Invoke(lost);
                         break;
                     case NoticeKind.DragLeft:
-                        props.OnDragLeave.Invoke();
+                        notice.OnDragLeave.Invoke();
                         break;
                 }
             }
@@ -1212,10 +1217,45 @@ public sealed partial class UiView
         Entered,
     }
 
-    readonly record struct Notice(
-        NoticeKind Kind,
-        Held<Node> Node,
-        Pointer Pointer,
-        Vector2 At = default
-    );
+    // Takes its handler and aim as queued, so a row retired or reused before delivery still tells the item it showed.
+    readonly struct Notice
+    {
+        public readonly NoticeKind Kind;
+        public readonly Held<Node> Node;
+        public readonly Pointer Pointer;
+        public readonly Vector2 At;
+        public readonly Vector2 Position;
+        public readonly Size Size;
+        public readonly Callback<bool> OnHoverChange;
+        public readonly Handler<PointerEvent> OnPointerCancel;
+        public readonly Callback<FocusChange> OnFocusChange;
+        public readonly Callback OnDragLeave;
+
+        public Notice(NoticeKind kind, Held<Node> node, Pointer pointer, Vector2 at = default)
+        {
+            Kind = kind;
+            Node = node;
+            Pointer = pointer;
+            At = at;
+            if (node.Item is not { Interaction: { } interaction } noticed)
+                return;
+            switch (kind)
+            {
+                case NoticeKind.CaptureLost:
+                    OnPointerCancel = interaction.Props.OnPointerCancel;
+                    Position = LocalPosition(noticed, at);
+                    Size = FrameSize(noticed);
+                    break;
+                case NoticeKind.Exited or NoticeKind.Entered:
+                    OnHoverChange = interaction.Props.OnHoverChange;
+                    break;
+                case NoticeKind.FocusLost:
+                    OnFocusChange = interaction.Props.OnFocusChange;
+                    break;
+                case NoticeKind.DragLeft:
+                    OnDragLeave = interaction.Props.OnDragLeave;
+                    break;
+            }
+        }
+    }
 }

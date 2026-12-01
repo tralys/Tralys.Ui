@@ -11,7 +11,7 @@ public sealed partial class UiView
     const float EdgeSpeed = 600f;
 
     ValueList<ScrollCell> _scrollMotions;
-    ValueList<ScrollCell> _scrollNotices;
+    ValueList<Held<ScrollCell>> _scrollNotices;
     ValueList<Reveal> _reveals;
     ValueList<Node> _followers;
 
@@ -42,7 +42,7 @@ public sealed partial class UiView
             cell.Implicit = true;
         }
         else if (cell.Node is { } other && other != node)
-            ReleaseScroller(other);
+            DropScroller(other);
         cell.Node = node;
         node.Scroller = cell;
         InvalidateArrange(node);
@@ -269,14 +269,15 @@ public sealed partial class UiView
         )
             return;
         cell.NoticeQueued = true;
-        _scrollNotices.Add(cell);
+        _scrollNotices.Add(new Held<ScrollCell>(cell));
     }
 
     void DeliverScrollNotices()
     {
         for (var i = 0; i < _scrollNotices.Count; i++)
         {
-            var cell = _scrollNotices[i];
+            if (_scrollNotices[i].Item is not { } cell)
+                continue;
             cell.NoticeQueued = false;
             var change = new ScrollChange(
                 cell.Current,

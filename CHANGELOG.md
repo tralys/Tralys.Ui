@@ -324,6 +324,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   has moved the clock on to a timed post, one still waiting as its frames run out leaves the view busy.
 - `UiDriver.Settle` threw that the view was still busy when a lone timed post came due in its last two frames.
 - A test that `UiDriver.Run` ran and that failed reported the failure of the fault sweep after it in place of its own.
+- A virtual list row put aside or reused for another item while hovered, captured, focused or under a drag told no
+  one, or its new item, that the pointer, focus or drag had left. The item it showed hears `onHoverChange(false)`,
+  `onPointerCancel`, `onFocusChange` and `onDragLeave` again.
+- A `NodeHandle` taken of a node in a row a virtual list kept spare followed the row into the next item it showed.
+- The inspector kept listing a row a virtual list put aside until something else changed the tree, and missed a row
+  it reused for another item, so picking a node in that row revealed nothing.
+- The inspector's Open built a broken link for a source path holding a character past the Basic Multilingual Plane,
+  such as an emoji.
+- `DrawCommandStream.Of` and `UiDriver.Draw` between frames counted what they traced as painted, so the next frame
+  kept the old text or caret of a node that had changed.
+- A rounded scroll box keeping a gutter rounded its clip at the gutter's edge, cutting the corners off the content
+  beside the gutter and keeping presses there from reaching it. Its clip, drawn and hit alike, rounds at the box's
+  own corners and is square at the gutter.
+- A box that let go of its own scroll position while another took one up in the same update could make the other's
+  `onScrollChange` fire twice, the second time with no change.
+- A box that stopped scrolling in the same render as an earlier box took its scroll handle kept its content shifted
+  by the old offset.
 
 ## [0.2.0] - 2026-11-24
 
