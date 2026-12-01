@@ -302,8 +302,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Docking: an `Elements` subscriber that registered or unregistered an element, which the list refuses, left that
   element half registered and the dock's lists out of step.
 - A component that read a context key and provided it again read its own value from its second render on, so a depth
-  it provided one deeper climbed each render, and a change to the value above it never arrived. A component's own
-  reads, and its host handle's, now find the value above it even once it provides one.
+  it provided one deeper climbed each render, and a change to the value above it never arrived. A component's reads
+  before its `ui.Provide` in a render, and its host handle's, now find the value above it; its reads after it find
+  the value it provided.
 - A `ui.Format` in a hole of another, or in a later argument of the call a formatted text went to, such as
   `highlight`, wrote its text into the other's too: `ui.Format($"a{ui.Format($"b")}c")` gave `abbc`.
 - A component placing its caller's children that faulted before `ui.Children()`, then rendered again on its own,

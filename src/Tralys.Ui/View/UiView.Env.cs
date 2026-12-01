@@ -246,11 +246,25 @@ public sealed partial class UiView
         where T : IEquatable<T>?
     {
         ArgumentNullException.ThrowIfNull(key);
+        if (builder.CurrentHost is { } reader && ProvidedSoFar(reader, key) is { } own)
+            return own.Value.Value;
         var value = ContextLookup.Find(builder.OpenNode, builder.CurrentHost, key, out var entry);
         if (builder.CurrentHost is { } host && host.UsedKeys.IndexOf(key) < 0)
             host.UsedKeys.Add(key);
         if (entry is not null)
             Observation.Read(entry, 0);
         return value;
+    }
+
+    static ProvidedEntry<T>? ProvidedSoFar<T>(ComponentHost host, ContextKey<T> key)
+        where T : IEquatable<T>?
+    {
+        var provided = host.Provided.AsSpan();
+        for (var i = 0; i < provided.Length; i++)
+        {
+            if (ReferenceEquals(provided[i].Key, key))
+                return provided[i].Touched ? (ProvidedEntry<T>)provided[i] : null;
+        }
+        return null;
     }
 }

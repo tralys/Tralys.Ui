@@ -166,7 +166,7 @@ public sealed class CompositionTests
     }
 
     [Test]
-    public async Task A_component_reading_the_key_it_provides_reads_the_one_above_it_while_its_callers_children_read_its_own()
+    public async Task A_component_reading_the_key_it_provides_reads_the_one_above_before_providing_and_its_own_after()
     {
         var tag = 0;
         using var driver = UiDriver.Render(ui =>
@@ -179,6 +179,7 @@ public sealed class CompositionTests
         driver.Rerender();
 
         await Assert.That(driver.Get("level").Text.ToString()).IsEqualTo("level 0");
+        await Assert.That(driver.Get("own").Text.ToString()).IsEqualTo("own 1");
         await Assert.That(driver.Get("inner").Text.ToString()).IsEqualTo("inner 1");
     }
 
@@ -331,6 +332,7 @@ public sealed class Nest : Component<NestProps>
         using (ui.Box(direction: Direction.Column))
         {
             ui.Text(ui.Format($"level {depth}"), id: "level");
+            ui.Text(ui.Format($"own {ui.Use(Depth)}"), id: "own");
             using (ui.Box())
                 ui.Children();
         }
