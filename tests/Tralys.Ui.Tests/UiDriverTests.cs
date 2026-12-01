@@ -114,6 +114,30 @@ public sealed class UiDriverTests
     }
 
     [Test]
+    public async Task A_test_failing_inside_a_using_driver_keeps_its_own_failure_beside_the_sweeps()
+    {
+        var renders = new Counter();
+        var failure = new InvalidOperationException("the test's own");
+        Exception? thrown = null;
+        try
+        {
+            using var driver = UiDriver.Render(ui => ui.Text(ui.Format($"{renders.Value++}")));
+            throw failure;
+        }
+        catch (Exception e)
+        {
+            thrown = e;
+        }
+
+        await Assert
+            .That(
+                thrown?.InnerException is AggregateException { InnerExceptions: [_, var own] }
+                    && own == failure
+            )
+            .IsTrue();
+    }
+
+    [Test]
     public async Task A_focus_from_the_driver_hands_a_throwing_focus_handler_to_on_fault()
     {
         var faults = new List<Exception>();

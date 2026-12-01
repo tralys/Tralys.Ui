@@ -345,6 +345,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   has moved the clock on to a timed post, one still waiting as its frames run out leaves the view busy.
 - `UiDriver.Settle` threw that the view was still busy when a lone timed post came due in its last two frames.
 - A test that `UiDriver.Run` ran and that failed reported the failure of the fault sweep after it in place of its own.
+- A test that failed inside `using var driver = UiDriver.Render(...)` reported only the fault sweep's failure when
+  `Dispose`'s sweep failed too. The sweep's exception now carries the last exception the test's code threw.
 - A virtual list row put aside or reused for another item while hovered, captured, focused or under a drag told no
   one, or its new item, that the pointer, focus or drag had left. The item it showed hears `onHoverChange(false)`,
   `onPointerCancel`, `onFocusChange` and `onDragLeave` again.

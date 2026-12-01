@@ -20,6 +20,8 @@ public sealed partial class UiDriver : IDisposable
     readonly UiContext _context;
     readonly TestHost _host = new();
     readonly HeadlessRecorder _recorder = new();
+    readonly Thrown? _thrown;
+    readonly Exception? _thrownBefore;
     TimeSpan _time;
     int _frame;
     bool _disposed;
@@ -33,6 +35,11 @@ public sealed partial class UiDriver : IDisposable
     {
         _setup = setup;
         _sweeps = frozen is null;
+        if (_sweeps)
+        {
+            _thrown = Thrown.InThisFlow();
+            _thrownBefore = _thrown.Last;
+        }
         _context = new UiContext(
             setup.Text ?? TestFonts.ForThisThread(),
             setup.Textures,
@@ -560,7 +567,9 @@ public sealed partial class UiDriver : IDisposable
     /// <summary>Unmounts the root, then mounts it afresh on views of its own, once as it is and then with faults
     /// injected in place of calls of user code, and throws if the framework broke under them, or if once the faults
     /// stop and everything renders again, the view differs from the one mounted without them. A root whose own code
-    /// faults or throws mounted afresh is left unswept.</summary>
+    /// faults or throws mounted afresh is left unswept. A sweep that fails once the test's code has thrown since the
+    /// driver was made carries the last such exception beside its own, so a test failing inside a <c>using</c> keeps
+    /// its failure.</summary>
     /// <exception cref="InvalidOperationException">Under an injected fault, a check failed or the framework threw, or
     /// the view didn't come back.</exception>
     public void Dispose() => Close(_sweeps);
@@ -570,10 +579,38 @@ public sealed partial class UiDriver : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        var thrown = _thrown?.Last is { } last && last != _thrownBefore ? last : null;
         View.Dispose();
         _context.Dispose();
-        if (sweep)
+        if (!sweep)
+            return;
+        try
+        {
             FaultSweep.Run(_setup, _context.Time);
+        }
+        catch (Exception failure) when (thrown is not null)
+        {
+            throw new InvalidOperationException(
+                $"Before the fault sweep, the test's code last threw {thrown.GetType().Name}: {thrown.Message} (the test's own failure, if it failed). The sweep then failed: {failure.Message}",
+                new AggregateException(failure, thrown)
+            );
+        }
+    }
+
+    sealed class Thrown
+    {
+        static readonly AsyncLocal<Thrown> Flow = new();
+
+        static Thrown() =>
+            AppDomain.CurrentDomain.FirstChanceException += static (_, e) =>
+            {
+                if (Flow.Value is { } flow)
+                    flow.Last = e.Exception;
+            };
+
+        public Exception? Last { get; private set; }
+
+        public static Thrown InThisFlow() => Flow.Value ??= new Thrown();
     }
 
     internal sealed record Setup(
