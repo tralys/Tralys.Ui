@@ -94,6 +94,12 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
         openRow.Value = entry;
     }
 
+    internal void OpenItemsChanged()
+    {
+        var changes = Data.Changes;
+        changes.Value = changes.Peek + 1;
+    }
+
     internal void Open(MenuEntry entry, bool focusFirst)
     {
         if (!entry.HasItems)
@@ -341,6 +347,7 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
         public Callback OnClose;
         public bool IsBar;
         public State<MenuEntry?> OpenRow;
+        public State<int> Changes;
         public State<bool> Reserve;
         public NodeRef Panel;
         public bool FocusFirst;
@@ -423,12 +430,20 @@ internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving
         level.Register(this);
     }
 
-    internal void Update(bool hasItems, bool wantsIcon)
+    internal void Update(Slot items, bool wantsIcon)
     {
         ref var d = ref Data;
+        var hasItems = !items.IsEmpty;
+        var changed = items != d.Items;
+        d.Items = items;
         d.HasItems = hasItems;
-        if (!hasItems && Level is { } level && level.IsOpenNow(this))
-            level.SetOpen(null);
+        if (Level is { } level && level.IsOpenNow(this))
+        {
+            if (!hasItems)
+                level.SetOpen(null);
+            else if (changed)
+                level.OpenItemsChanged();
+        }
         if (wantsIcon == d.WantsIcon)
             return;
         d.WantsIcon = wantsIcon;
@@ -481,6 +496,7 @@ internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving
         public Held<MenuLevel> Level;
         public Host<MenuItemProps> Host;
         public NodeRef Ref;
+        public Slot Items;
         public MenuLevel? Child;
         public bool FocusFirstOnOpen;
         public bool HasItems;

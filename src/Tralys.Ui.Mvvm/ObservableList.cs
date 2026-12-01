@@ -75,7 +75,11 @@ public interface IReadOnlyObservableList<T> : IReadOnlyList<T>
 /// change raises one <see cref="ListChange{T}"/>, carrying the items it added or removed, and re-runs what read the
 /// shape. It is changed only on the thread of the contexts observing it, and never by a handler hearing a
 /// change.</summary>
-public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IObservable
+public sealed class ObservableList<T>
+    : IList<T>,
+        IReadOnlyObservableList<T>,
+        IObservable,
+        IMirroredList
 {
     const int Shape = 0;
 
@@ -159,6 +163,11 @@ public sealed class ObservableList<T> : IList<T>, IReadOnlyObservableList<T>, IO
         _mirrors += handler;
         return new Subscription(this, handler, mirror: true);
     }
+
+    IDisposable IMirroredList.Mirror(ListShapeChanged handler) =>
+        Mirror(
+            (_, in change) => handler(change.Kind, change.OldIndex, change.NewIndex, change.Count)
+        );
 
     public void Add(T item) => Insert(_count, item);
 

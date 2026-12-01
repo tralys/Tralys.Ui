@@ -198,36 +198,48 @@ public sealed class TreeRows<T>
     bool Lay()
     {
         _stepCount = 0;
-        WalkChildren(null, -1, 0);
-
-        for (var i = _stepCount - 1; i >= 0; i--)
+        try
         {
-            ref var step = ref _steps[i];
-            if (step.ChildrenWalked)
-                step.HasChildren = step.ShownChild;
-            step.Shown = step.Matched || step.ShownChild;
-            if (step.Shown && step.Parent >= 0)
-                _steps[step.Parent].ShownChild = true;
-        }
+            WalkChildren(null, -1, 0);
 
-        for (var i = 0; i < _stepCount; )
-        {
-            ref var step = ref _steps[i];
-            if (!step.Shown)
+            for (var i = _stepCount - 1; i >= 0; i--)
             {
-                i = step.End;
-                continue;
+                ref var step = ref _steps[i];
+                if (step.ChildrenWalked)
+                    step.HasChildren = step.ShownChild;
+                step.Shown = step.Matched || step.ShownChild;
+                if (step.Shown && step.Parent >= 0)
+                    _steps[step.Parent].ShownChild = true;
             }
 
-            var row = step.Row;
-            row.Depth = step.Depth;
-            row.HasChildren = step.HasChildren;
-            _rows.Add(row);
-            i = row.PeekExpanded ? i + 1 : step.End;
-        }
+            for (var i = 0; i < _stepCount; )
+            {
+                ref var step = ref _steps[i];
+                if (!step.Shown)
+                {
+                    i = step.End;
+                    continue;
+                }
 
-        Array.Clear(_steps, 0, _stepCount);
-        _reached.Clear();
+                var row = step.Row;
+                row.Depth = step.Depth;
+                row.HasChildren = step.HasChildren;
+                _rows.Add(row);
+                i = row.PeekExpanded ? i + 1 : step.End;
+            }
+        }
+        catch
+        {
+            _rows.DropAdded();
+            throw;
+        }
+        finally
+        {
+            Array.Clear(_steps, 0, _stepCount);
+            _stepCount = 0;
+            _reached.Clear();
+            _siblings.Clear();
+        }
         return _rows.Apply();
     }
 

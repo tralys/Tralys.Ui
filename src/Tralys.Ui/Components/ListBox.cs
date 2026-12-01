@@ -335,6 +335,8 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                 p.FillsSelection ?? true
             )
         );
+        ui.Provide(ListBoxModel<TItem>.EmptyText, p.EmptyText);
+        ui.Provide(ListBoxModel<TItem>.EmptyEmblem, p.EmptyEmblem);
         var fixedHeight =
             grid ? fit.SlotHeight
             : sideways ? 0f
@@ -345,7 +347,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                 model,
                 fixedHeight > 0f
                     ? ShownRange(scroll, fixedHeight, grid ? fit.Columns : 1, items.Count)
-                    : default,
+                    : new ItemRange(0, -1),
                 static (m, range, _) => m.Report(range)
             );
         using (
@@ -446,6 +448,13 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
 {
     internal static readonly ContextKey<ListBoxRows<TItem>> Rows = new("ListBox", default);
 
+    internal static readonly ContextKey<TextValue> EmptyText = new("ListBox.EmptyText", default);
+
+    internal static readonly ContextKey<ImageSource> EmptyEmblem = new(
+        "ListBox.EmptyEmblem",
+        default
+    );
+
     static readonly Thickness CardInset = new(ListBox.CardGap / 2f);
 
     internal readonly ShownKey Shown = new();
@@ -501,9 +510,8 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
     internal Slot Empty =>
         Slot.Of(
             this,
-            static (ui, m) =>
+            static (ui, _) =>
             {
-                ref readonly var p = ref m.Data.Host.Props;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -511,7 +519,7 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
                         justify: Justify.Center
                     )
                 )
-                    ui.EmptyState(text: p.EmptyText, emblem: p.EmptyEmblem);
+                    ui.EmptyState(text: ui.Use(EmptyText), emblem: ui.Use(EmptyEmblem));
             }
         );
 

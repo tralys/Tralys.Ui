@@ -439,6 +439,49 @@ public sealed class ListBoxTests
     }
 
     [Test]
+    public async Task An_empty_lists_text_follows_its_prop_as_it_changes()
+    {
+        var query = "a";
+        using var driver = UiDriver.Render(ui =>
+            ui.ListBox(
+                items: Words.Of(),
+                itemKey: Words.ByText,
+                itemText: Words.Text,
+                emptyText: ui.Format($"No results for {query}"),
+                width: 200,
+                height: 120
+            )
+        );
+
+        query = "ab";
+        driver.Rerender();
+
+        await Assert.That(driver.Shows("No results for a")).IsFalse();
+        await Assert.That(driver.Shows("No results for ab")).IsTrue();
+    }
+
+    [Test]
+    public async Task A_list_of_rows_with_no_row_height_reports_no_shown_range()
+    {
+        var ranges = new List<ItemRange>();
+        using var driver = UiDriver.Render(ui =>
+            ui.ListBox(
+                items: Words.Of(),
+                itemKey: Words.ByText,
+                itemText: Words.Text,
+                onVisibleRangeChange: Callback<ItemRange>.Of(
+                    ranges,
+                    static (r, range) => r.Add(range)
+                ),
+                width: 200,
+                height: 120
+            )
+        );
+
+        await Assert.That(ranges).IsEmpty();
+    }
+
+    [Test]
     public async Task Rows_stand_the_themes_height_for_their_size_in_every_theme_and_density()
     {
         var heights = new List<string>();

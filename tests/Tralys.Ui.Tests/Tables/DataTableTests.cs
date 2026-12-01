@@ -78,6 +78,16 @@ public sealed partial class DataTableTests
     }
 
     [Test]
+    public async Task Mounted_past_its_last_page_it_shows_the_last_and_reports_it()
+    {
+        var state = new DataTableState { Page = 5, PageSize = 10 };
+        using var driver = Render(state, ItemsSource.From(Team.Many(30)));
+
+        await Assert.That(state.Pages).IsEquivalentTo([3]);
+        await Assert.That(driver.Shows("Page 3 of 3")).IsTrue();
+    }
+
+    [Test]
     public async Task Header_clicks_order_held_rows_by_value_down_then_up_then_as_given_and_tied_rows_keep_their_order()
     {
         var members = new[]

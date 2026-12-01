@@ -164,6 +164,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Tralys.Ui.Mvvm, since each calls into the internals of the one it depends on.
 - `DockManager.Activate`, and an operation that changes only which tab a group shows or which element is active,
   raise `LayoutChanged`, since a saved layout records both.
+- TRL2102 is gone: `ItemsSource.From` follows an `ObservableList` handed to it through a wider element type, such as
+  an `ObservableList<Dog>` as an `IReadOnlyList<IAnimal>`, as it follows any other.
 
 ### Fixed
 
@@ -239,6 +241,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   compile instead of reporting an error; it is TRL3106.
 - A generic component beside another of its name in one namespace, such as `Chip<T>` beside `Chip`, generated a call
   class of the same name, which didn't compile. The generic one's class carries its arity: `Chip_1Calls`.
+- A list asked to scroll to an item that was then replaced before it laid out never scrolled.
+- A render that walked a `RowList` or `TreeRows` with `foreach` didn't render again as its rows changed.
+- A `TreeRows` whose children, filter or a row's handler threw while it laid them out dropped or doubled rows on every
+  later `Refresh`.
+- `ItemsSource.From` read an `ObservableList` handed to it through a wider element type but never heard it change.
+- An empty `ListBox` kept showing its first `emptyText` and `emptyEmblem` as they changed.
+- A `ListBox` of rows with no `rowHeight` reported a shown range of `(0, 0)` as it mounted.
+- An open `MultiSelect` kept its rows, its typing and its first focused row as they were when `item`, `itemText` or
+  `itemDisabled` changed.
+- An open `Menubar` dropdown kept its rows when its header's `items` changed.
+- A `DataTable` mounted past its last page showed the last page without reporting it.
+- After a `Table`'s column count changed, a header the change left as it was could no longer be resized by its
+  gripper or dragged to a new place.
 
 ## [0.2.0] - 2026-11-24
 

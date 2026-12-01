@@ -225,10 +225,8 @@ internal sealed class DataTableModel<TItem>
         var first = !d.HasSettled;
         d.Settled = now;
         d.HasSettled = true;
-        if (first)
-            return;
-        var requeried = now.Query != before.Query;
-        if (requeried || now.Page != before.Page || now.PageSize != before.PageSize)
+        var requeried = !first && now.Query != before.Query;
+        if (!first && (requeried || now.Page != before.Page || now.PageSize != before.PageSize))
             d.Scroll.ScrollTo(null, 0f);
         var want = requeried && now.Holds ? 1 : now.Page;
         ref readonly var p = ref d.Host.Props;

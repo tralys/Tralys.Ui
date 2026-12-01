@@ -269,36 +269,4 @@ public sealed partial class AnalyzerTests
                 ("TRL2101", Harness.LineOf(source, "Names { get; } = []")),
             ]);
     }
-
-    [Test]
-    public async Task AnObservableListSeenThroughAWiderElementType_IsFlagged()
-    {
-        const string source = """
-            using System.Collections.Generic;
-            using Tralys.Ui.Mvvm;
-
-            namespace Sample;
-
-            interface IAnimal;
-
-            sealed class Dog : IAnimal;
-
-            class Shelter
-            {
-                readonly ObservableList<Dog> _pups = new();
-
-                public IReadOnlyList<IAnimal> Young => _pups;
-
-                public IReadOnlyList<Dog> Pups => _pups;
-
-                public IEnumerable<IAnimal> Walked => _pups;
-            }
-            """;
-
-        var lines = await Harness.Analyze(new ObservableCovarianceAnalyzer(), source);
-
-        await Assert
-            .That(lines)
-            .IsEquivalentTo([("TRL2102", Harness.LineOf(source, "Young => _pups"))]);
-    }
 }

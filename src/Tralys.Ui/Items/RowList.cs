@@ -77,11 +77,16 @@ public sealed class RowList<T> : IItemsSource<T>, IReadOnlyList<T>, IObservable
 
     public void RemoveListener(IItemsSourceListener listener) => _listeners.Remove(listener);
 
-    public List<T>.Enumerator GetEnumerator() => _rows.GetEnumerator();
+    [FramePath]
+    public List<T>.Enumerator GetEnumerator()
+    {
+        Observation.Read(this, 0);
+        return _rows.GetEnumerator();
+    }
 
-    IEnumerator<T> IEnumerable<T>.GetEnumerator() => _rows.GetEnumerator();
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
 
-    IEnumerator IEnumerable.GetEnumerator() => _rows.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     /// <summary>Lays out <paramref name="row"/> after the rows added since the last <see cref="Apply"/>, to show once
     /// it runs.</summary>
@@ -91,6 +96,9 @@ public sealed class RowList<T> : IItemsSource<T>, IReadOnlyList<T>, IObservable
         ThrowIfApplying();
         _next.Add(row);
     }
+
+    [FramePath]
+    internal void DropAdded() => _next.Clear();
 
     /// <summary>Shows the rows added since the last apply in place of those shown, none if none were added, and tells
     /// the listeners what changed.</summary>

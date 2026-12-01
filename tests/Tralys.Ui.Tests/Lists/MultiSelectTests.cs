@@ -438,6 +438,37 @@ public sealed class MultiSelectTests
     }
 
     [Test]
+    public async Task An_open_dropdowns_rows_take_a_new_item_text_and_item_disabled()
+    {
+        var pick = new ListPick();
+        var shouted = false;
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.MultiSelect(
+                    items: pick.Items,
+                    itemKey: Words.ByText,
+                    itemText: shouted ? Shouted : Words.Text,
+                    itemDisabled: shouted ? IsB : null,
+                    value: pick.Selection,
+                    onValueChange: pick.OnSelectionChange,
+                    width: 200
+                ),
+            new Size(400, 500)
+        );
+        driver.Click(FieldOf(driver));
+
+        shouted = true;
+        driver.Rerender();
+
+        await Assert.That(InDropdown(driver.View.Layers[0], "c")).IsNull();
+        await Assert.That((Of(driver, "B").States & InputStates.Disabled) != 0).IsTrue();
+    }
+
+    static readonly TextOf<string> Shouted = static text => text.ToUpperInvariant();
+
+    static readonly Func<string, bool> IsB = static text => text == "b";
+
+    [Test]
     public async Task An_item_renderer_shows_the_first_ticked_item_in_the_closed_field()
     {
         var pick = new ListPick();

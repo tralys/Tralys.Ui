@@ -114,6 +114,46 @@ public sealed class TreeRowsTests
     }
 
     [Test]
+    public async Task AWalkThatThrows_LeavesTheNextRefreshLayingOutEveryRow()
+    {
+        var forest = Forest.Fleet();
+        var rows = forest.Rows();
+        var all = Names(rows);
+
+        forest.FailsOnce = forest.Find("Wing");
+        await Assert.That(() => rows.Refresh()).Throws<InvalidOperationException>();
+        rows.Refresh();
+
+        await Assert.That(Names(rows)).IsEquivalentTo(all, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task ARowsHandlerThrowingAsTheTreeLaysItOut_LeavesNoRowLaidOutTwice()
+    {
+        var forest = Forest.Fleet();
+        var rows = forest.Rows();
+        var throws = true;
+        forest.Find("Wing").PropertyChanged += (_, _) =>
+        {
+            if (!throws)
+                return;
+            throws = false;
+            throw new InvalidOperationException("A row's handler failed.");
+        };
+
+        await Assert
+            .That(() =>
+                rows.Filter = new RowFilter<Node>(static node => node.Name is "Wing" or "Tanker")
+            )
+            .Throws<InvalidOperationException>();
+        rows.Refresh();
+
+        await Assert
+            .That(Names(rows))
+            .IsEquivalentTo(["Fleet", "Wing", "Tanker"], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task ATreeNoLongerListenedTo_IsNotKeptAliveByAFilterThatOutlivesIt()
     {
         var filter = new RowFilter<Node>(static _ => true);
@@ -197,10 +237,20 @@ public sealed class TreeRowsTests
             return rows;
         }
 
+        public Node? FailsOnce { get; set; }
+
         public Node Find(string name) =>
             Find(_roots, name) ?? throw new InvalidOperationException($"No node is named {name}.");
 
-        public int ChildCount(Node? parent) => (parent?.Children ?? _roots).Length;
+        public int ChildCount(Node? parent)
+        {
+            if (parent is not null && ReferenceEquals(parent, FailsOnce))
+            {
+                FailsOnce = null;
+                throw new InvalidOperationException("The children failed to load.");
+            }
+            return (parent?.Children ?? _roots).Length;
+        }
 
         public Node ChildAt(Node? parent, int index) => (parent?.Children ?? _roots)[index];
 

@@ -135,10 +135,7 @@ public sealed class Menu : Component<MenuProps>
             var entry = ui.Model<MenuLevel?, MenuEntry>(c.Level);
             var node = ui.Ref();
             entry.Bind(c.Level, ui.Self(p), node);
-            entry.Update(
-                hasItems: !p.Items.IsEmpty,
-                wantsIcon: !p.Icon.IsEmpty || p.Checkable || p.Checked
-            );
+            entry.Update(items: p.Items, wantsIcon: !p.Icon.IsEmpty || p.Checkable || p.Checked);
             ui.CanRun(p.OnClick);
             var disabled = ui.IsDisabled;
             var open = entry.IsOpen;
@@ -320,6 +317,7 @@ public sealed class Menubar : Component<MenubarProps>
         ref var d = ref bar.Data;
         var openRow = ui.RefState<MenuEntry>();
         d.OpenRow = openRow;
+        d.Changes = ui.State(0);
         var closed = ui.State(0);
         d.Closed = closed;
         var panel = ui.Ref();

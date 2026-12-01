@@ -24,6 +24,7 @@ public sealed class ListTests
             {
                 ui.SourceCount(source: rows, id: "rows");
                 ui.SourceCount(source: adapted, id: "adapted");
+                ui.RowWalk(rows: rows, id: "walked");
             }
         });
 
@@ -34,8 +35,14 @@ public sealed class ListTests
         driver.Settle();
 
         await Assert
-            .That((driver.Get("rows").Text.ToString(), driver.Get("adapted").Text.ToString()))
-            .IsEqualTo(("2", "2"));
+            .That(
+                (
+                    driver.Get("rows").Text.ToString(),
+                    driver.Get("adapted").Text.ToString(),
+                    driver.Get("walked").Text.ToString()
+                )
+            )
+            .IsEqualTo(("2", "2", "2"));
     }
 
     [Test]
@@ -317,6 +324,22 @@ public sealed class ListTests
         driver.Settle();
 
         var shown = driver.Get("line 600").ViewBounds;
+        await Assert.That(shown.Y).IsGreaterThanOrEqualTo(0f);
+        await Assert.That(shown.Bottom).IsLessThanOrEqualTo(200f);
+    }
+
+    [Test]
+    public async Task Scrolling_to_an_item_replaced_before_the_list_lays_out_shows_its_replacement()
+    {
+        var lines = Line.Many(1000);
+        var state = new ListState(lines);
+        using var driver = state.Render();
+
+        state.Scroll.ScrollToIndex(500);
+        lines[500] = new Line { Id = 5000, Name = "fresh" };
+        driver.Settle();
+
+        var shown = driver.Get("fresh").ViewBounds;
         await Assert.That(shown.Y).IsGreaterThanOrEqualTo(0f);
         await Assert.That(shown.Bottom).IsLessThanOrEqualTo(200f);
     }
@@ -1620,4 +1643,21 @@ public sealed class SourceCount : Component<SourceCountProps>
 {
     protected override void Render(Ui ui, in SourceCountProps p) =>
         ui.Text(ui.Format($"{p.Source.Count}"));
+}
+
+public readonly record struct RowWalkProps
+{
+    public required RowList<string> Rows { get; init; }
+}
+
+/// <summary>Writes how many rows it walks through as it renders, reading nothing else of them.</summary>
+public sealed class RowWalk : Component<RowWalkProps>
+{
+    protected override void Render(Ui ui, in RowWalkProps p)
+    {
+        var walked = 0;
+        foreach (var _ in p.Rows)
+            walked++;
+        ui.Text(ui.Format($"{walked}"));
+    }
 }

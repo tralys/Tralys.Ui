@@ -100,6 +100,27 @@ public sealed class MenubarTests
     }
 
     [Test]
+    public async Task An_open_dropdown_shows_the_rows_its_header_is_given_next()
+    {
+        var rows = FileRows;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Menubar())
+                    ui.MenuItem(text: "File", items: rows, id: "file");
+            },
+            context: TestIcons.Use
+        );
+        driver.Click(driver.Get("file"));
+
+        rows = ViewRows;
+        driver.Rerender();
+
+        await Assert.That(driver.Has("new")).IsFalse();
+        await Assert.That(driver.Has("grid")).IsTrue();
+    }
+
+    [Test]
     public async Task A_press_on_a_header_dragged_onto_a_row_clicks_it_on_release_and_a_leaf_or_a_submenus_leaf_shuts_the_dropdown()
     {
         var log = new Log();

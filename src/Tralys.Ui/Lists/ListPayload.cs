@@ -1205,7 +1205,10 @@ internal sealed class ListPayload<TItem>
         {
             if (change.Kind == ItemsChangeKind.Reset)
                 cell.ToIndex = -1;
-            else if (cell.ToIndexShown || _props.Items is not IShownIndexes)
+            else if (
+                change.Kind != ItemsChangeKind.Replace
+                && (cell.ToIndexShown || _props.Items is not IShownIndexes)
+            )
                 cell.ToIndex = Math.Max(-1, change.Follow(cell.ToIndex));
         }
     }

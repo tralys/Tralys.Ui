@@ -12,7 +12,8 @@ public static class ItemsSource
 {
     /// <summary>The source showing <paramref name="items"/>, which reads a struct item without boxing through
     /// <see cref="IItemsSource{T}.ItemAt"/>. It follows a <see cref="Tralys.Ui.Mvvm.ObservableList{T}"/>'s changes without
-    /// allocating; any other list is read as it is and never heard from.</summary>
+    /// allocating, one whose items derive from <typeparamref name="T"/> included; any other list is read as it is and
+    /// never heard from.</summary>
     /// <exception cref="ArgumentException"><paramref name="items"/> raises the BCL <c>INotifyCollectionChanged</c>,
     /// which no list here hears: hold the items in an <see cref="Tralys.Ui.Mvvm.ObservableList{T}"/>.</exception>
     public static IItemsSource<T> From<T>(IReadOnlyList<T> items)
@@ -80,7 +81,7 @@ public static class ItemsSource
         >.CreateValueCallback Create = static items =>
             items switch
             {
-                Tralys.Ui.Mvvm.ObservableList<T> tracked => new TrackedItemsSource<T>(tracked),
+                IMirroredList tracked => new TrackedItemsSource<T>(items, tracked),
                 IItemsSource untyped => new TypedItemsSource<T>(items, untyped),
                 INotifyCollectionChanged => throw new ArgumentException(
                     $"{items.GetType()} raises INotifyCollectionChanged, which no list hears; hold the items in an ObservableList.",
@@ -229,28 +230,28 @@ sealed class ListItemsSource<T>(IReadOnlyList<T> items) : ItemsSourceAdapter<T>(
 
 sealed class TrackedItemsSource<T> : ChangingItemsSource<T>
 {
-    public TrackedItemsSource(Tralys.Ui.Mvvm.ObservableList<T> list)
-        : base(list) => list.Mirror(OnChanged);
+    public TrackedItemsSource(IReadOnlyList<T> items, IMirroredList list)
+        : base(items) => list.Mirror(OnChanged);
 
     [FramePath]
     protected override void Track() { }
 
     [FramePath]
-    void OnChanged(Tralys.Ui.Mvvm.ObservableList<T> _, in ListChange<T> change)
+    void OnChanged(ListChangeKind kind, int oldIndex, int newIndex, int count)
     {
-        switch (change.Kind)
+        switch (kind)
         {
             case ListChangeKind.Add:
-                Raise(ItemsChange.Added(change.NewIndex, change.Count));
+                Raise(ItemsChange.Added(newIndex, count));
                 break;
             case ListChangeKind.Remove:
-                Raise(ItemsChange.Removed(change.OldIndex, change.Count));
+                Raise(ItemsChange.Removed(oldIndex, count));
                 break;
             case ListChangeKind.Replace:
-                Raise(ItemsChange.Replaced(change.NewIndex, change.Count));
+                Raise(ItemsChange.Replaced(newIndex, count));
                 break;
             case ListChangeKind.Move:
-                Raise(ItemsChange.Moved(change.OldIndex, change.NewIndex, change.Count));
+                Raise(ItemsChange.Moved(oldIndex, newIndex, count));
                 break;
             default:
                 Raise(ItemsChange.Reset);

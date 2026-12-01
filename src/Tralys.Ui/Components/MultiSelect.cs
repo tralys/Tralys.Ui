@@ -77,6 +77,10 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         d.Open = disclosure;
         d.Changes = ui.State(0);
         d.Items.Switch(items, model);
+        ui.Provide(
+            MultiSelectModel<TItem>.Rows,
+            new MultiSelectRows<TItem>(p.Item, p.ItemText, p.ItemDisabled)
+        );
         if (open != d.WasOpen)
         {
             d.WasOpen = open;
@@ -128,6 +132,12 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
     }
 }
 
+internal readonly record struct MultiSelectRows<TItem>(
+    Slot<TItem> Item,
+    TextOf<TItem>? Text,
+    Func<TItem, bool>? Disabled
+);
+
 internal readonly record struct MultiSelectPopupProps<TItem>
 {
     public required MultiSelectModel<TItem> Model { get; init; }
@@ -150,11 +160,11 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
         var t = ui.Theme;
         var scroll = ui.ScrollHandle();
         ref var d = ref model.Data;
-        var props = d.Host.Props;
+        var rows = ui.Use(MultiSelectModel<TItem>.Rows);
         d.FirstEnabled = -1;
         for (var i = 0; i < items.Count && d.FirstEnabled < 0; i++)
         {
-            if (props.ItemDisabled is not { } off || !off(items.ItemAt(i)))
+            if (rows.Disabled is not { } off || !off(items.ItemAt(i)))
                 d.FirstEnabled = i;
         }
         if (ui.IsFocusWithin)
@@ -183,7 +193,7 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
                 selection: model.Ticks.Of(p.Value),
                 onSelectionChange: model.Picked,
                 onAction: model.Activate,
-                typeahead: props.ItemText,
+                typeahead: rows.Text,
                 grow: 1f
             );
             ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
@@ -213,6 +223,11 @@ internal sealed class MultiSelectModel<TItem>
         }
     );
 
+    internal static readonly ContextKey<MultiSelectRows<TItem>> Rows = new(
+        "MultiSelect.Rows",
+        default
+    );
+
     internal readonly ShownSelection Ticks = new();
 
     internal Slot<TItem> Row =>
@@ -221,14 +236,14 @@ internal sealed class MultiSelectModel<TItem>
             static (ui, m, item, index) =>
             {
                 ref readonly var d = ref m.Data;
-                ref readonly var p = ref d.Host.Props;
+                var c = ui.Use(Rows);
                 using (
                     ui.ListBoxRow(
                         size: ui.Use(Overlay.Frame.Context).Size,
                         light: RowLight.Focus,
                         minHeight: 0f,
                         autoFocus: d.Opening && index == d.FirstEnabled,
-                        disabled: p.ItemDisabled is { } off && off(item)
+                        disabled: c.Disabled is { } off && off(item)
                     )
                 )
                 {
@@ -242,10 +257,10 @@ internal sealed class MultiSelectModel<TItem>
                         )
                     )
                         ui.Icon(glyph: IconGlyph.Of(IconRole.Check), size: 14f);
-                    if (!p.Item.IsEmpty)
+                    if (!c.Item.IsEmpty)
                         using (ui.Box(align: Align.Center, grow: 1f))
-                            p.Item.Render(ui, item, index);
-                    else if (p.ItemText is { } text)
+                            c.Item.Render(ui, item, index);
+                    else if (c.Text is { } text)
                         ui.Text(text(item), grow: 1f, trimming: TextTrimming.CharacterEllipsis);
                 }
             }

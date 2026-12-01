@@ -84,7 +84,7 @@ public sealed class SuppressionGuardTests
             compilation
                 .Options.WithSpecificDiagnosticOptions([
                     new("TRL3005", ReportDiagnostic.Suppress),
-                    new("TRL2102", ReportDiagnostic.Suppress),
+                    new("TRL2101", ReportDiagnostic.Suppress),
                 ])
                 .WithSyntaxTreeOptionsProvider(
                     new Severities(

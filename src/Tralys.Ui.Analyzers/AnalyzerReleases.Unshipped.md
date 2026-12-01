@@ -24,4 +24,5 @@ TRL3026 | Tralys.Ui | Error | A hook keeps text it can't copy
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------
+TRL2102 | Tralys.Ui | Warning | Observable collection seen through a wider element type
 TRL3011 | Tralys.Ui | Warning | A row slot remembers what it can't reset

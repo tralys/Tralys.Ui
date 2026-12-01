@@ -246,13 +246,14 @@ internal sealed class TableLayout : UiModel<TableLayout.Values>
         {
             EndHeaderDrag();
             _resizing = -1;
+            var kept = Math.Min(count, d.Count);
             d.Count = count;
             Renew(ref _order, count);
             Renew(ref _widths, count);
             Renew(ref _fills, count);
             Renew(ref _measured, count);
             Renew(ref _dragged, count);
-            Renew(ref _headers, count);
+            Resize(ref _headers, kept, count);
             for (var i = 0; i < count; i++)
             {
                 _order[i] = i;
@@ -279,6 +280,15 @@ internal sealed class TableLayout : UiModel<TableLayout.Values>
     {
         SharedArrays<T>.Return(array);
         array = count == 0 ? [] : SharedArrays<T>.Rent(count);
+    }
+
+    // A header registers only as it renders, which a change in column count alone doesn't make it do.
+    static void Resize<T>(ref T[] array, int kept, int count)
+    {
+        var resized = count == 0 ? [] : SharedArrays<T>.Rent(count);
+        Array.Copy(array, resized, kept);
+        SharedArrays<T>.Return(array);
+        array = resized;
     }
 
     internal void Register(int column, NodeRef header)

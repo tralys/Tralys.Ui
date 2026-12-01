@@ -72,6 +72,25 @@ public sealed class ItemsTests
     }
 
     [Test]
+    public async Task An_observable_list_seen_through_a_wider_element_type_is_heard_changing()
+    {
+        var dogs = new ObservableList<Dog>();
+        var animals = ItemsSource.From<IAnimal>(dogs);
+        var heard = new Recorder();
+        animals.AddListener(heard);
+
+        dogs.Add(new Dog());
+
+        await Assert
+            .That(heard.Changes)
+            .IsEquivalentTo([(ItemsChangeKind.Add, 0)], CollectionOrdering.Matching);
+    }
+
+    interface IAnimal;
+
+    sealed class Dog : IAnimal;
+
+    [Test]
     public async Task AListenerChangingItsSourceWhileToldOfAChange_Throws()
     {
         var list = new ObservableList<string>();

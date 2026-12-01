@@ -372,6 +372,33 @@ public sealed class TableTests
     }
 
     [Test]
+    public async Task A_gripper_still_drags_once_the_columns_change_in_number()
+    {
+        var all = Team.Columns();
+        var columns = all;
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+                ui.Table(
+                    items: Five,
+                    itemKey: Team.ByName,
+                    columns: columns,
+                    resizable: true,
+                    realizeAll: true,
+                    width: 380
+                );
+        });
+
+        columns = all[..2];
+        driver.Rerender();
+        var held = driver.Hold(Gripper(driver, "Name"));
+        held.MoveBy(new Vector2(40f, 0f));
+        held.Release();
+
+        await Assert.That(UiDriver.RootOf(Header(driver, "Name")).ViewBounds.Width).IsEqualTo(200f);
+    }
+
+    [Test]
     public async Task A_header_drag_cut_short_by_the_window_hides_its_line_and_leaves_the_next_click_to_sort()
     {
         var state = new TableState();
