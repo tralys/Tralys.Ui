@@ -260,8 +260,9 @@ public readonly ref partial struct Ui
     public DateTimeOffset Now(TimeSpan granularity) =>
         Builder.View.Context.ReadClock(Builder.CurrentHost, granularity);
 
-    /// <summary>Provides <paramref name="value"/> under <paramref name="key"/> to what this component renders; a change
-    /// re-renders only its readers.</summary>
+    /// <summary>Provides <paramref name="value"/> under <paramref name="key"/> to the components this one renders and
+    /// the children it places, while its own reads find the value above it; a change re-renders only its
+    /// readers.</summary>
     public void Provide<[Held(Holding.Kept)] T>(ContextKey<T> key, T value)
         where T : IEquatable<T>? => Builder.View.Provide(Builder, key, value);
 

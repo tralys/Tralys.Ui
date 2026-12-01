@@ -37,6 +37,28 @@ public sealed class OverlaysAllocationTests
     }
 
     [Test]
+    public async Task Two_layers_whose_owners_swap_places_every_frame_stack_in_their_new_order_and_allocate_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var name = (i + model.Count) % 2 == 0 ? "a" : "b";
+                using (ui.Box(key: name))
+                using (ui.Layer(align: Align.Start, justify: Justify.Start))
+                    ui.Text(name);
+            }
+        });
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+        var first = model.Count % 2 == 0 ? "a" : "b";
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(Nodes.Texts(driver.View.Layers[0])).IsEquivalentTo([first]);
+    }
+
+    [Test]
     public async Task A_dialog_opened_by_enter_and_closed_by_escape_every_10_frames_tabbed_through_meanwhile_allocates_nothing()
     {
         var open = new Switches();

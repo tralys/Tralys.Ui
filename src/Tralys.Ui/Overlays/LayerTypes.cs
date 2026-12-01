@@ -2,7 +2,8 @@ using System.Numerics;
 
 namespace Tralys.Ui;
 
-/// <summary>A layer's band above the root: tiers draw in this order, then by opening order within a tier.</summary>
+/// <summary>A layer's band above the root: tiers draw in this order, then in tree order within a tier, so a layer
+/// written later, or inside another, draws above it.</summary>
 public enum LayerTier : byte
 {
     Default,

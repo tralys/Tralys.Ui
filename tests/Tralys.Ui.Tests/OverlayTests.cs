@@ -1,6 +1,7 @@
 using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
+using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Tests;
 
@@ -177,7 +178,7 @@ public sealed class OverlayTests
     }
 
     [Test]
-    public async Task Escape_closes_the_newest_dismissable_layer_one_per_press_passing_one_that_stays()
+    public async Task Escape_closes_the_topmost_dismissable_layer_one_per_press_passing_one_that_stays()
     {
         var open = new Switches
         {
@@ -310,7 +311,7 @@ public sealed class OverlayTests
     }
 
     [Test]
-    public async Task Layers_hit_by_tier_then_newest_first_and_a_pass_through_layer_takes_nothing()
+    public async Task Layers_hit_by_tier_then_topmost_first_and_a_pass_through_layer_takes_nothing()
     {
         var shown = new Switches { A = true };
         var hits = new List<string>();
@@ -861,5 +862,75 @@ public sealed class OverlayTests
         driver.Press(Key.A);
 
         await Assert.That(heard).IsEquivalentTo(["modal", "page"]);
+    }
+
+    [Test]
+    public async Task A_modal_layer_opened_beneath_another_leaves_the_focus_in_the_one_above_and_takes_it_once_that_one_closes()
+    {
+        var open = new Switches();
+        using var driver = UiDriver.Render(ui =>
+        {
+            if (open.B)
+                using (ui.Layer(modal: true))
+                using (ui.Box(focusable: true, width: 20, height: 20, id: "lower")) { }
+            if (open.A)
+                using (ui.Layer(modal: true))
+                using (ui.Box(focusable: true, width: 20, height: 20, id: "upper")) { }
+        });
+
+        open.A = true;
+        driver.Settle();
+        var upper = driver.Get("upper");
+        open.B = true;
+        driver.Settle();
+        var kept = driver.Focused;
+        var lower = driver.Get("lower");
+        open.A = false;
+        driver.Settle();
+
+        await Assert.That(kept).IsSameReferenceAs(upper);
+        await Assert.That(driver.Focused).IsSameReferenceAs(lower);
+    }
+
+    [Test]
+    public async Task Layers_that_rows_of_a_list_write_stack_in_row_order_and_come_back_so_once_a_faulted_row_renders()
+    {
+        var lines = Line.Many(3);
+        using var driver = UiDriver.Render(ui =>
+            ui.VirtualList(
+                items: ItemsSource.From(lines),
+                itemKey: Line.ById,
+                item: Slot<Line>.Of(static (ui, line, _) => ui.LayerRow(item: line)),
+                height: 200
+            )
+        );
+
+        await Assert
+            .That(LayerTexts(driver))
+            .IsEquivalentTo(["line 0", "line 1", "line 2"], CollectionOrdering.Matching);
+    }
+
+    static List<string> LayerTexts(UiDriver driver)
+    {
+        var texts = new List<string>();
+        foreach (var layer in driver.View.Layers)
+            texts.AddRange(Nodes.Texts(layer));
+        return texts;
+    }
+}
+
+public readonly record struct LayerRowProps
+{
+    public required Line Item { get; init; }
+}
+
+/// <summary>A row that writes its line's name in a layer of its own.</summary>
+public sealed class LayerRow : Component<LayerRowProps>
+{
+    protected override void Render(Ui ui, in LayerRowProps p)
+    {
+        using (ui.Box(height: 20)) { }
+        using (ui.Layer(align: Align.Start, justify: Justify.Start))
+            ui.Text(p.Item.Name);
     }
 }

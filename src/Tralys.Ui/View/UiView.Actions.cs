@@ -23,7 +23,7 @@ public sealed partial class UiView
     bool RunShortcuts(Chord chord, bool repeat)
     {
         var target = KeyReceiver();
-        var modal = NewestModal();
+        var modal = TopmostModal();
         ShortcutHook? best = null;
         var bestDistance = int.MaxValue;
         for (var i = 0; i < _shortcuts.Count; i++)
@@ -131,7 +131,7 @@ public sealed partial class UiView
     bool RunActions(Chord chord, UiAction only = default)
     {
         var scope = NewestScope();
-        var modal = NewestModal();
+        var modal = TopmostModal();
         var bindings = Context.Actions;
         for (var i = 0; i < scope.Actions.Count && Reached(modal, scope.Node); i++)
         {
@@ -184,7 +184,7 @@ public sealed partial class UiView
         Observation.Read(bindings, 0);
         _actionInfos.Clear();
         var scope = NewestScope();
-        if (!Reached(NewestModal(), scope.Node))
+        if (!Reached(TopmostModal(), scope.Node))
             return default;
         for (var i = 0; i < scope.Actions.Count; i++)
         {

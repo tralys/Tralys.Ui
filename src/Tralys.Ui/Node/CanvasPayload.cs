@@ -92,9 +92,10 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
             throw Unwritten();
         paths.Reset();
         var tracking = Mvvm.Observation.Track(this);
+        var drawn = false;
         try
         {
-            return UserCode.RunRetried(
+            drawn = UserCode.RunRetried(
                 (Draw: _draw, State: _state.Value, Size: size, Scale: scale, Paths: paths),
                 dc,
                 static (canvas, dc) =>
@@ -104,10 +105,11 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
                         new CanvasInfo(canvas.Size, canvas.Scale, canvas.Paths)
                     )
             );
+            return drawn;
         }
         finally
         {
-            tracking.Dispose();
+            tracking.Complete(keepDropped: !drawn);
         }
     }
 

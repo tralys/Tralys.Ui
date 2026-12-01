@@ -42,6 +42,23 @@ public sealed class ComponentAllocationTests
     }
 
     [Test]
+    public async Task A_depth_provided_anew_every_frame_through_nested_readers_that_provide_it_again_allocates_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            ui.Provide(Nest.Depth, model.Count % 4);
+            using (ui.Nest())
+            using (ui.Nest())
+                ui.Text(ui.Format($"{ui.Use(Nest.Depth)}"));
+        });
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task A_filtered_combobox_whose_items_change_every_frame_allocates_nothing()
     {
         var names = new ObservableList<string>();

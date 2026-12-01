@@ -46,7 +46,9 @@ public readonly struct Host<TProps> : IEquatable<Host<TProps>>, IHandle
     /// read is not tracked.</summary>
     public T Use<T>(ContextKey<T> key)
         where T : IEquatable<T>? =>
-        ContextLookup.Find(_host.Item is { IsMounted: true } host ? host.Node : null, key, out _);
+        _host.Item is { IsMounted: true } host
+            ? ContextLookup.Find(host.Node, host, key, out _)
+            : key.Fallback;
 
     public bool Equals(Host<TProps> other) => _host.Equals(other._host);
 

@@ -52,12 +52,17 @@ internal sealed class ProvidedEntry<T> : ProvidedEntry
 [FramePath]
 internal static class ContextLookup
 {
-    public static T Find<T>(Node? from, ContextKey<T> key, out ProvidedEntry<T>? entry)
+    public static T Find<T>(
+        Node? from,
+        ComponentHost? reader,
+        ContextKey<T> key,
+        out ProvidedEntry<T>? entry
+    )
         where T : IEquatable<T>?
     {
         for (var node = from; node is not null; node = node._parent)
         {
-            if (node.Host is not { } host)
+            if (node.Host is not { } host || host == reader)
                 continue;
             var provided = host.Provided.AsSpan();
             for (var i = 0; i < provided.Length; i++)

@@ -82,6 +82,35 @@ public sealed class CanvasTests
         await Assert.That(faults.Select(static f => f.Message).Distinct()).IsEquivalentTo(["hit"]);
     }
 
+    [Test]
+    public async Task A_canvas_whose_draw_threw_before_a_read_draws_again_when_that_read_changes()
+    {
+        var first = new Model();
+        var second = new Model();
+        var draws = new Counter();
+        var tripwire = new Tripwire();
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Canvas(
+                    state: new TwoReads(first, second, tripwire, draws),
+                    draw: TwoReads.Draw,
+                    width: 20,
+                    height: 20
+                ),
+            onFault: static _ => { }
+        );
+
+        tripwire.Fails = true;
+        first.Count = 1;
+        driver.Frame();
+        tripwire.Fails = false;
+        var before = draws.Value;
+        second.Count = 1;
+        driver.Frame();
+
+        await Assert.That(draws.Value).IsEqualTo(before + 1);
+    }
+
     static readonly CanvasDraw<int> RingAndDisc = static (dc, _, _) =>
     {
         var ink = Color.FromRgb(9, 9, 9);
@@ -122,6 +151,28 @@ public sealed class CanvasTests
 internal sealed class Counter
 {
     public int Value;
+}
+
+/// <summary>Reads its first model's count, throws while its tripwire is set, then draws a bar as long as its second
+/// model's count.</summary>
+internal readonly record struct TwoReads(
+    Model First,
+    Model Second,
+    Tripwire Tripwire,
+    Counter Draws
+)
+{
+    public static readonly CanvasDraw<TwoReads> Draw = static (dc, reads, info) =>
+    {
+        _ = reads.First.Count;
+        if (reads.Tripwire.Fails)
+            throw new InvalidOperationException("The draw failed.");
+        reads.Draws.Value++;
+        dc.DrawRectangle(
+            Color.FromRgb(1, 1, 1),
+            new Rect(0, 0, reads.Second.Count + 1, info.Size.Height)
+        );
+    };
 }
 
 /// <summary>Draws a bar as long as its model's count, which it reads while drawing.</summary>

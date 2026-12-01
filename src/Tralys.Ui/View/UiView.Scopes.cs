@@ -29,7 +29,7 @@ public sealed partial class UiView
             if (HoldingScope(n) is not null)
                 return n;
         }
-        return NewestModal() ?? _root;
+        return TopmostModal() ?? _root;
     }
 
     internal Node? CommandTarget()
@@ -54,20 +54,66 @@ public sealed partial class UiView
             CheckFocusOutside();
     }
 
-    Node? NewestModal()
+    Node? TopmostModal()
     {
-        for (var i = _activeModals.Count - 1; i >= 0; i--)
+        Node? top = null;
+        for (var i = 0; i < _activeModals.Count; i++)
         {
             var scope = _activeModals[i];
-            if (scope.IsLive && Reaches(scope.Node))
-                return scope.Node;
+            if (
+                scope.IsLive
+                && Reaches(scope.Node)
+                && (top is null || StacksAbove(scope.Node, top))
+            )
+                top = scope.Node;
+        }
+        return top;
+    }
+
+    bool Covered(FocusScope scope)
+    {
+        if (!scope.IsLive)
+            return false;
+        for (var i = 0; i < _activeModals.Count; i++)
+        {
+            var other = _activeModals[i];
+            if (
+                other != scope
+                && other.IsLive
+                && Reaches(other.Node)
+                && StacksAbove(other.Node, scope.Node)
+            )
+                return true;
+        }
+        return false;
+    }
+
+    static bool StacksAbove(Node a, Node b)
+    {
+        var over = LayerOf(a);
+        var under = LayerOf(b);
+        if (over == under)
+            return Precedes(b, a);
+        if (over is null || under is null)
+            return under is null;
+        var tier = PayloadOf(over).Props.Tier;
+        var other = PayloadOf(under).Props.Tier;
+        return tier != other ? tier > other : Precedes(under, over);
+    }
+
+    static Node? LayerOf(Node node)
+    {
+        for (var n = node; n is not null; n = n._parent)
+        {
+            if (n.Kind == NodeKind.Layer)
+                return n;
         }
         return null;
     }
 
     Node? KeyScopeRoot()
     {
-        if (NewestModal() is { } modal)
+        if (TopmostModal() is { } modal)
             return modal;
         foreach (var layer in ByTier(topmostFirst: true))
         {
@@ -168,15 +214,22 @@ public sealed partial class UiView
     void Activate(FocusScope scope)
     {
         _activeModals.Add(scope);
+        scope.Beneath = Covered(scope);
+        if (!scope.Beneath)
+            TakeFocus(scope);
+        if (scope.EnterPending)
+            return;
+        scope.EnterPending = true;
+        _entering.Add(scope);
+    }
+
+    void TakeFocus(FocusScope scope)
+    {
         if (Focused is { } focused && scope.Node is { } node && !node.IsAncestorOrSelfOf(focused))
         {
             scope.Opened(focused);
             MoveFocus(null, FocusCause.Code, visible: false);
         }
-        if (scope.EnterPending)
-            return;
-        scope.EnterPending = true;
-        _entering.Add(scope);
     }
 
     void EnterModals()
@@ -189,8 +242,18 @@ public sealed partial class UiView
                 continue;
             if (!scope.Active || !scope.IsLive || FocusInside(scope.Node))
             {
-                scope.EnterPending = false;
+                scope.EnterPending = scope.Beneath = false;
                 continue;
+            }
+            if (Covered(scope))
+            {
+                _entering[kept++] = scope;
+                continue;
+            }
+            if (scope.Beneath)
+            {
+                scope.Beneath = false;
+                TakeFocus(scope);
             }
             if (FirstStop(scope.Node) is not { } first)
             {

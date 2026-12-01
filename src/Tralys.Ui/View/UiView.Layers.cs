@@ -8,7 +8,7 @@ public sealed partial class UiView
     ValueList<Node> _layers;
     Vector2 _pointerAt;
 
-    /// <summary>The open layers, in the order they opened.</summary>
+    /// <summary>The open layers, in tree order, the order they stack in within a tier.</summary>
     public ReadOnlySpan<Node> Layers => _layers.AsSpan();
 
     static LayerPayload PayloadOf(Node layer) => layer.PayloadOf<LayerPayload>();
@@ -90,6 +90,7 @@ public sealed partial class UiView
         if (_layers.Count == 0)
             return;
         SettleMeasures();
+        SortLayers();
         using var measuring = Measuring();
         var view = LayerArea();
         for (var i = 0; i < _layers.Count; i++)
@@ -110,6 +111,35 @@ public sealed partial class UiView
             else
                 Fill(layer, area);
         }
+    }
+
+    void SortLayers()
+    {
+        for (var i = 1; i < _layers.Count; i++)
+        {
+            var layer = _layers[i];
+            var at = i;
+            while (at > 0 && Precedes(layer, _layers[at - 1]))
+            {
+                _layers[at] = _layers[at - 1];
+                at--;
+            }
+            if (at == i)
+                continue;
+            _layers[at] = layer;
+            _compositeDirty = true;
+        }
+    }
+
+    static bool Precedes(Node a, Node b)
+    {
+        var x = a;
+        var y = b;
+        while (x.Depth > y.Depth && x._parent is { } up)
+            x = up;
+        while (y.Depth > x.Depth && y._parent is { } up)
+            y = up;
+        return x == y ? y != b : Before(x, y);
     }
 
     void Fill(Node layer, Rect area)

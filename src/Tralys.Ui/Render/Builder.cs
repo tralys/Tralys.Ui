@@ -416,9 +416,12 @@ internal sealed class Builder
         var oldRoot = host.Root;
         host.RootAssigned = false;
         host.Outlet = null;
+        var envReads = host.EnvReads;
+        var stateReads = host.StateReads;
+        var usedKeys = host.UsedKeys;
         host.EnvReads = EnvReads.None;
         host.StateReads = InputStates.None;
-        host.UsedKeys.Clear();
+        host.UsedKeys = default;
         for (var i = 0; i < host.Provided.Count; i++)
             host.Provided[i].Touched = false;
         var wake = host.WakeAt;
@@ -447,10 +450,16 @@ internal sealed class Builder
         {
             tracking.Complete(keepDropped: !completed);
             if (!completed)
+            {
                 host.WakeAt = Math.Min(host.WakeAt, wake);
+                KeepReads(host, envReads, stateReads, usedKeys);
+            }
+            usedKeys.Release();
             if (host.WakeAt != wake)
                 view.Context.ClockMoved(host);
             Close(frameDepth, hookDepth);
+            if (!completed)
+                host.Outlet = host.PreviousOutlet = KeptOutlet(host);
             if (_faultDepth == frameDepth)
                 _faultDepth = _hookFaultDepth = int.MaxValue;
             CurrentHost = previous;
@@ -469,6 +478,35 @@ internal sealed class Builder
         _faultDepth = frameDepth;
         _hookFaultDepth = hookDepth;
         return true;
+    }
+
+    static void KeepReads(
+        ComponentHost host,
+        EnvReads envReads,
+        InputStates stateReads,
+        in SharedList<object> usedKeys
+    )
+    {
+        host.EnvReads |= envReads;
+        host.StateReads |= stateReads;
+        for (var i = 0; i < usedKeys.Count; i++)
+        {
+            if (host.UsedKeys.IndexOf(usedKeys[i]) < 0)
+                host.UsedKeys.Add(usedKeys[i]);
+        }
+    }
+
+    // A faulted render can drop the outlet it kept, and a dropped node goes back to the pool.
+    static Node? KeptOutlet(ComponentHost host)
+    {
+        for (var node = host.PreviousOutlet; node is not null; node = node._parent)
+        {
+            if (node == host.Node)
+                return host.PreviousOutlet;
+            if (!node.IsMounted || node.Exiting)
+                return null;
+        }
+        return null;
     }
 
     void Finish(ComponentHost host, Node? oldRoot, bool fromCaller)

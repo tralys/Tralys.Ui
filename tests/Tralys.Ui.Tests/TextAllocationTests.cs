@@ -110,6 +110,21 @@ public sealed class TextAllocationTests
     }
 
     [Test]
+    public async Task Formats_written_inside_and_beside_others_every_frame_allocate_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            ui.Text(ui.Format($"n{ui.Format($"{model.Count}")}!"));
+            ui.Text($"Row {model.Count}", highlight: ui.Format($"{model.Count % 10}"));
+        });
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task An_outlined_countdown_reformatted_every_frame_while_the_scale_flips_allocates_nothing()
     {
         var model = new Model();

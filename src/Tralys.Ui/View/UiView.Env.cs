@@ -246,7 +246,7 @@ public sealed partial class UiView
         where T : IEquatable<T>?
     {
         ArgumentNullException.ThrowIfNull(key);
-        var value = ContextLookup.Find(builder.OpenNode, key, out var entry);
+        var value = ContextLookup.Find(builder.OpenNode, builder.CurrentHost, key, out var entry);
         if (builder.CurrentHost is { } host && host.UsedKeys.IndexOf(key) < 0)
             host.UsedKeys.Add(key);
         if (entry is not null)

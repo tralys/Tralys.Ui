@@ -54,6 +54,23 @@ public sealed class FormatTests
         }
     }
 
+    [Test]
+    public async Task A_format_in_a_hole_of_another_or_in_a_later_argument_of_its_call_leaves_that_ones_text_whole()
+    {
+        var name = "Ada";
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column))
+            {
+                ui.Text(ui.Format($"a{ui.Format($"b")}c"), id: "nested");
+                ui.Text($"Hello {name}", highlight: ui.Format($"{name}"), id: "highlighted");
+            }
+        });
+
+        await Assert.That(Shown(driver, "nested")).IsEqualTo("abc");
+        await Assert.That(Shown(driver, "highlighted")).IsEqualTo("Hello Ada");
+    }
+
     static string Shown(UiDriver driver, string id) => driver.Get(id).Text.ToString();
 }
 

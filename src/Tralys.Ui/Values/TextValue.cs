@@ -102,11 +102,8 @@ public ref struct UiFormat
     readonly FrameArena _arena;
     readonly int _start;
 
-    public UiFormat(int literalLength, int formattedCount, Ui ui)
-    {
-        _arena = ui.Builder.View.Arena;
-        _start = _arena.Begin(literalLength + formattedCount * 8);
-    }
+    public UiFormat(int literalLength, int formattedCount, Ui ui) =>
+        _arena = ui.Builder.View.Arena.Open(literalLength + formattedCount * 8, out _start);
 
     public readonly void AppendLiteral(string value) => _arena.Append(value);
 
@@ -130,7 +127,7 @@ public ref struct UiFormat
             _arena.AppendFormatted(value, format);
     }
 
-    internal readonly TextValue ToText() => _arena.End(_start);
+    internal readonly TextValue ToText() => _arena.Close(_start);
 }
 
 [FramePath]
@@ -138,8 +135,34 @@ internal sealed class FrameArena
 {
     char[] _chars = new char[256];
     int _length;
+    bool _open;
+    FrameArena? _inner;
 
-    public void Reset() => _length = 0;
+    public void Reset()
+    {
+        for (var lane = this; lane is not null; lane = lane._inner)
+        {
+            lane._length = 0;
+            lane._open = false;
+        }
+    }
+
+    // A format begun while another is open, in one of its holes or a later argument, writes where that one doesn't.
+    public FrameArena Open(int hint, out int start)
+    {
+        var lane = this;
+        while (lane._open)
+            lane = lane._inner ??= new FrameArena();
+        lane._open = true;
+        start = lane.Begin(hint);
+        return lane;
+    }
+
+    public TextValue Close(int start)
+    {
+        _open = false;
+        return End(start);
+    }
 
     public int Begin(int hint)
     {

@@ -107,6 +107,52 @@ public sealed class UserCodeFaultTests
         await Assert.That(seen).IsEquivalentTo([false]);
     }
 
+    [Test]
+    public async Task A_faulted_component_renders_again_when_the_theme_it_read_before_the_fault_changes()
+    {
+        var model = new Model();
+        var tripwire = new Tripwire();
+        using var driver = UiDriver.Render(
+            ui => ui.LateReader(model: model, tripwire: tripwire, id: "late"),
+            onFault: static _ => { }
+        );
+
+        tripwire.Fails = true;
+        model.Count = 1;
+        driver.Settle();
+        tripwire.Fails = false;
+        driver.View.Context.Theme = Themes.Light;
+        driver.Settle();
+
+        await Assert.That(driver.Get("late").IsShown).IsTrue();
+    }
+
+    [Test]
+    public async Task A_faulted_component_renders_again_when_a_provider_of_the_key_it_read_before_the_fault_appears()
+    {
+        var model = new Model();
+        var tripwire = new Tripwire();
+        var provides = false;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                if (provides)
+                    ui.Provide(LateReader.Name, "Ada");
+                ui.LateReader(model: model, tripwire: tripwire, id: "late");
+            },
+            onFault: static _ => { }
+        );
+
+        tripwire.Fails = true;
+        model.Count = 1;
+        driver.Settle();
+        tripwire.Fails = false;
+        provides = true;
+        driver.Rerender();
+
+        await Assert.That(driver.Get("late").Text.ToString()).IsEqualTo("Ada");
+    }
+
     sealed class Gate
     {
         public bool Fails;
@@ -133,6 +179,34 @@ public sealed class UserCodeFaultTests
             get => _title;
             set => SetProperty(ref _title, value);
         }
+    }
+}
+
+/// <summary>A switch nothing tracks, so setting it re-renders and repaints nothing.</summary>
+public sealed class Tripwire
+{
+    public bool Fails;
+}
+
+public readonly record struct LateReaderProps
+{
+    public required Model Model { get; init; }
+
+    public required Tripwire Tripwire { get; init; }
+}
+
+/// <summary>Reads its model's count, throws while its tripwire is set, then reads the theme and a provided name.</summary>
+public sealed class LateReader : Component<LateReaderProps>
+{
+    public static readonly ContextKey<string?> Name = new("LateName", null);
+
+    protected override void Render(Ui ui, in LateReaderProps p)
+    {
+        _ = p.Model.Count;
+        if (p.Tripwire.Fails)
+            throw new InvalidOperationException("The reader failed.");
+        _ = ui.Theme;
+        ui.Text(ui.Use(Name) ?? "none");
     }
 }
 

@@ -89,6 +89,7 @@ internal sealed class FocusScope : Pooled
     public bool Shown;
     public bool Active;
     public bool EnterPending;
+    public bool Beneath;
     public bool AutoFocusPending;
 
     public Node? Node => _node.Item;
@@ -130,7 +131,7 @@ internal sealed class FocusScope : Pooled
         OpenerAncestors.Release();
         Opener = Deferred = default;
         AutoFocusPending = false;
-        Shown = Active = EnterPending = false;
+        Shown = Active = EnterPending = Beneath = false;
     }
 
     public void Retire()

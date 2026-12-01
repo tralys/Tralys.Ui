@@ -166,6 +166,77 @@ public sealed class CompositionTests
     }
 
     [Test]
+    public async Task A_component_reading_the_key_it_provides_reads_the_one_above_it_while_its_callers_children_read_its_own()
+    {
+        var tag = 0;
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Nest(tag: tag))
+                ui.Text(ui.Format($"inner {ui.Use(Nest.Depth)}"), id: "inner");
+        });
+
+        tag = 1;
+        driver.Rerender();
+
+        await Assert.That(driver.Get("level").Text.ToString()).IsEqualTo("level 0");
+        await Assert.That(driver.Get("inner").Text.ToString()).IsEqualTo("inner 1");
+    }
+
+    [Test]
+    public async Task A_component_placing_children_that_faults_then_recovers_on_its_own_shows_its_callers_children_as_they_are_now()
+    {
+        var model = new Model();
+        var child = "before";
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Shell(model: model))
+                    ui.Text(child, id: "child");
+            },
+            onFault: static _ => { }
+        );
+
+        model.Count = Shell.Fails;
+        driver.Settle();
+        child = "after";
+        driver.Rerender();
+        model.Count = 0;
+        driver.Settle();
+
+        await Assert.That(driver.Get("child").Text.ToString()).IsEqualTo("after");
+    }
+
+    [Test]
+    public async Task A_component_whose_faulted_render_dropped_its_outlet_places_none_of_its_callers_children_in_a_node_mounted_since()
+    {
+        var model = new Model();
+        var child = "before";
+        var extra = false;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                if (extra)
+                    using (ui.Box(id: "extra")) { }
+                using (ui.Shell(model: model, dropsOutlet: true))
+                    ui.Text(child, id: "child");
+            },
+            onFault: static _ => { }
+        );
+
+        model.Count = Shell.Fails;
+        driver.Settle();
+        extra = true;
+        child = "after";
+        driver.Rerender();
+        var strays = Nodes.Texts(driver.Get("extra"));
+        model.Count = 0;
+        driver.Settle();
+
+        await Assert.That(strays).IsEmpty();
+        await Assert.That(driver.Get("child").Text.ToString()).IsEqualTo("after");
+    }
+
+    [Test]
     public async Task An_effect_queued_by_a_component_its_owner_drops_in_the_same_update_does_not_run()
     {
         var model = new Model();
@@ -239,6 +310,60 @@ public sealed class Foldout : Component<FoldoutProps>
                     ui.Children();
             }
         }
+    }
+}
+
+public readonly record struct NestProps
+{
+    public int Tag { get; init; }
+}
+
+/// <summary>Shows the depth provided above it and provides one deeper to its caller's children.</summary>
+[Children]
+public sealed class Nest : Component<NestProps>
+{
+    public static readonly ContextKey<int> Depth = new("Depth", 0);
+
+    protected override void Render(Ui ui, in NestProps p)
+    {
+        var depth = ui.Use(Depth);
+        ui.Provide(Depth, depth + 1);
+        using (ui.Box(direction: Direction.Column))
+        {
+            ui.Text(ui.Format($"level {depth}"), id: "level");
+            using (ui.Box())
+                ui.Children();
+        }
+    }
+}
+
+public readonly record struct ShellProps
+{
+    public required Model Model { get; init; }
+
+    public bool DropsOutlet { get; init; }
+}
+
+/// <summary>Places its caller's children in a box, and throws while its model's count is <see cref="Fails"/>: before
+/// placing them, or once the box that held them is dropped.</summary>
+[Children]
+public sealed class Shell : Component<ShellProps>
+{
+    public const int Fails = 1;
+
+    protected override void Render(Ui ui, in ShellProps p)
+    {
+        var fails = p.Model.Count == Fails;
+        if (fails && !p.DropsOutlet)
+            throw new InvalidOperationException("The shell failed.");
+        using (ui.Box())
+        {
+            if (!fails)
+                using (ui.Box())
+                    ui.Children();
+        }
+        if (fails)
+            throw new InvalidOperationException("The shell failed.");
     }
 }
 

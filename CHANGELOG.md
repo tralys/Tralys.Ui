@@ -169,6 +169,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - TRL3016 rejects a callback state whose size it can't tell: a struct of explicit or automatic layout, or one a
   reference assembly hides behind a placeholder field, apart from `DateTime`, `TimeSpan`, `DateOnly`, `TimeOnly`,
   `Index`, `Range`, `Half` and `Rune`. Pass a class instead.
+- Layers in one tier stack in tree order, not the order they opened: a layer written later, or inside another, draws
+  and hits above it, and `UiView.Layers` lists them so. A layer whose row's render faulted, and so opened late,
+  stacked above the layers of the rows after it. The modal that holds the focus and takes keys is the topmost one the
+  same way, so a modal that opens beneath another takes the focus only once the one above it closes.
 
 ### Fixed
 
@@ -273,6 +277,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   empty floating window in the corner.
 - Docking: an `Elements` subscriber that registered or unregistered an element, which the list refuses, left that
   element half registered and the dock's lists out of step.
+- A component that read a context key and provided it again read its own value from its second render on, so a depth
+  it provided one deeper climbed each render, and a change to the value above it never arrived. A component's own
+  reads, and its host handle's, now find the value above it even once it provides one.
+- A `ui.Format` in a hole of another, or in a later argument of the call a formatted text went to, such as
+  `highlight`, wrote its text into the other's too: `ui.Format($"a{ui.Format($"b")}c")` gave `abbc`.
+- A component placing its caller's children that faulted before `ui.Children()`, then rendered again on its own,
+  showed those children as they were before the fault.
+- A faulted component wasn't rendered again when the theme, an input state or another part of its environment, or a
+  context provider, that it had read before the fault changed.
+- A canvas whose draw threw stopped following what the draw read after the throw, so it stayed blank once the cause
+  cleared.
 
 ## [0.2.0] - 2026-11-24
 
