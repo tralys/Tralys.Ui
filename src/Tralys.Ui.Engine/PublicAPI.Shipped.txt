@@ -1203,3 +1203,4 @@ Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained 
 Tralys.Ui.ColdPathAttribute (forwarded, contained in Tralys.Ui.Core)
 Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
 Tralys.Ui.Fonts.FontCollection.Add(System.IO.Stream! fontData, int faceIndex = 0) -> Tralys.Ui.Fonts.Font!
+Tralys.Ui.TextInputKind.SignedNumber = 5 -> Tralys.Ui.TextInputKind
