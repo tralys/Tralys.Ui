@@ -5,7 +5,7 @@ namespace Tralys.Ui.Components;
 [FramePath]
 internal sealed class MenuLevel : UiModel<MenuLevel.Values>
 {
-    static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(400);
+    internal static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(400);
 
     RovingList<MenuEntry> _rows;
 
@@ -362,7 +362,7 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
 }
 
 [FramePath]
-internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving
+internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving, IHoverDelayed
 {
     internal Callback Click => Callback.Of(this, static m => m.Clicked());
 
@@ -411,6 +411,9 @@ internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving
     }
 
     internal bool HasItems => Data.HasItems;
+
+    TimeSpan IHoverDelayed.HoverDelay =>
+        HasItems && Level is { IsBar: false } ? MenuLevel.HoverDelay : TimeSpan.Zero;
 
     internal bool WantsIcon => Data.WantsIcon;
 

@@ -109,7 +109,7 @@ public sealed class Tooltip : Component<TooltipProps>
 }
 
 [FramePath]
-internal sealed class TooltipModel : UiModel<TooltipModel.Values>
+internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
 {
     const float DefaultDelay = 0.3f;
 
@@ -132,6 +132,8 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>
     internal bool HasTip => Shows(Data.Host.Props);
 
     internal float Delay => Data.Host.Props.Delay ?? DefaultDelay;
+
+    TimeSpan IHoverDelayed.HoverDelay => HasTip ? TimeSpan.FromSeconds(Delay) : TimeSpan.Zero;
 
     internal static bool Shows(in TooltipProps p) =>
         p.Text.IsNull ? !p.Content.IsEmpty : !p.Text.Span.IsWhiteSpace();

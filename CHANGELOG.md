@@ -5,6 +5,18 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Node.Inputs`, a `NodeInputs` set of the kinds of input a node's own handlers take, and `Node.Scroll`, the handle
+  of the container a node scrolls as: what a test or a tool driving a view needs to find every control by what it
+  handles rather than by its component's name.
+- `Node.HoverDelay`, how long a pointer resting on a node waits before its hover opens a tooltip or a submenu: what a
+  tool driving a view needs to rest only where resting shows something.
+- `Node.Source`, the file and line of the call that wrote a node, which a node written again after it unmounted has
+  again: what a tool driving a view needs to tell a control it has already driven from a new one.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

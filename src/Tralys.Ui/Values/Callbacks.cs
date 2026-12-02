@@ -192,6 +192,8 @@ public readonly struct Callback<TArg> : IEquatable<Callback<TArg>>
 
     public bool IsEmpty => _core.IsEmpty;
 
+    internal object? State => _core.A;
+
     /// <summary>Runs it; one made from a command does nothing while the command can't run with
     /// <paramref name="arg"/>. A throw goes to the context's <see cref="UiContext.OnFault"/> while the framework runs
     /// it, and to the caller otherwise.</summary>

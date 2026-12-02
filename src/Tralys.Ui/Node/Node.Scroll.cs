@@ -21,6 +21,9 @@ public sealed partial class Node
 
     internal ScrollCell? ActiveScroller => ScrollsX || ScrollsY ? Scroller : null;
 
+    /// <summary>The handle of the container the node scrolls as; none when it scrolls nothing.</summary>
+    public ScrollHandle Scroll => ActiveScroller?.Handle ?? default;
+
     internal bool IsFocusable => RowFocusable || Interaction?.Props.IsFocusable == true;
 
     internal bool WriteScroll(in ScrollProps props, ScrollCell? cell, bool scrolls)

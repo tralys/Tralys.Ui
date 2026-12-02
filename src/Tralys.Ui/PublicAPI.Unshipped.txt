@@ -28,3 +28,35 @@ Tralys.Ui.Components.TreeProps<TRow>.OnItemInvoke.get -> Tralys.Ui.Callback<Tral
 Tralys.Ui.Components.TreeProps<TRow>.OnItemInvoke.init -> void
 static Tralys.Ui.Components.TreeCalls.Tree<TRow>(this Tralys.Ui.Ui ui, Tralys.Ui.TreeRows<TRow!>? items = null, Tralys.Ui.KeyOf<TRow!>? itemKey = null, Tralys.Ui.TextOf<TRow!>? itemText = null, Tralys.Ui.Slot<TRow!> item = default(Tralys.Ui.Slot<TRow!>), Tralys.Ui.UiKey value = default(Tralys.Ui.UiKey), Tralys.Ui.Callback<Tralys.Ui.UiKey> onValueChange = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.Callback<Tralys.Ui.UiKey> onItemInvoke = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.SelectionMode? selectionMode = null, Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>> onExpandedChange = default(Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>>), Tralys.Ui.Theming.ComponentSize? size = null, Tralys.Ui.ScrollHandle scroll = default(Tralys.Ui.ScrollHandle), Tralys.Ui.Components.ScrollbarVisibility verticalScrollbar = Tralys.Ui.Components.ScrollbarVisibility.Auto, Tralys.Ui.Components.ScrollbarVisibility horizontalScrollbar = Tralys.Ui.Components.ScrollbarVisibility.Auto, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 *REMOVED*static Tralys.Ui.Components.TreeCalls.Tree<TRow>(this Tralys.Ui.Ui ui, Tralys.Ui.TreeRows<TRow!>? items = null, Tralys.Ui.KeyOf<TRow!>? itemKey = null, Tralys.Ui.TextOf<TRow!>? itemText = null, Tralys.Ui.Slot<TRow!> item = default(Tralys.Ui.Slot<TRow!>), Tralys.Ui.UiKey value = default(Tralys.Ui.UiKey), Tralys.Ui.Callback<Tralys.Ui.UiKey> onValueChange = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.SelectionMode? selectionMode = null, Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>> onExpandedChange = default(Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>>), Tralys.Ui.Theming.ComponentSize? size = null, Tralys.Ui.ScrollHandle scroll = default(Tralys.Ui.ScrollHandle), Tralys.Ui.Components.ScrollbarVisibility verticalScrollbar = Tralys.Ui.Components.ScrollbarVisibility.Auto, Tralys.Ui.Components.ScrollbarVisibility horizontalScrollbar = Tralys.Ui.Components.ScrollbarVisibility.Auto, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
+Tralys.Ui.Node.HoverDelay.get -> System.TimeSpan
+Tralys.Ui.Node.Inputs.get -> Tralys.Ui.NodeInputs
+Tralys.Ui.Node.Scroll.get -> Tralys.Ui.ScrollHandle
+Tralys.Ui.Node.Source.get -> Tralys.Ui.NodeSource
+Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.Click = 1 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.ContextMenu = 8 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.DoubleClick = 2 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.DragSource = 512 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.DropTarget = 1024 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.Gamepad = 2048 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.Hover = 64 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.Keys = 256 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.LongPress = 4 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.None = 0 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.Pointer = 16 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.PointerDrag = 32 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeInputs.Wheel = 128 -> Tralys.Ui.NodeInputs
+Tralys.Ui.NodeSource
+Tralys.Ui.NodeSource.File.get -> string?
+Tralys.Ui.NodeSource.File.init -> void
+Tralys.Ui.NodeSource.Line.get -> int
+Tralys.Ui.NodeSource.Line.init -> void
+Tralys.Ui.NodeSource.NodeSource() -> void
+Tralys.Ui.NodeSource.NodeSource(string? File, int Line) -> void
+Tralys.Ui.NodeSource.Deconstruct(out string? File, out int Line) -> void
+Tralys.Ui.NodeSource.Equals(Tralys.Ui.NodeSource other) -> bool
+override Tralys.Ui.NodeSource.GetHashCode() -> int
+static Tralys.Ui.NodeSource.operator !=(Tralys.Ui.NodeSource left, Tralys.Ui.NodeSource right) -> bool
+static Tralys.Ui.NodeSource.operator ==(Tralys.Ui.NodeSource left, Tralys.Ui.NodeSource right) -> bool
+~override Tralys.Ui.NodeSource.Equals(object obj) -> bool
+~override Tralys.Ui.NodeSource.ToString() -> string

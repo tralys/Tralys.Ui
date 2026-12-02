@@ -216,6 +216,27 @@ internal partial record struct InteractionProps
     public readonly bool Draggable => !OnDrag.IsEmpty || DragData is not null;
 
     public readonly bool IsFocusable => Focusable ?? IsPressable;
+
+    public readonly NodeInputs Inputs =>
+        (OnClick.IsEmpty ? 0 : NodeInputs.Click)
+        | (OnDoubleClick.IsEmpty ? 0 : NodeInputs.DoubleClick)
+        | (OnLongPress.IsEmpty ? 0 : NodeInputs.LongPress)
+        | (OnContextMenu.IsEmpty ? 0 : NodeInputs.ContextMenu)
+        | (
+            OnPreviewPointerDown.IsEmpty
+            && OnPointerDown.IsEmpty
+            && OnPointerUp.IsEmpty
+            && OnPointerCancel.IsEmpty
+                ? 0
+                : NodeInputs.Pointer
+        )
+        | (OnPointerMove.IsEmpty ? 0 : NodeInputs.PointerDrag)
+        | (OnHoverChange.IsEmpty ? 0 : NodeInputs.Hover)
+        | (OnWheel.IsEmpty ? 0 : NodeInputs.Wheel)
+        | (OnKeyDown.IsEmpty && OnKeyUp.IsEmpty ? 0 : NodeInputs.Keys)
+        | (Draggable ? NodeInputs.DragSource : 0)
+        | (OnDrop.IsEmpty && OnDragOver.IsEmpty ? 0 : NodeInputs.DropTarget)
+        | (OnGamepad.IsEmpty ? 0 : NodeInputs.Gamepad);
 }
 
 [FramePath]

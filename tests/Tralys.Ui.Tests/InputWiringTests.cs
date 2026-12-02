@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 
@@ -6,6 +7,130 @@ namespace Tralys.Ui.Tests;
 
 public sealed class InputWiringTests
 {
+    [Test]
+    public async Task Each_handler_a_node_carries_names_its_own_kind_of_input()
+    {
+        var pointer = Handler<PointerEvent>.Of(static (ref PointerEvent e) => { });
+        var key = Handler<KeyEvent>.Of(static (ref KeyEvent e) => { });
+        var drop = Handler<DropEvent>.Of(static (ref DropEvent e) => { });
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column))
+            {
+                using (ui.Box(onClick: Callback.Of(static () => { }), id: "click")) { }
+                using (ui.Box(onDoubleClick: Callback.Of(static () => { }), id: "double")) { }
+                using (ui.Box(onLongPress: Callback.Of(static () => { }), id: "long")) { }
+                using (ui.Box(onContextMenu: pointer, id: "context")) { }
+                using (ui.Box(onPreviewPointerDown: pointer, id: "preview")) { }
+                using (ui.Box(onPointerDown: pointer, id: "down")) { }
+                using (ui.Box(onPointerUp: pointer, id: "up")) { }
+                using (ui.Box(onPointerCancel: pointer, id: "cancel")) { }
+                using (ui.Box(onPointerMove: pointer, id: "move")) { }
+                using (ui.Box(onHoverChange: Callback<bool>.Of(static _ => { }), id: "hover")) { }
+                using (
+                    ui.Box(
+                        onWheel: Handler<WheelEvent>.Of(static (ref WheelEvent e) => { }),
+                        id: "wheel"
+                    )
+                ) { }
+                using (ui.Box(onKeyDown: key, id: "keydown")) { }
+                using (ui.Box(onKeyUp: key, id: "keyup")) { }
+                using (ui.Box(dragData: "payload", id: "data")) { }
+                using (
+                    ui.Box(
+                        onDrag: Handler<DragEvent>.Of(static (ref DragEvent e) => { }),
+                        id: "drag"
+                    )
+                ) { }
+                using (ui.Box(onDrop: drop, id: "drop")) { }
+                using (ui.Box(onDragOver: drop, id: "over")) { }
+                using (
+                    ui.Box(
+                        onGamepad: Handler<GamepadEvent>.Of(static (ref GamepadEvent e) => { }),
+                        id: "gamepad"
+                    )
+                ) { }
+                using (ui.Box(id: "none")) { }
+            }
+        });
+
+        (string Id, NodeInputs Inputs)[] expected =
+        [
+            ("click", NodeInputs.Click),
+            ("double", NodeInputs.DoubleClick),
+            ("long", NodeInputs.LongPress),
+            ("context", NodeInputs.ContextMenu),
+            ("preview", NodeInputs.Pointer),
+            ("down", NodeInputs.Pointer),
+            ("up", NodeInputs.Pointer),
+            ("cancel", NodeInputs.Pointer),
+            ("move", NodeInputs.PointerDrag),
+            ("hover", NodeInputs.Hover),
+            ("wheel", NodeInputs.Wheel),
+            ("keydown", NodeInputs.Keys),
+            ("keyup", NodeInputs.Keys),
+            ("data", NodeInputs.DragSource),
+            ("drag", NodeInputs.DragSource),
+            ("drop", NodeInputs.DropTarget),
+            ("over", NodeInputs.DropTarget),
+            ("gamepad", NodeInputs.Gamepad),
+            ("none", NodeInputs.None),
+        ];
+        var read = expected.Select(e => (e.Id, driver.Get(e.Id).Inputs)).ToArray();
+
+        await Assert.That(read).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task A_hover_that_opens_something_later_reports_how_long_it_waits()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column))
+            {
+                using (ui.Tooltip(text: "Tip", delay: 0.7f, id: "tip"))
+                    ui.Text("Trigger");
+                using (ui.Box(onHoverChange: Callback<bool>.Of(static _ => { }), id: "plain")) { }
+                ui.Menu(
+                    open: true,
+                    anchor: Anchor.Point(new Vector2(200f, 200f)),
+                    content: Slot.Of(static ui =>
+                    {
+                        ui.MenuItem(text: "Leaf", id: "leaf");
+                        ui.MenuItem(
+                            text: "Recent",
+                            items: Slot.Of(static ui => ui.MenuItem(text: "Cairo")),
+                            id: "sub"
+                        );
+                    })
+                );
+            }
+        });
+
+        (string Id, TimeSpan Delay)[] expected =
+        [
+            ("tip", TimeSpan.FromSeconds(0.7f)),
+            ("plain", TimeSpan.Zero),
+            ("leaf", TimeSpan.Zero),
+            ("sub", TimeSpan.FromMilliseconds(400)),
+        ];
+        var read = expected.Select(e => (e.Id, Hovering(driver.Get(e.Id)).HoverDelay)).ToArray();
+
+        await Assert.That(read).IsEquivalentTo(expected);
+    }
+
+    static Node Hovering(Node node)
+    {
+        if ((node.Inputs & NodeInputs.Hover) != 0)
+            return node;
+        foreach (var child in node.Children)
+        {
+            if (Hovering(child) is { Inputs: var inputs } found && (inputs & NodeInputs.Hover) != 0)
+                return found;
+        }
+        return node;
+    }
+
     [Test]
     public async Task Escape_cancels_a_drag_before_it_dismisses_a_layer()
     {
