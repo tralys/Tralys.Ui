@@ -1,0 +1,2 @@
+RootComponent[0]/Box[0]/Box[0]/Button[0]/Box[1]: box 0,0 129x32 radius 3,3,3,3 fill #113478
+RootComponent[0]/Box[0]/Box[0]/Button[0]/Box[1]/Box[0]/Fragment[0]/Text[0]: glyphs 11 in -0.52,2.16 104.94x15.56 #ecf4ff

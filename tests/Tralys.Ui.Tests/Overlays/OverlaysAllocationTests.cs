@@ -209,6 +209,27 @@ public sealed class OverlaysAllocationTests
     }
 
     [Test]
+    public async Task A_sheet_sliding_in_and_out_every_10_frames_allocates_nothing()
+    {
+        var open = new Switches();
+        var frames = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Sheet(open: open.A, edge: SheetEdge.Right, transition: new Transition(0.1f)))
+            using (ui.Box(focusable: true, width: 40, height: 20)) { }
+        });
+
+        var bytes = AllocationGate.WorstFrameBytes(() =>
+        {
+            if (++frames.Value % 10 == 0)
+                open.A = !open.A;
+            driver.Frame();
+        });
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task An_overlay_opened_by_a_click_and_closed_by_escape_or_a_scrim_press_in_turn_allocates_nothing()
     {
         var open = new Switches();

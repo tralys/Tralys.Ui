@@ -1,4 +1,29 @@
 #nullable enable
+Tralys.Ui.Components.Sheet
+Tralys.Ui.Components.Sheet.Sheet() -> void
+Tralys.Ui.Components.SheetCalls
+Tralys.Ui.Components.SheetEdge
+Tralys.Ui.Components.SheetEdge.Left = 0 -> Tralys.Ui.Components.SheetEdge
+Tralys.Ui.Components.SheetEdge.Right = 1 -> Tralys.Ui.Components.SheetEdge
+Tralys.Ui.Components.SheetProps
+Tralys.Ui.Components.SheetProps.Edge.get -> Tralys.Ui.Components.SheetEdge
+Tralys.Ui.Components.SheetProps.Edge.init -> void
+Tralys.Ui.Components.SheetProps.Equals(Tralys.Ui.Components.SheetProps other) -> bool
+Tralys.Ui.Components.SheetProps.OnOpenChange.get -> Tralys.Ui.Callback<bool>
+Tralys.Ui.Components.SheetProps.OnOpenChange.init -> void
+Tralys.Ui.Components.SheetProps.Open.get -> bool
+Tralys.Ui.Components.SheetProps.Open.init -> void
+Tralys.Ui.Components.SheetProps.SheetProps() -> void
+Tralys.Ui.Components.SheetProps.Transition.get -> Tralys.Ui.Transition?
+Tralys.Ui.Components.SheetProps.Transition.init -> void
+Tralys.Ui.Components.SheetProps.Width.get -> float?
+Tralys.Ui.Components.SheetProps.Width.init -> void
+override Tralys.Ui.Components.SheetProps.GetHashCode() -> int
+static Tralys.Ui.Components.SheetCalls.Sheet(this Tralys.Ui.Ui ui, bool open = false, Tralys.Ui.Callback<bool> onOpenChange = default(Tralys.Ui.Callback<bool>), Tralys.Ui.Components.SheetEdge edge = Tralys.Ui.Components.SheetEdge.Left, float? width = null, Tralys.Ui.Transition? transition = null, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> Tralys.Ui.Scope
+static Tralys.Ui.Components.SheetProps.operator !=(Tralys.Ui.Components.SheetProps left, Tralys.Ui.Components.SheetProps right) -> bool
+static Tralys.Ui.Components.SheetProps.operator ==(Tralys.Ui.Components.SheetProps left, Tralys.Ui.Components.SheetProps right) -> bool
+~override Tralys.Ui.Components.SheetProps.Equals(object obj) -> bool
+~override Tralys.Ui.Components.SheetProps.ToString() -> string
 Tralys.Ui.Components.TreeProps<TRow>.OnItemInvoke.get -> Tralys.Ui.Callback<Tralys.Ui.UiKey>
 Tralys.Ui.Components.TreeProps<TRow>.OnItemInvoke.init -> void
 static Tralys.Ui.Components.TreeCalls.Tree<TRow>(this Tralys.Ui.Ui ui, Tralys.Ui.TreeRows<TRow!>? items = null, Tralys.Ui.KeyOf<TRow!>? itemKey = null, Tralys.Ui.TextOf<TRow!>? itemText = null, Tralys.Ui.Slot<TRow!> item = default(Tralys.Ui.Slot<TRow!>), Tralys.Ui.UiKey value = default(Tralys.Ui.UiKey), Tralys.Ui.Callback<Tralys.Ui.UiKey> onValueChange = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.Callback<Tralys.Ui.UiKey> onItemInvoke = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.SelectionMode? selectionMode = null, Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>> onExpandedChange = default(Tralys.Ui.Callback<Tralys.Ui.Components.TreeExpandedChange<TRow!>>), Tralys.Ui.Theming.ComponentSize? size = null, Tralys.Ui.ScrollHandle scroll = default(Tralys.Ui.ScrollHandle), Tralys.Ui.Components.ScrollbarVisibility verticalScrollbar = Tralys.Ui.Components.ScrollbarVisibility.Auto, Tralys.Ui.Components.ScrollbarVisibility horizontalScrollbar = Tralys.Ui.Components.ScrollbarVisibility.Auto, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
