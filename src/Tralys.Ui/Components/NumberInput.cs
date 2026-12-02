@@ -133,6 +133,8 @@ internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputPro
     internal override bool Padded =>
         !Props.ReadOnly && Props.Mode == NumberMode.Integer && Props.Min >= 0.0;
 
+    internal override bool Signed => Props.Min < 0.0;
+
     protected override NodeRef NodeRef => Props.NodeRef;
 
     internal Slot Down =>

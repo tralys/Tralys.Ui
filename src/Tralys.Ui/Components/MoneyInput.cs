@@ -87,6 +87,8 @@ internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
 
     internal override bool Padded => !Props.ReadOnly;
 
+    internal override bool Signed => Props.Min < 0;
+
     internal override bool Scales => true;
 
     protected override NodeRef NodeRef => Props.NodeRef;

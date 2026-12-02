@@ -1,1 +1,2 @@
 #nullable enable
+Tralys.Ui.TextInputKind.SignedNumber = 5 -> Tralys.Ui.TextInputKind

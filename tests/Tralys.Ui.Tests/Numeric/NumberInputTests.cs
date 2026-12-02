@@ -391,7 +391,7 @@ public sealed class NumberInputTests
             .IsEqualTo(((TextInputKind?)TextInputKind.Number, 0));
         await Assert
             .That(Focused(Density.Touch, NumberMode.Integer, min: -10))
-            .IsEqualTo(((TextInputKind?)TextInputKind.Number, 0));
+            .IsEqualTo(((TextInputKind?)TextInputKind.SignedNumber, 0));
         await Assert
             .That(Focused(Density.Touch, NumberMode.Integer))
             .IsEqualTo(((TextInputKind?)null, 1));

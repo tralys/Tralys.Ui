@@ -68,7 +68,10 @@ internal sealed class NumberField<TModel, T, TProps> : Component<TProps>
                 {
                     Text = model.Sync(ui),
                     OnEdit = model.Edit,
-                    Kind = pad ? TextInputKind.None : TextInputKind.Number,
+                    Kind =
+                        pad ? TextInputKind.None
+                        : model.Signed ? TextInputKind.SignedNumber
+                        : TextInputKind.Number,
                     NodeRef = d.Text,
                 }
             );
@@ -124,6 +127,8 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
     internal abstract Length Width { get; }
 
     internal abstract bool Padded { get; }
+
+    internal abstract bool Signed { get; }
 
     internal virtual bool Scales => false;
 
