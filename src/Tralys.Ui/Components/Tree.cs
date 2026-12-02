@@ -25,6 +25,10 @@ public readonly record struct TreeProps<TRow>
 
     public Callback<UiKey> OnValueChange { get; init; }
 
+    /// <summary>A click or tap on a row, or Enter or Space on the focused one, the selected row too: its key. The arrows
+    /// and typeahead, which only move the selection, report nothing here.</summary>
+    public Callback<UiKey> OnItemInvoke { get; init; }
+
     /// <summary><see cref="Tralys.Ui.SelectionMode.None"/> turns selection off; a tree selects one row at a time
     /// otherwise.</summary>
     public SelectionMode? SelectionMode { get; init; }
@@ -140,6 +144,7 @@ public static partial class Tree
                     fontSize: m.FontSize,
                     fontWeight: t.Weight(WeightToken.Interface),
                     cursor: disabled ? null : Cursors.Hand,
+                    onClick: entry.Invoke,
                     onDoubleClick: entry.Flip,
                     pressKeys: PressKeys.Space,
                     onKeyDown: entry.KeyDown,
@@ -325,6 +330,10 @@ internal abstract class TreeModel : UiModel<TreeModel.Values>
 
     internal abstract void ReportExpanded(TreeRow row, bool expanded);
 
+    internal abstract bool Invokes { get; }
+
+    internal abstract void ReportInvoke(UiKey key);
+
     protected abstract void Unbound();
 
     internal void Show(TreeItemEntry entry)
@@ -384,6 +393,9 @@ internal abstract class TreeModel : UiModel<TreeModel.Values>
             return;
         switch (e.Key)
         {
+            case Key.Enter when Invokes && entry.Key.IsKeyed:
+                ReportInvoke(entry.Key);
+                break;
             case Key.Right or Key.Add when row.HasChildren && !row.IsExpanded:
                 ReportExpanded(row, true);
                 break;
@@ -403,6 +415,12 @@ internal abstract class TreeModel : UiModel<TreeModel.Values>
                 return;
         }
         e.Take();
+    }
+
+    internal void Invoke(TreeItemEntry entry)
+    {
+        if (entry.Key.IsKeyed)
+            ReportInvoke(entry.Key);
     }
 
     internal void Toggle(TreeItemEntry entry)
@@ -542,6 +560,10 @@ internal sealed class TreeModel<TRow> : TreeModel
     internal override void ReportExpanded(TreeRow row, bool expanded) =>
         Props.OnExpandedChange.Invoke(new TreeExpandedChange<TRow>((TRow)row, expanded));
 
+    internal override bool Invokes => !Props.OnItemInvoke.IsEmpty;
+
+    internal override void ReportInvoke(UiKey key) => Props.OnItemInvoke.Invoke(key);
+
     void RenderRow(
         Ui ui,
         TRow row,
@@ -582,6 +604,8 @@ internal sealed class TreeItemEntry : UiModel<TreeItemEntry.Values>
         );
 
     internal Callback Flip => Callback.Of(this, static t => t.Flipped());
+
+    internal Callback Invoke => Callback.Of(this, static t => t.Data.Model?.Invoke(t));
 
     internal Handler<PointerEvent> ArrowPress =>
         Handler<PointerEvent>.Of(this, static (t, ref e) => t.ArrowPressed(ref e));

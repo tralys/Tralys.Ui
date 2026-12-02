@@ -38,6 +38,7 @@ public sealed partial class Grove : ObservableObject, ITreeChildren<Leaf>
     public readonly List<Leaf> Roots;
     public readonly TreeRows<Leaf> Rows;
     public readonly List<string> Picks = [];
+    public readonly List<string> Invokes = [];
     public readonly ValueLog<(bool Expanded, string Name)> Expansions = new(static change =>
         (change.Expanded ? "+" : "-") + change.Name
     );
@@ -64,6 +65,16 @@ public sealed partial class Grove : ObservableObject, ITreeChildren<Leaf>
                     g.Picks.Add(g.NameOf(key));
                 if (g.Follows)
                     g.Value = key;
+            }
+        );
+
+    public Callback<UiKey> OnItemInvoke =>
+        Callback<UiKey>.Of(
+            this,
+            static (g, key) =>
+            {
+                if (g.Logs)
+                    g.Invokes.Add(g.NameOf(key));
             }
         );
 
@@ -146,6 +157,7 @@ public sealed partial class Grove : ObservableObject, ITreeChildren<Leaf>
                     item: item.IsEmpty ? Named : item,
                     value: Value,
                     onValueChange: OnValueChange,
+                    onItemInvoke: OnItemInvoke,
                     selectionMode: selectionMode,
                     onExpandedChange: OnExpandedChange,
                     width: width,

@@ -57,6 +57,24 @@ public sealed class TreeTests
     }
 
     [Test]
+    public async Task A_click_on_a_row_the_selected_one_too_and_Enter_report_an_invoke_and_the_arrows_report_none()
+    {
+        var grove = Grove.Staff();
+        using var driver = grove.Render();
+        var alice = driver.Get("Alice");
+
+        driver.Click(alice);
+        driver.Click(alice);
+        driver.Press(Key.Down);
+        var walked = grove.Invokes.Count;
+        driver.Press(Key.Enter);
+
+        await Assert.That(walked).IsEqualTo(2);
+        await Assert.That(grove.Invokes).IsEquivalentTo(["Alice", "Alice", "Dave"]);
+        await Assert.That(grove.Picks).IsEquivalentTo(["Alice", "Dave"]);
+    }
+
+    [Test]
     public async Task With_selection_off_or_on_a_disabled_row_a_click_selects_nothing()
     {
         var grove = Grove.Staff();
