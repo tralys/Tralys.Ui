@@ -34,7 +34,7 @@ static unsafe partial class GalleryPage
     private static partial void OpenTab(string url);
 
     [JSExport]
-    internal static void Start(int width, int height, double scale, string? story)
+    internal static void Start(int width, int height, double scale, string? story, bool coarse)
     {
         LandAssets();
         StartRenderer(width, height);
@@ -42,7 +42,14 @@ static unsafe partial class GalleryPage
         var renderer = new BgfxViewRenderer(device);
         var fonts = new GalleryFonts(new BgfxTextureFactory());
         var images = new AssetTextures();
-        var context = new UiContext(fonts.Services, images) { Icons = Icons.Set };
+        var context = new UiContext(
+            fonts.Services,
+            images,
+            density: coarse ? Density.Touch : Density.Pointer
+        )
+        {
+            Icons = Icons.Set,
+        };
         var view = new UiView(context, Host, (float)scale);
         var model = new GalleryModel(story, states: false, windows: null)
         {
@@ -180,6 +187,13 @@ static unsafe partial class GalleryPage
     [JSExport]
     internal static void KeyUp(string code, string name, int modifiers) =>
         Started.View.KeyUp(BrowserKeys.ToKey(code, name), (ModifierKeys)modifiers);
+
+    [JSExport]
+    internal static void Text(string text) => Started.View.TextInput(text);
+
+    // iOS raises its keyboard only for a focus made inside the gesture's handler.
+    [JSExport]
+    internal static void Settle() => Started.View.Update();
 
     // A paste event is the one way a page reads the clipboard without awaiting.
     [JSExport]

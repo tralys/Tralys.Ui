@@ -15,8 +15,23 @@ sealed partial class BrowserHost : IViewHost
     [JSImport("writeClipboard", "main.js")]
     private static partial void WriteClipboard(string text);
 
-    [JSImport("textInput", "main.js")]
-    private static partial void SetTextInput(bool on);
+    [JSImport("startTyping", "main.js")]
+    private static partial void StartTyping(
+        string type,
+        string mode,
+        bool spellcheck,
+        double x,
+        double y,
+        double width,
+        double height,
+        bool byContact
+    );
+
+    [JSImport("moveTyping", "main.js")]
+    private static partial void MoveTyping(double x, double y, double width, double height);
+
+    [JSImport("stopTyping", "main.js")]
+    private static partial void StopTyping();
 
     [FramePath]
     public void SetCursor(Cursor? cursor)
@@ -38,9 +53,27 @@ sealed partial class BrowserHost : IViewHost
         WriteClipboard(_clipboard);
     }
 
-    public void StartTextInput(TextInputKind kind, Rect area, bool byContact) => SetTextInput(true);
+    public void StartTextInput(TextInputKind kind, Rect area, bool byContact)
+    {
+        if (kind == TextInputKind.None)
+        {
+            StopTyping();
+            return;
+        }
+        var (type, mode, spellcheck) = kind switch
+        {
+            TextInputKind.Name => ("text", "text", false),
+            TextInputKind.Number => ("text", "decimal", false),
+            TextInputKind.SignedNumber => ("text", "text", false),
+            TextInputKind.Password => ("password", "text", false),
+            _ => ("text", "text", true),
+        };
+        StartTyping(type, mode, spellcheck, area.X, area.Y, area.Width, area.Height, byContact);
+    }
 
-    public void StopTextInput() => SetTextInput(false);
+    public void MoveTextInput(Rect area) => MoveTyping(area.X, area.Y, area.Width, area.Height);
+
+    public void StopTextInput() => StopTyping();
 
     public void Paste(string text) => _clipboard = text;
 

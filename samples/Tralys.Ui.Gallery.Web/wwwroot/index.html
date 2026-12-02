@@ -10,7 +10,10 @@
  :root{color-scheme:dark}
  html,body{margin:0;height:100%;overflow:hidden;background:#1b2029;color:#e6e9ef;
            font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
- canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:0}
+ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0;
+        -webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+ #typing{position:fixed;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0;
+         font-size:16px;color:transparent;background:transparent;caret-color:transparent;pointer-events:none}
  .sheet{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:#1b2029}
  .sheet[hidden]{display:none}
  h1{margin:0;font-size:1.25rem;font-weight:600}
@@ -19,6 +22,7 @@
 </head>
 <body>
   <canvas id="canvas"></canvas>
+  <input id="typing" tabindex="-1" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Text field">
   <div class="sheet" id="loading"><div><h1>Loading the Tralys.Ui gallery</h1><p id="progress"></p></div></div>
   <div class="sheet" id="unsupported" hidden><h1>Unsupported browser</h1></div>
   <div class="sheet" id="failed" hidden><div><h1>The gallery stopped</h1><p id="failure"></p></div></div>

@@ -8,9 +8,20 @@ const Control = 2;
 const Shift = 4;
 const Gui = 8;
 const Mac = /mac/i.test(navigator.platform);
+const Coarse = matchMedia('(pointer: coarse)').matches;
 const EditingLetters = new Set(['a', 'c', 'x', 'y', 'z']);
+// A soft keyboard sends no delete for an empty field.
+const Sentinel = '\u200b';
+const Composing = 229;
+const SoftKeys = {
+  deleteContentBackward: 'Backspace',
+  deleteContentForward: 'Delete',
+  insertLineBreak: 'Enter',
+  insertParagraph: 'Enter',
+};
 
 const canvas = document.getElementById('canvas');
+const typing = document.getElementById('typing');
 const progress = document.getElementById('progress');
 
 const show = sheet => {
@@ -78,12 +89,133 @@ const keepsFromBrowser = e => {
 
 const isPaste = e => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v';
 
+const bridged = () => document.activeElement === typing;
+
+const rest = () => {
+  if (typing.value !== Sentinel)
+    typing.value = Sentinel;
+  typing.setSelectionRange(Sentinel.length, Sentinel.length);
+};
+
+const place = (x, y, width, height) => {
+  const box = canvas.getBoundingClientRect();
+  typing.style.left = `${box.left + x / devicePixelRatio}px`;
+  typing.style.top = `${box.top + y / devicePixelRatio}px`;
+  typing.style.width = `${Math.max(1, width / devicePixelRatio)}px`;
+  typing.style.height = `${Math.max(1, height / devicePixelRatio)}px`;
+};
+
+let gesture = false;
+let raising = false;
+
+// Focusing the field again raises a keyboard its user put away.
+const raise = () => {
+  raising = false;
+  if (bridged())
+    typing.blur();
+  typing.focus();
+};
+
+// iOS raises its keyboard only for a focus made inside the gesture's handler.
+const endsGesture = handler => e => {
+  gesture = true;
+  try {
+    handler(e);
+  } finally {
+    gesture = false;
+  }
+  if (raising)
+    raise();
+};
+
+const startTyping = (type, mode, spellcheck, x, y, width, height, byContact) => {
+  raising = false;
+  place(x, y, width, height);
+  if (typing.type !== type)
+    typing.type = type;
+  typing.inputMode = mode;
+  typing.spellcheck = spellcheck;
+  rest();
+  if (!Coarse) {
+    typing.focus();
+    return;
+  }
+  if (!byContact)
+    return;
+  if (gesture) {
+    raise();
+    return;
+  }
+  if (!bridged())
+    typing.focus();
+  raising = true;
+};
+
+const stopTyping = () => {
+  raising = false;
+  if (bridged())
+    typing.blur();
+};
+
+const wireTyping = page => {
+  const press = key => {
+    page.KeyDown(key, key, 0, false, '');
+    page.KeyUp(key, key, 0);
+  };
+  let composed = [];
+  // The page has no preedit, so each update replaces the last one's text.
+  const compose = text => {
+    const next = [...text];
+    let same = 0;
+    while (same < composed.length && same < next.length && composed[same] === next[same])
+      same++;
+    for (let i = same; i < composed.length; i++)
+      press('Backspace');
+    if (same < next.length)
+      page.Text(next.slice(same).join(''));
+    composed = next;
+  };
+  typing.addEventListener('beforeinput', e => {
+    if (e.isComposing)
+      return;
+    if (e.inputType === 'insertText') {
+      e.preventDefault();
+      if (e.data)
+        page.Text(e.data);
+      return;
+    }
+    const key = SoftKeys[e.inputType];
+    if (!key)
+      return;
+    e.preventDefault();
+    press(key);
+  });
+  typing.addEventListener('compositionstart', () => {
+    composed = [];
+  });
+  typing.addEventListener('compositionupdate', e => compose(e.data ?? ''));
+  typing.addEventListener('compositionend', e => {
+    compose(e.data ?? '');
+    composed = [];
+    rest();
+  });
+  typing.addEventListener('input', e => {
+    if (!e.isComposing)
+      rest();
+  });
+};
+
 const wireInput = page => {
+  wireTyping(page);
   // A move carries the buttons it holds, so a release the page never heard still ends its press.
   addEventListener('mousemove', e => page.PointerMove(...pixels(e), e.buttons, modifiers(e)));
-  canvas.addEventListener('mousedown', e =>
-    page.PointerDown(...pixels(e), e.button, modifiers(e), Math.max(1, e.detail)));
-  addEventListener('mouseup', e => page.PointerUp(...pixels(e), e.button, modifiers(e)));
+  canvas.addEventListener('mousedown', e => {
+    // Keeps focus, and the IME with it, on the typing field.
+    if (bridged())
+      e.preventDefault();
+    page.PointerDown(...pixels(e), e.button, modifiers(e), Math.max(1, e.detail));
+  });
+  addEventListener('mouseup', endsGesture(e => page.PointerUp(...pixels(e), e.button, modifiers(e))));
   document.addEventListener('mouseleave', () => page.PointerLeave());
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', e => {
@@ -104,18 +236,28 @@ const wireInput = page => {
     page.TouchDown(e.pointerId, ...pixels(e), modifiers(e));
   });
   touch('pointermove', e => page.TouchMove(e.pointerId, ...pixels(e), modifiers(e)));
-  touch('pointerup', e => page.TouchUp(e.pointerId, ...pixels(e), modifiers(e)));
+  touch('pointerup', endsGesture(e => {
+    page.TouchUp(e.pointerId, ...pixels(e), modifiers(e));
+    page.Settle();
+  }));
   touch('pointercancel', e => page.TouchCancel(e.pointerId));
 
   addEventListener('keydown', e => {
     // Left to the browser, so it fires a paste event.
     if (isPaste(e))
       return;
-    page.KeyDown(e.code, e.key, modifiers(e), e.repeat, typed(e));
-    if (keepsFromBrowser(e))
+    const field = bridged();
+    if (field && (e.isComposing || e.keyCode === Composing))
+      return;
+    const text = typed(e);
+    // The field's beforeinput sends the text, composing any dead key.
+    page.KeyDown(e.code, e.key, modifiers(e), e.repeat, field ? '' : text);
+    if (keepsFromBrowser(e) && !(field && (text || e.key === 'Dead')))
       e.preventDefault();
   });
   addEventListener('keyup', e => {
+    if (bridged() && (e.isComposing || e.keyCode === Composing))
+      return;
     if (!isPaste(e))
       page.KeyUp(e.code, e.key, modifiers(e));
   });
@@ -187,9 +329,9 @@ const start = async () => {
     openLink: url => {
       window.open(url, '_blank', 'noopener');
     },
-    textInput: on => {
-      canvas.dataset.typing = on;
-    },
+    startTyping,
+    moveTyping: place,
+    stopTyping,
   });
 
   const exports = await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName);
@@ -197,7 +339,7 @@ const start = async () => {
   const [width, height] = drawnSize();
   canvas.width = width;
   canvas.height = height;
-  page.Start(width, height, devicePixelRatio, new URLSearchParams(location.search).get('story'));
+  page.Start(width, height, devicePixelRatio, new URLSearchParams(location.search).get('story'), Coarse);
   wireInput(page);
   show(null);
   run(page);
