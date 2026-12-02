@@ -16,6 +16,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   tool driving a view needs to rest only where resting shows something.
 - `Node.Source`, the file and line of the call that wrote a node, which a node written again after it unmounted has
   again: what a tool driving a view needs to tell a control it has already driven from a new one.
+- `Sheet` and `SheetEdge`: a modal panel the full height of the view, sliding in from its left or right edge over a
+  scrim. Focus moves into it and stays there while it is open, and Escape or a press on the scrim reports
+  `onOpenChange(false)`.
+- `onItemInvoke:` on `Tree`, which reports a row's key when it is clicked or tapped, or when Enter is pressed on the
+  focused row, even if that row is already selected. Arrow keys and typeahead only move the selection, so they don't
+  report it.
+- `TextInputKind.SignedNumber`, a number that may be negative and so needs a keyboard with a minus sign.
+
+### Changed
+
+- A `NumberInput` or `MoneyInput` whose `min` is below zero asks for `TextInputKind.SignedNumber`, so a soft keyboard
+  offers a minus sign.
 
 ## [0.3.0] - 2026-12-01
 
