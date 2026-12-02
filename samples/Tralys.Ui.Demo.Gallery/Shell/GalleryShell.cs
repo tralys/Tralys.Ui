@@ -29,7 +29,9 @@ public sealed class GalleryShell : Component<GalleryShellProps>
     {
         var model = p.Model;
         var t = ui.Theme;
+        var compact = ui.SizeClass == SizeClass.Compact;
         ui.Effect(model, 0, static (m, _, cx) => m.View = cx.View);
+        ui.Effect(model, compact, static (m, shown, _) => m.Browsing &= shown);
         ui.Provide(StoryWindows.Key, new StoryWindows(model.Windows));
         using (
             ui.Box(
@@ -39,7 +41,31 @@ public sealed class GalleryShell : Component<GalleryShellProps>
             )
         )
         {
-            ui.GallerySidebar(model: model);
+            if (compact)
+            {
+                using (
+                    ui.Sheet(
+                        open: model.Browsing,
+                        onOpenChange: model.SetBrowsing,
+                        transition: default(Transition)
+                    )
+                )
+                    ui.GallerySidebar(model: model, grow: 1);
+            }
+            else
+            {
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        border: new Border(
+                            new Thickness(0f, 0f, 1f, 0f),
+                            t.Color(ColorToken.Border)
+                        ),
+                        width: SidebarWidth
+                    )
+                )
+                    ui.GallerySidebar(model: model, grow: 1);
+            }
             using (ui.Box(direction: Direction.Column, grow: 1, basis: 0, minWidth: 0))
             {
                 ui.GalleryBar(model: model);
@@ -75,14 +101,8 @@ sealed class GallerySidebar : Component<GalleryPartProps>
         var t = ui.Theme;
         var scroll = ui.ScrollHandle();
         ui.Effect(model, (Scroll: scroll, model.Shown), static (m, at, _) => m.Reveal(at.Scroll));
-        using (
-            ui.Box(
-                direction: Direction.Column,
-                background: t.Color(ColorToken.BgSunken),
-                border: new Border(new Thickness(0f, 0f, 1f, 0f), t.Color(ColorToken.Border)),
-                width: GalleryShell.SidebarWidth
-            )
-        )
+        ui.Effect(model, model.Seeks, static (m, _, _) => m.SidebarShown());
+        using (ui.Box(direction: Direction.Column, background: t.Color(ColorToken.BgSunken)))
         {
             using (
                 ui.Box(
@@ -165,6 +185,7 @@ sealed class GallerySidebar : Component<GalleryPartProps>
                     item: Row,
                     value: model.Shown,
                     onValueChange: model.Picked,
+                    onItemInvoke: model.Invoked,
                     onExpandedChange: Tree<GalleryEntry>.ApplyExpanded,
                     size: ComponentSize.Xs,
                     scroll: scroll,
@@ -215,6 +236,8 @@ sealed class GallerySidebar : Component<GalleryPartProps>
 
 sealed class GalleryBar : Component<GalleryPartProps>
 {
+    const float NarrowWidth = 960f;
+
     static readonly IconGlyph[] DensityIcons = [Icons.MousePointer, Icons.Smartphone];
 
     protected override void Render(Ui ui, in GalleryPartProps p)
@@ -223,57 +246,87 @@ sealed class GalleryBar : Component<GalleryPartProps>
         var t = ui.Theme;
         var story = model.Stories[model.Shown];
         var density = (int)ui.Density;
+        var compact = ui.SizeClass == SizeClass.Compact;
+        var narrow = compact || ui.ViewSize.Width < NarrowWidth;
+        var muted = t.Color(ColorToken.FgMuted);
         using (
             ui.Box(
                 align: Align.Center,
                 height: GalleryShell.BarHeight,
-                padding: new Thickness(24f, 0f, 12f, 0f),
+                padding: compact ? new Thickness(8f, 0f, 8f, 0f) : new Thickness(24f, 0f, 12f, 0f),
                 border: new Border(new Thickness(0f, 0f, 0f, 1f), t.Color(ColorToken.Border))
             )
         )
         {
-            using (ui.Box(gap: 2, align: Align.Center, margin: new Thickness(0f, 0f, 12f, 0f)))
+            if (compact)
+                BarButton(ui, "Stories", Icons.Menu, model.Browse, "stories");
+            using (
+                ui.Box(
+                    gap: 2,
+                    align: Align.Center,
+                    margin: new Thickness(compact ? 4f : 0f, 0f, compact ? 8f : 12f, 0f)
+                )
+            )
             {
                 BarButton(ui, "Previous story (↑)", Icons.ChevronUp, model.Previous);
                 BarButton(ui, "Next story (↓)", Icons.ChevronDown, model.Next);
             }
-            using (ui.Box(gap: 8, align: Align.Center, grow: 1))
+            using (ui.Box(gap: 8, align: Align.Center, grow: 1, minWidth: 0))
             {
-                var muted = t.Color(ColorToken.FgMuted);
-                ui.Text(story.Category, color: muted);
-                ui.Icon(glyph: Icons.ChevronRight, color: muted);
+                if (!narrow)
+                {
+                    ui.Text(story.Category, color: muted);
+                    ui.Icon(glyph: Icons.ChevronRight, color: muted);
+                }
                 ui.Text(ui.Format($"{GalleryModel.ComponentOf(story)}"), color: muted);
                 ui.Icon(glyph: Icons.ChevronRight, color: muted);
-                ui.Text(ui.Format($"{GalleryModel.NameOf(story)}"), variant: TextVariant.Heading);
-                BarButton(ui, "Copy the story's key", Icons.Copy, model.CopyKey);
-                if (model.Linked && story.SourcePath is not null)
-                    BarButton(ui, "View source on GitHub", Icons.Code, model.OpenSource);
+                ui.Text(
+                    ui.Format($"{GalleryModel.NameOf(story)}"),
+                    variant: TextVariant.Heading,
+                    trimming: TextTrimming.CharacterEllipsis,
+                    minWidth: 0
+                );
+                if (!compact)
+                {
+                    BarButton(ui, "Copy the story's key", Icons.Copy, model.CopyKey);
+                    if (model.Linked && story.SourcePath is not null)
+                        BarButton(ui, "View source on GitHub", Icons.Code, model.OpenSource);
+                }
+            }
+            if (compact)
+            {
+                using (ui.Tooltip(text: "More"))
+                    ui.MenuButton(
+                        iconLeft: Icons.MoreHorizontal,
+                        scheme: ColorScheme.Secondary,
+                        variant: ComponentVariant.Ghost,
+                        size: ComponentSize.Sm,
+                        menuSize: ComponentSize.Sm,
+                        placement: PlacementMode.BottomEnd,
+                        menu: Slot.Of(model, static (ui, m) => More(ui, m)),
+                        id: "more"
+                    );
+                return;
             }
             using (ui.Box(gap: 4, align: Align.Center))
             {
-                ui.MenuButton(
-                    text: GalleryModel.ThemeNames[ThemeIndex(ui)],
-                    iconLeft: Icons.Droplet,
-                    chevron: true,
-                    scheme: ColorScheme.Secondary,
-                    variant: ComponentVariant.Ghost,
-                    size: ComponentSize.Sm,
-                    menuSize: ComponentSize.Sm,
-                    menu: Slot.Of(
+                Choice(
+                    ui,
+                    "Theme",
+                    narrow ? default : GalleryModel.ThemeNames[ThemeIndex(ui)],
+                    Icons.Droplet,
+                    Slot.Of(
                         model,
                         static (ui, m) =>
                             Choices(ui, GalleryModel.ThemeNames, ThemeIndex(ui), m.ThemePicks)
                     )
                 );
-                ui.MenuButton(
-                    text: GalleryModel.DensityNames[density],
-                    iconLeft: DensityIcons[density],
-                    chevron: true,
-                    scheme: ColorScheme.Secondary,
-                    variant: ComponentVariant.Ghost,
-                    size: ComponentSize.Sm,
-                    menuSize: ComponentSize.Sm,
-                    menu: Slot.Of(
+                Choice(
+                    ui,
+                    "Density",
+                    narrow ? default : GalleryModel.DensityNames[density],
+                    DensityIcons[density],
+                    Slot.Of(
                         model,
                         static (ui, m) =>
                             Choices(ui, GalleryModel.DensityNames, (int)ui.Density, m.DensityPicks)
@@ -292,11 +345,62 @@ sealed class GalleryBar : Component<GalleryPartProps>
     }
 
     [FramePath]
+    static void Choice(
+        Ui ui,
+        TextValue tip,
+        TextValue text,
+        IconGlyph icon,
+        Slot menu,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Tooltip(text: text.IsNull ? tip : default, file: file, line: line))
+            ui.MenuButton(
+                text: text,
+                iconLeft: icon,
+                chevron: true,
+                scheme: ColorScheme.Secondary,
+                variant: ComponentVariant.Ghost,
+                size: ComponentSize.Sm,
+                menuSize: ComponentSize.Sm,
+                menu: menu
+            );
+    }
+
+    [FramePath]
+    static void More(
+        Ui ui,
+        GalleryModel model,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Fragment(file: file, line: line))
+        {
+            Choices(ui, GalleryModel.ThemeNames, ThemeIndex(ui), model.ThemePicks);
+            ui.MenuSeparator();
+            Choices(ui, GalleryModel.DensityNames, (int)ui.Density, model.DensityPicks);
+            ui.MenuSeparator();
+            ui.MenuItem(
+                text: "Show every state",
+                checkable: true,
+                @checked: model.States,
+                onCheckedChange: model.SetStates
+            );
+            ui.MenuItem(text: "Copy story key", onClick: model.CopyKey);
+            if (model.Linked && model.Stories[model.Shown].SourcePath is not null)
+                ui.MenuItem(text: "View source", onClick: model.OpenSource);
+        }
+    }
+
+    [FramePath]
     static void BarButton(
         Ui ui,
         TextValue tip,
         IconGlyph icon,
         Callback onClick,
+        string? id = null,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
@@ -307,7 +411,8 @@ sealed class GalleryBar : Component<GalleryPartProps>
                 scheme: ColorScheme.Secondary,
                 variant: ComponentVariant.Ghost,
                 size: ComponentSize.Sm,
-                onClick: onClick
+                onClick: onClick,
+                id: id
             );
     }
 
@@ -364,13 +469,23 @@ sealed class GalleryStage : Component<GalleryPartProps>
                     direction: Direction.Column,
                     align: Align.Start,
                     padding: 8,
+                    minHeight: 0,
                     containsLayers: true,
                     onKeyDown: model.StageKeys
                 )
             )
             {
                 Description(ui, story, new Thickness(16f, 16f, 16f, 0f));
-                ui.GalleryStory(story: story, key: story.Key);
+                using (
+                    ui.ScrollArea(
+                        horizontal: ScrollbarVisibility.Disabled,
+                        grow: 1,
+                        alignSelf: AlignSelf.Stretch,
+                        key: story.Key
+                    )
+                )
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                    ui.GalleryStory(story: story, key: story.Key);
             }
             return;
         }

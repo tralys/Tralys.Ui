@@ -65,6 +65,7 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
     readonly string?[] _sources;
     readonly List<int> _shownStories = [];
     List<GalleryEntry> _roots;
+    bool _seeking;
 
     /// <param name="story">The key of the story shown first, ignoring case; the first story when it names
     /// none.</param>
@@ -85,6 +86,7 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
         States = states;
         Query.Changed += Find;
         Picked = Callback<UiKey>.Of(this, static (m, key) => m.Pick(key));
+        Invoked = Callback<UiKey>.Of(this, static (m, key) => m.Invoke(key));
         Submitted = Callback.Of(this, static m => m.PickFirstFound());
         Cleared = Callback.Of(this, static m => m.Query.Clear());
         CopyKey = Callback.Of(this, static m => m.Copy?.Invoke(m.Stories[m.Shown].Key));
@@ -92,6 +94,7 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
         OpenSource = Callback.Of(this, static m => m.ShowSource());
         Previous = Callback.Of(this, static m => m.Step(-1));
         Next = Callback.Of(this, static m => m.Step(1));
+        Browse = Callback.Of(this, static m => m.Browsing = true);
         Keys = Handler<KeyEvent>.Of(this, static (m, ref e) => m.KeyDown(ref e));
         StageKeys = Handler<KeyEvent>.Of(KeepSteps);
         ThemePicks = Picks(
@@ -133,9 +136,19 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
     [ObservableProperty]
     public partial bool States { get; set; }
 
+    /// <summary>Whether the stories show in a sheet over the gallery, as they do in a compact view instead of beside
+    /// the stage; picking one closes it.</summary>
+    [ObservableProperty]
+    public partial bool Browsing { get; set; }
+
+    [ObservableProperty]
+    internal partial int Seeks { get; private set; }
+
     public bool Missed => Query.Length > 0 && _found.Count == 0;
 
     public Callback<UiKey> Picked { get; }
+
+    public Callback<UiKey> Invoked { get; }
 
     public Callback Submitted { get; }
 
@@ -150,6 +163,8 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
     public Callback Previous { get; }
 
     public Callback Next { get; }
+
+    public Callback Browse { get; }
 
     public Handler<KeyEvent> Keys { get; }
 
@@ -250,6 +265,12 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
             Select((int)id);
     }
 
+    void Invoke(UiKey key)
+    {
+        if (key.TryGetLong(out var id) && id >= 0)
+            Browsing = false;
+    }
+
     void Find()
     {
         var query = Query.ToString();
@@ -290,7 +311,31 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
     void PickFirstFound()
     {
         if (Query.Length > 0 && _shownStories.Count > 0)
+        {
             Select(_shownStories[0]);
+            Browsing = false;
+        }
+    }
+
+    void Seek()
+    {
+        if (View?.SizeClass == SizeClass.Compact && !Browsing)
+        {
+            _seeking = true;
+            Seeks++;
+            Browsing = true;
+        }
+        else
+            Search.Focus(visible: true);
+    }
+
+    internal void SidebarShown()
+    {
+        if (!_seeking)
+            return;
+        _seeking = false;
+        if (Browsing)
+            Search.Focus(visible: true);
     }
 
     void KeyDown(ref KeyEvent e)
@@ -308,7 +353,7 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
                 e.PreventDefault();
                 break;
             case Key.OemQuestion:
-                Search.Focus(visible: true);
+                Seek();
                 e.PreventDefault();
                 break;
         }

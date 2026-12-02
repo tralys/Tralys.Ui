@@ -1,3 +1,4 @@
+using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Gallery;
 using Tralys.Ui.Testing;
@@ -144,8 +145,87 @@ public sealed class GalleryTests
         await Assert.That(row.ViewBounds.Bottom).IsLessThanOrEqualTo(shown.Bottom);
     }
 
+    [Test]
+    public async Task A_phone_lists_the_stories_only_in_the_sheet_its_menu_button_opens_and_a_tapped_story_shows_and_closes_the_sheet()
+    {
+        var model = new GalleryModel("Button.Active", false, null);
+        using var driver = Phone(model);
+        var listed = driver.All<Tree<GalleryEntry>>().Count;
+
+        driver.Tap(driver.Get("stories"));
+        var opened = driver.All<Tree<GalleryEntry>>().Count;
+        driver.Tap(driver.GetText("Sizes"));
+
+        await Assert.That((listed, opened)).IsEqualTo((0, 1));
+        await Assert.That(model.Stories[model.Shown].Key).IsEqualTo("Button.Sizes");
+        await Assert.That(driver.All<Tree<GalleryEntry>>().Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Picking_Light_from_a_phones_overflow_menu_shows_the_light_theme()
+    {
+        var model = new GalleryModel(null, false, null);
+        using var driver = Phone(model);
+
+        driver.Tap(driver.Get("more"));
+        driver.Tap(driver.GetText("Light"));
+
+        await Assert.That(driver.View.Context.Theme).IsEqualTo(Themes.Light);
+    }
+
+    [Test]
+    public async Task A_story_taller_than_a_short_phone_scrolls_and_the_next_story_starts_at_its_top()
+    {
+        var model = new GalleryModel("Dock.Default", false, null);
+        using var driver = UiDriver.Render(
+            ui => GalleryShell.Root(ui, model),
+            size: new Size(390, 480)
+        );
+        var start = driver.GetText("Add document").ViewBounds.Y;
+        driver.Wheel(driver.GetText("Add document"), new Vector2(0f, -3f));
+        var scrolled = driver.GetText("Add document").ViewBounds.Y;
+
+        driver.Press(Key.Down);
+
+        await Assert.That(model.Stories[model.Shown].Key).IsEqualTo("Dock.FloatingWindow");
+        await Assert.That(scrolled).IsLessThan(start);
+        await Assert.That(driver.GetText("Add document").ViewBounds.Y).IsEqualTo(start);
+    }
+
+    [Test]
+    public async Task A_story_that_wraps_wraps_to_a_phones_width()
+    {
+        var model = new GalleryModel("Icon.AllIcons", false, null);
+        using var driver = Phone(model);
+
+        await Assert
+            .That(driver.GetText("Archive").ViewBounds.Y)
+            .IsGreaterThan(driver.GetText("Activity").ViewBounds.Y);
+    }
+
+    [Test]
+    public async Task Slash_on_a_phone_while_the_sheet_slides_shut_reopens_it_and_types_into_the_search()
+    {
+        var model = new GalleryModel("Button.Active", false, null);
+        using var driver = Phone(model);
+        driver.Tap(driver.Get("stories"));
+        driver.Tap(driver.GetText("Sizes"), settle: false);
+        driver.Frame();
+
+        driver.KeyDown(Key.OemQuestion);
+        driver.Type("/");
+        driver.KeyUp(Key.OemQuestion);
+        driver.Type("sw");
+
+        await Assert.That(model.Browsing).IsTrue();
+        await Assert.That(model.Query.ToString()).IsEqualTo("sw");
+    }
+
     static UiDriver Open(GalleryModel model) =>
         UiDriver.Render(ui => GalleryShell.Root(ui, model), size: new Size(1280, 720));
+
+    static UiDriver Phone(GalleryModel model) =>
+        UiDriver.Render(ui => GalleryShell.Root(ui, model), size: new Size(390, 844));
 
     static Node? Selected(Node node)
     {
