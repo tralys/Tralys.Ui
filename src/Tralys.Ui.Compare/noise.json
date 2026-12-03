@@ -1,0 +1,73 @@
+{
+  "repeat": {
+    "worst": {
+      "deltaE": 0,
+      "ssim": 1,
+      "inkDeltaE": 0,
+      "blurSsim": 1,
+      "consumeCells": 0,
+      "layoutUnits": 0
+    },
+    "measures": [
+      {
+        "capture": "UI demo stories",
+        "gpu": "NVIDIA GeForce RTX 4070",
+        "date": "2026-11-02",
+        "runs": [
+          "sequential-1",
+          "sequential-2",
+          "sequential-3",
+          "concurrent-1",
+          "concurrent-2"
+        ],
+        "routes": 161,
+        "comparisons": 1610,
+        "imageBytesEqual": 1610,
+        "pixelsEqual": 1610,
+        "layoutBytesEqual": 1602,
+        "worst": {
+          "deltaE": 0,
+          "ssim": 1,
+          "inkDeltaE": 0,
+          "blurSsim": 1,
+          "consumeCells": 0,
+          "layoutUnits": 0
+        }
+      }
+    ]
+  },
+  "driver": {
+    "worst": {
+      "deltaE": 0.01460152119398117,
+      "ssim": 0.9948468007002919,
+      "inkDeltaE": 0.015227366238832474,
+      "blurSsim": 0.9998621495649861,
+      "consumeCells": 0,
+      "layoutUnits": 0
+    },
+    "measures": [
+      {
+        "capture": "Tralys.Ui gallery stories, 119 captured on both",
+        "gpu": "NVIDIA GeForce RTX 4070 against AMD RADV Raphael",
+        "date": "2026-11-02",
+        "runs": [
+          "nvidia",
+          "radeon"
+        ],
+        "routes": 357,
+        "comparisons": 119,
+        "imageBytesEqual": 0,
+        "pixelsEqual": 0,
+        "layoutBytesEqual": 119,
+        "worst": {
+          "deltaE": 0.01460152119398117,
+          "ssim": 0.9948468007002919,
+          "inkDeltaE": 0.015227366238832474,
+          "blurSsim": 0.9998621495649861,
+          "consumeCells": 0,
+          "layoutUnits": 0
+        }
+      }
+    ]
+  }
+}

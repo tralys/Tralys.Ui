@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+{{css}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="run">
+    <h1>ui-compare</h1>
+    <p id="run-line"></p>
+  </div>
+  <div class="overview">
+    <nav id="strip" class="strip" aria-label="Causes, sized by their differences"></nav>
+    <p id="strip-note"></p>
+  </div>
+  <div class="progress">
+    <strong id="open-count"></strong>
+    <span id="resolved"></span>
+  </div>
+  <div class="top-actions">
+    <button id="save" type="button" disabled>Nothing to save</button>
+    <button id="help" type="button" aria-label="Keyboard shortcuts"><kbd>?</kbd></button>
+  </div>
+</header>
+<p id="status" class="status" role="status" hidden></p>
+<div class="work">
+  <aside class="rail">
+    <div class="tabs">
+      <button type="button" data-tab="causes">Causes <small id="tab-causes"></small></button>
+      <button type="button" data-tab="screens">Screens <small id="tab-screens"></small></button>
+    </div>
+    <input id="search" type="search" placeholder="Search causes and screens" aria-label="Search causes and screens" aria-keyshortcuts="/">
+    <div id="classes" class="chips"></div>
+    <div class="rail-options">
+      <label class="sort">Sort <select id="sort"></select></label>
+      <label><input id="hide-accepted" type="checkbox" checked> Hide accepted</label>
+      <label id="noise-option"><input id="noise" type="checkbox"> Below notice <small id="noise-count"></small></label>
+    </div>
+    <nav id="list" class="list" aria-label="Worklist"></nav>
+    <p class="rail-keys"><kbd>J</kbd> <kbd>K</kbd> move <kbd>A</kbd> accept <kbd>F</kbd> mark to fix <kbd>?</kbd> all keys</p>
+  </aside>
+  <main id="main" class="stage" tabindex="-1"></main>
+  <aside id="side" class="side"></aside>
+</div>
+<dialog id="keys">
+  <h2>Keyboard</h2>
+  <dl>
+    <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next or previous in the list</dd></div>
+    <div><dt><kbd>A</kbd></dt><dd>Accept: type a reason, then Enter</dd></div>
+    <div><dt><kbd>U</kbd></dt><dd>Undo the acceptance</dd></div>
+    <div><dt><kbd>F</kbd></dt><dd>Mark to fix, or unmark, and move on</dd></div>
+    <div><dt><kbd>C</kbd></dt><dd>Copy the element's path</dd></div>
+    <div><dt>Hold <kbd>Space</kbd></dt><dd>Flip between the two captures</dd></div>
+    <div><dt><kbd>O</kbd></dt><dd>Open the first screen of this cause</dd></div>
+    <div><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next or previous screen of this cause</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Back to the cause</dd></div>
+    <div><dt><kbd>1</kbd> to <kbd>7</kbd></dt><dd>Choose how a screen is shown</dd></div>
+    <div><dt><kbd>Z</kbd></dt><dd>Fit a screen, or show it at full size</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>Hide or show the pins and marks</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
+  </dl>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<datalist id="reasons"></datalist>
+<noscript>This report needs JavaScript.</noscript>
+<script src="data.js"></script>
+<script>
+{{js}}
+</script>
+</body>
+</html>

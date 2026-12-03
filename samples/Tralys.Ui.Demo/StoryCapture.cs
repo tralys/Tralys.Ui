@@ -7,13 +7,11 @@ namespace Tralys.Ui.Demo;
 /// <c>&lt;Component&gt;/&lt;Component&gt;.&lt;Name&gt;.layout.json</c>.</summary>
 static class StoryCapture
 {
-    public const string LayoutExtension = ".layout.json";
-
     public static int Run(string directory, string? key, Theme theme, Density density) =>
         Run(
             directory,
             key,
-            (story, path) => Capture(story, theme, density).Save(path + LayoutExtension)
+            (story, path) => Capture(story, theme, density).Save(path + LayoutDump.FileExtension)
         );
 
     /// <summary>Has <paramref name="capture"/> write each story, given the path of its files less their extension,
@@ -33,7 +31,7 @@ static class StoryCapture
             try
             {
                 capture(story, path);
-                Console.WriteLine($"[{i + 1}/{stories.Count}] {path}{LayoutExtension}");
+                Console.WriteLine($"[{i + 1}/{stories.Count}] {path}{LayoutDump.FileExtension}");
             }
             catch (Exception e)
                 when (e is InvalidOperationException or KeyNotFoundException or IOException)

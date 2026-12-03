@@ -26,7 +26,7 @@ static class Golden
         Path.Combine(
             "Layout",
             StoryCapture.Folder(story),
-            $"{story.Key}.{Name(density)}{StoryCapture.LayoutExtension}"
+            $"{story.Key}.{Name(density)}{LayoutDump.FileExtension}"
         );
 
     public static string DrawPath(Story story, string theme, StoryState state) =>

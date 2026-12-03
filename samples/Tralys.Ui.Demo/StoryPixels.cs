@@ -101,7 +101,7 @@ sealed class StoryPixels : IDisposable
     void Capture(Story story, string path, Theme theme, Density density)
     {
         using var stage = Settle(story, theme, density);
-        stage.Layout().Save(path + StoryCapture.LayoutExtension);
+        stage.Layout().Save(path + LayoutDump.FileExtension);
         if (_renderer.DroppedLayers > 0)
             Console.Error.WriteLine(
                 $"{story.Key} drew {_renderer.DroppedLayers} layers without their effect, past its {BgfxDevice.LayerViews} layer views or out of room in a target."

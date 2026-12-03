@@ -72,6 +72,12 @@ consumer-facing, and relative links break there. This file covers working in the
   got under `artifacts/goldens`, which CI uploads.
 - `--capture-stories <dir>` writes every story's layout as JSON with no GPU. `--pixels --headless --renderer vulkan`
   draws too, and writes each layout's frame beside it as a top-down 24-bit TGA.
+- Compare two captures with `dotnet run --project src/Tralys.Ui.Compare -- compare --out <dir> --set stories <before>
+  <after>` and open `<dir>/index.html`. `noise --scope repeat` over five captures on one GPU, then `--scope driver`
+  over one each on NVIDIA and RADV, with `--write src/Tralys.Ui.Compare/noise.json`, re-measures the noise it
+  discounts. `calibrate <dir>` injects one known difference of each kind into a capture and fails on one it misses.
+- The comparer is not a gate: it ranks differences between two runs on real GPUs, where some noise is expected, while
+  `PixelGoldenTests` hold software rasterizers to fixed images. CI only checks that the packed tool runs.
 
 ## Web gallery
 

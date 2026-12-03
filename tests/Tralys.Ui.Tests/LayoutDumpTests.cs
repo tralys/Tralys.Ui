@@ -122,4 +122,32 @@ public sealed class LayoutDumpTests
         await Assert.That(map[0]).IsEqualTo(new string('1', 16) + new string('0', 16));
         await Assert.That(column).IsEqualTo(new string('1', 16) + new string('0', 16));
     }
+
+    [Test]
+    public async Task Parse_reads_back_what_ToJson_wrote()
+    {
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                {
+                    ui.Text("say \"hi\" \\ there", id: "quoted");
+                    using (ui.Box(width: 10, height: 10, hidden: true, id: "hidden")) { }
+                    using (ui.Box(width: 10, height: 10, collapsed: true, id: "collapsed")) { }
+                }
+            },
+            new Size(200, 100)
+        );
+        var written = LayoutDump.Of(driver.View).CroppedTo(new Rect(10, 20, 30, 40));
+
+        var read = LayoutDump.Parse(System.Text.Encoding.UTF8.GetBytes(written.ToJson()));
+
+        await Assert.That(read.Nodes).IsEquivalentTo(written.Nodes, CollectionOrdering.Matching);
+        await Assert
+            .That(read.ConsumeMap)
+            .IsEquivalentTo(written.ConsumeMap, CollectionOrdering.Matching);
+        await Assert
+            .That((read.View, read.Scale, read.Crop))
+            .IsEqualTo((written.View, written.Scale, written.Crop));
+    }
 }

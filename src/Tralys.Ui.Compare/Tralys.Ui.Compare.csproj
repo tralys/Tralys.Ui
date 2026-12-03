@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>tralys-ui-compare</ToolCommandName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Description>A dotnet tool that compares two sets of Tralys.Ui captures, each a layout dump beside the frame it was read from: it pairs the nodes, scores layout, text and pixels against measured noise, and writes an HTML report of what changed.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="StbImageSharp" />
+    <PackageReference Include="StbImageWriteSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Tralys.Ui/Tralys.Ui.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="noise.json" LogicalName="noise.json" />
+    <EmbeddedResource Include="ReportPage.html" LogicalName="ReportPage.html" />
+    <EmbeddedResource Include="ReportPage.js" LogicalName="ReportPage.js" />
+    <EmbeddedResource Include="ReportPage.css" LogicalName="ReportPage.css" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tralys.Ui.Compare.Tests" />
+  </ItemGroup>
+</Project>

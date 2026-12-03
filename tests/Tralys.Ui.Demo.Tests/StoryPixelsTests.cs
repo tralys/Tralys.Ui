@@ -50,7 +50,7 @@ public sealed class StoryPixelsTests
 
             await Assert.That(exit).IsEqualTo(0);
             await Assert
-                .That(File.ReadAllText(path + StoryCapture.LayoutExtension))
+                .That(File.ReadAllText(path + LayoutDump.FileExtension))
                 .IsEqualTo(layout.ToJson());
             await Assert
                 .That((tga[2], tga[16], tga[17] & 0x20))

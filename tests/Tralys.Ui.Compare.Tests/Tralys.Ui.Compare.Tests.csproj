@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tralys.Ui.Compare/Tralys.Ui.Compare.csproj" />
+    <ProjectReference Include="../../src/Tralys.Ui.Testing/Tralys.Ui.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None
+      Include="../Tralys.Ui.Demo.Tests/Goldens/Layout/**/*.pointer.layout.json;../Tralys.Ui.Demo.Tests/Goldens/Pixels/**/*.png"
+      Link="Goldens/%(RecursiveDir)%(Filename)%(Extension)"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+</Project>

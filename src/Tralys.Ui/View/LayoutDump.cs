@@ -27,12 +27,19 @@ public sealed class LayoutDump
 {
     const int ConsumeCells = 32;
 
-    LayoutDump(Size view, float scale, LayoutEntry[] nodes, string[] consume)
+    /// <summary>The extension a dump is saved under, beside the image of the frame it was read from.</summary>
+    public const string FileExtension = ".layout.json";
+
+    readonly LayoutEntry[] _nodes;
+    readonly string[] _consume;
+
+    LayoutDump(Size view, float scale, LayoutEntry[] nodes, string[] consume, Rect? crop)
     {
         View = view;
         Scale = scale;
-        Nodes = nodes;
-        ConsumeMap = consume;
+        _nodes = nodes;
+        _consume = consume;
+        Crop = crop;
     }
 
     /// <summary>The view's size in layout units.</summary>
@@ -40,9 +47,16 @@ public sealed class LayoutDump
 
     public float Scale { get; }
 
-    public IReadOnlyList<LayoutEntry> Nodes { get; }
+    public IReadOnlyList<LayoutEntry> Nodes => _nodes;
 
-    public IReadOnlyList<string> ConsumeMap { get; }
+    public IReadOnlyList<string> ConsumeMap => _consume;
+
+    /// <summary>The part of the view, in its pixels, that the image saved beside the dump holds; null when it holds the
+    /// whole view.</summary>
+    public Rect? Crop { get; }
+
+    /// <summary>The same dump, saying the image beside it holds only <paramref name="pixels"/> of the view.</summary>
+    public LayoutDump CroppedTo(Rect pixels) => new(View, Scale, _nodes, _consume, pixels);
 
     /// <summary>The layout of <paramref name="view"/> as it was last laid out.</summary>
     public static LayoutDump Of(UiView view)
@@ -51,7 +65,7 @@ public sealed class LayoutDump
         view.Context.Dispatcher.VerifyAccess();
         var nodes = new List<LayoutEntry>();
         Read(view.Root, "", nodes);
-        return new LayoutDump(view.Size, view.Scale, [.. nodes], Consume(view));
+        return new LayoutDump(view.Size, view.Scale, [.. nodes], Consume(view), null);
     }
 
     /// <summary>The layout of <paramref name="node"/> and everything under it, the layers opened inside it included,
@@ -69,7 +83,7 @@ public sealed class LayoutDump
         var nodes = new List<LayoutEntry>();
         var step = node.Parent is { } parent ? NodePath.Step(node, parent) : NodePath.Name(node);
         ReadNode(node, step, nodes);
-        return new LayoutDump(view.Size, view.Scale, [.. nodes], Consume(view));
+        return new LayoutDump(view.Size, view.Scale, [.. nodes], Consume(view), null);
     }
 
     static void Read(Node parent, string parentPath, List<LayoutEntry> nodes)
@@ -153,6 +167,13 @@ public sealed class LayoutDump
         writer.WriteNumber("height", View.Height);
         writer.WriteNumber("scale", Scale);
         writer.WriteEndObject();
+        if (Crop is { } crop)
+        {
+            writer.Flush();
+            output.Write(",\"crop\":"u8);
+            writer.Reset();
+            WriteRect(writer, crop);
+        }
         writer.Flush();
         output.Write(",\"nodes\":["u8);
         for (var i = 0; i < Nodes.Count; i++)
@@ -172,6 +193,78 @@ public sealed class LayoutDump
         output.Write("}\n"u8);
         return output.WrittenSpan.ToArray();
     }
+
+    static void WriteRect(Utf8JsonWriter writer, Rect rect)
+    {
+        writer.WriteStartObject();
+        writer.WriteNumber("x", rect.X);
+        writer.WriteNumber("y", rect.Y);
+        writer.WriteNumber("width", rect.Width);
+        writer.WriteNumber("height", rect.Height);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>Reads a dump <see cref="Save"/> wrote.</summary>
+    /// <exception cref="InvalidDataException">The file is no layout dump.</exception>
+    public static LayoutDump Load(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Parse(File.ReadAllBytes(path));
+    }
+
+    /// <summary>Reads a dump <see cref="ToJson"/> wrote, as UTF-8.</summary>
+    /// <exception cref="InvalidDataException">The JSON is no layout dump; the message names what it lacks.</exception>
+    public static LayoutDump Parse(ReadOnlySpan<byte> utf8Json)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(utf8Json);
+            using var document = JsonDocument.ParseValue(ref reader);
+            var top = document.RootElement;
+            var view = Field(top, "view");
+            var nodes = new List<LayoutEntry>();
+            foreach (var node in Field(top, "nodes").EnumerateArray())
+                nodes.Add(
+                    new LayoutEntry(
+                        Field(node, "path").GetString() ?? throw Missing("path"),
+                        ReadRect(node),
+                        node.TryGetProperty("text", out var text) ? text.GetString() : null,
+                        node.TryGetProperty("hidden", out var hidden) && hidden.GetBoolean(),
+                        node.TryGetProperty("collapsed", out var collapsed)
+                            && collapsed.GetBoolean()
+                    )
+                );
+            var consume = new List<string>();
+            foreach (var row in Field(top, "consume").EnumerateArray())
+                consume.Add(row.GetString() ?? throw Missing("consume"));
+            return new LayoutDump(
+                new Size(Field(view, "width").GetSingle(), Field(view, "height").GetSingle()),
+                Field(view, "scale").GetSingle(),
+                [.. nodes],
+                [.. consume],
+                top.TryGetProperty("crop", out var crop) ? ReadRect(crop) : null
+            );
+        }
+        catch (Exception e)
+            when (e is JsonException or InvalidOperationException or FormatException)
+        {
+            throw new InvalidDataException($"This is no layout dump: {e.Message}", e);
+        }
+    }
+
+    static JsonElement Field(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) ? value : throw Missing(name);
+
+    static InvalidDataException Missing(string name) =>
+        new($"This is no layout dump: it has no '{name}'.");
+
+    static Rect ReadRect(JsonElement element) =>
+        new(
+            Field(element, "x").GetSingle(),
+            Field(element, "y").GetSingle(),
+            Field(element, "width").GetSingle(),
+            Field(element, "height").GetSingle()
+        );
 
     static void Write(Utf8JsonWriter writer, in LayoutEntry node)
     {

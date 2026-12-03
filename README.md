@@ -130,6 +130,12 @@ test driver.
   - Drive it with `Click`, `Type`, `Press`, `Drag` and `Settle`.
   - Each frame checks that what it kept matches a fresh pass, and `Dispose` mounts the root again with faults
     injected into your code, failing the test if the framework broke or didn't come back.
+- `new McpServerHost(new(Port: 0, Name: "my-game")).AddUiTools(host)` serves your views to an agent over MCP on 127.0.0.1.
+  - `host` lists the views and the input each goes through; drain `server.Thread` once per frame, where the tools run.
+  - `ui_snapshot` lists what is on screen by ref, and `ui_click`, `ui_type`, `ui_key` and the rest drive it.
+- `dotnet tool exec Tralys.Ui.Compare -- compare --out <dir> --set <name> <before> <after>` compares two directories
+  of captures, each a `.png` beside its `LayoutDump`, and writes a report page; `--noise <file>` sets what counts as
+  GPU noise.
 - `[FramePath]` makes the analyzers reject allocation in your per-frame code and in everything of yours it calls.
   - `[ColdPath]` marks a callee that runs once for what it makes, such as a cache filled on first use.
 

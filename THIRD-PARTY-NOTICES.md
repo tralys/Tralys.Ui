@@ -215,9 +215,17 @@ Portions of this software are copyright © 2023 The FreeType Project (https://fr
 
 ## StbImageSharp
 
-`samples/Tralys.Ui.Demo` decodes PNG, JPEG and TGA files with StbImageSharp (https://github.com/StbSharp/StbImageSharp),
-a C# port of stb_image, dual-licensed under the Unlicense or MIT; the demo takes it under the Unlicense, which places it
-in the public domain. The Tralys.Ui runtime does not use it.
+`samples/Tralys.Ui.Demo` and the `Tralys.Ui.Compare` tool decode PNG, JPEG and TGA files with StbImageSharp
+(https://github.com/StbSharp/StbImageSharp), a C# port of stb_image, dual-licensed under the Unlicense or MIT; they take
+it under the Unlicense, which places it in the public domain. Both write PNG files with StbImageWriteSharp
+(https://github.com/StbSharp/StbImageWriteSharp), a C# port of stb_image_write in the public domain. The Tralys.Ui
+runtime uses neither.
+
+## Model Context Protocol C# SDK
+
+`Tralys.Ui.Mcp` and `Tralys.Ui.Mcp.Client` depend on the Model Context Protocol C# SDK
+(https://github.com/modelcontextprotocol/csharp-sdk), © Model Context Protocol a Series of LF Projects, LLC., under the
+Apache License, Version 2.0, whose text follows below.
 
 ## Test fonts
 

@@ -85,6 +85,13 @@ jobs:
           version=$(dotnet msbuild src/Tralys.Ui/Tralys.Ui.csproj -getProperty:Version "$VERSION_ARGS")
           dotnet run --project tests/Tralys.Ui.PackageSmoke -c Release "-p:TralysUiVersion=$version"
 
+      - name: Tool smoke
+        run: |
+          version=$(dotnet msbuild src/Tralys.Ui/Tralys.Ui.csproj -getProperty:Version "$VERSION_ARGS")
+          dotnet run --project samples/Tralys.Ui.Demo -c Release --no-build -- --capture-stories artifacts/stories
+          dotnet tool exec "Tralys.Ui.Compare@$version" --add-source artifacts/packages --yes -- \
+            compare --out artifacts/compare --set stories artifacts/stories artifacts/stories
+
       - uses: actions/upload-artifact@v7
         with:
           name: packages
