@@ -1204,3 +1204,42 @@ Tralys.Ui.ColdPathAttribute (forwarded, contained in Tralys.Ui.Core)
 Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
 Tralys.Ui.Fonts.FontCollection.Add(System.IO.Stream! fontData, int faceIndex = 0) -> Tralys.Ui.Fonts.Font!
 Tralys.Ui.TextInputKind.SignedNumber = 5 -> Tralys.Ui.TextInputKind
+override Tralys.Ui.Fonts.InstalledFace.GetHashCode() -> int
+override Tralys.Ui.Theming.TokenGroup<TValue>.ToString() -> string!
+static Tralys.Ui.Fonts.InstalledFace.operator !=(Tralys.Ui.Fonts.InstalledFace left, Tralys.Ui.Fonts.InstalledFace right) -> bool
+static Tralys.Ui.Fonts.InstalledFace.operator ==(Tralys.Ui.Fonts.InstalledFace left, Tralys.Ui.Fonts.InstalledFace right) -> bool
+static Tralys.Ui.Fonts.SystemFonts.Faces(string! familyName) -> System.Collections.Generic.IReadOnlyList<Tralys.Ui.Fonts.InstalledFace>!
+static Tralys.Ui.Fonts.SystemFonts.Families.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Tralys.Ui.Fonts.SystemFonts.Find(string! familyName, int weight = 400, bool italic = false) -> Tralys.Ui.Fonts.InstalledFace?
+static Tralys.Ui.Rendering.Paint.Linear(Tralys.Ui.Rendering.GradientStops! stops, float angle, float opacity = 1) -> Tralys.Ui.Rendering.Paint
+static Tralys.Ui.Rendering.SvgPath.Parse(string! data) -> Tralys.Ui.Rendering.SvgPath!
+Tralys.Ui.Fonts.FontCollection.Add(Tralys.Ui.Fonts.InstalledFace face) -> Tralys.Ui.Fonts.Font!
+Tralys.Ui.Fonts.FontCollection.AddInstalled(string! familyName, int weight = 400, bool italic = false) -> Tralys.Ui.Fonts.Font?
+Tralys.Ui.Fonts.InstalledFace
+Tralys.Ui.Fonts.InstalledFace.Deconstruct(out string! Path, out int FaceIndex, out string! FamilyName, out int Weight, out bool IsItalic) -> void
+Tralys.Ui.Fonts.InstalledFace.Equals(Tralys.Ui.Fonts.InstalledFace other) -> bool
+Tralys.Ui.Fonts.InstalledFace.FaceIndex.get -> int
+Tralys.Ui.Fonts.InstalledFace.FaceIndex.init -> void
+Tralys.Ui.Fonts.InstalledFace.FamilyName.get -> string!
+Tralys.Ui.Fonts.InstalledFace.FamilyName.init -> void
+Tralys.Ui.Fonts.InstalledFace.InstalledFace() -> void
+Tralys.Ui.Fonts.InstalledFace.InstalledFace(string! Path, int FaceIndex, string! FamilyName, int Weight, bool IsItalic) -> void
+Tralys.Ui.Fonts.InstalledFace.IsItalic.get -> bool
+Tralys.Ui.Fonts.InstalledFace.IsItalic.init -> void
+Tralys.Ui.Fonts.InstalledFace.Path.get -> string!
+Tralys.Ui.Fonts.InstalledFace.Path.init -> void
+Tralys.Ui.Fonts.InstalledFace.Weight.get -> int
+Tralys.Ui.Fonts.InstalledFace.Weight.init -> void
+Tralys.Ui.Fonts.SystemFonts
+Tralys.Ui.Rendering.GradientSpace.Angle = 2 -> Tralys.Ui.Rendering.GradientSpace
+Tralys.Ui.Rendering.SvgPath
+Tralys.Ui.Rendering.SvgPath.AddTo(Tralys.Ui.Rendering.PathBuilder! path, System.Numerics.Matrix3x2 transform) -> void
+Tralys.Ui.Rendering.SvgPath.Bounds.get -> Tralys.Ui.Rect
+Tralys.Ui.Rendering.SvgPath.Fit(Tralys.Ui.Size box) -> System.Numerics.Matrix3x2
+Tralys.Ui.Theming.Theme.Group<TValue>(Tralys.Ui.Theming.TokenGroup<TValue>! group) -> System.ReadOnlySpan<TValue>
+Tralys.Ui.Theming.ThemeBuilder.Group<TValue>(Tralys.Ui.Theming.TokenGroup<TValue>! group, System.ReadOnlySpan<TValue> values) -> void
+Tralys.Ui.Theming.TokenGroup<TValue>
+Tralys.Ui.Theming.TokenGroup<TValue>.Path.get -> string!
+Tralys.Ui.Theming.TokenGroup<TValue>.TokenGroup(string! path) -> void
+~override Tralys.Ui.Fonts.InstalledFace.Equals(object obj) -> bool
+~override Tralys.Ui.Fonts.InstalledFace.ToString() -> string

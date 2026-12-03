@@ -1,1 +1,69 @@
 #nullable enable
+const Tralys.Ui.Mcp.UiToolNames.Click = "ui_click" -> string!
+const Tralys.Ui.Mcp.UiToolNames.DebugSnapshot = "ui_debug_snapshot" -> string!
+const Tralys.Ui.Mcp.UiToolNames.Hover = "ui_hover" -> string!
+const Tralys.Ui.Mcp.UiToolNames.Key = "ui_key" -> string!
+const Tralys.Ui.Mcp.UiToolNames.MouseDown = "ui_mousedown" -> string!
+const Tralys.Ui.Mcp.UiToolNames.MouseUp = "ui_mouseup" -> string!
+const Tralys.Ui.Mcp.UiToolNames.RightClick = "ui_rclick" -> string!
+const Tralys.Ui.Mcp.UiToolNames.Snapshot = "ui_snapshot" -> string!
+const Tralys.Ui.Mcp.UiToolNames.Type = "ui_type" -> string!
+const Tralys.Ui.Mcp.UiToolNames.WaitFrames = "app_wait_frames" -> string!
+const Tralys.Ui.Mcp.UiToolNames.Wheel = "ui_wheel" -> string!
+override Tralys.Ui.Mcp.UiSnapshotNode.Equals(object? obj) -> bool
+override Tralys.Ui.Mcp.UiSnapshotNode.GetHashCode() -> int
+override Tralys.Ui.Mcp.UiSnapshotNode.ToString() -> string!
+static Tralys.Ui.Mcp.UiMcpClient.Connect(System.Uri! endpoint, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tralys.Ui.Mcp.UiMcpClient!>!
+static Tralys.Ui.Mcp.UiSnapshotNode.operator !=(Tralys.Ui.Mcp.UiSnapshotNode? left, Tralys.Ui.Mcp.UiSnapshotNode? right) -> bool
+static Tralys.Ui.Mcp.UiSnapshotNode.operator ==(Tralys.Ui.Mcp.UiSnapshotNode? left, Tralys.Ui.Mcp.UiSnapshotNode? right) -> bool
+static Tralys.Ui.Mcp.UiSnapshotTree.Parse(string! snapshot) -> Tralys.Ui.Mcp.UiSnapshotTree!
+Tralys.Ui.Mcp.McpToolException
+Tralys.Ui.Mcp.McpToolException.McpToolException(string! tool, string! message) -> void
+Tralys.Ui.Mcp.McpToolException.Tool.get -> string!
+Tralys.Ui.Mcp.UiMcpClient
+Tralys.Ui.Mcp.UiMcpClient.Call(string! tool, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? arguments = null, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Tralys.Ui.Mcp.UiMcpClient.CallJson(string! tool, System.Collections.Generic.IReadOnlyDictionary<string!, object?>? arguments = null, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Tralys.Ui.Mcp.UiMcpClient.Click(string! ref, string? modifiers = null, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Tralys.Ui.Mcp.UiMcpClient.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Tralys.Ui.Mcp.UiMcpClient.Key(string! key, string! mode = "press", string? modifiers = null, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Tralys.Ui.Mcp.UiMcpClient.Snapshot(System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tralys.Ui.Mcp.UiSnapshotTree!>!
+Tralys.Ui.Mcp.UiMcpClient.Type(string! text, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Tralys.Ui.Mcp.UiMcpClient.WaitFrames(int frames, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Tralys.Ui.Mcp.UiSnapshotNode
+Tralys.Ui.Mcp.UiSnapshotNode.<Clone>$() -> Tralys.Ui.Mcp.UiSnapshotNode!
+Tralys.Ui.Mcp.UiSnapshotNode.Deconstruct(out string! Ref, out string! Type, out string? Label, out string? Value, out bool Selected, out bool Focused, out bool Disabled, out string! View, out int Depth, out int Index, out int Parent) -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Depth.get -> int
+Tralys.Ui.Mcp.UiSnapshotNode.Depth.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Disabled.get -> bool
+Tralys.Ui.Mcp.UiSnapshotNode.Disabled.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Equals(Tralys.Ui.Mcp.UiSnapshotNode? other) -> bool
+Tralys.Ui.Mcp.UiSnapshotNode.Focused.get -> bool
+Tralys.Ui.Mcp.UiSnapshotNode.Focused.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Index.get -> int
+Tralys.Ui.Mcp.UiSnapshotNode.Index.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Is(string! type, string? label = null) -> bool
+Tralys.Ui.Mcp.UiSnapshotNode.Label.get -> string?
+Tralys.Ui.Mcp.UiSnapshotNode.Label.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Parent.get -> int
+Tralys.Ui.Mcp.UiSnapshotNode.Parent.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Ref.get -> string!
+Tralys.Ui.Mcp.UiSnapshotNode.Ref.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Selected.get -> bool
+Tralys.Ui.Mcp.UiSnapshotNode.Selected.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Type.get -> string!
+Tralys.Ui.Mcp.UiSnapshotNode.Type.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.UiSnapshotNode(string! Ref, string! Type, string? Label, string? Value, bool Selected, bool Focused, bool Disabled, string! View, int Depth, int Index, int Parent) -> void
+Tralys.Ui.Mcp.UiSnapshotNode.Value.get -> string?
+Tralys.Ui.Mcp.UiSnapshotNode.Value.init -> void
+Tralys.Ui.Mcp.UiSnapshotNode.View.get -> string!
+Tralys.Ui.Mcp.UiSnapshotNode.View.init -> void
+Tralys.Ui.Mcp.UiSnapshotTree
+Tralys.Ui.Mcp.UiSnapshotTree.After(Tralys.Ui.Mcp.UiSnapshotNode! anchor, System.Func<Tralys.Ui.Mcp.UiSnapshotNode!, bool>! match) -> Tralys.Ui.Mcp.UiSnapshotNode?
+Tralys.Ui.Mcp.UiSnapshotTree.Descendants(Tralys.Ui.Mcp.UiSnapshotNode! root) -> System.Collections.Generic.IEnumerable<Tralys.Ui.Mcp.UiSnapshotNode!>!
+Tralys.Ui.Mcp.UiSnapshotTree.Find(string! type, string? label = null) -> Tralys.Ui.Mcp.UiSnapshotNode?
+Tralys.Ui.Mcp.UiSnapshotTree.Find(System.Func<Tralys.Ui.Mcp.UiSnapshotNode!, bool>! match) -> Tralys.Ui.Mcp.UiSnapshotNode?
+Tralys.Ui.Mcp.UiSnapshotTree.FindWithin(System.Func<Tralys.Ui.Mcp.UiSnapshotNode!, bool>! scope, System.Func<Tralys.Ui.Mcp.UiSnapshotNode!, bool>! match) -> Tralys.Ui.Mcp.UiSnapshotNode?
+Tralys.Ui.Mcp.UiSnapshotTree.IsWithin(Tralys.Ui.Mcp.UiSnapshotNode! node, Tralys.Ui.Mcp.UiSnapshotNode! ancestor) -> bool
+Tralys.Ui.Mcp.UiSnapshotTree.Nodes.get -> System.Collections.Generic.IReadOnlyList<Tralys.Ui.Mcp.UiSnapshotNode!>!
+Tralys.Ui.Mcp.UiSnapshotTree.Root(Tralys.Ui.Mcp.UiSnapshotNode! node) -> Tralys.Ui.Mcp.UiSnapshotNode!
+Tralys.Ui.Mcp.UiToolNames

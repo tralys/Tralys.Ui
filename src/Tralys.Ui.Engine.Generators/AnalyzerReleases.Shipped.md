@@ -10,3 +10,11 @@ Rule ID | Category | Severity | Notes
 TRL0001 | Tralys.Ui | Error | Two inputs generated the same file name
 TRL4001 | Tralys.Ui | Error | Design tokens do not compile
 TRL4002 | Tralys.Ui | Warning | No design token fills a theme slot
+
+## Release 0.5.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------
+TRL4003 | Tralys.Ui | Warning | No reader claims a design token

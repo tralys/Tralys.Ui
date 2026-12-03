@@ -27,3 +27,12 @@ TRL3206 | Tralys.Ui | Warning | [ObservableProperty] setter callback name is tak
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------
 TRL3106 | Tralys.Ui | Error | [DelegateCommand] method is generic or takes a parameter a command can't pass
+
+## Release 0.5.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------
+TRL3301 | Tralys.Ui | Error | A subscription's IDisposable is dropped
+TRL3302 | Tralys.Ui | Error | An event is subscribed and never unsubscribed

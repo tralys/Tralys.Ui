@@ -54,3 +54,11 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|------
 TRL2102 | Tralys.Ui | Warning | Observable collection seen through a wider element type
 TRL3011 | Tralys.Ui | Warning | A row slot remembers what it can't reset
+
+## Release 0.5.0
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------
+TRL3027 | Tralys.Ui | Error | Render code reads a property that never re-renders it
