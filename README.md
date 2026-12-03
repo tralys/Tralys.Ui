@@ -11,18 +11,21 @@ Every component's stories run [in the browser](https://tralys.github.io/Tralys.U
 | Package | Role |
 |---|---|
 | `Tralys.Ui` | The core: components, flex and grid layout, input, focus, text editing, virtual lists and their item sources, overlays, animation, theming and the built-in components. Carries the generators and analyzers. |
-| `Tralys.Ui.Engine` | What the core and renderers build on: draw lists, tessellation, fonts on FreeType, text layout, input contracts, popup placement, themes and their token compiler, and `AllocationGate`. |
+| `Tralys.Ui.Engine` | What the core and renderers build on: draw lists, tessellation, fonts on FreeType and the installed ones, SVG paths, text layout, input contracts, popup placement, themes and their token compiler, and `AllocationGate`. |
 | `Tralys.Ui.Core` | What every other package builds on: `[FramePath]` and `[ColdPath]`, which the analyzers hold frame code to, and the pools and fault handling the runtime shares. Comes with any of them. |
 | `Tralys.Ui.Bgfx` | The bgfx renderer, with SPIR-V, D3D11, Metal and WGSL shaders embedded. |
 | `Tralys.Ui.Mvvm` | `ObservableObject`, `[ObservableProperty]`, `[NotifyPropertyChangedFor]` and `[DelegateCommand]` with their generators, plus `Command`, `ObservableText`, `ObservableList` and `ObservableListView`. |
 | `Tralys.Ui.Docking` | Tab groups that split, float and tear out into windows, with layouts that save and load. |
 | `Tralys.Ui.DevTools` | An in-app inspector for nodes, components, props, render counts and what each render read, plus layout, picking and repaint flashing. |
 | `Tralys.Ui.Testing` | `UiDriver`, which mounts UI headless and clicks, types, drags and presses through real hit testing. |
+| `Tralys.Ui.Mcp` | An MCP server in your app that lets an agent read its views and click and type through real hit testing. Needs the ASP.NET Core shared framework, so desktop and server hosts only. |
+| `Tralys.Ui.Mcp.Client` | What a test or script driving that server calls: `UiMcpClient`, the tool names, and a parser for the snapshot it reads. |
+| `Tralys.Ui.Compare` | `tralys-ui-compare`, a dotnet tool that compares two captures of the same views, pixels and layout, and reports what moved, resized, changed text or went missing. |
 
 - Targets `net11.0`. The runtime packages are trim- and NativeAOT-compatible.
 - Keep every Tralys.Ui package on one version: `Tralys.Ui.DevTools` and `Tralys.Ui.Testing` pin the core, the core
-  pins `Tralys.Ui.Engine`, and `Tralys.Ui.Engine` and `Tralys.Ui.Mvvm` pin `Tralys.Ui.Core`, each to the exact version
-  of its own release.
+  pins `Tralys.Ui.Engine`, `Tralys.Ui.Mcp` pins the core and `Tralys.Ui.Mcp.Client`, and `Tralys.Ui.Engine` and
+  `Tralys.Ui.Mvvm` pin `Tralys.Ui.Core`, each to the exact version of its own release.
 - Preview: a release before 1.0 can break the API, and the
   [changelog](https://github.com/tralys/Tralys.Ui/blob/master/CHANGELOG.md) lists every break.
 

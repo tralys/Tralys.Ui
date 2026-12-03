@@ -49,6 +49,15 @@ public sealed class FontCollection : IDisposable
         return Add(bytes, faceIndex);
     }
 
+    /// <summary>Opens the installed face <paramref name="face"/>, reading its file into memory the collection keeps.</summary>
+    /// <exception cref="IOException">The file can no longer be read.</exception>
+    public Font Add(InstalledFace face) => Add(File.ReadAllBytes(face.Path), face.FaceIndex);
+
+    /// <summary>Opens the installed face of <paramref name="familyName"/> that <see cref="SystemFonts.Find"/> picks for
+    /// <paramref name="weight"/> and slant, one face rather than the family; null when none is installed.</summary>
+    public Font? AddInstalled(string familyName, int weight = 400, bool italic = false) =>
+        SystemFonts.Find(familyName, weight, italic) is { } face ? Add(face) : null;
+
     /// <summary>Appends <paramref name="font"/> to the fallback chain.</summary>
     public void AddFallback(Font font)
     {
@@ -86,7 +95,7 @@ public sealed class FontCollection : IDisposable
     }
 
     [FramePath]
-    static long WeightRank(int wanted, int candidate)
+    internal static long WeightRank(int wanted, int candidate)
     {
         var distance = Math.Abs(candidate - wanted);
         int tier;

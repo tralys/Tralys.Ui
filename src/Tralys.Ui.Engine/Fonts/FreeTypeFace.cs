@@ -96,6 +96,12 @@ sealed unsafe class FreeTypeFace : IFontFace
 
     public string FamilyName { get; }
 
+    /// <summary>How many faces the file holds, this one among them.</summary>
+    public int FaceCount => (int)_face->num_faces.Value;
+
+    /// <summary>Whether the face is an sfnt one, TrueType or OpenType, whose tables <see cref="GetTable"/> reads.</summary>
+    public bool IsSfnt => _directory >= 0;
+
     public int Weight { get; }
 
     public bool IsItalic { get; }
