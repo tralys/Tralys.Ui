@@ -2,6 +2,7 @@ using System.Numerics;
 using Bgfx.Net;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Docking;
+using Tralys.Ui.Mcp;
 using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Demo;
@@ -50,6 +51,13 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             if (!taken)
                 return id;
         }
+    }
+
+    /// <summary>Adds each open window's view, named dock1, dock2 and on in the order they opened.</summary>
+    public void ListViews(List<McpView> views)
+    {
+        for (var i = 0; i < _windows.Count; i++)
+            views.Add(new McpView($"dock{i + 1}", _windows[i].View, _windows[i].Input));
     }
 
     [FramePath]
@@ -111,6 +119,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             _host = host;
             _renderer = new BgfxViewRenderer(host._device.Rendering);
             Sdl = sdl;
+            Input = new WindowInput(sdl);
             FirstView = firstView;
             _target = host._device.CreateWindowTarget(sdl);
             BgfxDevice.ClearView(ViewId);
@@ -120,6 +129,10 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         }
 
         public SdlWindow Sdl { get; }
+
+        public UiView View => _view;
+
+        public WindowInput Input { get; }
 
         public ushort FirstView { get; }
 

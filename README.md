@@ -212,7 +212,8 @@ From a clone of the repository:
 dotnet run --project samples/Tralys.Ui.Demo -c Release
 ```
 
-This opens a gallery of every component's stories; `--help` lists the options and F12 toggles the inspector. In the
+This opens a gallery of every component's stories; `--help` lists the options and F12 toggles the inspector.
+`--mcp <port>` serves it to an agent over MCP. In the
 [browser gallery](https://tralys.github.io/Tralys.Ui/), `?story=Switch.States` opens a single story.
 
 ## Contributing

@@ -71,6 +71,10 @@ static class Program
         Require(quads > 0, "The view drew nothing.");
         Require(Smoke.RoundTrips(model.Dock), "The dock's layout did not save and load back.");
         Require(smoke.Inspects(toggle), "The inspector did not show the target's tree.");
+        Require(
+            McpSmoke.Lists(view, "switch"),
+            "The MCP server's ui_snapshot did not list the switch."
+        );
 
         smoke.Dispose();
 

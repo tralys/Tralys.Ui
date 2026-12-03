@@ -40,6 +40,8 @@ static class Program
 
             using var host = DemoHost.Start(options);
             Console.WriteLine(host.Description);
+            if (options.Mcp is { } port)
+                Console.WriteLine($"MCP at {host.StartMcp(port)}");
             if (options.Bench)
                 Bench(host, options.Frames);
             else

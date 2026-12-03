@@ -42,6 +42,8 @@ sealed record DemoOptions
           --scale <s>        the UI scale in device pixels per unit; the display's by default, 1 headless
           --no-vsync         present as fast as the device allows
           --devtools         open the inspector beside the scene from the start
+          --mcp <port>       serve the UI tools over MCP on <port>, 0 for any free one, at the address printed;
+                             headless, runs until stopped unless --frames is given
           --screenshot <f>   after the last frame, write what it drew to <f>.tga; needs --frames; with
                              --headless, on the platform's best renderer unless --renderer names one
           --help             print this
@@ -85,6 +87,9 @@ sealed record DemoOptions
 
     /// <summary>Opens the inspector beside the story from the start; F12 opens and shuts it.</summary>
     public bool DevTools { get; init; }
+
+    /// <summary>The port to serve the UI tools over MCP on; none by default.</summary>
+    public int? Mcp { get; init; }
 
     public int Frames { get; init; }
 
@@ -177,6 +182,11 @@ sealed record DemoOptions
                 case "--renderer" when ParseRenderer(value) is { } renderer:
                     options = options with { Renderer = renderer };
                     break;
+                case "--mcp"
+                    when int.TryParse(value, CultureInfo.InvariantCulture, out var port)
+                        && port is >= 0 and <= ushort.MaxValue:
+                    options = options with { Mcp = port };
+                    break;
                 case "--frames"
                     when int.TryParse(value, CultureInfo.InvariantCulture, out var frames)
                         && frames > 0:
@@ -206,7 +216,7 @@ sealed record DemoOptions
             error = "--pixels writes beside each story's layout, so it needs --capture-stories.";
         else if (SceneError(options) is { } scene)
             error = scene;
-        else if (options.Headless && options.Frames == 0)
+        else if (options.Headless && options.Frames == 0 && options.Mcp is null)
             error = "--headless needs --frames.";
         else if (options.Screenshot is not null && options.Frames == 0)
             error = "--screenshot reads back what a renderer drew, so it needs --frames.";

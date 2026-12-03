@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+    <Description>An MCP server inside a Tralys.Ui app, so an agent can read its views as labelled trees and click, type and press keys through real hit testing, on the thread the views run on.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- None private: a package consumer of this one alone still gets Tralys.Ui's generators and analyzers. -->
+    <ProjectReference Include="../Tralys.Ui/Tralys.Ui.csproj" PrivateAssets="none" ExactVersion="true" />
+    <ProjectReference Include="../Tralys.Ui.Mcp.Client/Tralys.Ui.Mcp.Client.csproj" ExactVersion="true" />
+    <ProjectReference
+      Include="../Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tralys.Ui.Mcp.Tests" />
+  </ItemGroup>
+</Project>

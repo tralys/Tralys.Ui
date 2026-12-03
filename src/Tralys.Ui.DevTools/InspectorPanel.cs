@@ -303,7 +303,7 @@ internal sealed class SelectionDetails : Component<InspectorProps>
                             onClick: Callback.Of(model, static m => m.Open())
                         );
                 }
-            var boxed = node.Boxed ?? node;
+            var boxed = node.LaidOut ?? node;
             ui.Text(ui.Format($"at {new BoxText(boxed.ViewBounds, spaced: true)}"));
             ui.Text(
                 ui.Format(

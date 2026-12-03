@@ -300,6 +300,15 @@ sealed unsafe class SdlWindow : IDisposable
     [FramePath]
     public bool Poll(out InputEvent input, out SdlWindow from)
     {
+        while (Injected.TryDequeue(out var injected))
+        {
+            if (injected.Window._disposed)
+                continue;
+            from = injected.Window;
+            input = injected.Input.Event;
+            return true;
+        }
+
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
@@ -316,6 +325,12 @@ sealed unsafe class SdlWindow : IDisposable
         from = this;
         return false;
     }
+
+    static readonly Queue<(SdlWindow Window, InjectedInput Input)> Injected = new();
+
+    /// <summary>Queues <paramref name="input"/> as if the OS had sent it to this window, ahead of what the OS has
+    /// queued, so it reaches whatever reads the window's input.</summary>
+    public void Inject(InjectedInput input) => Injected.Enqueue((this, input));
 
     [FramePath]
     static SdlWindow? Of(SDL_WindowID id)

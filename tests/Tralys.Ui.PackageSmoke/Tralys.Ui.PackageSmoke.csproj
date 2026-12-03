@@ -12,6 +12,8 @@
     <PackageReference Include="Tralys.Ui.Testing" Version="$(TralysUiVersion)" />
     <PackageReference Include="Tralys.Ui.DevTools" Version="$(TralysUiVersion)" />
     <PackageReference Include="Tralys.Ui.Docking" Version="$(TralysUiVersion)" />
+    <PackageReference Include="Tralys.Ui.Mcp" Version="$(TralysUiVersion)" />
+    <PackageReference Include="Tralys.Ui.Mcp.Client" Version="$(TralysUiVersion)" />
   </ItemGroup>
 
   <!-- References Tralys.Ui.Mvvm alone, so the view models build with no Tralys.Ui package's generators. -->

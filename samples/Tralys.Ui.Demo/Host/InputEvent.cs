@@ -54,3 +54,28 @@ readonly ref struct InputEvent
 
     public GamepadStyle PadStyle { get; init; }
 }
+
+/// <summary>An input event made by something other than the OS, kept until a poll hands it on.</summary>
+readonly record struct InjectedInput(
+    InputKind Kind,
+    Vector2 Position = default,
+    Vector2 Wheel = default,
+    MouseButton Button = default,
+    Key Key = default,
+    ModifierKeys Modifiers = default,
+    string? Text = null
+)
+{
+    public InputEvent Event =>
+        new()
+        {
+            Kind = Kind,
+            Position = Position,
+            Wheel = Wheel,
+            Button = Button,
+            Clicks = 1,
+            Key = Key,
+            Modifiers = Modifiers,
+            Text = Text,
+        };
+}

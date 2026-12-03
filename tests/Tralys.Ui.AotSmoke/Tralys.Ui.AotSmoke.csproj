@@ -15,6 +15,8 @@
     <ProjectReference Include="../../src/Tralys.Ui.Docking/Tralys.Ui.Docking.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Bgfx/Tralys.Ui.Bgfx.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Mvvm/Tralys.Ui.Mvvm.csproj" />
+    <ProjectReference Include="../../src/Tralys.Ui.Mcp/Tralys.Ui.Mcp.csproj" />
+    <ProjectReference Include="../../src/Tralys.Ui.Mcp.Client/Tralys.Ui.Mcp.Client.csproj" />
     <ProjectReference
       Include="../../src/Tralys.Ui.Mvvm.Generators/Tralys.Ui.Mvvm.Generators.csproj"
       OutputItemType="Analyzer"
@@ -34,6 +36,7 @@
 
   <ItemGroup>
     <Compile Include="../Shared/Smoke.cs" LinkBase="Shared" />
+    <Compile Include="../Shared/McpSmoke.cs" LinkBase="Shared" />
     <EmbeddedResource Include="../../tests/Fonts/Inter-Regular.otf" LogicalName="Inter-Regular.otf" />
   </ItemGroup>
 </Project>

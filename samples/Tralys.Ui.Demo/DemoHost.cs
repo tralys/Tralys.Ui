@@ -7,6 +7,7 @@ using Tralys.Ui.Demo.Workload;
 using Tralys.Ui.DevTools;
 using Tralys.Ui.Gallery;
 using Tralys.Ui.Gallery.Textures;
+using Tralys.Ui.Mcp;
 using Tralys.Ui.Theming;
 using Bx = Bgfx.Net.Bgfx;
 
@@ -14,7 +15,7 @@ namespace Tralys.Ui.Demo;
 
 /// <summary>A window, or without one a target of its own, showing one scene across the whole view over the theme's
 /// background, drawn through bgfx each frame, with the windows its docks tear panels out into.</summary>
-sealed unsafe class DemoHost : IDisposable
+sealed unsafe class DemoHost : IDisposable, IMcpUiHost
 {
     // bgfx runs views in id order, so each view's id must follow the ids of the views it composites.
     const ushort FirstPanelLayerView = 0;
@@ -41,6 +42,8 @@ sealed unsafe class DemoHost : IDisposable
     readonly float? _scale;
     readonly bool _headless;
     readonly string _rendererName;
+    readonly WindowInput _windowInput;
+    McpServerHost? _mcp;
     InspectorPane? _inspector;
     Theme? _cleared;
     TimeSpan _now;
@@ -65,6 +68,7 @@ sealed unsafe class DemoHost : IDisposable
             Icons = Icons.Set,
         };
         _view = new UiView(_context, new SdlViewHost(window));
+        _windowInput = new WindowInput(window);
         _context.Advance(_now);
         if (!options.Headless)
             _dockWindows = new DockWindows(window, device, _context, _scale);
@@ -132,6 +136,23 @@ sealed unsafe class DemoHost : IDisposable
 
     public FrameTiming LastFrame => _last;
 
+    /// <summary>Serves the UI tools over the main view, the inspector while it is open and each floating dock window,
+    /// on <paramref name="port"/>.</summary>
+    /// <returns>The address the server answers MCP at.</returns>
+    public Uri StartMcp(int port)
+    {
+        _mcp = new McpServerHost(new McpHostOptions(port, "Tralys.Ui demo")).AddUiTools(this);
+        return _mcp.Start().GetAwaiter().GetResult();
+    }
+
+    public void ListViews(List<McpView> views)
+    {
+        views.Add(new McpView("main", _view, _windowInput));
+        if (_inspector is { } pane)
+            views.Add(new McpView("inspector", pane.Inspector.View, _windowInput));
+        _dockWindows?.ListViews(views);
+    }
+
     public WorkloadScene? Workload => _scene as WorkloadScene;
 
     public PanelScene? Panel => _scene as PanelScene;
@@ -142,6 +163,7 @@ sealed unsafe class DemoHost : IDisposable
     public bool Frame()
     {
         var start = Stopwatch.GetTimestamp();
+        _mcp?.Thread.Drain();
         while (_window.Poll(out var input, out var from))
         {
             if (ReferenceEquals(from, _window))
@@ -368,6 +390,7 @@ sealed unsafe class DemoHost : IDisposable
             return;
 
         _disposed = true;
+        _mcp?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _dockWindows?.Dispose();
         _inspector?.Dispose();
         _view.Dispose();

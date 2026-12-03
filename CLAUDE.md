@@ -62,6 +62,8 @@ consumer-facing, and relative links break there. This file covers working in the
   `--theme light` and `--density touch`; `--devtools` opens the inspector beside the story, and F12 opens and shuts it.
 - `dotnet run --project samples/Tralys.Ui.Demo -c Release` opens the gallery in a window; `--gallery --story
   Switch.States` opens it at a story, `--states` holds it in each state, and `--panel` shows the view in a texture.
+  `--mcp <port>` serves the gallery, the inspector and the dock windows over `Tralys.Ui.Mcp`, its input injected into
+  the window's queue so F12 and the shortcuts see it.
 - `tests/Tralys.Ui.Demo.Tests/Goldens` holds every story's layout in both densities and its draw commands in Dark, Light
   and each held state that changes them, all made without a GPU, plus PNGs of the stories `PixelGoldenTests.Rendered`
   names, which lavapipe (`vulkan-swrast` on Arch), WARP on Windows and the Apple GPU all draw within tolerance. Held

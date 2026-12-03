@@ -343,7 +343,7 @@ public sealed partial class UiDriver : IDisposable
     public static Node RootOf(Node node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return node.Boxed
+        return node.LaidOut
             ?? throw new InvalidOperationException($"{Describe(node)} rendered no node.");
     }
 
@@ -386,7 +386,7 @@ public sealed partial class UiDriver : IDisposable
         var node = Acted(target);
         var bounds = node.ViewBounds;
         ClickAt(
-            Aimed(node, new Vector2(bounds.X, bounds.Y) + offset),
+            Clear(View.AimAt(node, new Vector2(bounds.X, bounds.Y) + offset)),
             MouseButton.Left,
             default,
             settle
@@ -451,7 +451,7 @@ public sealed partial class UiDriver : IDisposable
     /// <summary>The centre of <paramref name="target"/>'s visible bounds, in layout units: its view bounds clipped by
     /// what clips it above, up to its layer; for a component, its root's.</summary>
     /// <exception cref="InvalidOperationException">The target shows nothing.</exception>
-    public Vector2 CentreOf(Node target) => Centre(VisibleBounds(Acted(target)));
+    public Vector2 CentreOf(Node target) => Centre(Shown(Acted(target)));
 
     /// <summary>The scroll of the nearest box at or above <paramref name="target"/> that scrolls, whether it was given a
     /// handle or keeps its scroll to itself, as a component that makes its own handle does.</summary>
@@ -507,49 +507,34 @@ public sealed partial class UiDriver : IDisposable
 
     Vector2 Aim(Node target)
     {
-        var node = Acted(target);
-        return Aimed(node, Centre(VisibleBounds(node)));
+        View.VerifyAccess();
+        if (!View.TryAim(target, out var aim))
+            throw new InvalidOperationException(
+                $"{Describe(Acted(target))} shows nothing to click."
+            );
+        return Clear(aim);
     }
 
-    Vector2 Aimed(Node node, Vector2 point)
-    {
-        View.VerifyAccess();
-        if (View.HitTest(Pixels(point)) is { } hit && !Related(hit, node))
-            throw new InvalidOperationException(
-                $"Input at {point} on {Describe(node)} would land on {Describe(hit)}, which is neither it nor its ancestor or descendant."
-            );
-        return point;
-    }
+    static Vector2 Clear(PressAim aim) =>
+        aim.Covering is { } hit
+            ? throw new InvalidOperationException(
+                $"Input at {aim.Point} on {Describe(aim.Target)} would land on {Describe(hit)}, which is neither it nor its ancestor or descendant."
+            )
+            : aim.Point;
 
     static Vector2 Centre(Rect bounds) =>
         new(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
 
-    static bool Related(Node hit, Node target) =>
-        hit.IsAncestorOrSelfOf(target) || target.IsAncestorOrSelfOf(hit);
-
     static Node Acted(Node target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return target.Boxed ?? target;
+        return target.LaidOut ?? target;
     }
 
-    static Rect VisibleBounds(Node node)
-    {
-        var visible = node.ViewBounds;
-        for (
-            var a = node.Kind == NodeKind.Layer ? null : node.Parent;
-            a is not null;
-            a = a.Kind == NodeKind.Layer ? null : a.Parent
-        )
-        {
-            if (a.IsTransparent || a.Layout.Overflow == Overflow.Visible)
-                continue;
-            visible = visible.Intersect(a.ViewBounds.Deflate(a.Layout.Border));
-        }
-        if (visible.IsEmpty)
-            throw new InvalidOperationException($"{Describe(node)} shows nothing to click.");
-        return visible;
-    }
+    static Rect Shown(Node node) =>
+        node.VisibleBounds is { IsEmpty: false } visible
+            ? visible
+            : throw new InvalidOperationException($"{Describe(node)} shows nothing to click.");
 
     static string Describe(Node node) =>
         node.Id is { } id ? $"'{id}'"

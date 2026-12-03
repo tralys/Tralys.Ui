@@ -116,7 +116,9 @@ public sealed partial class Node : Pooled
             ? host.Props
             : throw new InvalidOperationException("This node hosts no component with these props.");
 
-    internal bool IsTransparent =>
+    /// <summary>Whether the node lays out nothing itself, as a component, fragment or action scope does, its children
+    /// laid out in its place.</summary>
+    public bool IsTransparent =>
         Kind is NodeKind.Component or NodeKind.Fragment or NodeKind.ActionScope;
 
     internal UiView MountedView =>
@@ -143,18 +145,44 @@ public sealed partial class Node : Pooled
     internal T HostOf<T>()
         where T : ComponentHost => Host as T ?? throw Faults.Missing(Kind, typeof(T));
 
-    internal Node? Boxed
+    /// <summary>The node whose box stands for this one: itself, or for a transparent node the first laid-out node under
+    /// it; null when it holds none.</summary>
+    public Node? LaidOut
     {
         get
         {
-            var node = this;
-            while (node.Host is { } host)
+            if (!IsTransparent)
+                return this;
+            for (var child = _first; child is not null; child = child._next)
             {
-                if (host.Root is not { } root)
-                    return null;
-                node = root;
+                if (child.LaidOut is { } laidOut)
+                    return laidOut;
             }
-            return node;
+            return null;
+        }
+    }
+
+    /// <summary>The part of <see cref="ViewBounds"/> nothing above clips away, in layout units: clipped by every box
+    /// that clips above it, up to the layer it sits in and that layer's area when the layer is bounded.</summary>
+    public Rect VisibleBounds
+    {
+        get
+        {
+            var visible = ViewBounds;
+            if (Kind == NodeKind.Layer)
+                return visible;
+            for (var a = _parent; a is not null; a = a._parent)
+            {
+                if (a.Kind == NodeKind.Layer)
+                {
+                    var layer = a.PayloadOf<LayerPayload>();
+                    return layer.Bounded ? visible.Intersect(layer.Area) : visible;
+                }
+                if (a.IsTransparent || a.Layout.Overflow == Overflow.Visible)
+                    continue;
+                visible = visible.Intersect(a.ViewBounds.Deflate(a.Layout.Border));
+            }
+            return visible;
         }
     }
 
@@ -169,7 +197,9 @@ public sealed partial class Node : Pooled
         }
     }
 
-    internal bool IsAncestorOrSelfOf(Node? node)
+    /// <summary>Whether <paramref name="node"/> is this node or lies under it, through the nodes layers were opened
+    /// in.</summary>
+    public bool IsAncestorOrSelfOf(Node? node)
     {
         for (var n = node; n is not null; n = n._parent)
         {

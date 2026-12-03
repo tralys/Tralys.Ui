@@ -20,7 +20,7 @@ public sealed partial class UiView
                 continue;
             }
             i++;
-            if (!Drawn(node) || VisibleRect(node) is not { IsEmpty: false } rect)
+            if (!Drawn(node) || node.VisibleBounds is not { IsEmpty: false } rect)
                 continue;
             _gestureRects.Add(
                 new Rect(
@@ -37,22 +37,5 @@ public sealed partial class UiView
         for (var i = 0; i < _gestureRects.Count; i++)
             _sentGestureRects.Add(_gestureRects[i]);
         _host.SetSystemGestureExclusions(_gestureRects.AsSpan());
-    }
-
-    static Rect VisibleRect(Node node)
-    {
-        var visible = node.ViewBounds;
-        for (var a = node._parent; a is not null; a = a._parent)
-        {
-            if (a.Kind == NodeKind.Layer)
-            {
-                var layer = PayloadOf(a);
-                return layer.Bounded ? visible.Intersect(layer.Area) : visible;
-            }
-            if (a.IsTransparent || a.Layout.Overflow == Overflow.Visible)
-                continue;
-            visible = visible.Intersect(a.ViewBounds.Deflate(a.Layout.Border));
-        }
-        return visible;
     }
 }

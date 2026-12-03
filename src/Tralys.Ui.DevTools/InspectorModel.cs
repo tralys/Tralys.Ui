@@ -433,7 +433,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     void UpdateBoxes()
     {
-        var node = Selected?.Boxed;
+        var node = Selected?.LaidOut;
         Trace(node);
         var shown = node is not null && !Collapsed(node) ? node : null;
         SelectedBox = shown is null
@@ -492,7 +492,7 @@ internal sealed partial class InspectorModel : ObservableObject
     {
         if (_rowHovered.Item is not { IsMounted: true })
             _rowHovered = default;
-        var shown = (Picking && _pickAt is { } at ? Pick(at) : _rowHovered.Item)?.Boxed;
+        var shown = (Picking && _pickAt is { } at ? Pick(at) : _rowHovered.Item)?.LaidOut;
         HoverBox = shown is null || Collapsed(shown) ? null : Relative(shown.ViewBounds);
     }
 
@@ -518,7 +518,7 @@ internal sealed partial class InspectorModel : ObservableObject
 
     Shown Snapshot(Node? selected)
     {
-        if (selected?.Boxed is not { } node)
+        if (selected?.LaidOut is not { } node)
             return default;
         var host = ComponentOf(node)?.Host;
         return new Shown(

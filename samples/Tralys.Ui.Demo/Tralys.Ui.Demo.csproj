@@ -23,6 +23,7 @@
     <ProjectReference Include="../../src/Tralys.Ui.Testing/Tralys.Ui.Testing.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.Bgfx/Tralys.Ui.Bgfx.csproj" />
     <ProjectReference Include="../../src/Tralys.Ui.DevTools/Tralys.Ui.DevTools.csproj" />
+    <ProjectReference Include="../../src/Tralys.Ui.Mcp/Tralys.Ui.Mcp.csproj" />
     <ProjectReference
       Include="../../src/Tralys.Ui.Analyzers/Tralys.Ui.Analyzers.csproj"
       OutputItemType="Analyzer"
