@@ -32,6 +32,14 @@ static class BoxPaintStories
         new Vector2(0f, 1f)
     );
 
+    static readonly Paint Diagonal = Paint.Linear(
+        new GradientStops([
+            new(0f, Color.FromRgb(245, 101, 69)),
+            new(1f, Color.FromRgb(153, 32, 28)),
+        ]),
+        45f
+    );
+
     static readonly Paint[] Wipes = WipeSteps();
 
     static readonly Paint Backdrop = Paint.FromImage(new PaintImage("backdrop.jpg"));
@@ -112,6 +120,16 @@ static class BoxPaintStories
             );
         }
         return steps;
+    }
+
+    [FramePath]
+    public static void Angle(Ui ui)
+    {
+        using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 16))
+        {
+            using (ui.Box(width: 320, height: 20, background: Diagonal)) { }
+            using (ui.Box(width: 120, height: 120, background: Diagonal)) { }
+        }
     }
 
     [FramePath]

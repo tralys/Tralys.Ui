@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Tralys.Ui.Mvvm.Generators;
 
 namespace Tralys.Ui.Generators.Tests;
@@ -80,4 +81,51 @@ public sealed class IncrementalTests
                 )
             )
         );
+
+    [Test]
+    public async Task An_edit_elsewhere_leaves_the_theme_compilers_output_cached()
+    {
+        var compilation = Harness.Compile(("Other.cs", "namespace Sample; static class Other { }"));
+        var tokens = Path.Combine(AppContext.BaseDirectory, "Tokens");
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new Tralys.Ui.Generators.Theming.ThemeTokenGenerator().AsSourceGenerator()],
+            [
+                .. Directory
+                    .EnumerateFiles(tokens, "*.json", SearchOption.AllDirectories)
+                    .Select(path => new Harness.Text(
+                        "/app/tokens/" + Path.GetRelativePath(tokens, path).Replace('\\', '/'),
+                        File.ReadAllText(path)
+                    )),
+            ],
+            (CSharpParseOptions)compilation.SyntaxTrees.First().Options,
+            null,
+            new GeneratorDriverOptions(
+                IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: true
+            )
+        );
+        driver = driver.RunGenerators(compilation);
+
+        var other = compilation.SyntaxTrees.Single(t => t.FilePath == "Other.cs");
+        compilation = compilation.ReplaceSyntaxTree(
+            other,
+            Harness.Edited(other, "namespace Sample; static class Other { static int _x; }")
+        );
+        driver = driver.RunGenerators(compilation);
+        var reasons = driver
+            .GetRunResult()
+            .Results.Single()
+            .TrackedOutputSteps.SelectMany(static step => step.Value)
+            .SelectMany(static step => step.Outputs)
+            .Select(static output => output.Reason)
+            .ToList();
+
+        await Assert.That(reasons).IsNotEmpty();
+        await Assert
+            .That(reasons)
+            .All()
+            .Satisfy(static reason =>
+                reason.IsIn(IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged)
+            );
+    }
 }

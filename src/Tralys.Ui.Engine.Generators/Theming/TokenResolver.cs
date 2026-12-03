@@ -9,6 +9,18 @@ sealed class ResolverModifier
     public string? Default { get; set; }
 }
 
+/// <summary>A group of an app's own tokens the resolver declares, compiled to a typed read of its own.</summary>
+sealed class GroupDeclaration(string path, string type, bool invariant)
+{
+    public string Path { get; } = path;
+
+    public string Type { get; } = type;
+
+    /// <summary>The group's values may not change with the theme, so it compiles to one table rather than a slot of
+    /// each theme.</summary>
+    public bool Invariant { get; } = invariant;
+}
+
 sealed class TokenResolver
 {
     const string Version = "2025.10";
@@ -18,6 +30,8 @@ sealed class TokenResolver
     public Dictionary<string, List<string>> Sets { get; } = new(StringComparer.Ordinal);
 
     public Dictionary<string, ResolverModifier> Modifiers { get; } = new(StringComparer.Ordinal);
+
+    public List<GroupDeclaration> Groups { get; } = [];
 
     public static TokenResolver? Read(string content, out string? error)
     {
@@ -31,6 +45,45 @@ sealed class TokenResolver
         if (!root.TryGetValue("version", out var version) || version as string != Version)
         {
             error = $"its version must be \"{Version}\"";
+            return null;
+        }
+
+        if (TokenReader.Vendor(root) is { } ours)
+        {
+            if (
+                !ours.TryGetValue("groups", out var groups)
+                || groups is not Dictionary<string, object?> groupMap
+            )
+            {
+                error = $"its $extensions.{TokenReader.VendorKey} declares no groups object";
+                return null;
+            }
+            foreach (var pair in groupMap)
+            {
+                if (
+                    pair.Value is not Dictionary<string, object?> body
+                    || !body.TryGetValue("type", out var type)
+                    || type is not string { Length: > 0 } name
+                )
+                {
+                    error = $"the token group '{pair.Key}' names no type";
+                    return null;
+                }
+                if (body.TryGetValue("invariant", out var invariant) && invariant is not bool)
+                {
+                    error =
+                        $"the token group '{pair.Key}' has an invariant that is not true or false";
+                    return null;
+                }
+                resolver.Groups.Add(new GroupDeclaration(pair.Key, name, invariant is true));
+            }
+        }
+        else if (
+            root.TryGetValue("$extensions", out var other)
+            && other is not Dictionary<string, object?>
+        )
+        {
+            error = "its $extensions is not an object";
             return null;
         }
 

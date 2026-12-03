@@ -19,6 +19,11 @@ public enum GradientSpace : byte
 
     /// <summary>The primitive's local coordinates.</summary>
     Absolute,
+
+    /// <summary>A linear gradient's direction alone, as CSS gives it: <see cref="Paint.Start"/>'s X is the angle in
+    /// degrees, clockwise from pointing up, and the line runs through the bounds' centre between the two corners it
+    /// meets the gradient's normals at.</summary>
+    Angle,
 }
 
 /// <summary>What fills a primitive: nothing, one colour, a gradient over a ramp of stops, or an image.</summary>
@@ -94,6 +99,22 @@ public readonly struct Paint : IEquatable<Paint>
         return new(PaintKind.LinearGradient, default, stops, start, end, space, opacity);
     }
 
+    /// <summary>A linear gradient across the painted bounds at <paramref name="angle"/>, in degrees clockwise from
+    /// pointing up, as CSS's <c>linear-gradient</c> draws it: its first and last stops reach the corners.</summary>
+    public static Paint Linear(GradientStops stops, float angle, float opacity = 1f)
+    {
+        ArgumentNullException.ThrowIfNull(stops);
+        return new(
+            PaintKind.LinearGradient,
+            default,
+            stops,
+            new Vector2(angle, 0f),
+            default,
+            GradientSpace.Angle,
+            opacity
+        );
+    }
+
     public static Paint Radial(
         GradientStops stops,
         Vector2 center,
@@ -145,6 +166,22 @@ public readonly struct Paint : IEquatable<Paint>
 
         var origin = new Vector2(bounds.X, bounds.Y);
         var size = new Vector2(bounds.Width, bounds.Height);
+        if (Space == GradientSpace.Angle)
+        {
+            var (sin, cos) = MathF.SinCos(Start.X * MathF.PI / 180f);
+            var direction = new Vector2(sin, -cos);
+            var half = (MathF.Abs(size.X * sin) + MathF.Abs(size.Y * cos)) / 2f;
+            var centre = origin + size / 2f;
+            return new(
+                Kind,
+                default,
+                Stops,
+                centre - direction * half,
+                centre + direction * half,
+                GradientSpace.Absolute,
+                Opacity
+            );
+        }
         if (Kind == PaintKind.Image)
             return new(Kind, default, null, origin, size, GradientSpace.Absolute, Opacity, Image);
         var end = Kind == PaintKind.LinearGradient ? origin + End * size : End * size;

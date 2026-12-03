@@ -67,6 +67,25 @@ static class Program
             Console.Error.WriteLine("The dock's layout did not save and load back.");
             return 1;
         }
+        if (
+            Themes.Dark.Gradient(SmokeGradient.Bar)
+                is not { Space: Tralys.Ui.Rendering.GradientSpace.Angle } bar
+            || bar.Start.X != 45f
+        )
+        {
+            Console.Error.WriteLine(
+                "The packed token compiler did not compile the app's gradient group."
+            );
+            return 1;
+        }
+        using (var driver = UiDriver.Render(static ui => ui.Button(text: "Add")))
+        {
+            if (!McpSmoke.Lists(driver.View, "button"))
+            {
+                Console.Error.WriteLine("The MCP server's ui_snapshot did not list the button.");
+                return 1;
+            }
+        }
         Console.WriteLine(
             "A view built from the packages bound, commanded, drew and was inspected."
         );

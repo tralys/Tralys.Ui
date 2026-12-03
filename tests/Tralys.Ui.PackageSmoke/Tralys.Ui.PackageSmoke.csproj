@@ -22,7 +22,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AdditionalFiles Include="Tokens/*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../Shared/Smoke.cs" LinkBase="Shared" />
+    <Compile Include="../Shared/McpSmoke.cs" LinkBase="Shared" />
     <EmbeddedResource Include="../Fonts/Inter-Regular.otf" LogicalName="Inter-Regular.otf" />
   </ItemGroup>
 

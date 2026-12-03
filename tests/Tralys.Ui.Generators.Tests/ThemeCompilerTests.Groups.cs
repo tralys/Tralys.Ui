@@ -1,0 +1,218 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Tralys.Ui.Generators.Theming;
+using Tralys.Ui.Rendering;
+using Tralys.Ui.Theming;
+
+namespace Tralys.Ui.Generators.Tests;
+
+public sealed partial class ThemeCompilerTests
+{
+    const string GroupResolver = """
+        {
+          "version": "2025.10",
+          "$extensions": {"io.github.tralys": {"groups": {
+            "hud": {"type": "HudColor"},
+            "data": {"type": "DataColor", "invariant": true},
+            "gradient": {"type": "GameGradient"}
+          }}},
+          "sets": {"app": {"sources": [{"$ref": "app.tokens.json"}]}},
+          "modifiers": {"theme": {"contexts": {"dark": [], "light": [{"$ref": "light.tokens.json"}]}, "default": "dark"}},
+          "resolutionOrder": [{"$ref": "#/sets/app"}, {"$ref": "#/modifiers/theme"}]
+        }
+        """;
+
+    const string GroupTokens = """
+        {
+          "hud": {
+            "$type": "color",
+            "glow": {"$value": {"colorSpace": "srgb", "components": [1, 0, 0], "hex": "#FF0000"}},
+            "rim": {"$value": "{color.bg.default}", "$description": "Where the glow falls off."}
+          },
+          "data": {
+            "$type": "color",
+            "axis": {"x": {"$value": {"colorSpace": "srgb", "components": [0, 1, 0], "hex": "#00FF00"}}}
+          },
+          "gradient": {
+            "$type": "gradient",
+            "bar": {
+              "$value": [
+                {"color": "{hud.glow}", "position": 0},
+                {"color": {"colorSpace": "srgb", "components": [0, 0, 1], "hex": "#0000FF"}, "position": 1}
+              ],
+              "$extensions": {"io.github.tralys": {"angle": 45}}
+            },
+            "plain": {
+              "$value": [
+                {"color": {"colorSpace": "srgb", "components": [0, 0, 0], "hex": "#000000"}, "position": 0},
+                {"color": {"colorSpace": "srgb", "components": [1, 1, 1], "hex": "#FFFFFF"}, "position": 1}
+              ]
+            }
+          }
+        }
+        """;
+
+    const string LightGlow = """
+        {"hud": {"$type": "color", "glow": {"$value": {"colorSpace": "srgb", "components": [0, 0, 1], "hex": "#0000FF"}}}}
+        """;
+
+    const string GroupProbe = """
+        namespace Sample;
+
+        public static class Probe
+        {
+            public static global::Tralys.Ui.Color DarkGlow => global::Themes.Dark.Color(global::HudColor.Glow);
+            public static global::Tralys.Ui.Color LightGlow => global::Themes.Light.Color(global::HudColor.Glow);
+            public static global::Tralys.Ui.Color DarkRim => global::Themes.Dark.Color(global::HudColor.Rim);
+            public static global::Tralys.Ui.Color LightRim => global::Themes.Light.Color(global::HudColor.Rim);
+            public static global::Tralys.Ui.Color AxisX => global::Themes.Color(global::DataColor.AxisX);
+            public static global::Tralys.Ui.Rendering.Paint Bar => global::Themes.Dark.Gradient(global::GameGradient.Bar);
+            public static global::Tralys.Ui.Rendering.Paint Plain => global::Themes.Dark.Gradient(global::GameGradient.Plain);
+        }
+        """;
+
+    static ImmutableArray<AdditionalText> GroupFiles(
+        string tokens = GroupTokens,
+        string light = LightGlow,
+        string resolver = GroupResolver
+    ) =>
+        [
+            new Harness.Text("/app/theme/app.resolver.json", resolver),
+            new Harness.Text("/app/theme/app.tokens.json", tokens),
+            new Harness.Text("/app/theme/light.tokens.json", light),
+        ];
+
+    [Test]
+    public async Task A_group_follows_the_theme_while_an_invariant_one_and_its_gradients_compile_once()
+    {
+        var probe = await Assert
+            .That(
+                Harness
+                    .Load(new ThemeTokenGenerator(), GroupProbe, GroupFiles())
+                    .GetType("Sample.Probe")
+            )
+            .IsNotNull();
+        T Read<T>(string name) =>
+            (T)(
+                probe.GetProperty(name)?.GetValue(null) ?? throw new InvalidOperationException(name)
+            );
+        var bar = Read<Paint>("Bar");
+
+        await Assert.That(Read<Color>("DarkGlow")).IsEqualTo(Color.FromRgb(255, 0, 0));
+        await Assert.That(Read<Color>("LightGlow")).IsEqualTo(Color.FromRgb(0, 0, 255));
+        await Assert.That(Read<Color>("DarkRim")).IsEqualTo(Themes.Dark.Color(ColorToken.Bg));
+        await Assert.That(Read<Color>("LightRim")).IsEqualTo(Themes.Light.Color(ColorToken.Bg));
+        await Assert.That(Read<Color>("AxisX")).IsEqualTo(Color.FromRgb(0, 255, 0));
+        await Assert
+            .That((bar.Space, bar.Start.X, Read<Paint>("Plain").Start.X))
+            .IsEqualTo((GradientSpace.Angle, 45f, 180f));
+        await Assert.That(bar.Stops?.Stops[0].Color).IsEqualTo(Color.FromRgb(255, 0, 0));
+    }
+
+    [Test]
+    public async Task An_invariant_group_that_differs_between_themes_is_an_error_naming_both_values()
+    {
+        var light = """
+            {"data": {"$type": "color", "axis": {"x": {"$value": {"colorSpace": "srgb", "components": [1, 1, 1], "hex": "#FFFFFF"}}}}}
+            """;
+
+        var errors = Errors(GroupFiles(light: light));
+
+        await Assert
+            .That(errors)
+            .Contains(m =>
+                m.Contains("DataColor.AxisX") && m.Contains("#FF00FF00") && m.Contains("#FFFFFFFF")
+            );
+    }
+
+    [Test]
+    public async Task A_declaration_or_gradient_that_cannot_compile_is_an_error_naming_it()
+    {
+        var resolver = GroupResolver.Replace(
+            "\"gradient\": {\"type\": \"GameGradient\"}",
+            "\"gradient\": {\"type\": \"GameGradient\"}, \"color.extra\": {\"type\": \"Extra\"}, \"hud.glow\": {\"type\": \"Glow\"}"
+        );
+        var tokens = GroupTokens.Replace(
+            "{\"color\": \"{hud.glow}\", \"position\": 0}",
+            "{\"color\": \"{hud.glow}\"}"
+        );
+
+        var declarations = Errors(GroupFiles(resolver: resolver));
+        var gradients = Errors(GroupFiles(tokens));
+
+        await Assert
+            .That(declarations)
+            .Contains(m => m.Contains("'color.extra'") && m.Contains("'color' tokens"));
+        await Assert
+            .That(declarations)
+            .Contains(m =>
+                m.Contains("'hud'") && m.Contains("'hud.glow'") && m.Contains("overlap")
+            );
+        await Assert
+            .That(gradients)
+            .Contains(m => m.Contains("'gradient.bar'") && m.Contains("position"));
+    }
+
+    [Test]
+    public async Task A_colour_or_gradient_no_slot_or_group_reads_is_a_warning_naming_it()
+    {
+        var tokens = GroupTokens.Replace(
+            "\"data\": {",
+            """
+            "extra": {
+              "stray": {"$type": "color", "$value": "{hud.glow}"},
+              "fade": {"$type": "gradient", "$value": [{"color": "{hud.glow}", "position": 0}]}
+            },
+            "component": {"$type": "color", "stray": {"$value": "{hud.glow}"}},
+            "data": {
+            """
+        );
+
+        var warnings = Harness
+            .Diagnostics(new ThemeTokenGenerator(), Source, GroupFiles(tokens))
+            .Where(d => d.Id == "TRL4003")
+            .Select(d => d.GetMessage())
+            .ToList();
+
+        await Assert.That(warnings).Contains(m => m.Contains("'extra.stray'"));
+        await Assert.That(warnings).Contains(m => m.Contains("'extra.fade'"));
+        await Assert.That(warnings).Contains(m => m.Contains("'component.stray'"));
+    }
+
+    [Test]
+    public async Task A_project_on_the_engine_alone_compiles_the_groups_without_UiTheme_reads()
+    {
+        var references = File.ReadAllLines(
+                Path.Combine(AppContext.BaseDirectory, "harness.references")
+            )
+            .Where(static path => Path.GetFileName(path) != "Tralys.Ui.dll")
+            .Select(static path => MetadataReference.CreateFromFile(path));
+        var compilation = CSharpCompilation.Create(
+            "EngineOnly",
+            [CSharpSyntaxTree.ParseText(Source, new CSharpParseOptions(LanguageVersion.Preview))],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var output = Harness.Run(
+            [new ThemeTokenGenerator()],
+            compilation,
+            out var reported,
+            GroupFiles()
+        );
+        var errors = reported
+            .Concat(output.GetDiagnostics())
+            .Where(static d => d.Severity == DiagnosticSeverity.Error);
+
+        await Assert.That(errors.Select(static d => d.ToString())).IsEmpty();
+    }
+
+    static List<string> Errors(ImmutableArray<AdditionalText> files) =>
+        [
+            .. Harness
+                .Diagnostics(new ThemeTokenGenerator(), Source, files)
+                .Where(static d => d.Severity == DiagnosticSeverity.Error)
+                .Select(static d => d.GetMessage()),
+        ];
+}

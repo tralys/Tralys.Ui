@@ -30,6 +30,7 @@ public sealed class ThemeBuilder
     readonly float[] _grips = new float[DensityCount * GripCount];
     readonly float[] _durations = new float[Enum.GetValues<DurationToken>().Length];
     readonly KeySpline[] _easings = new KeySpline[Enum.GetValues<EasingToken>().Length];
+    readonly Dictionary<object, Array> _groups = new(ReferenceEqualityComparer.Instance);
 
     public ThemeBuilder(string name)
     {
@@ -91,6 +92,13 @@ public sealed class ThemeBuilder
 
     public void Easing(EasingToken token, KeySpline curve) => _easings[(int)token] = curve;
 
+    /// <summary>Gives <paramref name="group"/> its values in this theme, replacing any it had.</summary>
+    public void Group<TValue>(TokenGroup<TValue> group, ReadOnlySpan<TValue> values)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        _groups[group] = values.ToArray();
+    }
+
     public Theme Build()
     {
         var dimensions = new ThemeDimensions[DensityCount];
@@ -119,7 +127,8 @@ public sealed class ThemeBuilder
             _weights,
             dimensions,
             _durations,
-            _easings
+            _easings,
+            new Dictionary<object, Array>(_groups, ReferenceEqualityComparer.Instance)
         );
     }
 }

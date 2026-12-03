@@ -1,0 +1,2 @@
+RootComponent[0]/Box[0]/Box[0]/Box[0]: box 0,0 320x20 fill linear 45,0 0,0 angle 0 #f56545 1 #99201c
+RootComponent[0]/Box[0]/Box[0]/Box[1]: box 0,0 120x120 fill linear 45,0 0,0 angle 0 #f56545 1 #99201c

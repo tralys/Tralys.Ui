@@ -1,0 +1,6 @@
+{
+  "version": "2025.10",
+  "$extensions": {"io.github.tralys": {"groups": {"smoke": {"type": "SmokeGradient"}}}},
+  "sets": {"app": {"sources": [{"$ref": "smoke.tokens.json"}]}},
+  "resolutionOrder": [{"$ref": "#/sets/app"}]
+}

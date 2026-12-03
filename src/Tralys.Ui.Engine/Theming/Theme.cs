@@ -22,6 +22,7 @@ public sealed class Theme
     readonly ThemeDimensions[] _dimensions;
     readonly float[] _durations;
     readonly KeySpline[] _easings;
+    readonly Dictionary<object, Array> _groups;
 
     internal Theme(
         string name,
@@ -33,7 +34,8 @@ public sealed class Theme
         int[] weights,
         ThemeDimensions[] dimensions,
         float[] durations,
-        KeySpline[] easings
+        KeySpline[] easings,
+        Dictionary<object, Array> groups
     )
     {
         Name = name;
@@ -46,6 +48,7 @@ public sealed class Theme
         _dimensions = dimensions;
         _durations = durations;
         _easings = easings;
+        _groups = groups;
     }
 
     /// <summary>The theme's context in the token resolver.</summary>
@@ -87,6 +90,25 @@ public sealed class Theme
 
     /// <summary>The curve that fills <paramref name="token"/>, one shared per theme and token.</summary>
     public KeySpline Easing(EasingToken token) => _easings[(int)token];
+
+    /// <summary>The values of <paramref name="group"/>'s tokens in this theme, indexed as the token compiler numbered
+    /// them.</summary>
+    /// <exception cref="InvalidOperationException">The theme was built without the group, as a theme compiled from
+    /// another app's tokens is.</exception>
+    [FramePath]
+    public ReadOnlySpan<TValue> Group<TValue>(TokenGroup<TValue> group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return _groups.TryGetValue(group, out var values)
+            ? (TValue[])values
+            : throw NoGroup(group.Path);
+    }
+
+    [ColdPath]
+    InvalidOperationException NoGroup(string path) =>
+        new(
+            $"The '{Name}' theme has no '{path}' tokens; it was compiled from tokens that declare no such group."
+        );
 
     public override string ToString() => Name;
 

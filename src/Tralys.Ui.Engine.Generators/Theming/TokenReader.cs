@@ -10,7 +10,19 @@ enum TokenKind
     CubicBezier,
     FontFamily,
     FontWeight,
+    Gradient,
     Other,
+}
+
+sealed class GradientStop(double position)
+{
+    public double Position { get; } = position;
+
+    public string? Alias { get; set; }
+
+    public uint? Argb { get; set; }
+
+    public double? Alpha { get; set; }
 }
 
 // A colour composed from another by $ref is an alias with an alpha of its own; a plain alias has none.
@@ -32,10 +44,20 @@ sealed class Token(string path, TokenKind kind)
     public string? Family { get; set; }
 
     public double[]? Bezier { get; set; }
+
+    public List<GradientStop>? Stops { get; set; }
+
+    // Degrees clockwise from pointing up, as CSS's linear-gradient takes it.
+    public double Angle { get; set; } = 180;
+
+    public string? Description { get; set; }
 }
 
 static class TokenReader
 {
+    /// <summary>The key of Tralys.Ui's own members in a <c>$extensions</c> object.</summary>
+    public const string VendorKey = "io.github.tralys";
+
     static readonly HashSet<string> DtcgTypes = new(StringComparer.Ordinal)
     {
         "color",
@@ -83,7 +105,22 @@ static class TokenReader
                 );
                 return;
             }
-            tokens.Add(Token(prefix, type, value, errors, file));
+            var token = Token(prefix, type, value, errors, file);
+            token.Description = node.TryGetValue("$description", out var description)
+                ? description as string
+                : null;
+            if (
+                token.Kind == TokenKind.Gradient
+                && Vendor(node) is { } ours
+                && ours.TryGetValue("angle", out var angle)
+            )
+            {
+                if (angle is double degrees)
+                    token.Angle = degrees;
+                else
+                    errors.Add($"{file}: '{prefix}' has an angle that is not a number of degrees");
+            }
+            tokens.Add(token);
             return;
         }
 
@@ -113,6 +150,7 @@ static class TokenReader
             "cubicBezier" => TokenKind.CubicBezier,
             "fontFamily" => TokenKind.FontFamily,
             "fontWeight" => TokenKind.FontWeight,
+            "gradient" => TokenKind.Gradient,
             _ => TokenKind.Other,
         };
         var token = new Token(path, kind);
@@ -132,11 +170,58 @@ static class TokenReader
             TokenKind.Duration => ReadDuration(token, value),
             TokenKind.CubicBezier => ReadBezier(token, value),
             TokenKind.FontFamily => ReadFamily(token, value),
+            TokenKind.Gradient => ReadGradient(token, value),
             _ => ReadWeight(token, value),
         };
         if (problem is not null)
             errors.Add($"{file}: '{path}' {problem}");
         return token;
+    }
+
+    /// <summary>The <see cref="VendorKey"/> member of <paramref name="node"/>'s <c>$extensions</c>, when it has
+    /// one.</summary>
+    public static Dictionary<string, object?>? Vendor(Dictionary<string, object?> node) =>
+        node.TryGetValue("$extensions", out var extensions)
+        && extensions is Dictionary<string, object?> map
+        && map.TryGetValue(VendorKey, out var vendor)
+            ? vendor as Dictionary<string, object?>
+            : null;
+
+    static string? ReadGradient(Token token, object? value)
+    {
+        if (value is not List<object?> { Count: > 0 } stops)
+            return "is not an array of stops";
+
+        var read = new List<GradientStop>(stops.Count);
+        foreach (var item in stops)
+        {
+            if (
+                item is not Dictionary<string, object?> stop
+                || !stop.TryGetValue("position", out var at)
+                || at is not double position
+                || position < 0
+                || position > 1
+            )
+                return "has a stop without a position from 0 to 1";
+            if (!stop.TryGetValue("color", out var color))
+                return "has a stop without a color";
+
+            var entry = new GradientStop(position);
+            if (Alias(color) is { } alias)
+                entry.Alias = alias;
+            else
+            {
+                var probe = new Token(token.Path, TokenKind.Color);
+                if (ReadColor(probe, color) is { } problem)
+                    return $"has a stop whose color {problem}";
+                entry.Alias = probe.Alias;
+                entry.Argb = probe.Argb;
+                entry.Alpha = probe.Alpha;
+            }
+            read.Add(entry);
+        }
+        token.Stops = read;
+        return null;
     }
 
     static string? Alias(object? value) =>

@@ -303,6 +303,8 @@ sealed class DrawTrace(Action<object?, string, string> line)
                     .Comma(paint.End.Y);
                 if (paint.Space == GradientSpace.Absolute)
                     Word("absolute");
+                else if (paint.Space == GradientSpace.Angle)
+                    Word("angle");
                 foreach (var stop in stops.Stops)
                     Number(stop.Offset).Color(stop.Color);
                 break;

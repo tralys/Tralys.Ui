@@ -115,12 +115,20 @@ test driver.
 - It feeds input through `PointerMove`, `PointerDown`, `PointerUp`, `PointerLeave`, `PointerCancel`, `Wheel`,
   `KeyDown`, `KeyUp`, `TextInput`, `Gamepad` and `Stick`.
 - `WindowFocus` tells the view whether its window has the keyboard.
+- `SystemFonts.Families` lists the fonts installed on the machine by the names `FontCollection.Find` matches, and
+  `FontCollection.AddInstalled("Noto Sans")` opens one.
 
 ### Themes and icons
 
 - `Themes.Dark` and `Themes.Light` ship with the engine.
 - For your own themes, add W3C design tokens as `AdditionalFiles`: `*.tokens.json` files and one `*.resolver.json`.
   The build emits a `Themes` class. Your tokens lay over the built-in ones, so they set only what they change.
+- Colours and gradients the built-in vocabulary has no slot for go in groups your resolver declares under
+  `$extensions["io.github.tralys"].groups`, each `{ "type": "HudColor" }` naming the enum the build emits for it. A
+  render reads one as `ui.Theme.Color(HudColor.Health)` or `.Gradient(...)`; an `invariant` group's colours must
+  match in every theme and read as `Themes.Color(...)`. A token nothing claims is warning TRL4003.
+- A `gradient` token's stops may be aliases, and `$extensions["io.github.tralys"].angle` sets its direction in CSS
+  degrees, drawn as CSS draws it (`Paint.Linear(stops, angle)`).
 - Icons come from your icon font. Add its `IconCodepoints.json` (or a `*.icons.json`) as `AdditionalFiles`, and set
   `<TralysIconFonts>lucide=lucide</TralysIconFonts>`.
 - The build then emits an `Icons` class. Give `Icons.Set` to `UiContext.Icons`; a built-in icon role it leaves out is

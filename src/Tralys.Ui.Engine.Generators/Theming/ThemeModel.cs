@@ -88,6 +88,32 @@ sealed class ThemeData(string context, string member)
     public List<(string Token, double[] Curve)> Easings { get; } = [];
 }
 
+sealed class GradientData(double angle, List<(double Position, Argb Color)> stops)
+{
+    public double Angle { get; } = angle;
+
+    public List<(double Position, Argb Color)> Stops { get; } = stops;
+}
+
+/// <summary>A group of the app's own tokens: its enum's members in order, and each theme's value of each, a colour or
+/// a gradient; an invariant group's values are the same in every theme.</summary>
+sealed class GroupData(string path, string type, bool invariant, TokenKind kind)
+{
+    public string Path { get; } = path;
+
+    public string Type { get; } = type;
+
+    public bool Invariant { get; } = invariant;
+
+    public TokenKind Kind { get; } = kind;
+
+    public List<(string Member, string? Description)> Members { get; } = [];
+
+    public Dictionary<string, Argb[]> Colors { get; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, GradientData[]> Gradients { get; } = new(StringComparer.Ordinal);
+}
+
 sealed class TokenLayer(string label, TokenResolver resolver, Dictionary<string, string> sources)
 {
     public string Label { get; } = label;
@@ -129,7 +155,20 @@ sealed class ThemeModel
 
     static readonly double[] Linear = [0, 0, 1, 1];
 
+    static readonly string[] TralysFamilies =
+    [
+        "color",
+        "font",
+        "motion",
+        "size",
+        "text",
+        "radius",
+        "grip",
+        "spacing",
+    ];
+
     readonly Dictionary<string, List<string>> _vocabulary;
+    readonly HashSet<string> _uncovered = new(StringComparer.Ordinal);
     readonly List<string> _errors;
     readonly List<string> _warnings;
 
@@ -145,6 +184,11 @@ sealed class ThemeModel
     }
 
     public List<ThemeData> Themes { get; } = [];
+
+    public List<GroupData> Groups { get; } = [];
+
+    /// <summary>Colours and gradients no Tralys.Ui slot and no declared group reads.</summary>
+    public List<string> Unclaimed { get; } = [];
 
     public string DefaultTheme { get; private set; } = "";
 
@@ -209,6 +253,7 @@ sealed class ThemeModel
             CheckDensitySetsDimensions(layer);
 
         DefaultTheme = defaultTheme;
+        var flats = new List<(ThemeData Theme, Dictionary<string, Token> Flat)>();
         foreach (var context in themes.Contexts.Keys)
         {
             var member = Pascal(context);
@@ -229,6 +274,7 @@ sealed class ThemeModel
                 continue;
 
             ReadColors(theme, flat, palettePaths);
+            flats.Add((theme, flat));
             ReadPalettes(theme);
             ReadTypography(theme, flat);
             ReadMotion(theme, flat);
@@ -245,6 +291,9 @@ sealed class ThemeModel
             }
             Themes.Add(theme);
         }
+
+        if (_errors.Count == 0)
+            ReadGroups(layers[layers.Length - 1].Resolver.Groups, flats);
     }
 
     ResolverModifier? Modifier(TokenLayer[] layers, string name)
@@ -361,17 +410,18 @@ sealed class ThemeModel
             {
                 if (components.Contains(name))
                     Claim(component, "ComponentColor", name, path);
+                else
+                    _uncovered.Add(path);
                 continue;
             }
 
             var escapeHatch = path == "color.transparent";
-            if (
-                !escapeHatch
-                && (
-                    !path.StartsWith("color.", StringComparison.Ordinal)
-                    || palettePaths.Contains(path)
-                )
-            )
+            if (!escapeHatch && !path.StartsWith("color.", StringComparison.Ordinal))
+            {
+                _uncovered.Add(path);
+                continue;
+            }
+            if (!escapeHatch && palettePaths.Contains(path))
                 continue;
 
             if (tokens.Contains(name))
@@ -389,6 +439,258 @@ sealed class ThemeModel
                 (member, Color(theme, flat, component, "ComponentColor", member))
             );
     }
+
+    void ReadGroups(
+        List<GroupDeclaration> declared,
+        List<(ThemeData Theme, Dictionary<string, Token> Flat)> flats
+    )
+    {
+        var components = new HashSet<string>(Members("ComponentColor"), StringComparer.Ordinal);
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < declared.Count; i++)
+        {
+            var group = declared[i];
+            if (!Declares(group, declared, i))
+                continue;
+
+            var prefix = group.Path + ".";
+            var paths = flats
+                .SelectMany(f => f.Flat.Keys)
+                .Where(p => p.StartsWith(prefix, StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+            if (paths.Count == 0)
+            {
+                _errors.Add($"the token group '{group.Path}' holds no token");
+                continue;
+            }
+
+            var kinds = paths
+                .Select(p => flats.First(f => f.Flat.ContainsKey(p)).Flat[p].Kind)
+                .Distinct()
+                .ToList();
+            if (kinds.Count != 1 || kinds[0] is not (TokenKind.Color or TokenKind.Gradient))
+            {
+                _errors.Add(
+                    $"the token group '{group.Path}' must hold colours alone or gradients alone"
+                );
+                continue;
+            }
+
+            var data = new GroupData(group.Path, group.Type, group.Invariant, kinds[0]);
+            var memberPaths = new List<string>();
+            var named = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var path in paths)
+            {
+                if (
+                    path.StartsWith("component.", StringComparison.Ordinal)
+                    && components.Contains(SlotName(path))
+                )
+                {
+                    _errors.Add(
+                        $"'{path}' is Tralys.Ui's ComponentColor.{SlotName(path)}, which the token group '{group.Path}' may not hold"
+                    );
+                    continue;
+                }
+
+                var member = GroupMember(path.Substring(prefix.Length));
+                if (!Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(member))
+                {
+                    _errors.Add($"'{path}' does not name a C# identifier in {group.Type}");
+                    continue;
+                }
+                if (named.TryGetValue(member, out var other))
+                {
+                    _errors.Add($"'{path}' and '{other}' both name {group.Type}.{member}");
+                    continue;
+                }
+                named[member] = path;
+                memberPaths.Add(path);
+                claimed.Add(path);
+                data.Members.Add(
+                    (
+                        member,
+                        flats
+                            .Select(f => f.Flat.TryGetValue(path, out var t) ? t.Description : null)
+                            .FirstOrDefault(d => d is not null)
+                    )
+                );
+            }
+
+            foreach (var (theme, flat) in flats)
+            {
+                if (data.Kind == TokenKind.Color)
+                    data.Colors[theme.Context] =
+                    [
+                        .. memberPaths.Select((p, m) => GroupColor(theme, flat, data, m, p)),
+                    ];
+                else
+                    data.Gradients[theme.Context] =
+                    [
+                        .. memberPaths.Select((p, m) => GroupGradient(theme, flat, data, m, p)),
+                    ];
+            }
+            if (group.Invariant)
+                CheckInvariant(data);
+            Groups.Add(data);
+        }
+
+        foreach (var (_, flat) in flats)
+        {
+            foreach (var token in flat.Values)
+            {
+                if (token.Kind == TokenKind.Gradient)
+                    _uncovered.Add(token.Path);
+            }
+        }
+        _uncovered.ExceptWith(claimed);
+        foreach (var path in _uncovered.OrderBy(p => p, StringComparer.Ordinal))
+            Unclaimed.Add(
+                $"no Tralys.Ui slot reads '{path}', and the resolver declares no token group that holds it"
+            );
+    }
+
+    bool Declares(GroupDeclaration group, List<GroupDeclaration> declared, int index)
+    {
+        if (!Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(group.Type))
+        {
+            _errors.Add(
+                $"the token group '{group.Path}' is typed '{group.Type}', which is no C# identifier"
+            );
+            return false;
+        }
+        foreach (var family in TralysFamilies)
+        {
+            if (Overlaps(group.Path, family))
+            {
+                _errors.Add(
+                    $"the token group '{group.Path}' overlaps Tralys.Ui's '{family}' tokens"
+                );
+                return false;
+            }
+        }
+        for (var i = 0; i < index; i++)
+        {
+            if (Overlaps(group.Path, declared[i].Path))
+            {
+                _errors.Add($"the token groups '{declared[i].Path}' and '{group.Path}' overlap");
+                return false;
+            }
+            if (declared[i].Type == group.Type)
+            {
+                _errors.Add(
+                    $"the token groups '{declared[i].Path}' and '{group.Path}' are both typed {group.Type}"
+                );
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool Overlaps(string a, string b) =>
+        a == b
+        || a.StartsWith(b + ".", StringComparison.Ordinal)
+        || b.StartsWith(a + ".", StringComparison.Ordinal);
+
+    static string GroupMember(string rest) =>
+        Pascal(
+            rest.EndsWith(".default", StringComparison.Ordinal)
+                ? rest.Substring(0, rest.Length - ".default".Length)
+                : rest
+        );
+
+    Argb GroupColor(
+        ThemeData theme,
+        Dictionary<string, Token> flat,
+        GroupData group,
+        int member,
+        string path
+    )
+    {
+        if (!flat.ContainsKey(path))
+        {
+            _warnings.Add(
+                $"{group.Type}.{group.Members[member].Member} has no '{path}' in the {theme.Context} theme, so it is transparent"
+            );
+            return default;
+        }
+        return Resolve(flat, path, TokenKind.Color, out var alpha) is { Argb: { } argb }
+            ? Argb.From(argb, alpha ?? 1)
+            : default;
+    }
+
+    GradientData GroupGradient(
+        ThemeData theme,
+        Dictionary<string, Token> flat,
+        GroupData group,
+        int member,
+        string path
+    )
+    {
+        if (!flat.ContainsKey(path))
+        {
+            _warnings.Add(
+                $"{group.Type}.{group.Members[member].Member} has no '{path}' in the {theme.Context} theme, so it is transparent"
+            );
+            return new GradientData(180, []);
+        }
+        if (Resolve(flat, path, TokenKind.Gradient, out _) is not { Stops: { } stops } gradient)
+            return new GradientData(180, []);
+
+        var colors = new List<(double Position, Argb Color)>(stops.Count);
+        foreach (var stop in stops)
+        {
+            var color = stop.Alias is { } alias
+                ? Resolve(flat, alias, TokenKind.Color, out var alpha) is { Argb: { } argb }
+                    ? Argb.From(argb, stop.Alpha ?? alpha ?? 1)
+                    : default
+                : Argb.From(stop.Argb ?? 0, stop.Alpha ?? 1);
+            colors.Add((stop.Position, color));
+        }
+        return new GradientData(gradient.Angle, colors);
+    }
+
+    void CheckInvariant(GroupData group)
+    {
+        var contexts =
+            group.Kind == TokenKind.Color
+                ? group.Colors.Keys.ToList()
+                : group.Gradients.Keys.ToList();
+        if (contexts.Count < 2)
+            return;
+        var first = contexts[0];
+        for (var m = 0; m < group.Members.Count; m++)
+        {
+            foreach (var context in contexts.Skip(1))
+            {
+                var (a, b) =
+                    group.Kind == TokenKind.Color
+                        ? (Describe(group.Colors[first][m]), Describe(group.Colors[context][m]))
+                        : (
+                            Describe(group.Gradients[first][m]),
+                            Describe(group.Gradients[context][m])
+                        );
+                if (a != b)
+                    _errors.Add(
+                        $"the invariant token group '{group.Path}' gives {group.Type}.{group.Members[m].Member} {a} in the {first} theme and {b} in the {context} theme"
+                    );
+            }
+        }
+    }
+
+    static string Describe(Argb c) => $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+
+    static string Describe(GradientData g) =>
+        $"{g.Angle.ToString(System.Globalization.CultureInfo.InvariantCulture)}deg "
+        + string.Join(
+            " ",
+            g.Stops.Select(s =>
+                Describe(s.Color)
+                + "@"
+                + s.Position.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            )
+        );
 
     void Claim(Dictionary<string, string> found, string vocabulary, string name, string path)
     {

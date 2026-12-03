@@ -5,6 +5,39 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Tralys.Ui.Mcp`: `McpServerHost` serves an app's views to an agent over MCP's HTTP transport on the loopback
+  address. `AddUiTools(IMcpUiHost)` adds `ui_snapshot`, `ui_debug_snapshot`, `ui_click`, `ui_rclick`, `ui_hover`,
+  `ui_mousedown`, `ui_mouseup`, `ui_wheel`, `ui_key` and `ui_type`, which press only where a press would land and
+  name what covers the target when something does; `AddTools` adds the app's own. Tools run on the host's thread
+  when it drains `McpThread`, once per frame, which allocates nothing while no call waits. `IMcpInput` routes a
+  tool's input through the app's own, so its shortcuts see it; `DirectInput` feeds the view.
+- `Tralys.Ui.Mcp.Client`: `UiMcpClient`, `UiToolNames` and `UiSnapshotTree`, which reads what `ui_snapshot` writes.
+- `Tralys.Ui.Compare`, the `tralys-ui-compare` dotnet tool: compares two captures of the same views, pixels and
+  `LayoutDump`s, classes each difference as noise, layout, text or missing, and writes a report page. `noise`
+  measures what a repeat run or another GPU driver changes, for `--noise`.
+- `LayoutDump.Load`, `LayoutDump.Parse`, `LayoutDump.FileExtension`, and `Crop` with `CroppedTo`, the part of the
+  frame a capture's image was cut from.
+- `Node.LaidOut`, `Node.VisibleBounds`, `Node.IsTransparent` and `Node.IsAncestorOrSelfOf`, and `UiView.TryAim` and
+  `UiView.AimAt`, which give a `PressAim`: where a press on a node lands and what, if anything, is over it there.
+- `SvgPath`, which parses SVG path data and adds it to a `PathBuilder`, and `PathIcon`, which draws one fitted to its
+  box.
+- `SystemFonts`: the installed faces by family, read through FreeType from the files the platform lists, and
+  `FontCollection.Add(InstalledFace)` and `FontCollection.AddInstalled` to open one.
+- Token groups: a resolver declares groups under `$extensions["io.github.tralys"].groups`, and the build emits an
+  enum per group, `TokenGroup` keys, and `Theme.Color` and `Theme.Gradient` reads; an `invariant` group's colours
+  must match in every theme and read as `Themes.Color`. `ThemeBuilder.Group` and `Theme.Group` hold the values.
+- `gradient` tokens, whose stops may be aliases, and `Paint.Linear(stops, angle)`, a gradient at a CSS angle that
+  `GradientSpace.Angle` pins to the painted bounds as CSS does.
+- Correctness rules:
+  - TRL3027: a render reads a property that never re-renders it.
+  - TRL3301 and TRL3302: a subscription's `IDisposable` is dropped, or an event is subscribed and never
+    unsubscribed.
+- TRL4003, a warning for a design token no reader claims.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

@@ -113,19 +113,6 @@
         "top": {"$value": "{color.neutral.16}"},
         "bottom": {"$value": "{color.bg.default}"}
       }
-    },
-    "slot": {
-      "bg": {
-        "empty": {"$value": "{color.neutral.12}"},
-        "filled": {"$value": "{color.neutral.32}"},
-        "edge": {"$value": "{color.bg.sunken}"}
-      }
-    },
-    "scoreboard": {
-      "border": {
-        "default": {"$value": "{color.brand.48}"},
-        "own": {"$value": "{color.brand.72}"}
-      }
     }
   }
 }

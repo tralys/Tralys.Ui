@@ -6,7 +6,7 @@ using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Generators.Tests;
 
-public sealed class ThemeCompilerTests
+public sealed partial class ThemeCompilerTests
 {
     const string Source = "namespace Sample; static class Anchor { }";
 
