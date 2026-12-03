@@ -1,0 +1,6 @@
+RootComponent[0]/Box[0]/Box[0]/Box[0]: box 0,0 96x32 fill none border 1,1,1,1 #2a313a
+RootComponent[0]/Box[0]/Box[0]/Box[0]/PathIcon[0]/Canvas[0]: path 31.21,0 31.58x30 11 verbs 10 points #9b9a9ca6 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[1]: box 0,0 32x96 fill none border 1,1,1,1 #2a313a
+RootComponent[0]/Box[0]/Box[0]/Box[1]/PathIcon[0]/Canvas[0]: path 0,32.75 30x28.5 11 verbs 10 points #9f02368c even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[2]: box 0,0 64x64 fill none border 1,1,1,1 #2a313a
+RootComponent[0]/Box[0]/Box[0]/Box[2]/PathIcon[0]/Canvas[0]: path 0,1.55 62x58.9 11 verbs 10 points #9a7fe82c even-odd fill #bfc7d2

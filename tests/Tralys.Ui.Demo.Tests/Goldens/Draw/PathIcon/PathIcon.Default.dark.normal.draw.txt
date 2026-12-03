@@ -1,0 +1,9 @@
+RootComponent[0]/Box[0]/Box[0]/Box[0]/PathIcon[0]/Canvas[0]: path 0,0 48x48 5 verbs 4 points #f677192c even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[1]/PathIcon[0]/Canvas[0]: path 0,9.6 48x28.8 7 verbs 6 points #8546a896 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[2]/PathIcon[0]/Canvas[0]: path 0,0 48x48 4 verbs 3 points #aa997e47 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[3]/PathIcon[0]/Canvas[0]: path 0,0 48x43.2 6 verbs 9 points #798a02e1 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[4]/PathIcon[0]/Canvas[0]: path 0,2 48x40 6 verbs 9 points #a0cac049 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[5]/PathIcon[0]/Canvas[0]: path 0,7.2 48x36.8 6 verbs 13 points #f61f490d even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[6]/PathIcon[0]/Canvas[0]: path -3.64,13.05 51.64x21.89 6 verbs 13 points #204d6581 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[7]/PathIcon[0]/Canvas[0]: path -1.99,12.8 51.98x22.39 8 verbs 19 points #bb4d6c57 even-odd fill #bfc7d2
+RootComponent[0]/Box[0]/Box[0]/Box[8]/PathIcon[0]/Canvas[0]: path 0,9.1 48x29.79 4 verbs 3 points #e6044e2a even-odd fill #bfc7d2
