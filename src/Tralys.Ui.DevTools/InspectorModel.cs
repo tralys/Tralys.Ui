@@ -100,9 +100,11 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public PropertyTable Props { get; }
 
-    public ScrollHandle TreeScroll { get; set; }
+    [ObservableProperty]
+    public partial ScrollHandle TreeScroll { get; set; }
 
-    public Action<string>? OpenSource { get; set; }
+    [ObservableProperty]
+    public partial Action<string>? OpenSource { get; set; }
 
     public ReadOnlySpan<Flash> Flashes => CollectionsMarshal.AsSpan(_flashes);
 

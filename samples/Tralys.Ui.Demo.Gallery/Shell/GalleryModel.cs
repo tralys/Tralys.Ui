@@ -8,8 +8,12 @@ using Tralys.Ui.Theming;
 namespace Tralys.Ui.Gallery;
 
 /// <summary>A row of the gallery's tree: a category, a component with several stories, or a story.</summary>
-public sealed class GalleryEntry(int id, string label, int story, List<GalleryEntry> children)
-    : TreeRow
+public sealed partial class GalleryEntry(
+    int id,
+    string label,
+    int story,
+    List<GalleryEntry> children
+) : TreeRow
 {
     public static readonly KeyOf<GalleryEntry> ById = static e => e.Id;
 
@@ -26,7 +30,8 @@ public sealed class GalleryEntry(int id, string label, int story, List<GalleryEn
     public string? Match { get; init; }
 
     /// <summary>How many stories a category row holds; 0 on the rows beneath one.</summary>
-    public int Count { get; set; }
+    [ObservableProperty]
+    public partial int Count { get; set; }
 }
 
 /// <summary>The gallery a host shows with <see cref="GalleryShell.Root"/>: every story by category, searchable, beside
@@ -126,7 +131,8 @@ public sealed partial class GalleryModel : ObservableObject, ITreeChildren<Galle
 
     public UiView? View { get; set; }
 
-    public NodeRef Search { get; set; }
+    [ObservableProperty]
+    public partial NodeRef Search { get; set; }
 
     [ObservableProperty]
     public partial int Shown { get; private set; }
