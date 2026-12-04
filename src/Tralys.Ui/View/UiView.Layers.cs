@@ -35,6 +35,25 @@ public sealed partial class UiView
         return false;
     }
 
+    /// <summary>Told each layer that takes input as it starts to show, with its root.</summary>
+    internal Callback<Node> OnInputLayerShowing;
+
+    /// <summary>Whether a shown layer that takes input was opened from inside <paramref name="node"/>.</summary>
+    internal bool HoldsShownInputLayer(Node node)
+    {
+        for (var i = 0; i < _layers.Count; i++)
+        {
+            var layer = _layers[i];
+            if (
+                PayloadOf(layer).Props.Hit == LayerHit.Content
+                && node.IsAncestorOrSelfOf(layer._parent)
+                && LayerShown(layer)
+            )
+                return true;
+        }
+        return false;
+    }
+
     LayersByTier ByTier(bool topmostFirst) => new(this, topmostFirst);
 
     internal void LayerOpened(Node node)

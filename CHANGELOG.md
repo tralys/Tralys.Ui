@@ -12,6 +12,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A layer that draws nothing, its own box unpainted and all it holds hidden or collapsed, no longer takes keys,
   presses or Escape, or dismisses: a `Positioner` written every frame around content collapsed while closed, as
   `SuggestionInput` writes its list, took every key while nothing was focused and handed it to its owner.
+- A `Tooltip` no longer covers a popover or menu opened from its trigger: a mouse or pen press on the trigger hides
+  its tip until the pointer leaves the trigger, and no tip shows while a layer that takes input shows from inside the
+  trigger, though the pointer over that layer or the focus in it counts as inside the trigger too.
 - The `Tralys.Ui` package ships `Tralys.Ui.Analyzers.CodeFixes`, so an IDE offers the `[FramePath]` fix for TRL3005.
 
 ## [0.5.0] - 2026-12-03

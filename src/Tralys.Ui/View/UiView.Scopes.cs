@@ -190,6 +190,8 @@ public sealed partial class UiView
                 scope.AutoFocusPending = shown && payload.Props.AutoFocus;
                 if (!shown && FocusInside(layer))
                     ReturnFocus(scope);
+                if (shown && payload.Props.Hit == LayerHit.Content)
+                    OnInputLayerShowing.Invoke(layer);
             }
             // Content that has nothing to focus yet, such as a render that threw, may have a stop once it renders.
             if (scope.AutoFocusPending)

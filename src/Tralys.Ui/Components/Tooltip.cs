@@ -39,7 +39,10 @@ public readonly record struct TooltipProps
 /// 4 units off, taking no input. A view shows one at a time: the mouse resting on a trigger shows its tip after
 /// <see cref="TooltipProps.Delay"/>, and moving onto another while one shows, or within half a second after, shows that
 /// one at once; leaving a trigger nested in another hands the tip back to the outer one still under the pointer. A
-/// finger held on a trigger shows its tip after the delay, and it goes as the finger lifts or strays past a tap.
+/// finger held on a trigger shows its tip after the delay, and it goes as the finger lifts or strays past a tap. A
+/// mouse or pen pressing a trigger hides its tip, and the tip stays hidden until the pointer leaves the trigger. No tip
+/// shows while a layer that takes input, such as a popover or menu, shows from inside its trigger, though the pointer
+/// over that layer or the focus in it is inside the trigger too.
 /// Keyboard or gamepad focus moving inside a trigger shows its tip at once. It draws nothing while its trigger is
 /// hidden or collapsed, and goes as its trigger is clipped out of view. <see cref="TooltipProps.Open"/> reports through
 /// <see cref="TooltipProps.OnOpenChange"/>; null leaves it to the tooltip.</summary>
@@ -126,6 +129,13 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
 
     internal Callback Dismissed => Callback.Of(this, static m => m.LostAnchor());
 
+    internal bool Quelled => Data.Quelled;
+
+    internal bool Covered =>
+        Data.Anchor.Node is { } trigger && Data.Host.View?.HoldsShownInputLayer(trigger) == true;
+
+    internal bool Holds(Node layer) => Data.Anchor.Node?.IsAncestorOrSelfOf(layer) == true;
+
     internal bool FocusVisible =>
         Data.Host.View?.Focused is { } focused && (focused.States & InputStates.FocusVisible) != 0;
 
@@ -161,13 +171,22 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
     {
         ref var d = ref Data;
         d.Hovered = on;
+        if (!on && !d.Pressing)
+            d.Quelled = false;
         d.Coordinator?.Hovered(this, on);
     }
 
     void Pressed(ref PointerEvent e)
     {
+        ref var d = ref Data;
         if (e.Pointer.Kind == PointerKind.Touch)
-            Data.Coordinator?.FingerDown(this, e.Pointer, e.ViewPosition);
+        {
+            d.Coordinator?.FingerDown(this, e.Pointer, e.ViewPosition);
+            return;
+        }
+        d.Quelled = true;
+        d.Pressing = true;
+        d.Coordinator?.Quell(this);
     }
 
     void Moved(ref PointerEvent e)
@@ -178,8 +197,16 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
 
     void Lifted(ref PointerEvent e)
     {
+        ref var d = ref Data;
         if (e.Pointer.Kind == PointerKind.Touch)
-            Data.Coordinator?.FingerGone(e.Pointer);
+        {
+            d.Coordinator?.FingerGone(e.Pointer);
+            return;
+        }
+        d.Pressing = false;
+        var at = e.Position;
+        if (at.X < 0f || at.Y < 0f || at.X >= e.Size.Width || at.Y >= e.Size.Height)
+            d.Quelled = false;
     }
 
     void LostAnchor()
@@ -198,6 +225,8 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
         public NodeRef Anchor;
         public TooltipCoordinator? Coordinator;
         public bool Hovered;
+        public bool Quelled;
+        public bool Pressing;
     }
 }
 
@@ -221,7 +250,15 @@ internal sealed class TooltipCoordinator
     Vector2 _fingerFrom;
     bool _strayed;
 
-    TooltipCoordinator(UiView view) => _view = view;
+    [ColdPath]
+    TooltipCoordinator(UiView view)
+    {
+        _view = view;
+        view.OnInputLayerShowing = Callback<Node>.Of(
+            this,
+            static (c, layer) => c.LayerShowing(layer)
+        );
+    }
 
     public static TooltipCoordinator Of(UiView view) =>
         Views.GetValue(view, static v => new TooltipCoordinator(v));
@@ -238,13 +275,18 @@ internal sealed class TooltipCoordinator
         var held = new Held<TooltipModel>(model);
         if (!_hovered.Contains(held))
             _hovered.Add(held);
-        if (_view.InputDevice != InputDevice.Touch && model.HasTip)
+        if (
+            _view.InputDevice != InputDevice.Touch
+            && model.HasTip
+            && !model.Quelled
+            && !model.Covered
+        )
             Arm(model, delayed: true, touch: false);
     }
 
     public void Focused(TooltipModel model, bool on)
     {
-        if (on && model.HasTip)
+        if (on && model.HasTip && !model.Covered)
             Arm(model, delayed: false, touch: false);
         else if (!on && _current.Is(model) && !_hovered.Contains(new Held<TooltipModel>(model)))
             Hide(model);
@@ -252,7 +294,7 @@ internal sealed class TooltipCoordinator
 
     public void FingerDown(TooltipModel model, Pointer finger, Vector2 at)
     {
-        if (_fingerOwner.Item is not null || !model.HasTip)
+        if (_fingerOwner.Item is not null || !model.HasTip || model.Covered)
             return;
         _fingerOwner = new Held<TooltipModel>(model);
         _finger = finger;
@@ -295,6 +337,23 @@ internal sealed class TooltipCoordinator
         model.Report(false);
     }
 
+    public void Quell(TooltipModel model)
+    {
+        if (!_current.Is(model) || _touch)
+            return;
+        var revealed = _revealed;
+        _current = default;
+        _revealed = false;
+        if (revealed)
+            model.Report(false);
+    }
+
+    void LayerShowing(Node layer)
+    {
+        if (_current.Item is { } model && model.Holds(layer))
+            Quell(model);
+    }
+
     public void Leave(TooltipModel model)
     {
         _hovered.Remove(new Held<TooltipModel>(model));
@@ -322,7 +381,7 @@ internal sealed class TooltipCoordinator
         {
             for (var i = _hovered.Count - 1; i >= 0; i--)
             {
-                if (_hovered[i].Item is not { HasTip: true } outer)
+                if (_hovered[i].Item is not { HasTip: true, Quelled: false, Covered: false } outer)
                     continue;
                 Arm(outer, delayed: false, touch: false);
                 return;
@@ -366,9 +425,11 @@ internal sealed class TooltipCoordinator
     {
         if (!_tick.Take(_view.Context) || _current.Item is not { } current || _revealed)
             return;
-        if (Now >= _revealAt)
-            Reveal(current);
-        else
+        if (Now < _revealAt)
             Tick();
+        else if (current.Covered)
+            _current = default;
+        else
+            Reveal(current);
     }
 }

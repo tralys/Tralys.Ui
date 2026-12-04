@@ -184,6 +184,95 @@ public sealed partial class TooltipTests
         );
 
     [Test]
+    public async Task A_mouse_press_on_a_trigger_hides_its_tip_until_the_pointer_leaves_and_comes_back()
+    {
+        using var driver = UiDriver.Render(Owners);
+        driver.Hover(driver.Get("save"), settle: false);
+        driver.Frame(Wait);
+        var rested = OverlayProbes.ShownTip(driver);
+
+        driver.Click(driver.Get("save"));
+        driver.Frame(Wait);
+        var pressed = OverlayProbes.ShownTip(driver);
+        driver.Hover(driver.Get("blank"), settle: false);
+        driver.Frame(0.6f);
+        driver.Hover(driver.Get("save"), settle: false);
+        driver.Frame(Wait);
+
+        await Assert
+            .That((rested, pressed, OverlayProbes.ShownTip(driver)))
+            .IsEqualTo(("Saves the file", (string?)null, "Saves the file"));
+    }
+
+    [Test]
+    public async Task No_tip_shows_while_a_popover_from_its_trigger_shows_as_the_pointer_comes_back_into_the_popover()
+    {
+        var open = new Switches();
+        using var driver = UiDriver.Render(ui => MenuOwner(ui, open));
+
+        driver.Click(driver.Get("menu"));
+        driver.Hover(driver.Get("blank"), settle: false);
+        driver.Frame(0.6f);
+        driver.Hover(driver.Get("exit"), settle: false);
+        driver.Frame(Wait);
+
+        await Assert.That(open.A).IsTrue();
+        await Assert.That(TipOver(driver)).IsNull();
+    }
+
+    [Test]
+    public async Task A_tip_shown_for_keyboard_focus_goes_as_its_trigger_opens_a_popover()
+    {
+        var open = new Switches();
+        using var driver = UiDriver.Render(ui => MenuOwner(ui, open));
+
+        driver.Press(Key.Tab);
+        var focused = TipOver(driver);
+        driver.Press(Key.Enter);
+
+        await Assert.That((focused, open.A)).IsEqualTo(((string?)"Menu", true));
+        await Assert.That(TipOver(driver)).IsNull();
+    }
+
+    [FramePath]
+    static void MenuOwner(
+        Ui ui,
+        Switches open,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Box(align: Align.Start, gap: 120, padding: 60, file: file, line: line))
+        {
+            using (ui.Tooltip(text: "Menu"))
+            using (
+                ui.Popover(
+                    open: open.A,
+                    onOpenChange: Callback<bool>.Of(open, static (s, v) => s.A = v),
+                    content: InMenu
+                )
+            )
+            using (ui.PopoverTrigger())
+                ui.Text("Menu", id: "menu");
+            using (ui.Box(width: 40, height: 20, id: "blank")) { }
+        }
+    }
+
+    static readonly Slot InMenu = Slot.Of(static ui => ui.Button(text: "Exit", id: "exit"));
+
+    static string? TipOver(UiDriver driver)
+    {
+        foreach (var layer in driver.View.Layers)
+        {
+            if (layer.Layer?.Tier == LayerTier.Tooltip)
+                return OverlayProbes
+                    .FirstOf(layer, static n => n.Kind == NodeKind.Text)
+                    ?.Text.ToString();
+        }
+        return null;
+    }
+
+    [Test]
     public async Task A_shown_tip_takes_no_press_so_what_it_covers_takes_the_click()
     {
         var clicks = new Counter();
