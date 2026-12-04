@@ -7,6 +7,12 @@
     <Description>Draws Tralys.Ui views through bgfx, with the Tralys.Ui shaders compiled for SPIR-V, D3D11, Metal and WGSL and embedded.</Description>
   </PropertyGroup>
 
+  <!-- shaderc on macOS has no HLSL compiler, and D3D11 never runs there. -->
+  <PropertyGroup Condition="'$(TralysD3D11Shaders)' == ''">
+    <TralysD3D11Shaders Condition="$([MSBuild]::IsOSPlatform('OSX'))">false</TralysD3D11Shaders>
+    <TralysD3D11Shaders Condition="!$([MSBuild]::IsOSPlatform('OSX'))">true</TralysD3D11Shaders>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Bgfx.Net" />
     <PackageReference Include="Bgfx.Net.Tools" PrivateAssets="all" />
@@ -33,9 +39,8 @@
       Profile="spirv"
       Out="$(IntermediateOutputPath)shaders/spirv/%(Filename).bin"
     />
-    <!-- shaderc on macOS has no HLSL compiler, and D3D11 never runs there. -->
     <BgfxShader
-      Condition="!$([MSBuild]::IsOSPlatform('OSX'))"
+      Condition="'$(TralysD3D11Shaders)' == 'true'"
       Include="@(_TralysShaderSource)"
       Platform="windows"
       Profile="s_5_0"
@@ -77,9 +82,9 @@
   <Target
     Name="RefuseToPackWithoutD3D11"
     BeforeTargets="GenerateNuspec"
-    Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+    Condition="'$(TralysD3D11Shaders)' != 'true'"
   >
-    <Error Text="A macOS build has no D3D11 shaders, so it cannot pack Tralys.Ui.Bgfx. Pack on Windows, or on Linux with wine." />
+    <Error Text="A build without D3D11 shaders, as on macOS or with TralysD3D11Shaders=false, cannot pack Tralys.Ui.Bgfx. Pack on Windows, or on Linux with wine." />
   </Target>
 
   <Target Name="KeepTralysShadersEmbeddedOnly" AfterTargets="BgfxCompileShaders">

@@ -5,7 +5,8 @@ consumer-facing, and relative links break there. This file covers working in the
 
 ## Build and test
 
-- `dotnet build Tralys.Ui.slnx`. Warnings are errors. `Tralys.Ui.Bgfx` compiles its D3D11 shaders through `wine` on Linux.
+- `dotnet build Tralys.Ui.slnx`. Warnings are errors. `Tralys.Ui.Bgfx` compiles its D3D11 shaders through `wine` on Linux;
+  `-p:TralysD3D11Shaders=false` skips them for a build that never packs or draws with D3D11.
 - Test projects are TUnit executables: `dotnet run --project tests/<Project>`, never `dotnet test`.
   Narrow with `-- --treenode-filter '/*/*/<Class>/<Test>'`.
 - The full suite is the `Test` loop in `.github/workflows/ci.yml` and its `sweep` job; a new test project joins

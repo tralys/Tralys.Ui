@@ -136,7 +136,6 @@ jobs:
     timeout-minutes: 60
     env:
       DOTNET_NOLOGO: true
-      WINEDEBUG: -all
     defaults:
       run:
         shell: bash
@@ -147,13 +146,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install wine
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64
-
-      - run: dotnet build tests/Tralys.Ui.Demo.Tests -c Release
+      - run: dotnet build tests/Tralys.Ui.Demo.Tests -c Release -p:TralysD3D11Shaders=false
 
       - name: Sweep
         env:
@@ -205,7 +198,6 @@ jobs:
     timeout-minutes: 60
     env:
       DOTNET_NOLOGO: true
-      WINEDEBUG: -all
     defaults:
       run:
         shell: bash
@@ -216,13 +208,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install wine
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wine wine64
-
       - name: AOT smoke
         run: |
-          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot
+          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot -p:TralysD3D11Shaders=false
           artifacts/aot/Tralys.Ui.AotSmoke
