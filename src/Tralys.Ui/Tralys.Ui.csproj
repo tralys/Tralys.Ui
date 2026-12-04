@@ -32,6 +32,13 @@
       PrivateAssets="all"
       TralysPackage="Tralys.Ui"
     />
+    <!-- Packed, not loaded: the compiler has no Workspaces to host a code fix, an IDE does. -->
+    <ProjectReference
+      Include="../Tralys.Ui.Analyzers.CodeFixes/Tralys.Ui.Analyzers.CodeFixes.csproj"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+      TralysPackage="Tralys.Ui"
+    />
     <!-- No TralysPackage: it serves only this assembly's internal attributes, so it never ships. -->
     <ProjectReference
       Include="../Tralys.Ui.Internal.Generators/Tralys.Ui.Internal.Generators.csproj"
