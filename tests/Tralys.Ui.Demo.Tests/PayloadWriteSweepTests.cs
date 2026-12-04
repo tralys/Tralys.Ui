@@ -29,64 +29,79 @@ public sealed class PayloadWriteSweepTests
             .Where(f => !IsUnread(f.FieldType)),
     ];
 
-    public static IEnumerable<string> Stories()
+    static readonly string[] Records = [.. Fields.Select(Record).Distinct()];
+
+    public static IEnumerable<(string Story, string Record)> Cases()
     {
-        foreach (var story in StoryRegistry.All)
-            yield return story.Key;
+        foreach (var story in Shard.Stories())
+        {
+            foreach (var record in Records)
+                yield return (story.Key, record);
+        }
     }
 
     [Test]
-    [MethodDataSource(nameof(Stories))]
+    [Category(Shard.Category)]
+    [MethodDataSource(nameof(Cases))]
     public async Task Each_field_changed_on_an_update_lays_out_and_draws_as_the_same_tree_laid_out_afresh(
-        string key
+        string key,
+        string record
     )
     {
         var story = await Assert.That(DemoOptions.Find(key)).IsNotNull();
         var stale = new List<string>();
         foreach (var field in Fields)
         {
-            using var stage = new StoryStage();
-            stage.Context.ReducedMotion = true;
-            var faults = new List<Exception>();
-            stage.Context.OnFault = faults.Add;
-            stage.Settle(story);
-            WriteNudge.Current = new FieldNudge(field);
-            try
-            {
-                stage.View.RerenderAll();
-                if (!stage.Settled())
-                {
-                    stale.Add($"{FieldNudge.Name(field)} (never settles)");
-                    continue;
-                }
-                if (faults.Count > 0)
-                    continue;
-                var (layout, drawn) = (stage.Layout().ToJson(), stage.Draw().ToString());
-                stage.View.RelayoutAll();
-                if (!stage.Settled())
-                {
-                    stale.Add($"{FieldNudge.Name(field)} (never settles laid out afresh)");
-                    continue;
-                }
-                var (afreshLayout, afreshDrawn) = (
-                    stage.Layout().ToJson(),
-                    stage.Draw().ToString()
-                );
-                if (layout != afreshLayout || drawn != afreshDrawn)
-                    stale.Add(FieldNudge.Name(field));
-            }
-            catch (CheckFailure fault)
-            {
-                stale.Add($"{FieldNudge.Name(field)} ({fault.Message})");
-            }
-            finally
-            {
-                WriteNudge.Current = null;
-            }
+            if (Record(field) != record)
+                continue;
+
+            var nudge = new FieldNudge(field);
+            if (Swept(story, field, nudge) is { } failure)
+                stale.Add(failure);
+            // The nudge picks its writes by record alone, so a run it never reached is every field's run.
+            if (!nudge.Reached)
+                break;
         }
 
         await Assert.That(string.Join("; ", stale)).IsEqualTo("");
     }
+
+    static string? Swept(Story story, FieldInfo field, FieldNudge nudge)
+    {
+        var name = FieldNudge.Name(field);
+        using var stage = new StoryStage();
+        stage.Context.ReducedMotion = true;
+        var faults = new List<Exception>();
+        stage.Context.OnFault = faults.Add;
+        stage.Settle(story);
+        WriteNudge.Current = nudge;
+        try
+        {
+            stage.View.RerenderAll();
+            if (!stage.Settled())
+                return $"{name} (never settles)";
+            if (faults.Count > 0)
+                return null;
+            var (layout, drawn) = (stage.Layout().ToJson(), stage.Draw().ToString());
+            stage.View.RelayoutAll();
+            if (!stage.Settled())
+                return $"{name} (never settles laid out afresh)";
+            var (afreshLayout, afreshDrawn) = (stage.Layout().ToJson(), stage.Draw().ToString());
+            return layout != afreshLayout || drawn != afreshDrawn ? name : null;
+        }
+        catch (CheckFailure fault)
+        {
+            return $"{name} ({fault.Message})";
+        }
+        finally
+        {
+            WriteNudge.Current = null;
+        }
+    }
+
+    static string Record(FieldInfo field) =>
+        field.DeclaringType?.Name
+        ?? throw new InvalidOperationException($"{field.Name} has no record.");
 
     [Test]
     public async Task Each_record_the_sweep_changes_is_nudged_where_a_story_writes_it()
@@ -129,6 +144,8 @@ public sealed class PayloadWriteSweepTests
 
     sealed class FieldNudge(FieldInfo field) : WriteNudge
     {
+        public bool Reached { get; private set; }
+
         public static string Name(FieldInfo field) =>
             $"{field.DeclaringType?.Name}.{field.Name.Replace("<", "", StringComparison.Ordinal).Replace(">k__BackingField", "", StringComparison.Ordinal)}";
 
@@ -136,6 +153,7 @@ public sealed class PayloadWriteSweepTests
         {
             if (typeof(T) != field.DeclaringType || InScrollbar(node))
                 return;
+            Reached = true;
             object boxed = record;
             var value = field.GetValue(boxed);
             field.SetValue(boxed, Second(value, field.FieldType, Name(field)));

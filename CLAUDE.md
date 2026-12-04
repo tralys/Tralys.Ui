@@ -8,11 +8,17 @@ consumer-facing, and relative links break there. This file covers working in the
 - `dotnet build Tralys.Ui.slnx`. Warnings are errors. `Tralys.Ui.Bgfx` compiles its D3D11 shaders through `wine` on Linux.
 - Test projects are TUnit executables: `dotnet run --project tests/<Project>`, never `dotnet test`.
   Narrow with `-- --treenode-filter '/*/*/<Class>/<Test>'`.
-- The full suite is the `Test` loop in `.github/workflows/ci.yml`; a new test project joins `Tralys.Ui.slnx`.
+- The full suite is the `Test` loop in `.github/workflows/ci.yml` and its `sweep` job; a new test project joins
+  `Tralys.Ui.slnx`.
+- A sweep of every story, as `StorySweepAllocationTests` and `PayloadWriteSweepTests` run, is
+  `[Category(Shard.Category)]` and takes its stories from `Shard.Stories()`: the `sweep` job
+  splits those across runners by `TRALYS_SHARD=<i>/<n>`, and the `Test` loop leaves them out with
+  `--treenode-filter '/**[Category!=Sweep]'`. Unset, `TRALYS_SHARD` runs every story.
 - `Tralys.Ui.Engine.Tests` pins the engine with nothing above it; `Tralys.Ui.Generators.Tests` pins the generators and
   analyzers, `Tralys.Ui.Mvvm`'s and the theme compiler's included.
 - `Tralys.Ui.Bgfx.Tests` runs on the OS's renderer: Vulkan on Linux (a GPU driver or lavapipe), D3D11 on Windows, Metal
-  on macOS. CI runs the suite and `Tralys.Ui.AotSmoke` on all three; the other steps run on Linux only.
+  on macOS. CI runs the suite and `Tralys.Ui.AotSmoke` on all three, the `sweep` job on Windows and macOS only
+  nightly, on release and by hand; the other steps run on Linux only.
 - `Tralys.Ui.AotSmoke` fails on any trim or AOT warning, then on any allocating frame; publishing needs clang:
   `dotnet publish tests/Tralys.Ui.AotSmoke -c Release && tests/Tralys.Ui.AotSmoke/bin/Release/net11.0/linux-x64/publish/Tralys.Ui.AotSmoke`
 - `Tralys.Ui.PackageSmoke` restores the `Tralys.Ui` IDs only from `artifacts/packages`, so pack first:

@@ -35,7 +35,7 @@ public sealed class StorySweepAllocationTests
 
     public static IEnumerable<(string Story, Input Input)> Cases()
     {
-        foreach (var story in StoryRegistry.All)
+        foreach (var story in Shard.Stories())
         {
             foreach (var input in Enum.GetValues<Input>())
                 yield return (story.Key, input);
@@ -44,11 +44,12 @@ public sealed class StorySweepAllocationTests
 
     public static IEnumerable<string> Stories()
     {
-        foreach (var story in StoryRegistry.All)
+        foreach (var story in Shard.Stories())
             yield return story.Key;
     }
 
     [Test]
+    [Category(Shard.Category)]
     [MethodDataSource(nameof(Cases))]
     public async Task The_story_under_the_input_every_frame_allocates_nothing_once_warm(
         string key,
@@ -68,6 +69,7 @@ public sealed class StorySweepAllocationTests
     }
 
     [Test]
+    [Category(Shard.Category)]
     [MethodDataSource(nameof(Cases))]
     public void The_story_under_the_input_every_frame_draws_what_a_rebuild_draws(
         string key,
@@ -83,6 +85,7 @@ public sealed class StorySweepAllocationTests
     const int FaultPeriod = 8;
 
     [Test]
+    [Category(Shard.Category)]
     [MethodDataSource(nameof(Cases))]
     public void The_story_under_the_input_and_mounted_again_keeps_the_framework_whole_with_faults_injected_in_place_of_user_code(
         string key,
@@ -108,6 +111,7 @@ public sealed class StorySweepAllocationTests
     }
 
     [Test]
+    [Category(Shard.Category)]
     [MethodDataSource(nameof(Stories))]
     public async Task The_story_mounted_afresh_with_faults_injected_in_place_of_user_code_keeps_the_framework_whole_and_comes_back_as_mounted_without_them_once_they_stop(
         string key
