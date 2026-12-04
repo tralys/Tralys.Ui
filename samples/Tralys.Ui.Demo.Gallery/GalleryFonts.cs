@@ -7,13 +7,15 @@ namespace Tralys.Ui.Gallery;
 /// family is set in, its heavier weights, Cascadia Code and the Lucide icon font.</summary>
 public sealed class GalleryFonts : IDisposable
 {
-    static readonly string[] Faces =
+    static readonly byte[] Inter = Embedded("Inter-Regular.otf");
+
+    static readonly byte[][] Faces =
     [
-        "Inter-Medium.otf",
-        "Inter-SemiBold.otf",
-        "Inter-Bold.otf",
-        "CascadiaCode-Regular.otf",
-        "Lucide.ttf",
+        Embedded("Inter-Medium.otf"),
+        Embedded("Inter-SemiBold.otf"),
+        Embedded("Inter-Bold.otf"),
+        Embedded("CascadiaCode-Regular.otf"),
+        Embedded("Lucide.ttf"),
     ];
 
     readonly FontCollection _fonts;
@@ -24,20 +26,22 @@ public sealed class GalleryFonts : IDisposable
     {
         ArgumentNullException.ThrowIfNull(textures);
         _fonts = new FontCollection();
-        var inter = Embedded("Inter-Regular.otf");
-        foreach (var name in Faces)
-            Embedded(name);
+        var inter = _fonts.Add(Inter);
+        foreach (var face in Faces)
+            _fonts.Add(face);
         Services = new TextServices(_fonts, inter, textures);
     }
 
     public TextServices Services { get; }
 
-    Font Embedded(string name)
+    static byte[] Embedded(string name)
     {
         using var stream =
             typeof(GalleryFonts).Assembly.GetManifestResourceStream(name)
             ?? throw new InvalidOperationException($"{name} is not embedded.");
-        return _fonts.Add(stream);
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 
     public void Dispose()
