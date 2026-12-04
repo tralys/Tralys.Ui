@@ -13,7 +13,27 @@ public sealed partial class UiView
 
     static LayerPayload PayloadOf(Node layer) => layer.PayloadOf<LayerPayload>();
 
-    static bool LayerShown(Node layer) => Drawn(layer) && !ExitingLayer(layer);
+    static bool LayerShown(Node layer) =>
+        Drawn(layer) && !ExitingLayer(layer) && DrawsAnything(layer);
+
+    static bool DrawsAnything(Node layer)
+    {
+        ref readonly var visual = ref layer.Visual;
+        return visual.Background.IsVisible
+            || visual.BorderPaint.IsVisible
+            || visual.Shadow.Color.A > 0
+            || HoldsShown(layer);
+    }
+
+    static bool HoldsShown(Node node)
+    {
+        for (var child = node._first; child is not null; child = child._next)
+        {
+            if (!child.Unshown && (!child.IsTransparent || HoldsShown(child)))
+                return true;
+        }
+        return false;
+    }
 
     LayersByTier ByTier(bool topmostFirst) => new(this, topmostFirst);
 

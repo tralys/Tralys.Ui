@@ -168,7 +168,8 @@ public sealed class InputWiringTests
                             dismissOn: Dismiss.Escape,
                             onDismiss: Callback.Of(open, static s => s.A = false)
                         )
-                    ) { }
+                    )
+                        ui.Text("layer");
                 }
             }
         });
@@ -207,7 +208,8 @@ public sealed class InputWiringTests
                         dismissOn: Dismiss.Escape,
                         onDismiss: Callback.Of(log, static l => l.Add("dismiss"))
                     )
-                ) { }
+                )
+                    ui.Text("layer");
             }
         });
 

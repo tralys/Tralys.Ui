@@ -195,7 +195,8 @@ public sealed class OverlayTests
                         dismissOn: Dismiss.Escape,
                         onDismiss: Callback.Of(open, static s => s.A = false)
                     )
-                ) { }
+                )
+                    ui.Text("a");
             }
             if (open.B)
             {
@@ -204,11 +205,13 @@ public sealed class OverlayTests
                         dismissOn: Dismiss.Escape,
                         onDismiss: Callback.Of(open, static s => s.B = false)
                     )
-                ) { }
+                )
+                    ui.Text("b");
             }
             if (open.C)
             {
-                using (ui.Layer()) { }
+                using (ui.Layer())
+                    ui.Text("c");
             }
         });
 
@@ -862,6 +865,44 @@ public sealed class OverlayTests
         driver.Press(Key.A);
 
         await Assert.That(heard).IsEquivalentTo(["modal", "page"]);
+    }
+
+    [Test]
+    public async Task Keys_with_nothing_focused_pass_by_a_layer_whose_content_is_collapsed_to_its_owner()
+    {
+        var shown = new Switches();
+        var heard = new List<string>();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    onKeyDown: Handler<KeyEvent>.Of(
+                        heard,
+                        static (List<string> h, ref KeyEvent e) => h.Add("page")
+                    )
+                )
+            )
+            using (
+                ui.Box(
+                    onKeyDown: Handler<KeyEvent>.Of(
+                        heard,
+                        static (List<string> h, ref KeyEvent e) => h.Add("owner")
+                    )
+                )
+            )
+            using (ui.Layer())
+                ui.Text("rows", collapsed: !shown.A);
+        });
+
+        driver.Press(Key.A);
+        var collapsed = heard.ToArray();
+        heard.Clear();
+        shown.A = true;
+        driver.Settle();
+        driver.Press(Key.A);
+
+        await Assert.That(collapsed).IsEquivalentTo(["page"]);
+        await Assert.That(heard).IsEquivalentTo(["owner", "page"]);
     }
 
     [Test]

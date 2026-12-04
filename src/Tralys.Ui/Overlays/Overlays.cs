@@ -16,7 +16,9 @@ public static class Overlays
     /// counts as inside when it lands in <c>content</c> (the root by default), in a layer opened from inside it, or in
     /// <c>dismissExempt</c>. With <c>restoreFocus</c>, closing with focus inside gives focus back to what had it when
     /// it opened; with <c>autoFocus</c>, its content's first stop takes focus once it shows. A <c>modal</c> root hits
-    /// over its whole bounds, keeps Tab inside and takes focus off what is outside.</summary>
+    /// over its whole bounds, keeps Tab inside and takes focus off what is outside. While it draws nothing, its own box
+    /// unpainted and all it holds hidden or collapsed, it is not shown: it takes no keys, presses or Escape, and
+    /// dismisses on none.</summary>
     public static Scope Layer(
         this Ui ui,
         LayerHit hit = default,
