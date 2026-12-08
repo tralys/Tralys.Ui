@@ -3,7 +3,8 @@ using System.Text;
 
 namespace Tralys.Ui.Fonts.Tests;
 
-sealed class FakeFace(byte[] kern, int unitsPerEm, int weight = 400) : IFontFace
+sealed class FakeFace(byte[] kern, int unitsPerEm, int weight = 400, byte[]? gpos = null)
+    : IFontFace
 {
     public string FamilyName => "Fake";
 
@@ -42,6 +43,7 @@ sealed class FakeFace(byte[] kern, int unitsPerEm, int weight = 400) : IFontFace
         tag switch
         {
             0x6B65726E => kern,
+            0x47504F53 => gpos,
             _ => default,
         };
 

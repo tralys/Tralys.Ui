@@ -11,10 +11,13 @@ sealed class KerningTable
     const uint DefaultScriptTag = 0x44464C54;
     const uint LatinScriptTag = 0x6C61746E;
     const ushort XAdvance = 0x0004;
+    const byte Own = 1;
+    const byte Fallback = 2;
 
     readonly ReadOnlyMemory<byte> _gpos;
     readonly int[] _subtables;
     readonly int[] _lookupEnds;
+    readonly int _ownLookups;
     readonly ReadOnlyMemory<byte> _kern;
     readonly int[] _kernPairs;
 
@@ -22,6 +25,7 @@ sealed class KerningTable
         ReadOnlyMemory<byte> gpos,
         int[] subtables,
         int[] lookupEnds,
+        int ownLookups,
         ReadOnlyMemory<byte> kern,
         int[] kernPairs
     )
@@ -29,6 +33,7 @@ sealed class KerningTable
         _gpos = gpos;
         _subtables = subtables;
         _lookupEnds = lookupEnds;
+        _ownLookups = ownLookups;
         _kern = kern;
         _kernPairs = kernPairs;
     }
@@ -40,14 +45,14 @@ sealed class KerningTable
         var gpos = face.GetTable(GposTag);
         var subtables = new List<int>();
         var lookupEnds = new List<int>();
-        ReadGpos(gpos.Span, subtables, lookupEnds);
+        var ownLookups = ReadGpos(gpos.Span, subtables, lookupEnds);
         if (lookupEnds.Count > 0)
-            return new KerningTable(gpos, [.. subtables], [.. lookupEnds], default, []);
+            return new KerningTable(gpos, [.. subtables], [.. lookupEnds], ownLookups, default, []);
 
         var kern = face.GetTable(KernTag);
         var pairs = new List<int>();
         ReadKern(kern.Span, pairs);
-        return new KerningTable(default, [], [], kern, [.. pairs]);
+        return new KerningTable(default, [], [], 0, kern, [.. pairs]);
     }
 
     public int GetUnits(int left, int right)
@@ -60,13 +65,18 @@ sealed class KerningTable
         {
             var gpos = _gpos.Span;
             var subtable = 0;
-            foreach (var end in _lookupEnds)
+            var found = false;
+            for (var lookup = 0; lookup < _lookupEnds.Length; lookup++)
             {
+                if (lookup == _ownLookups && found)
+                    break;
+                var end = _lookupEnds[lookup];
                 for (; subtable < end; subtable++)
                 {
                     if (TryPairPos(gpos, _subtables[subtable], left, right, out var value))
                     {
                         total += value;
+                        found = true;
                         break;
                     }
                 }
@@ -86,40 +96,51 @@ sealed class KerningTable
         return total;
     }
 
-    static void ReadGpos(ReadOnlySpan<byte> gpos, List<int> subtables, List<int> lookupEnds)
+    static int ReadGpos(ReadOnlySpan<byte> gpos, List<int> subtables, List<int> lookupEnds)
     {
         if (gpos.Length < 10 || U16(gpos, 0) != 1)
-            return;
+            return 0;
 
         int scriptList = U16(gpos, 4);
         int featureList = U16(gpos, 6);
         int lookupList = U16(gpos, 8);
         int lookupCount = U16(gpos, lookupList);
         if (scriptList == 0 || featureList == 0 || lookupList == 0 || lookupCount == 0)
-            return;
+            return 0;
 
-        var kernLookups = new bool[lookupCount];
-        var langSys = DefaultLangSys(gpos, scriptList);
-        if (langSys >= 0)
+        var kernLookups = new byte[lookupCount];
+        DefaultLangSys(gpos, scriptList, out var common, out var latin);
+        if (common >= 0 || latin >= 0)
         {
-            int required = U16(gpos, langSys + 2);
-            if (required != 0xFFFF)
-                MarkKernLookups(gpos, featureList, required, kernLookups);
-
-            int featureCount = U16(gpos, langSys + 4);
-            for (var i = 0; i < featureCount; i++)
-                MarkKernLookups(gpos, featureList, U16(gpos, langSys + 6 + i * 2), kernLookups);
+            MarkLangSysLookups(gpos, featureList, latin >= 0 ? latin : common, kernLookups, Own);
+            if (latin >= 0)
+                MarkLangSysLookups(gpos, featureList, common, kernLookups, Fallback);
         }
         else
         {
             int featureCount = U16(gpos, featureList);
             for (var i = 0; i < featureCount; i++)
-                MarkKernLookups(gpos, featureList, i, kernLookups);
+                MarkKernLookups(gpos, featureList, i, kernLookups, Own);
         }
 
-        for (var lookupIndex = 0; lookupIndex < lookupCount; lookupIndex++)
+        AddLookups(gpos, lookupList, kernLookups, Own, subtables, lookupEnds);
+        var ownLookups = lookupEnds.Count;
+        AddLookups(gpos, lookupList, kernLookups, Fallback, subtables, lookupEnds);
+        return ownLookups;
+    }
+
+    static void AddLookups(
+        ReadOnlySpan<byte> gpos,
+        int lookupList,
+        byte[] kernLookups,
+        byte mark,
+        List<int> subtables,
+        List<int> lookupEnds
+    )
+    {
+        for (var lookupIndex = 0; lookupIndex < kernLookups.Length; lookupIndex++)
         {
-            if (!kernLookups[lookupIndex])
+            if (kernLookups[lookupIndex] != mark)
                 continue;
 
             var lookup = lookupList + U16(gpos, lookupList + 2 + lookupIndex * 2);
@@ -145,11 +166,18 @@ sealed class KerningTable
         }
     }
 
-    static int DefaultLangSys(ReadOnlySpan<byte> gpos, int scriptList)
+    // Text is kerned without knowing its script: latn's lookups kern a pair, and DFLT's only a pair latn's leave alone.
+    static void DefaultLangSys(
+        ReadOnlySpan<byte> gpos,
+        int scriptList,
+        out int common,
+        out int latin
+    )
     {
         int scriptCount = U16(gpos, scriptList);
         var fallback = -1;
-        var latin = -1;
+        common = -1;
+        latin = -1;
         for (var i = 0; i < scriptCount; i++)
         {
             var record = scriptList + 2 + i * 6;
@@ -160,21 +188,42 @@ sealed class KerningTable
 
             var tag = U32(gpos, record);
             if (tag == DefaultScriptTag)
-                return script + offset;
-
-            if (tag == LatinScriptTag)
+                common = script + offset;
+            else if (tag == LatinScriptTag)
                 latin = script + offset;
             else if (fallback < 0)
                 fallback = script + offset;
         }
-        return latin >= 0 ? latin : fallback;
+        if (common < 0 && latin < 0)
+            common = fallback;
+    }
+
+    static void MarkLangSysLookups(
+        ReadOnlySpan<byte> gpos,
+        int featureList,
+        int langSys,
+        byte[] lookups,
+        byte mark
+    )
+    {
+        if (langSys < 0)
+            return;
+
+        int required = U16(gpos, langSys + 2);
+        if (required != 0xFFFF)
+            MarkKernLookups(gpos, featureList, required, lookups, mark);
+
+        int featureCount = U16(gpos, langSys + 4);
+        for (var i = 0; i < featureCount; i++)
+            MarkKernLookups(gpos, featureList, U16(gpos, langSys + 6 + i * 2), lookups, mark);
     }
 
     static void MarkKernLookups(
         ReadOnlySpan<byte> gpos,
         int featureList,
         int featureIndex,
-        bool[] lookups
+        byte[] lookups,
+        byte mark
     )
     {
         if (featureIndex >= U16(gpos, featureList))
@@ -189,8 +238,8 @@ sealed class KerningTable
         for (var i = 0; i < count; i++)
         {
             int lookup = U16(gpos, feature + 4 + i * 2);
-            if (lookup < lookups.Length)
-                lookups[lookup] = true;
+            if (lookup < lookups.Length && lookups[lookup] == 0)
+                lookups[lookup] = mark;
         }
     }
 

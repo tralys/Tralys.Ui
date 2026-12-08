@@ -7,7 +7,8 @@ namespace Tralys.Ui.Fonts;
 /// atlas packing itself; a backend only reads what a face's files hold.</summary>
 public interface IFontBackend
 {
-    /// <summary>Opens face <paramref name="faceIndex"/> of a TrueType, OpenType (CFF included) or collection file. The
+    /// <summary>Opens face <paramref name="faceIndex"/> of a TrueType, OpenType (CFF included) or collection file, its
+    /// bits from 16 up naming a variable face's named instance, counted from 1, as FreeType's face index does. The
     /// backend may read <paramref name="fontData"/> until the face is disposed.</summary>
     IFontFace LoadFace(ReadOnlyMemory<byte> fontData, int faceIndex = 0);
 }
@@ -18,7 +19,7 @@ public interface IFontFace : IDisposable
 {
     string FamilyName { get; }
 
-    /// <summary>The OS/2 weight class: 400 regular, 700 bold.</summary>
+    /// <summary>The OS/2 weight class, or a named instance's place on its weight axis: 400 regular, 700 bold.</summary>
     int Weight { get; }
 
     bool IsItalic { get; }
@@ -68,7 +69,8 @@ public interface IGlyphOutlineSink
 }
 
 /// <summary>A face's line metrics. <see cref="Ascent"/> and <see cref="Descent"/> are both positive, above and below
-/// the baseline; <see cref="UnderlinePosition"/> is below the baseline when positive.</summary>
+/// the baseline; <see cref="UnderlinePosition"/> is the middle of the underline's stroke, below the baseline when
+/// positive.</summary>
 public readonly record struct FaceMetrics(
     float Ascent,
     float Descent,

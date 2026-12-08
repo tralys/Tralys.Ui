@@ -144,6 +144,25 @@ public sealed class DrawListTests
     }
 
     [Test]
+    public async Task AHoleThinnerThanAPixel_TakesOnlyItsThicknessFromTheFill()
+    {
+        var slit = new PathBuilder();
+        AddSquare(slit, new Vector2(10, 10), 100);
+        slit.MoveTo(new Vector2(60, 20));
+        slit.LineTo(new Vector2(60.4f, 20));
+        slit.LineTo(new Vector2(60.4f, 100));
+        slit.LineTo(new Vector2(60, 100));
+        slit.Close();
+
+        var list = Flatten(dc => dc.DrawPath(slit, White, default));
+
+        var covered = 0f;
+        for (var x = 55.005f; x < 65f; x += 0.01f)
+            covered += CoverageAt(list, new Vector2(x, 60.37f)) * 0.01f;
+        await Assert.That(covered).IsEqualTo(9.6f).Within(0.03f);
+    }
+
+    [Test]
     public async Task DotsAroundAClosedFigureWholePeriodsLong_DrawItsStartOnce()
     {
         var square = new PathBuilder();

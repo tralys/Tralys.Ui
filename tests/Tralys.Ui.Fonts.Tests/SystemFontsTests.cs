@@ -67,6 +67,25 @@ public sealed class SystemFontsTests
     }
 
     [Test]
+    public async Task A_font_installed_as_a_symbolic_link_is_listed()
+    {
+        var directory = Directory.CreateTempSubdirectory("system-fonts-");
+        try
+        {
+            var link = Path.Combine(directory.FullName, "Inter.otf");
+            File.CreateSymbolicLink(link, Font("Inter-Regular.otf"));
+
+            var index = SystemFonts.Index([link]);
+
+            await Assert.That(index.Families).IsEquivalentTo(["Inter"]);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
     public async Task A_file_that_is_no_font_is_skipped()
     {
         var directory = Directory.CreateTempSubdirectory("system-fonts-");

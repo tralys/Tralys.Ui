@@ -603,10 +603,8 @@ internal sealed class TextPayload : NodePayload
         var style = Buffer.Runs[run].Style;
         var metrics = style.Font.GetMetrics(style.Size * scale);
         var thickness = MathF.Max(metrics.UnderlineThickness / scale, 1f / scale);
-        dc.DrawRectangle(
-            style.Fill,
-            new Rect(left, baseline + metrics.UnderlinePosition / scale, right - left, thickness)
-        );
+        var top = baseline + metrics.UnderlinePosition / scale - thickness / 2f;
+        dc.DrawRectangle(style.Fill, new Rect(left, top, right - left, thickness));
     }
 
     record struct Leaf(

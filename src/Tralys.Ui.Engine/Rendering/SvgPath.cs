@@ -249,7 +249,16 @@ public sealed class SvgPath
                 delta -= 2f * MathF.PI;
             else if (sweep && delta < 0f)
                 delta += 2f * MathF.PI;
-            var pieces = (int)MathF.Ceiling(MathF.Abs(delta) / (MathF.PI / 2f) - 0.001f);
+            // A chord so short its square underflows has no centre to sweep about.
+            if (float.IsNaN(delta))
+            {
+                LineTo(end);
+                return;
+            }
+            var pieces = Math.Max(
+                1,
+                (int)MathF.Ceiling(MathF.Abs(delta) / (MathF.PI / 2f) - 0.001f)
+            );
             var step = delta / pieces;
             var k = 4f / 3f * MathF.Tan(step / 4f);
             for (var i = 0; i < pieces; i++)
@@ -312,6 +321,7 @@ public sealed class SvgPath
                 }
                 else if (c is 'e' or 'E')
                 {
+                    dot = true;
                     _at++;
                     if (_at < data.Length && data[_at] is '+' or '-')
                         _at++;
@@ -342,11 +352,15 @@ public sealed class SvgPath
             var max = new Vector2(float.MinValue);
             var p = 0;
             var current = Vector2.Zero;
+            var start = Vector2.Zero;
             foreach (var verb in _verbs)
             {
                 switch (verb)
                 {
                     case Verb.Move:
+                        current = start = _points[p++];
+                        Include(ref min, ref max, current);
+                        break;
                     case Verb.Line:
                         current = _points[p++];
                         Include(ref min, ref max, current);
@@ -362,6 +376,9 @@ public sealed class SvgPath
                         );
                         current = _points[p + 2];
                         p += 3;
+                        break;
+                    case Verb.Close:
+                        current = start;
                         break;
                 }
             }

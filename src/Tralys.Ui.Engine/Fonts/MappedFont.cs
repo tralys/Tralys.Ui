@@ -14,17 +14,27 @@ sealed unsafe class MappedFont : MemoryManager<byte>
 
     public MappedFont(string path)
     {
-        var length = new FileInfo(path).Length;
-        if (length is 0 or > int.MaxValue)
-            throw new InvalidDataException($"{path} is no font file.");
-        _length = (int)length;
-        _file = MemoryMappedFile.CreateFromFile(
-            path,
-            FileMode.Open,
-            null,
-            0,
-            MemoryMappedFileAccess.Read
-        );
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var length = stream.Length;
+            if (length is 0 or > int.MaxValue)
+                throw new InvalidDataException($"{path} is no font file.");
+            _length = (int)length;
+            _file = MemoryMappedFile.CreateFromFile(
+                stream,
+                null,
+                0,
+                MemoryMappedFileAccess.Read,
+                HandleInheritability.None,
+                leaveOpen: false
+            );
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
         _view = _file.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
         byte* pointer = null;
         _view.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);

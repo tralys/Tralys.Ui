@@ -1,7 +1,8 @@
 // Copyright (c) Six Labors.
 // Licensed under the Apache License, Version 2.0.
 // Ported from: https://github.com/SixLabors/Fonts/
-// Taken from Avalonia 11.2.2 and changed for Tralys.Ui: namespace, visibility, whitespace and the frame-path mark.
+// Taken from Avalonia 11.2.2 and changed for Tralys.Ui: namespace, visibility, whitespace, the frame-path mark, and its
+// LB30 break before an opening bracket taken only right after a letter or digit and their marks.
 
 using System.Runtime.CompilerServices;
 
@@ -281,10 +282,14 @@ namespace Tralys.Ui.Fonts.Unicode
             // This is used for LB22 and LB30.
             if (
                 IsAlphaNumeric(_currentClass)
-                || _alphaNumericCount > 0 && cls == LineBreakClass.CombiningMark
+                || _alphaNumericCount > 0 && _currentClass == LineBreakClass.CombiningMark
             )
             {
                 _alphaNumericCount++;
+            }
+            else
+            {
+                _alphaNumericCount = 0;
             }
 
             // Track combining mark exceptions. LB22

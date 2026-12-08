@@ -28,6 +28,7 @@ public sealed partial class DrawList
     GradientStops[] _rampStops = new GradientStops[4];
     int[] _rampRows = new int[4];
     int _rampCount;
+    bool _rampsStarved;
     LayerRecord[] _layerRecords = new LayerRecord[4];
     DrawLayer[] _layers = new DrawLayer[4];
     ValueList<State> _stack = new(16);
@@ -92,9 +93,12 @@ public sealed partial class DrawList
     /// <summary>For a frame that resubmits this list without rebuilding it: marks the gradient rows its last build
     /// drew from as used this frame, so no other list takes them. Call it after the atlas's
     /// <see cref="GradientRampAtlas.BeginFrame"/> and before other lists are built.</summary>
-    /// <returns>False when another list has already taken one of the rows; the list must then be rebuilt.</returns>
+    /// <returns>False when another list has already taken one of the rows, or a gradient found no row free and drew
+    /// flat; the list must then be rebuilt.</returns>
     public bool RetainRamps()
     {
+        if (_rampsStarved)
+            return false;
         for (var i = 0; i < _rampCount; i++)
         {
             if (!_ramps.TryRetain(_rampStops[i], _rampRows[i]))
@@ -131,6 +135,7 @@ public sealed partial class DrawList
         Array.Clear(_layerRecords, 0, _layerCount);
         Array.Clear(_rampStops, 0, _rampCount);
         _rampCount = 0;
+        _rampsStarved = false;
         _layerCount = 0;
         _view = new Rect(0f, 0f, width, height);
         _vertexCount = 0;

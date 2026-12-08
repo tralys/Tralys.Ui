@@ -253,7 +253,7 @@ internal sealed class PathTessellator
         }
     }
 
-    // A contour thinner than its fringe is drawn as the stroke draws a thin line: a fringe's width, fainter.
+    // A contour thinner than its fringe, filled inside, draws as a thin stroke does: a fringe's width, fainter.
     void Thin(in Contour contour, bool crossed, int c)
     {
         _inset[c] = Fringe;
@@ -274,6 +274,12 @@ internal sealed class PathTessellator
         var thickness = MathF.Abs(area) / perimeter;
         if (!(thickness < 2f * Fringe))
             return;
+
+        for (var i = 0; i < points.Length; i++)
+        {
+            if (_crossings.Sign(contour.Start + i, 0) * area > 0f)
+                return;
+        }
 
         _inset[c] = thickness * 0.5f;
         _outset[c] = 2f * Fringe - thickness * 0.5f;

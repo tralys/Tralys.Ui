@@ -17,6 +17,8 @@ sealed unsafe class FreeTypeFace : IFontFace
     const FT_LOAD HintedFlags = FT_LOAD.FT_LOAD_NO_BITMAP | FT_LOAD.FT_LOAD_NO_SVG;
 
     const uint Os2Tag = 0x4F532F32;
+    const uint FvarTag = 0x66766172;
+    const uint WeightAxisTag = 0x77676874;
     const uint TrueTypeVersion = 0x00010000;
     const uint TrueTag = 0x74727565;
     const uint Typ1Tag = 0x74797031;
@@ -87,8 +89,10 @@ sealed unsafe class FreeTypeFace : IFontFace
             _outlineScale = UnitsPerEm / size;
         }
         var os2 = GetTable(Os2Tag).Span;
+        var instanceWeight = InstanceWeight(GetTable(FvarTag).Span, faceIndex >> 16);
         Weight =
-            os2.Length >= 6
+            instanceWeight > 0 ? instanceWeight
+            : os2.Length >= 6
                 ? Math.Clamp((int)BinaryPrimitives.ReadUInt16BigEndian(os2[4..]), 1, 1000)
             : (face->style_flags.Value & (nint)FT_STYLE_FLAG.FT_STYLE_FLAG_BOLD) != 0 ? 700
             : 400;
@@ -98,6 +102,10 @@ sealed unsafe class FreeTypeFace : IFontFace
 
     /// <summary>How many faces the file holds, this one among them.</summary>
     public int FaceCount => (int)_face->num_faces.Value;
+
+    /// <summary>How many named instances the face's variations hold, the default instance among them; none for a face
+    /// that does not vary.</summary>
+    public int InstanceCount => (int)(_face->style_flags.Value >> 16);
 
     /// <summary>Whether the face is an sfnt one, TrueType or OpenType, whose tables <see cref="GetTable"/> reads.</summary>
     public bool IsSfnt => _directory >= 0;
@@ -251,6 +259,41 @@ sealed unsafe class FreeTypeFace : IFontFace
                 : default;
         }
         return default;
+    }
+
+    // FreeType counts named instances from 1, and past fvar's own adds the default instance when fvar lists none.
+    static int InstanceWeight(ReadOnlySpan<byte> fvar, int instance)
+    {
+        if (instance <= 0 || fvar.Length < 16)
+            return 0;
+
+        int axes = BinaryPrimitives.ReadUInt16BigEndian(fvar[4..]);
+        int axisCount = BinaryPrimitives.ReadUInt16BigEndian(fvar[8..]);
+        int axisSize = BinaryPrimitives.ReadUInt16BigEndian(fvar[10..]);
+        int instanceCount = BinaryPrimitives.ReadUInt16BigEndian(fvar[12..]);
+        int instanceSize = BinaryPrimitives.ReadUInt16BigEndian(fvar[14..]);
+        for (var axis = 0; axis < axisCount; axis++)
+        {
+            var record = axes + axis * axisSize;
+            if (record > fvar.Length - 12)
+                return 0;
+            if (BinaryPrimitives.ReadUInt32BigEndian(fvar[record..]) != WeightAxisTag)
+                continue;
+
+            var value =
+                instance <= instanceCount
+                    ? axes
+                        + (long)axisCount * axisSize
+                        + (long)(instance - 1) * instanceSize
+                        + 4
+                        + axis * 4
+                    : record + 8;
+            if (value > fvar.Length - 4)
+                return 0;
+            var weight = BinaryPrimitives.ReadInt32BigEndian(fvar[(int)value..]) / 65536f;
+            return Math.Clamp((int)MathF.Round(weight), 1, 1000);
+        }
+        return 0;
     }
 
     // A WOFF's tables are compressed behind a directory of its own, so it reads as having none.

@@ -50,10 +50,13 @@ public sealed partial class DrawList
             case { Kind: PaintKind.LinearGradient or PaintKind.RadialGradient, Stops: { } stops }:
                 var row = _ramps.Acquire(stops);
                 if (row < 0)
+                {
+                    _rampsStarved = true;
                     return new ResolvedPaint(
                         stops.Stops[0].Color.ToPremultipliedRgba(opacity),
                         UiPaint.Solid
                     );
+                }
                 RecordRamp(stops, row);
 
                 return new ResolvedPaint(

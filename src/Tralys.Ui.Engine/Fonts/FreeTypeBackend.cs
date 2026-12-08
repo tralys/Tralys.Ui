@@ -33,8 +33,8 @@ sealed unsafe class FreeTypeBackend : IFontBackend, IDisposable
 
     public void Release(FreeTypeFace face) => _faces.Remove(face);
 
-    /// <summary>The scalable sfnt faces of the font file at <paramref name="path"/>, named as a face opened from it names
-    /// itself; none when it is no such file.</summary>
+    /// <summary>The scalable sfnt faces of the font file at <paramref name="path"/>, a variable one as its named
+    /// instances, named as a face opened from it names itself; none when it is no such file.</summary>
     public List<InstalledFace> ReadFaces(string path)
     {
         ObjectDisposedException.ThrowIf(_library == null, this);
@@ -55,28 +55,36 @@ sealed unsafe class FreeTypeBackend : IFontBackend, IDisposable
             var full = Path.GetFullPath(path);
             for (int index = 0, count = 1; index < count; index++)
             {
-                FreeTypeFace face;
-                try
+                for (int instance = 0, instances = 0; instance <= instances; instance++)
                 {
-                    face = new FreeTypeFace(this, mapped.Memory, index);
-                }
-                catch (Exception e) when (e is InvalidOperationException or ArgumentException)
-                {
-                    continue;
-                }
-                using (face)
-                {
-                    count = face.FaceCount;
-                    if (face.IsSfnt)
-                        faces.Add(
-                            new InstalledFace(
-                                full,
-                                index,
-                                face.FamilyName,
-                                face.Weight,
-                                face.IsItalic
-                            )
-                        );
+                    var faceIndex = (instance << 16) | index;
+                    FreeTypeFace face;
+                    try
+                    {
+                        face = new FreeTypeFace(this, mapped.Memory, faceIndex);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+                    {
+                        continue;
+                    }
+                    using (face)
+                    {
+                        if (instance == 0)
+                        {
+                            count = face.FaceCount;
+                            instances = face.InstanceCount;
+                        }
+                        if (face.IsSfnt && (instance > 0 || instances == 0))
+                            faces.Add(
+                                new InstalledFace(
+                                    full,
+                                    faceIndex,
+                                    face.FamilyName,
+                                    face.Weight,
+                                    face.IsItalic
+                                )
+                            );
+                    }
                 }
             }
         }
