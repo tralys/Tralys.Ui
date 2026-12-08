@@ -5,6 +5,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Tralys.Ui.Testing`: `UiDriver.Hover(Vector2)` moves the mouse to a point, `UiDriver.GamepadDown` and `GamepadUp`
+  hold a pad button as `KeyDown` and `KeyUp` hold a key, and `HeldPointer.Taken` tells whether the UI took the press.
+
+### Changed
+
+- Forcing `InputStates.Focused`, through `forceStates` or `UiView.ForceStates`, holds the focus a press gives, with no
+  focus ring; forcing `InputStates.FocusVisible` holds the focus a key gives, ring and all. Forcing `Focused` used to
+  show the ring too. The inspector's Focused hold forces `FocusVisible`.
+
 ## [0.5.1] - 2026-12-04
 
 ### Fixed

@@ -89,15 +89,17 @@ public sealed partial class UiView
         var held = InputStates.None;
         for (var n = node; n is not null; n = n._parent)
             held |= n.Forced;
-        if ((held & InputStates.Focused) != 0)
-            held |= InputStates.FocusVisible;
+        if ((held & InputStates.FocusVisible) != 0)
+            held |= InputStates.Focused;
         if ((held & InputStates.Pressed) != 0)
             held |= InputStates.Hovered;
         return held;
     }
 
     /// <summary>Holds <paramref name="states"/> on the components at and inside <paramref name="node"/>, on top of
-    /// their real states, as the inspector does; <see cref="InputStates.None"/> releases them.</summary>
+    /// their real states, as the inspector does; <see cref="InputStates.None"/> releases them. Holding
+    /// <see cref="InputStates.FocusVisible"/> holds <see cref="InputStates.Focused"/> too, and holding
+    /// <see cref="InputStates.Pressed"/> holds <see cref="InputStates.Hovered"/>.</summary>
     public void ForceStates(Node node, InputStates states)
     {
         using var entered = Context.Enter();

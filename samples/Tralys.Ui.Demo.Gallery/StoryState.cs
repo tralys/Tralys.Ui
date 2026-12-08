@@ -1,13 +1,14 @@
 namespace Tralys.Ui.Gallery;
 
 /// <summary>A look a story's components are held in: as the story leaves them, or forced hovered, pressed, keyboard
-/// focused or disabled.</summary>
+/// focused, focused by a press or disabled.</summary>
 public enum StoryState
 {
     Normal,
     Hover,
     Pressed,
     Focused,
+    PointerFocused,
     Disabled,
 }
 
@@ -23,6 +24,7 @@ public static class StoryStates
             StoryState.Hover => InputStates.Hovered,
             StoryState.Pressed => InputStates.Hovered | InputStates.Pressed,
             StoryState.Focused => InputStates.Focused | InputStates.FocusVisible,
+            StoryState.PointerFocused => InputStates.Focused,
             StoryState.Disabled => InputStates.Disabled,
             _ => InputStates.None,
         };

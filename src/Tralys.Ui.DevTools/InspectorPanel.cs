@@ -261,7 +261,7 @@ internal sealed class SelectionDetails : Component<InspectorProps>
     [
         new("Hover", InputStates.Hovered),
         new("Pressed", InputStates.Pressed),
-        new("Focused", InputStates.Focused),
+        new("Focused", InputStates.FocusVisible),
         new("Disabled", InputStates.Disabled),
     ];
 
