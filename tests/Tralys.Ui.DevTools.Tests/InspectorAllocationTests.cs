@@ -46,6 +46,26 @@ public sealed class InspectorAllocationTests
     }
 
     [Test]
+    public async Task An_inspector_following_an_optional_text_prop_that_changes_every_frame_allocates_nothing()
+    {
+        var gauge = new Gauge();
+        using var app = UiDriver.Render(ui => ui.Remark(text: ui.Format($"tick {gauge.Tick}")));
+        using var host = Host.Over(app, gauge);
+        host.Inspector.Selected = app.Get<Remark>();
+
+        var bytes = app.WorstFrameBytes(
+            host,
+            static (d, h) =>
+            {
+                h.Gauge.Tick++;
+                h.Frame(d);
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task An_inspector_showing_a_selected_boxs_gaps_and_environment_as_its_items_come_and_go_every_frame_allocates_nothing()
     {
         var gauge = new Gauge();

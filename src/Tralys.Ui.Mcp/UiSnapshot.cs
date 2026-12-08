@@ -136,7 +136,8 @@ sealed class UiSnapshot
         && node.Props<InputProps>() is var props
         && (props.Masked ?? props.Kind == TextInputKind.Password);
 
-    static string Escape(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    static string Escape(string s) =>
+        s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
 
     /// <summary>A component's <c>Value</c> prop, as text, when it is a flag or a number.</summary>
     sealed class ValueReader : IPropsVisitor

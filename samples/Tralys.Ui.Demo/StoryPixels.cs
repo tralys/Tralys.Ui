@@ -115,12 +115,20 @@ sealed class StoryPixels : IDisposable
     {
         BgfxDevice.ClearView(ViewId, theme.Color(ColorToken.Bg));
         var stage = new StoryStage(_glyphs, _images, _draw);
-        stage.Context.Theme = theme;
-        stage.Context.Density = density;
-        stage.Settle(story);
-        while (_images.IsLoading)
-            stage.Frame();
-        return stage;
+        try
+        {
+            stage.Context.Theme = theme;
+            stage.Context.Density = density;
+            stage.Settle(story);
+            while (_images.IsLoading)
+                stage.Frame();
+            return stage;
+        }
+        catch
+        {
+            stage.Dispose();
+            throw;
+        }
     }
 
     void ReadBack()

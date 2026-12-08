@@ -162,18 +162,11 @@ const wireTyping = page => {
     page.KeyDown(key, key, 0, false, '');
     page.KeyUp(key, key, 0);
   };
-  let composed = [];
+  let composed = '';
   // The page has no preedit, so each update replaces the last one's text.
   const compose = text => {
-    const next = [...text];
-    let same = 0;
-    while (same < composed.length && same < next.length && composed[same] === next[same])
-      same++;
-    for (let i = same; i < composed.length; i++)
-      press('Backspace');
-    if (same < next.length)
-      page.Text(next.slice(same).join(''));
-    composed = next;
+    page.Compose(composed, text);
+    composed = text;
   };
   typing.addEventListener('beforeinput', e => {
     if (e.isComposing)
@@ -191,12 +184,12 @@ const wireTyping = page => {
     press(key);
   });
   typing.addEventListener('compositionstart', () => {
-    composed = [];
+    composed = '';
   });
   typing.addEventListener('compositionupdate', e => compose(e.data ?? ''));
   typing.addEventListener('compositionend', e => {
     compose(e.data ?? '');
-    composed = [];
+    composed = '';
     rest();
   });
   typing.addEventListener('input', e => {
@@ -275,15 +268,17 @@ const drawnSize = () => [
 ];
 
 const run = page => {
+  let scale = devicePixelRatio;
   const frame = now => {
     if (stopped)
       return;
     try {
       const [width, height] = drawnSize();
-      if (width !== canvas.width || height !== canvas.height) {
+      if (width !== canvas.width || height !== canvas.height || devicePixelRatio !== scale) {
         canvas.width = width;
         canvas.height = height;
-        page.Resize(width, height, devicePixelRatio);
+        scale = devicePixelRatio;
+        page.Resize(width, height, scale);
       }
       page.Frame(now / 1000);
       requestAnimationFrame(frame);

@@ -202,10 +202,10 @@ internal sealed class ElementRow : Component<ElementRowProps>
             {
                 var text = node.Text;
                 row.Shown.Set(text);
-                ui.Text(
-                    ui.Format($"\"{text[..Math.Min(text.Length, 40)]}\""),
-                    color: t.Color(ColorToken.FgAccent)
-                );
+                var cut = Math.Min(text.Length, 40);
+                if (cut < text.Length && char.IsHighSurrogate(text[cut - 1]))
+                    cut--;
+                ui.Text(ui.Format($"\"{text[..cut]}\""), color: t.Color(ColorToken.FgAccent));
             }
             if (node.Kind == NodeKind.Layer)
                 using (

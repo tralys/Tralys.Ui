@@ -134,9 +134,23 @@ public sealed partial class UiSnapshotTree
         return false;
     }
 
-    static string Unescape(string label) => label.Replace("\\\"", "\"").Replace("\\\\", "\\");
+    static string Unescape(string label) =>
+        Escaped()
+            .Replace(
+                label,
+                static escape =>
+                    escape.Groups["char"].Value switch
+                    {
+                        "n" => "\n",
+                        "r" => "\r",
+                        var other => other,
+                    }
+            );
 
-    [GeneratedRegex("""^# view (?<view>\S+)\s*$""")]
+    [GeneratedRegex("""\\(?<char>.)""")]
+    private static partial Regex Escaped();
+
+    [GeneratedRegex("""^# view (?<view>.+?)\s*$""")]
     private static partial Regex Header();
 
     [GeneratedRegex(

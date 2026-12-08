@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
@@ -190,6 +191,35 @@ static unsafe partial class GalleryPage
 
     [JSExport]
     internal static void Text(string text) => Started.View.TextInput(text);
+
+    // A Backspace takes back a whole cluster, so compositions are compared by the clusters the editor sees.
+    [JSExport]
+    internal static void Compose(string shown, string text)
+    {
+        var view = Started.View;
+        var same = 0;
+        while (same < shown.Length && same < text.Length)
+        {
+            var cluster = StringInfo.GetNextTextElementLength(shown.AsSpan(same));
+            if (
+                StringInfo.GetNextTextElementLength(text.AsSpan(same)) != cluster
+                || !shown.AsSpan(same, cluster).SequenceEqual(text.AsSpan(same, cluster))
+            )
+                break;
+            same += cluster;
+        }
+        for (
+            var at = same;
+            at < shown.Length;
+            at += StringInfo.GetNextTextElementLength(shown.AsSpan(at))
+        )
+        {
+            view.KeyDown(Key.BackSpace, ModifierKeys.None, false);
+            view.KeyUp(Key.BackSpace, ModifierKeys.None);
+        }
+        if (same < text.Length)
+            view.TextInput(text.AsSpan(same));
+    }
 
     // iOS raises its keyboard only for a focus made inside the gesture's handler.
     [JSExport]

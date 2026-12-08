@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using ModelContextProtocol;
 
 namespace Tralys.Ui.Mcp;
 
@@ -6,8 +7,9 @@ namespace Tralys.Ui.Mcp;
 /// a tool's task completes once its work ran there.</summary>
 public sealed class McpThread
 {
-    readonly ConcurrentQueue<Action> _queue = new();
+    readonly ConcurrentQueue<(Action Run, Action<Exception> Fail)> _queue = new();
     readonly List<Action> _everyDrain = [];
+    volatile bool _closed;
 
     /// <summary>Runs <paramref name="tick"/> after every drain, for tool state that advances between calls. Register
     /// before the host starts draining.</summary>
@@ -17,17 +19,20 @@ public sealed class McpThread
     public Task<T> Run<T>(Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queue.Enqueue(() =>
-        {
-            try
+        Enqueue(
+            () =>
             {
-                done.SetResult(work());
-            }
-            catch (Exception e)
-            {
-                done.SetException(e);
-            }
-        });
+                try
+                {
+                    done.SetResult(work());
+                }
+                catch (Exception e)
+                {
+                    done.SetException(e);
+                }
+            },
+            done.SetException
+        );
         return done.Task;
     }
 
@@ -44,20 +49,23 @@ public sealed class McpThread
     public Task<T> RunThenWait<T>(Func<T> work, int frames)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queue.Enqueue(() =>
-        {
-            T result;
-            try
+        Enqueue(
+            () =>
             {
-                result = work();
-            }
-            catch (Exception e)
-            {
-                done.SetException(e);
-                return;
-            }
-            Wait(frames, () => done.SetResult(result));
-        });
+                T result;
+                try
+                {
+                    result = work();
+                }
+                catch (Exception e)
+                {
+                    done.SetException(e);
+                    return;
+                }
+                Wait(frames, () => done.SetResult(result), done.SetException);
+            },
+            done.SetException
+        );
         return done.Task;
     }
 
@@ -65,11 +73,11 @@ public sealed class McpThread
     public Task WaitFrames(int frames)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queue.Enqueue(() => Wait(frames - 1, done.SetResult));
+        Enqueue(() => Wait(frames - 1, done.SetResult, done.SetException), done.SetException);
         return done.Task;
     }
 
-    void Wait(int frames, Action then)
+    void Wait(int frames, Action then, Action<Exception> fail)
     {
         if (frames <= 0)
         {
@@ -82,9 +90,28 @@ public sealed class McpThread
             if (--remaining <= 0)
                 then();
             else
-                _queue.Enqueue(Step);
+                Enqueue(Step, fail);
         }
-        _queue.Enqueue(Step);
+        Enqueue(Step, fail);
+    }
+
+    void Enqueue(Action run, Action<Exception> fail)
+    {
+        _queue.Enqueue((run, fail));
+        if (_closed)
+            FailQueued();
+    }
+
+    internal void Close()
+    {
+        _closed = true;
+        FailQueued();
+    }
+
+    void FailQueued()
+    {
+        while (_queue.TryDequeue(out var item))
+            item.Fail(new McpException("the app is shutting down"));
     }
 
     /// <summary>Runs what was queued before the call, so work that queues itself again waits a real frame, then every
@@ -94,7 +121,7 @@ public sealed class McpThread
     {
         var budget = _queue.Count;
         while (budget-- > 0 && _queue.TryDequeue(out var item))
-            item();
+            item.Run();
         for (var i = 0; i < _everyDrain.Count; i++)
             _everyDrain[i]();
     }

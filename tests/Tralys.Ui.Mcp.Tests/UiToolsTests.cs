@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
@@ -137,6 +139,15 @@ public sealed class UiToolsTests
     }
 
     [Test]
+    public async Task A_label_with_a_line_break_and_a_backslash_reads_back_as_it_was()
+    {
+        using var driver = UiDriver.Render(static ui => ui.Button(text: "C:\\new\nfolder"));
+        using var rig = new Rig(("main", driver));
+
+        await Assert.That(rig.Snapshot().Find("button", "C:\\new\nfolder")).IsNotNull();
+    }
+
+    [Test]
     public async Task Waiting_frames_takes_that_many_drains()
     {
         using var driver = UiDriver.Render(static ui => ui.Text("idle"));
@@ -145,6 +156,36 @@ public sealed class UiToolsTests
         rig.Run(static c => c.WaitFrames(5));
 
         await Assert.That(rig.Drains).IsGreaterThanOrEqualTo(5);
+    }
+
+    [Test]
+    public async Task Stopping_the_server_fails_a_call_waiting_on_frames_instead_of_waiting_for_them()
+    {
+        var arrived = new TaskCompletionSource();
+        await using var server = new McpServerHost(
+            new McpHostOptions(0, "Tralys.Ui.Mcp.Tests")
+        ).ConfigureMcp(mcp =>
+            mcp.WithRequestFilters(filters =>
+                filters.AddCallToolFilter(next =>
+                    (request, cancellation) =>
+                    {
+                        arrived.TrySetResult();
+                        return next(request, cancellation);
+                    }
+                )
+            )
+        );
+        await using var client = await UiMcpClient.Connect(await server.Start());
+
+        var waiting = client.WaitFrames(1_000_000);
+        await Task.WhenAny(arrived.Task, waiting);
+        var stopping = Stopwatch.StartNew();
+        await server.DisposeAsync();
+        var stopped = stopping.Elapsed;
+        var failed = await Assert.ThrowsAsync<McpToolException>(() => waiting);
+
+        await Assert.That(failed?.Message).Contains("shutting down");
+        await Assert.That(stopped).IsLessThan(TimeSpan.FromSeconds(10));
     }
 
     [Test]

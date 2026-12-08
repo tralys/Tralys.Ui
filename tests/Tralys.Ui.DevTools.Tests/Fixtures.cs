@@ -80,6 +80,20 @@ public sealed class Meter : Component<MeterProps>
     }
 }
 
+public readonly record struct RemarkProps
+{
+    public TextValue? Text { get; init; }
+}
+
+public sealed class Remark : Component<RemarkProps>
+{
+    protected override void Render(Ui ui, in RemarkProps p)
+    {
+        if (p.Text is { } text)
+            ui.Text(text);
+    }
+}
+
 public readonly record struct DialProps
 {
     public required Gauge Gauge { get; init; }

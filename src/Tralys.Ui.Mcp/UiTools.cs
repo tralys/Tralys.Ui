@@ -156,8 +156,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
     )
     {
         var held = McpArgs.Modifiers(modifiers);
-        if (!Enum.TryParse<Key>(key, ignoreCase: true, out var parsed))
-            throw new McpException($"unknown key '{key}'");
+        var parsed = McpArgs.RequireEnum<Key>(key, nameof(key));
         var (down, up) = mode.ToLowerInvariant() switch
         {
             "press" => (true, true),

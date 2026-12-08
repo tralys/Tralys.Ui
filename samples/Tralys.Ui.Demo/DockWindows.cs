@@ -19,6 +19,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
     readonly BgfxDevice _device = device;
     readonly UiContext _context = context;
     readonly float? _scale = scale;
+    int _opened;
 
     public Rect MainWindowBounds => main.Bounds;
 
@@ -36,7 +37,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             (int)(window.ClampWidth(window.Width) * toPoints),
             (int)(window.ClampHeight(window.Height) * toPoints)
         );
-        var opened = new Window(this, sdl, NextViewId(), content);
+        var opened = new Window(this, sdl, NextViewId(), content) { Name = $"dock{++_opened}" };
         _windows.Add(opened);
         return opened;
     }
@@ -53,11 +54,12 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         }
     }
 
-    /// <summary>Adds each open window's view, named dock1, dock2 and on in the order they opened.</summary>
+    /// <summary>Adds each open window's view, named dock1, dock2 and on in the order they opened; a closed window's
+    /// name is never given again.</summary>
     public void ListViews(List<McpView> views)
     {
-        for (var i = 0; i < _windows.Count; i++)
-            views.Add(new McpView($"dock{i + 1}", _windows[i].View, _windows[i].Input));
+        foreach (var window in _windows)
+            views.Add(new McpView(window.Name, window.View, window.Input));
     }
 
     [FramePath]
@@ -129,6 +131,8 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         }
 
         public SdlWindow Sdl { get; }
+
+        public required string Name { get; init; }
 
         public UiView View => _view;
 

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 
@@ -10,7 +11,8 @@ namespace Tralys.Ui.Mcp;
 
 /// <summary>An MCP server inside an app, over stateless HTTP. Tools are registered before <see cref="Start"/>, through
 /// the generic overloads, which keep the build NativeAOT-safe; every tool reaches the app's state through
-/// <see cref="Thread"/>, which the app drains once a frame.</summary>
+/// <see cref="Thread"/>, which the app drains once a frame. It leaves the process's signals, such as Ctrl+C, to the
+/// app.</summary>
 public sealed class McpServerHost(McpHostOptions options) : IAsyncDisposable
 {
     const DynamicallyAccessedMemberTypes ToolMembers =
@@ -67,6 +69,7 @@ public sealed class McpServerHost(McpHostOptions options) : IAsyncDisposable
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<IHostLifetime, AppLifetime>();
         builder.WebHost.UseUrls($"http://{options.Host}:{options.Port}");
         builder.Services.AddSingleton(Thread);
         foreach (var configure in _services)
@@ -93,8 +96,17 @@ public sealed class McpServerHost(McpHostOptions options) : IAsyncDisposable
         if (_app is not { } app)
             return;
         _app = null;
+        Thread.Close();
         await app.StopAsync();
         await app.DisposeAsync();
+    }
+
+    // The default lifetime takes SIGINT and SIGTERM from the app and only stops a host nothing waits on.
+    sealed class AppLifetime : IHostLifetime
+    {
+        public Task WaitForStartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     static JsonSerializerOptions CreateToolJson()

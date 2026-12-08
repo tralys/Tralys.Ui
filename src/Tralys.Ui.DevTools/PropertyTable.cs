@@ -122,7 +122,7 @@ internal sealed class PropertyTable : IPropsVisitor
             _rows.Add(row = new PropRow());
         _at++;
         var again = row.Shown && ReferenceEquals(row.Name, name);
-        if (typeof(T) == typeof(TextValue))
+        if (typeof(T) == typeof(TextValue) || typeof(T) == typeof(TextValue?))
         {
             // A borrowed text's chars belong to its host, which writes over them, so it is compared as text.
             var text = Format(in value);
@@ -186,7 +186,16 @@ internal static class ValueText
                     Quoted(a, s);
                     return;
             }
-            var text = o.ToString();
+            string? text;
+            try
+            {
+                text = o.ToString();
+            }
+            catch (Exception fault)
+            {
+                Threw(a, fault);
+                return;
+            }
             var type = o.GetType();
             a.Append(text is null || text == type.FullName ? ShortName(type) : text);
             return;
@@ -220,9 +229,12 @@ internal static class ValueText
                     null => "null",
                 }
             );
-        else if (typeof(T) == typeof(TextValue))
+        else if (typeof(T) == typeof(TextValue) || typeof(T) == typeof(TextValue?))
         {
-            var text = Unsafe.As<T, TextValue>(ref v);
+            var text =
+                typeof(T) == typeof(TextValue)
+                    ? Unsafe.As<T, TextValue>(ref v)
+                    : Unsafe.As<T, TextValue?>(ref v).GetValueOrDefault();
             if (text.IsNull)
                 a.Append("null");
             else
@@ -251,7 +263,22 @@ internal static class ValueText
         else if (typeof(T) == typeof(Rect))
             a.AppendFormatted(new BoxText(Unsafe.As<T, Rect>(ref v)), default);
         else if (!typeof(T).IsEnum || !EnumText<T>.TryAppend(a, value, default))
-            a.Append(value?.ToString() ?? "");
+        {
+            try
+            {
+                a.Append(value?.ToString() ?? "");
+            }
+            catch (Exception fault)
+            {
+                Threw(a, fault);
+            }
+        }
+    }
+
+    static void Threw(FrameArena a, Exception fault)
+    {
+        a.Append("ToString threw ");
+        a.Append(ShortName(fault.GetType()));
     }
 
     const string NumberFormat = "0.##";

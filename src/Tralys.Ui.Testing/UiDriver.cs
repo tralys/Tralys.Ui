@@ -23,7 +23,6 @@ public sealed partial class UiDriver : IDisposable
     readonly Thrown? _thrown;
     readonly Exception? _thrownBefore;
     TimeSpan _time;
-    int _frame;
     bool _disposed;
 
     UiDriver(
@@ -238,7 +237,7 @@ public sealed partial class UiDriver : IDisposable
         )
         {
             View = View,
-            Frame = ++_frame,
+            Stamp = View.UpdateStamp,
         };
     }
 
@@ -651,8 +650,26 @@ public readonly record struct FrameStats(
 {
     internal UiView? View { get; init; }
 
-    internal int Frame { get; init; }
+    internal int Stamp { get; init; }
 
     /// <summary>How many times hosts of <typeparamref name="TComponent"/> rendered.</summary>
-    public int RendersOf<TComponent>() => View?.Stats.RendersOf(ComponentType<TComponent>.Id) ?? 0;
+    /// <exception cref="InvalidOperationException">The view has updated since the frame these stats are of.</exception>
+    public int RendersOf<TComponent>() =>
+        View is null ? 0
+        : View.UpdateStamp == Stamp ? View.Stats.RendersOf(ComponentType<TComponent>.Id)
+        : throw new InvalidOperationException(
+            "The view has updated since the frame these stats are of; read the driver's Stats again."
+        );
+
+    public bool Equals(FrameStats other) =>
+        Renders == other.Renders
+        && NodeWrites == other.NodeWrites
+        && Mounts == other.Mounts
+        && Unmounts == other.Unmounts
+        && Layouts == other.Layouts
+        && Paints == other.Paints
+        && DrawListRebuilt == other.DrawListRebuilt;
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Renders, NodeWrites, Mounts, Unmounts, Layouts, Paints, DrawListRebuilt);
 }
