@@ -100,6 +100,10 @@ internal sealed class Finding
     public string? PathA { get; init; }
     public string? PathB { get; init; }
 
+    /// <summary>"b" when <see cref="Element"/> names an element only the second arm has, which keeps it apart from a
+    /// first-arm element at the same path; null otherwise.</summary>
+    public string? Arm => PathA is null && PathB is not null ? "b" : null;
+
     /// <summary>What differs here, with its amounts.</summary>
     public required string Summary { get; init; }
 

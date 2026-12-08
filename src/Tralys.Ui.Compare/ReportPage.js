@@ -58,9 +58,9 @@ const dirty = new Map();
 const original = new Map();
 const fixing = new Set();
 const justAccepted = new Set();
-const keyOf = (route, className, element, aspect) => `${route}\n${className}\n${element}\n${aspect}`;
+const keyOf = (route, className, element, aspect, arm) => `${route}\n${className}\n${element}\n${aspect}\n${arm ?? ""}`;
 for (const entry of uiCompare.known) {
-  const key = keyOf(entry.route, entry.class, entry.element, entry.aspect);
+  const key = keyOf(entry.route, entry.class, entry.element, entry.aspect, entry.arm);
   accepted.set(key, entry);
   original.set(key, entry);
 }
@@ -80,14 +80,14 @@ findings.forEach((finding, id) => {
   finding.id = id;
   finding.causeRef = causes[finding.cause];
   finding.routeRef = routes[finding.route];
-  finding.key = keyOf(finding.routeRef.name, finding.causeRef.class, paths[finding.element], finding.aspect);
+  finding.key = keyOf(finding.routeRef.name, finding.causeRef.class, paths[finding.element], finding.aspect, finding.arm);
   finding.causeRef.findings.push(finding);
-  finding.causeRef.routeSet.add(finding.routeRef);
   finding.routeRef.findings.push(finding);
 });
 for (const cause of causes) {
-  cause.search = `${cause.title} ${cause.findings[0].type} ${[...cause.routeSet].map((route) => route.label).join(" ")}`.toLowerCase();
   cause.findings.sort((x, y) => strengthRank[y.strength] - strengthRank[x.strength] || y.magnitude - x.magnitude);
+  for (const finding of cause.findings) cause.routeSet.add(finding.routeRef);
+  cause.search = `${cause.title} ${cause.findings[0].type} ${[...cause.routeSet].map((route) => route.label).join(" ")}`.toLowerCase();
 }
 
 const view = { tab: "causes", className: "", query: "", sortCauses: "count", sortScreens: "impact", hideAccepted: true, noise: false, screenMode: "b", full: false, lastReason: "" };
@@ -535,6 +535,8 @@ function renderFrames(route) {
     holder.innerHTML = route.hasHeat
       ? `<div class="frame-wrap" style="width:${frameWidth(route)}"><span class="frame-label arm-d">Where they differ</span><div class="frame${full}" data-arm="a"><img src="${imageOf(route, "heat")}" alt="">${overlay(route, "a")}</div></div>`
       : `<p class="stage-note">There are no pixels to compare on this screen.</p>`;
+  } else if ((mode === "swipe" || mode === "flicker") && !(route.hasA && route.hasB)) {
+    holder.innerHTML = `<p class="stage-note">There are no pixels to compare on this screen.</p>`;
   } else if (mode === "swipe") {
     holder.innerHTML = `<div class="frame-wrap" style="width:${frameWidth(route)}"><span class="frame-label"><span class="arm-a">${esc(armA)}</span> left, <span class="arm-b">${esc(armB)}</span> right</span><div class="frame${full}"><img class="under" src="${imageOf(route, "a")}" alt=""><img class="over" id="swiped" src="${imageOf(route, "b")}" alt=""><input id="swiper" type="range" min="0" max="100" value="50" aria-label="Swipe between the captures"></div></div>`;
     const clip = () => (el("swiped").style.clipPath = `inset(0 0 0 ${el("swiper").value}%)`);
@@ -552,7 +554,9 @@ function renderFrames(route) {
     flip();
     flickering = setInterval(flip, 500);
   } else {
-    holder.innerHTML = `<div class="frame-wrap" style="width:${frameWidth(route)}"><span class="frame-label">Every box: <span class="arm-a">${esc(armA)}</span> and <span class="arm-b">${esc(armB)}</span></span><div class="frame${full}" id="boxes-frame"><img src="${imageOf(route, "a")}" alt=""></div></div>`;
+    const image = hasImage(route, "a") ? `<img src="${imageOf(route, "a")}" alt="">` : "";
+    const shape = image ? "" : ` style="aspect-ratio:${route.w} / ${route.h}"`;
+    holder.innerHTML = `<div class="frame-wrap" style="width:${frameWidth(route)}"><span class="frame-label">Every box: <span class="arm-a">${esc(armA)}</span> and <span class="arm-b">${esc(armB)}</span></span><div class="frame${full}" id="boxes-frame"${shape}>${image}</div></div>`;
     if (route.hasBoxes) loadBoxes(route);
   }
 }
@@ -749,7 +753,7 @@ function accept(list, reason) {
   setTimeout(() => justAccepted.clear(), 700);
   for (const finding of list) {
     if (isAccepted(finding)) continue;
-    accepted.set(finding.key, { route: finding.routeRef.name, class: finding.causeRef.class, element: paths[finding.element], aspect: finding.aspect, fingerprint: finding.fingerprint, reason });
+    accepted.set(finding.key, { route: finding.routeRef.name, class: finding.causeRef.class, element: paths[finding.element], aspect: finding.aspect, arm: finding.arm, fingerprint: finding.fingerprint, reason });
     changed(finding.key);
   }
   view.lastReason = reason;
@@ -767,7 +771,7 @@ function undo(list) {
 }
 
 function knownFile() {
-  const entries = [...accepted.values()].sort((x, y) => keyOf(x.route, x.class, x.element, x.aspect).localeCompare(keyOf(y.route, y.class, y.element, y.aspect)));
+  const entries = [...accepted.values()].sort((x, y) => keyOf(x.route, x.class, x.element, x.aspect, x.arm).localeCompare(keyOf(y.route, y.class, y.element, y.aspect, y.arm)));
   return JSON.stringify({ entries }, null, 2) + "\n";
 }
 
@@ -1073,6 +1077,7 @@ el("hide-accepted").addEventListener("change", (e) => {
 });
 el("noise").addEventListener("change", (e) => {
   view.noise = e.target.checked;
+  if (view.className && !causes.some((cause) => inScope(cause) && cause.class === view.className)) view.className = "";
   redraw();
 });
 el("strip").addEventListener("mouseover", (e) => {

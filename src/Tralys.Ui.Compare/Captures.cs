@@ -9,16 +9,18 @@ internal static class Captures
     {
         var inA = Index(dirA);
         var inB = Index(dirB);
-        var byFileName = inB.Keys.ToLookup(static key => key.File, StringComparer.Ordinal);
-        var taken = new HashSet<(string Relative, string File)>();
+        var counterparts = Counterparts(inA, inB);
+        var taken = counterparts.Values.ToHashSet();
         var pairs = new List<RoutePair>();
         foreach (var (key, stem) in inA.OrderBy(static p => p.Key.Relative, StringComparer.Ordinal))
-        {
-            var other = Counterpart(key, inB, byFileName);
-            if (other is { } found)
-                taken.Add(found);
-            pairs.Add(Build(form, key.Relative, stem, other is { } hit ? inB[hit] : null));
-        }
+            pairs.Add(
+                Build(
+                    form,
+                    key.Relative,
+                    stem,
+                    counterparts.TryGetValue(key, out var hit) ? inB[hit] : null
+                )
+            );
 
         foreach (var (key, stem) in inB.OrderBy(static p => p.Key.Relative, StringComparer.Ordinal))
             if (!taken.Contains(key))
@@ -27,18 +29,28 @@ internal static class Captures
         return filter is null ? pairs : [.. pairs.Where(pair => Passes(pair.Route, filter))];
     }
 
-    static (string Relative, string File)? Counterpart(
-        (string Relative, string File) key,
-        Dictionary<(string Relative, string File), string> inB,
-        ILookup<string, (string Relative, string File)> byFileName
+    static Dictionary<(string Relative, string File), (string Relative, string File)> Counterparts(
+        Dictionary<(string Relative, string File), string> inA,
+        Dictionary<(string Relative, string File), string> inB
     )
     {
-        if (inB.ContainsKey(key))
-            return key;
+        var counterparts =
+            new Dictionary<(string Relative, string File), (string Relative, string File)>();
+        foreach (var key in inA.Keys)
+            if (inB.ContainsKey(key))
+                counterparts[key] = key;
 
-        foreach (var hit in byFileName[key.File])
-            return hit;
-        return null;
+        var leftInB = inB
+            .Keys.Where(key => !inA.ContainsKey(key))
+            .ToLookup(static key => key.File, StringComparer.Ordinal);
+        foreach (
+            var named in inA
+                .Keys.Where(key => !inB.ContainsKey(key))
+                .GroupBy(static key => key.File, StringComparer.Ordinal)
+        )
+            if (named.Count() == 1 && leftInB[named.Key].Count() == 1)
+                counterparts[named.Single()] = leftInB[named.Key].Single();
+        return counterparts;
     }
 
     static Dictionary<(string Relative, string File), string> Index(string dir)

@@ -1,7 +1,58 @@
+using System.Text.Json;
+
 namespace Tralys.Ui.Compare.Tests;
 
 public sealed class ReportTests
 {
+    [Test]
+    public async Task AnAcceptanceSavedWhereThePageSays_HoldsWithNoKnownFileNamed()
+    {
+        var root = Directory.CreateTempSubdirectory("ui-compare-");
+        try
+        {
+            var (before, after) = (
+                Path.Combine(root.FullName, "before"),
+                Path.Combine(root.FullName, "after")
+            );
+            Directory.CreateDirectory(before);
+            Directory.CreateDirectory(after);
+            File.WriteAllText(Path.Combine(before, "route" + Captures.LayoutExtension), "");
+            var routes = Captures.Pair("desktop", before, after, null);
+            var options = new RunOptions("Before", "After", Tolerances.Zero);
+            var finding = RouteCompare.Run(routes[0], options).Findings[0];
+            File.WriteAllText(
+                Path.Combine(root.FullName, "ui-known-differences.json"),
+                JsonSerializer.Serialize(
+                    new KnownFile([
+                        new KnownEntry(
+                            "desktop/route",
+                            finding.Class.Key(),
+                            finding.Element,
+                            finding.Aspect.Key(),
+                            finding.Fingerprint("desktop/route"),
+                            "Retired screen"
+                        ),
+                    ]),
+                    KnownJson.Default.KnownFile
+                )
+            );
+
+            var exit = Report.Run(
+                Path.Combine(root.FullName, "report"),
+                routes,
+                options,
+                null,
+                all: false
+            );
+
+            await Assert.That(exit).IsEqualTo(0);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Test]
     public async Task FoldedOrAcceptedDifferences_ListNoCause()
     {

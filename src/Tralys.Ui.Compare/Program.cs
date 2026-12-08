@@ -35,25 +35,25 @@ static int Compare(string[] args)
     {
         switch (args[i])
         {
-            case "--out":
+            case "--out" when i + 1 < args.Length:
                 output = args[++i];
                 break;
-            case "--set":
+            case "--set" when i + 3 < args.Length:
                 sets.Add((args[++i], Path.GetFullPath(args[++i]), Path.GetFullPath(args[++i])));
                 break;
-            case "--arm-a":
+            case "--arm-a" when i + 1 < args.Length:
                 armA = args[++i];
                 break;
-            case "--arm-b":
+            case "--arm-b" when i + 1 < args.Length:
                 armB = args[++i];
                 break;
-            case "--filter":
+            case "--filter" when i + 1 < args.Length:
                 filter = args[++i];
                 break;
-            case "--known":
+            case "--known" when i + 1 < args.Length:
                 known = args[++i];
                 break;
-            case "--noise":
+            case "--noise" when i + 1 < args.Length:
                 noise = args[++i];
                 break;
             case "--all":
@@ -85,19 +85,19 @@ static int Noise(string[] args)
     {
         switch (args[i])
         {
-            case "--out":
+            case "--out" when i + 1 < args.Length:
                 output = args[++i];
                 break;
-            case "--write":
+            case "--write" when i + 1 < args.Length:
                 write = args[++i];
                 break;
-            case "--gpu":
+            case "--gpu" when i + 1 < args.Length:
                 gpu = args[++i];
                 break;
-            case "--scope":
+            case "--scope" when i + 1 < args.Length && args[i + 1] is "repeat" or "driver":
                 scope = args[++i];
                 break;
-            case "--capture":
+            case "--capture" when i + 1 < args.Length:
                 capture = args[++i];
                 break;
             default:

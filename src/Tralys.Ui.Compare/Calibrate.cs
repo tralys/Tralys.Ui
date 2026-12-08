@@ -340,8 +340,11 @@ internal static class Calibrate
         var top = Math.Max(0, (int)MathF.Floor(box.Y) - margin);
         var right = Math.Min(frame.Width, (int)MathF.Ceiling(box.Right) + margin);
         var bottom = Math.Min(frame.Height, (int)MathF.Ceiling(box.Bottom) + margin);
+        if (right <= left)
+            return;
+
         for (var y = top; y < bottom; y++)
-            Array.Fill(mask, true, y * frame.Width + left, Math.Max(0, right - left));
+            Array.Fill(mask, true, y * frame.Width + left, right - left);
     }
 
     static (byte R, byte G, byte B) Pixel(Frame frame, int x, int y)

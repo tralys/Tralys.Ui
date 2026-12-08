@@ -71,29 +71,42 @@ internal sealed record Tolerances(
 
     public static Tolerances FromEmbeddedNoise()
     {
-        using var stream =
-            Assembly.GetExecutingAssembly().GetManifestResourceStream("noise.json")
-            ?? throw new InvalidOperationException("noise.json is not embedded");
-        return FromNoise(stream);
+        using var embedded = EmbeddedNoise();
+        return From(
+            Worst(embedded.RootElement.GetProperty("repeat")),
+            Worst(embedded.RootElement.GetProperty("driver"))
+        );
     }
 
     /// <summary>The tolerances a noise file measured, written by <c>noise --write</c>, for a host whose captures carry
-    /// noise the embedded measures don't.</summary>
+    /// noise the embedded measures don't. A scope the file has not measured keeps the embedded measure.</summary>
     public static Tolerances FromNoise(string path)
     {
         using var stream = File.OpenRead(path);
-        return FromNoise(stream);
-    }
-
-    static Tolerances FromNoise(Stream stream)
-    {
         using var document = JsonDocument.Parse(stream);
-        return From(Worst(document.RootElement, "repeat"), Worst(document.RootElement, "driver"));
+        using var embedded = EmbeddedNoise();
+        return From(
+            Worst(document.RootElement, embedded.RootElement, "repeat"),
+            Worst(document.RootElement, embedded.RootElement, "driver")
+        );
     }
 
-    static MeasuredNoise Worst(JsonElement root, string scope)
+    static JsonDocument EmbeddedNoise()
     {
-        var worst = root.GetProperty(scope).GetProperty("worst");
+        using var stream =
+            Assembly.GetExecutingAssembly().GetManifestResourceStream("noise.json")
+            ?? throw new InvalidOperationException("noise.json is not embedded");
+        return JsonDocument.Parse(stream);
+    }
+
+    static MeasuredNoise Worst(JsonElement root, JsonElement embedded, string scope) =>
+        Worst(
+            root.TryGetProperty(scope, out var measured) ? measured : embedded.GetProperty(scope)
+        );
+
+    static MeasuredNoise Worst(JsonElement scope)
+    {
+        var worst = scope.GetProperty("worst");
         return new MeasuredNoise(
             worst.GetProperty("deltaE").GetDouble(),
             worst.GetProperty("ssim").GetDouble(),

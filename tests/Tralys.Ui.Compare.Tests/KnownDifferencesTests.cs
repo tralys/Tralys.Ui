@@ -33,8 +33,8 @@ public sealed class KnownDifferencesTests
             Directory.Delete(dir, recursive: true);
         }
 
-        var says = known.Judge(Route, "text", Label, text, "says").State;
-        var measures = known.Judge(Route, "text", Label, size, "measures").State;
+        var says = known.Judge(Route, "text", Label, text, null, "says").State;
+        var measures = known.Judge(Route, "text", Label, size, null, "measures").State;
 
         await Assert.That(says).IsEqualTo(FindingState.Accepted);
         await Assert.That(measures).IsEqualTo(FindingState.Accepted);

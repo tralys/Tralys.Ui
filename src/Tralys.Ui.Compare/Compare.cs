@@ -56,45 +56,45 @@ internal static class RouteCompare
 
         CaptureLayout a,
             b;
+        PlacedFrame? placedA = null,
+            placedB = null;
         try
         {
             (a, b) = (LayoutFile.Read(route.LayoutA), LayoutFile.Read(route.LayoutB));
+            if (route.ImageA is not null && route.ImageB is not null)
+                (placedA, placedB) = (
+                    PlacedFrame.Place(Frame.Load(route.ImageA), a),
+                    PlacedFrame.Place(Frame.Load(route.ImageB), b)
+                );
         }
-        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException)
+        catch (Exception e) when (Unreadable(e))
         {
             return new RouteResult
             {
                 Pair = route,
-                Findings =
-                [
-                    new Finding
-                    {
-                        Class = DiffClass.Missing,
-                        Aspect = Aspect.Capture,
-                        Element = "(capture)",
-                        ElementType = "capture",
-                        Summary = "A capture could not be read",
-                        Brief = "capture unreadable",
-                        Strength = Strength.Strong,
-                        Measure = e.Message,
-                    },
-                ],
+                Findings = [UnreadableCapture(e)],
                 Note = e.Message,
             };
         }
 
-        if (route.ImageA is null || route.ImageB is null)
-            return Score(route, a, b, null, null, options);
-
-        return Score(
-            route,
-            a,
-            b,
-            PlacedFrame.Place(Frame.Load(route.ImageA), a),
-            PlacedFrame.Place(Frame.Load(route.ImageB), b),
-            options
-        );
+        return Score(route, a, b, placedA, placedB, options);
     }
+
+    static bool Unreadable(Exception e) =>
+        e is InvalidDataException or System.Text.Json.JsonException;
+
+    static Finding UnreadableCapture(Exception e) =>
+        new()
+        {
+            Class = DiffClass.Missing,
+            Aspect = Aspect.Capture,
+            Element = "(capture)",
+            ElementType = "capture",
+            Summary = "A capture could not be read",
+            Brief = "capture unreadable",
+            Strength = Strength.Strong,
+            Measure = e.Message,
+        };
 
     /// <summary>Scores two layouts and, when both arms have them, their frames.</summary>
     public static RouteResult Score(
@@ -154,42 +154,53 @@ internal static class RouteCompare
         var arm = inA ? options.ArmA : options.ArmB;
         var image = inA ? route.ImageA : route.ImageB;
         RouteFrames? frames = null;
+        List<Finding> findings =
+        [
+            new Finding
+            {
+                Class = DiffClass.Missing,
+                Aspect = Aspect.Route,
+                Element = "(route)",
+                ElementType = "route",
+                Summary = $"Only {arm} captured this screen",
+                Brief = inA ? "screen missing" : "screen extra",
+                Strength = Strength.Strong,
+                Measure = arm,
+                Magnitude = double.MaxValue,
+            },
+        ];
+        string? note = null;
         if (image is not null && (inA ? route.LayoutA : route.LayoutB) is { } layoutPath)
         {
-            var placed = PlacedFrame.Place(Frame.Load(image), LayoutFile.Read(layoutPath));
-            frames = new RouteFrames(
-                inA ? placed.Frame : null,
-                inA ? null : placed.Frame,
-                null,
-                placed.Frame.Width,
-                placed.Frame.Height,
-                placed.Scale,
-                0,
-                0,
-                0,
-                0
-            );
+            try
+            {
+                var placed = PlacedFrame.Place(Frame.Load(image), LayoutFile.Read(layoutPath));
+                frames = new RouteFrames(
+                    inA ? placed.Frame : null,
+                    inA ? null : placed.Frame,
+                    null,
+                    placed.Frame.Width,
+                    placed.Frame.Height,
+                    placed.Scale,
+                    0,
+                    0,
+                    0,
+                    0
+                );
+            }
+            catch (Exception e) when (Unreadable(e))
+            {
+                findings.Add(UnreadableCapture(e));
+                note = e.Message;
+            }
         }
 
         return new RouteResult
         {
             Pair = route,
             Frames = frames,
-            Findings =
-            [
-                new Finding
-                {
-                    Class = DiffClass.Missing,
-                    Aspect = Aspect.Route,
-                    Element = "(route)",
-                    ElementType = "route",
-                    Summary = $"Only {arm} captured this screen",
-                    Brief = inA ? "screen missing" : "screen extra",
-                    Strength = Strength.Strong,
-                    Measure = arm,
-                    Magnitude = double.MaxValue,
-                },
-            ],
+            Findings = findings,
+            Note = note,
         };
     }
 
@@ -521,6 +532,8 @@ internal static class RouteCompare
     )
     {
         var union = inA.Union(inB);
+        if (pixels.ReachesUncompared(union))
+            return true;
         var overlap = Overlap(inA, inB);
         foreach (var cluster in pixels.Clusters)
         {

@@ -31,9 +31,18 @@ internal sealed class PixelResult
     /// <summary>Per pixel of A, one past the index of the cluster it was flagged in, or 0.</summary>
     public int[]? ClusterOf { get; init; }
 
-    /// <summary>Whether a box of A's pixels holds any pixel of a cluster that is more than anti-aliasing.</summary>
+    /// <summary>Where both frames have pixels, in A's pixels: nothing outside it was compared.</summary>
+    public Box Compared { get; init; }
+
+    /// <summary>B's frame, in A's pixels.</summary>
+    public Box FrameB { get; init; }
+
+    /// <summary>Whether a box of A's pixels holds any pixel of a cluster that is more than anti-aliasing, or reaches
+    /// pixels only one frame has, which say nothing either way.</summary>
     public bool ShowsIn(Box box)
     {
+        if (ReachesUncompared(box))
+            return true;
         if (ClusterOf is not { } of)
             return false;
         var (left, top) = (Math.Max(0, (int)box.X), Math.Max(0, (int)box.Y));
@@ -44,6 +53,22 @@ internal sealed class PixelResult
             if (of[y * Width + x] is > 0 and var index && !Clusters[index - 1].AaOnly)
                 return true;
         return false;
+    }
+
+    /// <summary>Whether a box of A's pixels reaches pixels only one frame has.</summary>
+    public bool ReachesUncompared(Box box) =>
+        Beyond(box, new Box(0, 0, Width, Height)) || Beyond(box, FrameB);
+
+    bool Beyond(Box box, Box frame)
+    {
+        var (left, top) = (MathF.Max(box.X, frame.X), MathF.Max(box.Y, frame.Y));
+        var (right, bottom) = (
+            MathF.Min(box.Right, frame.Right),
+            MathF.Min(box.Bottom, frame.Bottom)
+        );
+        return right > left
+            && bottom > top
+            && !Compared.Contains(new Box(left, top, right - left, bottom - top));
     }
 }
 
@@ -73,6 +98,8 @@ internal static class PixelScore
         var (left, top) = (Math.Max(0, -alignX), Math.Max(0, -alignY));
         var width = Math.Max(0, Math.Min(a.Width, b.Width - alignX) - left);
         var height = Math.Max(0, Math.Min(a.Height, b.Height - alignY) - top);
+        var compared = new Box(left, top, width, height);
+        var frameB = new Box(-alignX, -alignY, b.Width, b.Height);
 
         var delta = new float[a.Width * a.Height];
         var masked = new bool[delta.Length];
@@ -115,6 +142,8 @@ internal static class PixelScore
                 DeltaE = delta,
                 Masked = masked,
                 AnyDifference = delta.Any(static d => d > 0),
+                Compared = compared,
+                FrameB = frameB,
             };
 
         var (planeA, planeB) = Planes(a, b, alignX, alignY, masked);
@@ -161,6 +190,8 @@ internal static class PixelScore
             AnyDifference = true,
             Clusters = clusters,
             ClusterOf = clusterOf,
+            Compared = compared,
+            FrameB = frameB,
         };
     }
 
@@ -218,10 +249,13 @@ internal static class PixelScore
             Math.Min(Ssim.Window, width),
             Math.Min(Ssim.Window, height)
         );
-        for (var y = top; y + windowHeight <= top + height; y += 2)
+        var (lastX, lastY) = (left + width - windowWidth, top + height - windowHeight);
+        for (var down = top; down < lastY + 2; down += 2)
         {
-            for (var x = left; x + windowWidth <= left + width; x += 2)
+            var y = Math.Min(down, lastY);
+            for (var across = left; across < lastX + 2; across += 2)
             {
+                var x = Math.Min(across, lastX);
                 var differs = false;
                 for (var row = 0; row < windowHeight && !differs; row++)
                 {

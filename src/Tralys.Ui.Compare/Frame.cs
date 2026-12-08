@@ -14,10 +14,16 @@ internal sealed class Frame(int width, int height, byte[] rgb)
 
     public static Frame Load(string path)
     {
-        var image = ImageResult.FromMemory(
-            File.ReadAllBytes(path),
-            StbImageSharp.ColorComponents.RedGreenBlue
-        );
+        var bytes = File.ReadAllBytes(path);
+        ImageResult image;
+        try
+        {
+            image = ImageResult.FromMemory(bytes, StbImageSharp.ColorComponents.RedGreenBlue);
+        }
+        catch (Exception e)
+        {
+            throw new InvalidDataException($"{path} is no image: {e.Message}", e);
+        }
         return new Frame(image.Width, image.Height, image.Data);
     }
 

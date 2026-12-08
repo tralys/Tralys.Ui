@@ -170,6 +170,84 @@ public sealed class LayoutPairingTests
     }
 
     [Test]
+    public async Task An_element_past_the_narrower_frames_edge_is_missing_not_dropped_for_want_of_pixels()
+    {
+        var a = LayoutFile.Parse(
+            Json(
+                [("Box[0]", 0, 0, 400, 300, null), ("Box[0]/Canvas#kept", 20, 40, 40, 40, null)],
+                crop: ""","crop":{"x":0,"y":0,"width":300,"height":300}"""
+            )
+        );
+        var b = Layout(
+            ("Box[0]", 0, 0, 400, 300),
+            ("Box[0]/Canvas#kept", 20, 40, 40, 40),
+            ("Box[0]/Canvas#added", 340, 40, 40, 40)
+        );
+        var cut = Painted((20, 40, 40, 40, 200)).Cut(0, 0, 300, 300);
+
+        var drawn = Score(a, b, cut, Painted((20, 40, 40, 40, 200), (340, 40, 40, 40, 200)));
+
+        await Assert
+            .That(drawn.Findings.Select(static f => (f.Class, f.Element)))
+            .Contains((DiffClass.Missing, "Box[0]/Canvas#added"));
+    }
+
+    [Test]
+    public async Task A_capture_whose_image_or_layout_cannot_be_decoded_is_unreadable_not_thrown()
+    {
+        var directory = Directory.CreateTempSubdirectory("ui-compare-");
+        try
+        {
+            var stem = Path.Combine(directory.FullName, "route");
+            File.WriteAllText(
+                stem + Captures.LayoutExtension,
+                Json([("Box[0]", 0, 0, 400, 300, null)], crop: "")
+            );
+            File.WriteAllBytes(stem + ".png", []);
+            var corrupt = Path.Combine(directory.FullName, "corrupt");
+            File.WriteAllText(corrupt + Captures.LayoutExtension, "{");
+            Frame(null).SavePng(corrupt + ".png");
+            var options = new RunOptions("A", "B", Tolerances.Zero);
+
+            var image = RouteCompare.Run(
+                new RoutePair(
+                    "desktop",
+                    "route",
+                    "route",
+                    stem + Captures.LayoutExtension,
+                    stem + Captures.LayoutExtension,
+                    stem + ".png",
+                    stem + ".png"
+                ),
+                options
+            );
+            var unported = RouteCompare.Run(
+                new RoutePair(
+                    "desktop",
+                    "corrupt",
+                    "corrupt",
+                    corrupt + Captures.LayoutExtension,
+                    null,
+                    corrupt + ".png",
+                    null
+                ),
+                options
+            );
+
+            await Assert
+                .That(image.Findings.Select(static f => f.Brief))
+                .IsEquivalentTo(["capture unreadable"]);
+            await Assert
+                .That(unported.Findings.Select(static f => f.Brief))
+                .Contains("capture unreadable");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
     public async Task A_capture_in_another_schema_is_unreadable_not_thrown()
     {
         var directory = Directory.CreateTempSubdirectory("ui-compare-");

@@ -20,6 +20,8 @@ internal static class Report
 {
     public const int WorklistCap = 60;
 
+    const string KnownFileName = "ui-known-differences.json";
+
     sealed record Instance(RouteResult Route, int RouteIndex, Finding Finding);
 
     readonly record struct Judged(Finding Finding, int RouteIndex, string Fingerprint);
@@ -34,6 +36,7 @@ internal static class Report
     {
         Directory.CreateDirectory(Path.Combine(output, "img"));
         Directory.CreateDirectory(Path.Combine(output, "boxes"));
+        knownPath = Path.GetFullPath(knownPath ?? Path.Combine(output, "..", KnownFileName));
         var known = KnownDifferences.Load(knownPath);
 
         var results = new ConcurrentBag<(int Index, RouteResult Result)>();
@@ -63,6 +66,7 @@ internal static class Report
                     instance.Finding.Class.Key(),
                     instance.Finding.Element,
                     instance.Finding.Aspect.Key(),
+                    instance.Finding.Arm,
                     fingerprint
                 );
                 return (
@@ -308,7 +312,7 @@ internal static class Report
         List<Cause> causes,
         KnownDifferences known,
         RunOptions options,
-        string? knownPath
+        string knownPath
     )
     {
         var paths = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -344,10 +348,7 @@ internal static class Report
             );
             writer.WriteString("armA", options.ArmA);
             writer.WriteString("armB", options.ArmB);
-            writer.WriteString(
-                "knownPath",
-                knownPath is null ? "ui-known-differences.json" : Path.GetFullPath(knownPath)
-            );
+            writer.WriteString("knownPath", knownPath);
             writer.WriteNumber("routeCount", routes.Count);
             writer.WriteNumber("viewSpace", Math.Round(ViewSpaceMatch(routes), 4));
             writer.WriteNumber("layoutLimit", Tolerances.LayoutLimit);
@@ -368,6 +369,8 @@ internal static class Report
                 writer.WriteString("class", entry.Class);
                 writer.WriteString("element", entry.Element);
                 writer.WriteString("aspect", entry.Aspect);
+                if (entry.Arm is not null)
+                    writer.WriteString("arm", entry.Arm);
                 writer.WriteString("fingerprint", entry.Fingerprint);
                 writer.WriteString("reason", entry.Reason);
                 writer.WriteEndObject();
@@ -409,6 +412,8 @@ internal static class Report
                     writer.WriteNumber("pathA", Intern(finding.PathA));
                 if (finding.PathB is not null)
                     writer.WriteNumber("pathB", Intern(finding.PathB));
+                if (finding.Arm is not null)
+                    writer.WriteString("arm", finding.Arm);
                 writer.WriteString("summary", finding.Summary);
                 writer.WriteString("strength", finding.Strength.ToString().ToLowerInvariant());
                 writer.WriteNumber("magnitude", Math.Min(finding.Magnitude, 1e12));
@@ -466,9 +471,16 @@ internal static class Report
         writer.WriteBoolean("hasBoxes", route.LayoutA is not null && route.LayoutB is not null);
         if (route.Note is not null)
             writer.WriteString("note", route.Note);
-        writer.WriteNumber("w", frames?.Width ?? (int)(route.LayoutA?.ViewWidth ?? 320));
-        writer.WriteNumber("h", frames?.Height ?? (int)(route.LayoutA?.ViewHeight ?? 180));
-        writer.WriteNumber("scale", frames?.Scale ?? route.LayoutA?.Scale ?? 1);
+        var scale = frames?.Scale ?? route.LayoutA?.Scale ?? 1;
+        writer.WriteNumber(
+            "w",
+            frames?.Width ?? (int)MathF.Round((route.LayoutA?.ViewWidth ?? 320) * scale)
+        );
+        writer.WriteNumber(
+            "h",
+            frames?.Height ?? (int)MathF.Round((route.LayoutA?.ViewHeight ?? 180) * scale)
+        );
+        writer.WriteNumber("scale", scale);
         writer.WriteNumber("ax", frames?.OffsetAx ?? 0);
         writer.WriteNumber("ay", frames?.OffsetAy ?? 0);
         writer.WriteNumber("bx", frames?.OffsetBx ?? 0);

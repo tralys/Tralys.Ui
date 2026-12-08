@@ -9,7 +9,8 @@ internal sealed record KnownEntry(
     string Element,
     string Aspect,
     string Fingerprint,
-    string Reason
+    string Reason,
+    string? Arm = null
 );
 
 internal sealed record KnownFile(List<KnownEntry> Entries);
@@ -33,10 +34,16 @@ internal enum FindingState
 internal sealed class KnownDifferences
 {
     readonly Dictionary<
-        (string Route, string Class, string Element, string Aspect),
+        (string Route, string Class, string Element, string Aspect, string? Arm),
         KnownEntry
     > _entries = [];
-    readonly HashSet<(string Route, string Class, string Element, string Aspect)> _seen = [];
+    readonly HashSet<(
+        string Route,
+        string Class,
+        string Element,
+        string Aspect,
+        string? Arm
+    )> _seen = [];
 
     public static KnownDifferences Load(string? path)
     {
@@ -46,7 +53,8 @@ internal sealed class KnownDifferences
 
         var file = JsonSerializer.Deserialize(File.ReadAllBytes(path), KnownJson.Default.KnownFile);
         foreach (var entry in file?.Entries ?? [])
-            known._entries[(entry.Route, entry.Class, entry.Element, entry.Aspect)] = entry;
+            known._entries[(entry.Route, entry.Class, entry.Element, entry.Aspect, entry.Arm)] =
+                entry;
         return known;
     }
 
@@ -57,10 +65,13 @@ internal sealed class KnownDifferences
         string diffClass,
         string element,
         string aspect,
+        string? arm,
         string fingerprint
     )
     {
-        var key = (route, diffClass, element, aspect);
+        var key = (route, diffClass, element, aspect, arm);
+        if (arm is not null && !_entries.ContainsKey(key))
+            key = (route, diffClass, element, aspect, null);
         lock (_seen)
             _seen.Add(key);
         if (!_entries.TryGetValue(key, out var entry))
