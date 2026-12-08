@@ -222,7 +222,10 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         {
             if (member is not IFieldSymbol { IsConst: false } field)
                 continue;
-            var named = field.AssociatedSymbol ?? field;
+            var named =
+                (field.AssociatedSymbol as IPropertySymbol)?.PartialDefinitionPart
+                ?? field.AssociatedSymbol
+                ?? field;
             if (named.Locations.FirstOrDefault(l => l.IsInSource) is not { } location)
                 continue;
             if (field.IsStatic && PooledIn(field.Type, types.Pooled, self: false) is { } pool)

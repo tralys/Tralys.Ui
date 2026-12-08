@@ -236,9 +236,17 @@ sealed class UiCore
     {
         if (lambda.Parent is not IDelegateCreationOperation creation)
             return null;
+        IOperation value = creation;
         var use = creation.Parent;
-        while (use is IConversionOperation)
+        while (
+            use is IConversionOperation or ICoalesceOperation or ISwitchExpressionArmOperation
+            || use is IConditionalOperation conditional && conditional.Condition != value
+            || use is ISwitchExpressionOperation choice && choice.Value != value
+        )
+        {
+            value = use;
             use = use.Parent;
+        }
         return use as IArgumentOperation;
     }
 

@@ -116,6 +116,8 @@ public sealed class UserCodeAnalyzer : DiagnosticAnalyzer
             IPropertyReferenceOperation p => p.Property,
             IEventReferenceOperation e => e.Event,
             ILocalReferenceOperation l => l.Local,
+            IArrayElementReferenceOperation a => HeldIn(a.ArrayReference),
+            IInlineArrayAccessOperation a => HeldIn(a.Instance),
             _ => null,
         };
     }

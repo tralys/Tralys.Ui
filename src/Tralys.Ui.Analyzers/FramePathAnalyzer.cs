@@ -62,6 +62,8 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
         OperationKind.AnonymousFunction,
         OperationKind.DelegateCreation,
         OperationKind.Conversion,
+        OperationKind.DeclarationPattern,
+        OperationKind.RecursivePattern,
         OperationKind.YieldReturn,
         OperationKind.Loop,
     ];
@@ -152,6 +154,15 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
                         conversion.Type?.ToDisplayString() ?? "object"
                     );
                 break;
+            case IPatternOperation pattern when BoxedBy(pattern):
+                Report(
+                    pattern,
+                    report,
+                    Boxing,
+                    pattern.InputType.ToDisplayString(),
+                    pattern.NarrowedType.ToDisplayString()
+                );
+                break;
             case IReturnOperation { Kind: OperationKind.YieldReturn }:
                 Report(
                     operation,
@@ -206,6 +217,14 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
             ? receiver
             : null;
 
+    // A bare type test keeps no box; a pattern that holds or reads the value as the type it tests boxes it.
+    static bool BoxedBy(IPatternOperation pattern) =>
+        pattern
+            is IDeclarationPatternOperation { DeclaredSymbol: not null }
+                or IRecursivePatternOperation
+        && pattern.SemanticModel is { } model
+        && model.Compilation.ClassifyConversion(pattern.InputType, pattern.NarrowedType).IsBoxing;
+
     static void Arguments(
         IOperation operation,
         ImmutableArray<IArgumentOperation> arguments,
@@ -216,15 +235,33 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
         foreach (var argument in arguments)
         {
             if (
-                argument is
-                {
-                    ArgumentKind: ArgumentKind.ParamArray,
-                    Value: IArrayCreationOperation { Initializer.ElementValues.Length: > 0 },
-                }
+                argument
+                    is {
+                        ArgumentKind: ArgumentKind.ParamArray,
+                        Value: IArrayCreationOperation { Initializer.ElementValues.Length: > 0 },
+                    }
+                || argument
+                    is {
+                        ArgumentKind: ArgumentKind.ParamCollection,
+                        Value: ICollectionExpressionOperation { Type: { } collection } created,
+                    }
+                    && !collection.IsDefinition(Span)
+                    && !collection.IsDefinition(ReadOnlySpan)
+                    && (created.Elements.Length > 0 || !SharesItsEmpty(collection))
             )
                 Report(operation, report, Params, method);
         }
     }
+
+    const string Span = "System.Span`1";
+
+    const string ReadOnlySpan = "System.ReadOnlySpan`1";
+
+    static bool SharesItsEmpty(ITypeSymbol collection) =>
+        collection.IsDefinition("System.Collections.Generic.IEnumerable`1")
+        || collection.IsDefinition("System.Collections.Generic.IReadOnlyCollection`1")
+        || collection.IsDefinition("System.Collections.Generic.IReadOnlyList`1")
+        || collection.IsDefinition("System.Collections.Immutable.ImmutableArray`1");
 
     static bool IsConcatenation(IOperation? operation) =>
         operation
@@ -256,8 +293,20 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
 
     static void MethodGroup(IDelegateCreationOperation creation, Action<Diagnostic> report)
     {
-        if (creation.Target is not IMethodReferenceOperation { Method: { IsStatic: false } method })
+        if (creation.Target is not IMethodReferenceOperation { Method: var method } reference)
             return;
+
+        if (method.IsStatic)
+        {
+            if (reference.Instance is not null)
+                Report(
+                    creation,
+                    report,
+                    Capture,
+                    $"A delegate to the extension method '{method.Name}' over its receiver"
+                );
+            return;
+        }
 
         if (method.MethodKind != MethodKind.LocalFunction)
         {
@@ -355,13 +404,13 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
     // The compiler walks an array or a string by index, whatever enumerator it reports.
     static void ForEach(IForEachLoopOperation loop, Action<Diagnostic> report)
     {
+        if (loop is not { Syntax: CommonForEachStatementSyntax syntax, SemanticModel: { } model })
+            return;
+        var info = model.GetForEachStatementInfo(syntax);
         if (
-            loop is { Syntax: CommonForEachStatementSyntax syntax }
-            && loop.SemanticModel is { } model
-            && model.GetTypeInfo(syntax.Expression).Type
+            model.GetTypeInfo(syntax.Expression).Type
                 is not (IArrayTypeSymbol or { SpecialType: SpecialType.System_String })
-            && model.GetForEachStatementInfo(syntax).GetEnumeratorMethod
-                is { ReturnType.IsReferenceType: true } enumerator
+            && info.GetEnumeratorMethod is { ReturnType.IsReferenceType: true } enumerator
         )
             Report(
                 loop,
@@ -369,6 +418,12 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
                 Iterator,
                 $"Enumerating through '{enumerator.ContainingType.ToDisplayString()}' allocates its enumerator"
             );
+        if (
+            info is { ElementConversion.IsBoxing: true, ElementType: { } element }
+            && loop.LoopControlVariable
+                is IVariableDeclaratorOperation { Symbol.Type: var variable }
+        )
+            Report(loop, report, Boxing, element.ToDisplayString(), variable.ToDisplayString());
     }
 
     static void Report(

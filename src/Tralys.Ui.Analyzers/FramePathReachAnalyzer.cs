@@ -157,11 +157,29 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                     Call(creation.Constructor, calls);
                     break;
                 case IPropertyReferenceOperation reference:
-                    var (reads, writes) = Uses(reference);
-                    if (reads)
-                        Call(reference.Property.GetMethod, calls);
-                    if (writes)
-                        Call(reference.Property.SetMethod, calls);
+                    Accessed(reference, reference.Property, calls);
+                    break;
+                case IImplicitIndexerReferenceOperation indexer:
+                    Call((indexer.LengthSymbol as IPropertySymbol)?.GetMethod, calls);
+                    if (indexer.IndexerSymbol is IPropertySymbol property)
+                        Accessed(indexer, property, calls);
+                    else
+                        Call(indexer.IndexerSymbol, calls);
+                    break;
+                case IDeconstructionAssignmentOperation
+                {
+                    Syntax: AssignmentExpressionSyntax syntax,
+                } deconstruction when deconstruction.SemanticModel is { } model:
+                    Deconstructed(model.GetDeconstructionInfo(syntax), calls);
+                    break;
+                case IRecursivePatternOperation pattern:
+                    Call(pattern.DeconstructSymbol, calls);
+                    break;
+                case IWithOperation { CloneMethod.ContainingType: var record }:
+                    Call(CopyConstructor(record), calls);
+                    break;
+                case ICollectionExpressionOperation collection:
+                    Call(collection.ConstructMethod, calls);
                     break;
                 case IEventAssignmentOperation
                 {
@@ -193,6 +211,8 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                     Call(info.MoveNextMethod, calls);
                     Call(info.CurrentProperty?.GetMethod, calls);
                     Call(info.DisposeMethod, calls);
+                    if (syntax is ForEachVariableStatementSyntax variables)
+                        Deconstructed(model.GetDeconstructionInfo(variables), calls);
                     break;
                 case IUsingOperation @using:
                     Disposed(@using.Resources, calls);
@@ -203,9 +223,38 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
             }
         }
 
-        static (bool Reads, bool Writes) Uses(IPropertyReferenceOperation reference)
+        void Accessed(IOperation reference, IPropertySymbol property, List<ISymbol> calls)
         {
-            if (reference.Property.ReturnsByRef)
+            var (reads, writes) = Uses(reference, property);
+            if (reads)
+                Call(property.GetMethod, calls);
+            if (writes)
+                Call(property.SetMethod, calls);
+        }
+
+        void Deconstructed(DeconstructionInfo info, List<ISymbol> calls)
+        {
+            Call(info.Method, calls);
+            foreach (var nested in info.Nested)
+                Deconstructed(nested, calls);
+        }
+
+        static IMethodSymbol? CopyConstructor(INamedTypeSymbol record)
+        {
+            foreach (var constructor in record.InstanceConstructors)
+            {
+                if (
+                    constructor is { IsImplicitlyDeclared: false, Parameters.Length: 1 }
+                    && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, record)
+                )
+                    return constructor;
+            }
+            return null;
+        }
+
+        static (bool Reads, bool Writes) Uses(IOperation reference, IPropertySymbol property)
+        {
+            if (property.ReturnsByRef)
                 return (true, false);
             IOperation target = reference;
             var parent = reference.Parent;

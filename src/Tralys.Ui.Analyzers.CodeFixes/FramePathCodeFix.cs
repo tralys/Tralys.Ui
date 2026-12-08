@@ -29,15 +29,39 @@ public sealed class FramePathCodeFix : CodeFixProvider
             .FirstOrDefault(n => n is BaseMethodDeclarationSyntax or LocalFunctionStatementSyntax);
         if (declaration is null)
             return;
+        var (document, marked) = await Definition(
+                context.Document,
+                declaration,
+                context.CancellationToken
+            )
+            .ConfigureAwait(false);
 
         context.RegisterCodeFix(
             CodeAction.Create(
                 "Mark it [FramePath]",
-                ct => Mark(context.Document, declaration, ct),
+                ct => Mark(document, marked, ct),
                 nameof(FramePathCodeFix)
             ),
             context.Diagnostics
         );
+    }
+
+    // Fix All fixes both reported parts of a partial method, and an attribute on both is a duplicate.
+    static async Task<(Document Document, SyntaxNode Declaration)> Definition(
+        Document document,
+        SyntaxNode declaration,
+        CancellationToken cancellationToken
+    )
+    {
+        var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        if (
+            model?.GetDeclaredSymbol(declaration, cancellationToken)
+                is not IMethodSymbol { PartialDefinitionPart: { } definition }
+            || definition.DeclaringSyntaxReferences.FirstOrDefault() is not { } reference
+            || document.Project.Solution.GetDocument(reference.SyntaxTree) is not { } declaring
+        )
+            return (document, declaration);
+        return (declaring, await reference.GetSyntaxAsync(cancellationToken).ConfigureAwait(false));
     }
 
     static async Task<Document> Mark(
@@ -65,7 +89,7 @@ public sealed class FramePathCodeFix : CodeFixProvider
                 SyntaxFactory.SingletonSeparatedList(
                     SyntaxFactory.Attribute(
                         SyntaxFactory
-                            .ParseName(MetadataNames.FramePathAttribute)
+                            .ParseName("global::" + MetadataNames.FramePathAttribute)
                             .WithAdditionalAnnotations(Simplifier.Annotation)
                     )
                 )
