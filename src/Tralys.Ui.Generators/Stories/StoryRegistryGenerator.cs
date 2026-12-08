@@ -51,6 +51,7 @@ public sealed class StoryRegistryGenerator : IIncrementalGenerator
             || attribute.AttributeClass?.TypeArguments.FirstOrDefault()
                 is not INamedTypeSymbol subject
             || subject.IsUnboundGenericType
+            || UiShapes.ReachOf(subject) == UiShapes.Reach.None
         )
             return null;
 

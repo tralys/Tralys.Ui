@@ -35,6 +35,7 @@ static class OwnerOutput
         SourceProductionContext context,
         ImmutableArray<T> members,
         DiagnosticDescriptor notPartial,
+        DiagnosticDescriptor fileLocal,
         string suffix,
         Func<Owner, List<T>, string> source
     )
@@ -44,6 +45,13 @@ static class OwnerOutput
             return;
 
         var owner = members[0].Owner;
+        if (owner.FileLocal is { } local)
+        {
+            context.ReportDiagnostic(
+                Diagnostic.Create(fileLocal, owner.Location?.ToLocation(), local)
+            );
+            return;
+        }
         if (!owner.IsPartial)
         {
             context.ReportDiagnostic(

@@ -53,6 +53,12 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         "Design tokens: {0}"
     );
 
+    static readonly DiagnosticDescriptor Unread = Descriptors.Note(
+        "TRL4004",
+        "No slot reads a design token of a kind no token group holds",
+        "Design tokens: {0}"
+    );
+
     const string EmbeddedTokens = "Tralys.Ui.Tokens/";
 
     // Embedded beside the compiler, so the tokens under the app's always fill the vocabulary it compiles against.
@@ -183,6 +189,10 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                 context.ReportDiagnostic(
                     Diagnostic.Create(Unclaimed, Output.AtFile(resolver.Path), unclaimed)
                 );
+            foreach (var unread in model.Unread)
+                context.ReportDiagnostic(
+                    Diagnostic.Create(Unread, Output.AtFile(resolver.Path), unread)
+                );
         }
         if (model is null)
         {
@@ -232,6 +242,8 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         };
         foreach (var theme in model.Themes)
             taken.Add("Create" + theme.Member);
+        foreach (var group in model.Groups.Where(g => g.Invariant))
+            taken.Add(group.Type + "Values");
         clashes.AddRange(
             model
                 .Themes.Where(t => taken.Contains(t.Member))
@@ -327,16 +339,16 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
 
             foreach (var group in model.Groups.Where(g => g.Invariant))
             {
-                var values = group.Colors[model.DefaultTheme];
+                var type = ValueType(group);
                 w.Line();
                 w.Line(
-                    $"static readonly global::Tralys.Ui.Color[] {group.Type}Values = [{string.Join(", ", values.Select(Color))}];"
+                    $"static readonly {type}[] {group.Type}Values = [{string.Join(", ", Values(group, model.DefaultTheme))}];"
                 );
                 w.Line();
                 w.Line($"/// <summary>A {group.Type}, the same in every theme.</summary>");
                 w.Line("[global::Tralys.Ui.FramePath]");
                 w.Line(
-                    $"public static global::Tralys.Ui.Color Color({group.Type} token) => {group.Type}Values[(int)token];"
+                    $"public static {type} {Accessor(group)}({group.Type} token) => {group.Type}Values[(int)token];"
                 );
             }
 
@@ -356,15 +368,13 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         foreach (var group in model.Groups)
         {
             w.Line();
-            w.Line($"/// <summary>The '{group.Path}' design tokens.</summary>");
+            w.Line($"/// <summary>The '{Doc(group.Path)}' design tokens.</summary>");
             using (w.Block($"public enum {group.Type}"))
             {
                 foreach (var (member, description) in group.Members)
                 {
                     if (description is not null)
-                        w.Line(
-                            $"/// <summary>{System.Security.SecurityElement.Escape(description)}</summary>"
-                        );
+                        w.Line($"/// <summary>{Doc(description)}</summary>");
                     w.Line($"{member},");
                 }
             }
@@ -379,7 +389,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
             {
                 foreach (var group in themed)
                 {
-                    var read = group.Kind == TokenKind.Gradient ? "Gradient" : "Color";
+                    var read = Accessor(group);
                     var type = ValueType(group);
                     w.Line($"/// <summary>A {group.Type} in <paramref name=\"theme\"/>.</summary>");
                     w.Line("[global::Tralys.Ui.FramePath]");
@@ -408,6 +418,25 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         group.Kind == TokenKind.Gradient
             ? "global::Tralys.Ui.Rendering.Paint"
             : "global::Tralys.Ui.Color";
+
+    static string Accessor(GroupData group) =>
+        group.Kind == TokenKind.Gradient ? "Gradient" : "Color";
+
+    static IEnumerable<string> Values(GroupData group, string context) =>
+        group.Kind == TokenKind.Gradient
+            ? group.Gradients[context].Select(Gradient)
+            : group.Colors[context].Select(Color);
+
+    // C# ends a line at each of these, which would leave the rest of the text outside the doc comment.
+    static string Doc(string text) =>
+        System.Security.SecurityElement.Escape(
+            string.Join(
+                " ",
+                text.Split(['\r', '\n', '\u0085', '\u2028', '\u2029'])
+                    .Select(line => line.Trim())
+                    .Where(line => line.Length > 0)
+            )
+        );
 
     static string Gradient(GradientData gradient) =>
         $"global::Tralys.Ui.Rendering.Paint.Linear(new global::Tralys.Ui.Rendering.GradientStops([{string.Join(", ", gradient.Stops.Select(s => $"new global::Tralys.Ui.Rendering.ColorStop({Single(s.Position)}, {Color(s.Color)})"))}]), {Single(gradient.Angle)})";
@@ -457,13 +486,9 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                 $"b.Easing({T}.EasingToken.{token}, new global::Tralys.Ui.KeySpline({string.Join(", ", curve.Select(Single))}));"
             );
         foreach (var group in groups.Where(g => !g.Invariant))
-        {
-            var values =
-                group.Kind == TokenKind.Gradient
-                    ? group.Gradients[theme.Context].Select(Gradient)
-                    : group.Colors[theme.Context].Select(Color);
-            w.Line($"b.Group(Groups.{group.Type}, [{string.Join(", ", values)}]);");
-        }
+            w.Line(
+                $"b.Group(Groups.{group.Type}, [{string.Join(", ", Values(group, theme.Context))}]);"
+            );
         w.Line("return b.Build();");
     }
 

@@ -19,6 +19,12 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
         "'{0}' must be declared partial for its observable properties to be generated"
     );
 
+    static readonly DiagnosticDescriptor OwnerFileLocal = Descriptors.Correctness(
+        "TRL3207",
+        "Observable property owner is file-local",
+        "'{0}' is file-local, but its observable properties are generated in a file of their own"
+    );
+
     static readonly DiagnosticDescriptor NotObservableObject = Descriptors.Correctness(
         "TRL3202",
         "Observable property owner must be an ObservableObject",
@@ -77,6 +83,7 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
                     spc,
                     owned.Items,
                     OwnerNotPartial,
+                    OwnerFileLocal,
                     "ObservableProperties.g.cs",
                     Source
                 );

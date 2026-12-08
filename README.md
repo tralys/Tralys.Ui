@@ -125,8 +125,9 @@ test driver.
   The build emits a `Themes` class. Your tokens lay over the built-in ones, so they set only what they change.
 - Colours and gradients the built-in vocabulary has no slot for go in groups your resolver declares under
   `$extensions["io.github.tralys"].groups`, each `{ "type": "HudColor" }` naming the enum the build emits for it. A
-  render reads one as `ui.Theme.Color(HudColor.Health)` or `.Gradient(...)`; an `invariant` group's colours must
-  match in every theme and read as `Themes.Color(...)`. A token nothing claims is warning TRL4003.
+  render reads one as `ui.Theme.Color(HudColor.Health)` or `.Gradient(...)`; an `invariant` group's values must
+  match in every theme and read as `Themes.Color(...)` or `Themes.Gradient(...)`. A colour or gradient nothing claims
+  is warning TRL4003, and any other token no slot reads is info TRL4004.
 - A `gradient` token's stops may be aliases, and `$extensions["io.github.tralys"].angle` sets its direction in CSS
   degrees, drawn as CSS draws it (`Paint.Linear(stops, angle)`).
 - Icons come from your icon font. Add its `IconCodepoints.json` (or a `*.icons.json`) as `AdditionalFiles`, and set

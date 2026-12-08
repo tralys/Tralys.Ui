@@ -23,6 +23,8 @@ sealed class GradientStop(double position)
     public uint? Argb { get; set; }
 
     public double? Alpha { get; set; }
+
+    public string? AlphaOf { get; set; }
 }
 
 // A colour composed from another by $ref is an alias with an alpha of its own; a plain alias has none.
@@ -38,6 +40,8 @@ sealed class Token(string path, TokenKind kind)
 
     public double? Alpha { get; set; }
 
+    public string? AlphaOf { get; set; }
+
     // Seconds for a duration, whichever unit it was written in.
     public double Number { get; set; }
 
@@ -48,7 +52,7 @@ sealed class Token(string path, TokenKind kind)
     public List<GradientStop>? Stops { get; set; }
 
     // Degrees clockwise from pointing up, as CSS's linear-gradient takes it.
-    public double Angle { get; set; } = 180;
+    public double? Angle { get; set; }
 
     public string? Description { get; set; }
 }
@@ -75,6 +79,10 @@ static class TokenReader
         "typography",
     };
 
+    const string RootToken = "$root";
+
+    const string OwnToken = "default";
+
     public static List<Token> Read(string content, List<string> errors, string file)
     {
         var tokens = new List<Token>();
@@ -96,6 +104,10 @@ static class TokenReader
     )
     {
         var type = node.TryGetValue("$type", out var declared) ? declared as string : inheritedType;
+        if (node.ContainsKey("$extends"))
+            errors.Add(
+                $"{file}: {(prefix.Length == 0 ? "its root" : $"'{prefix}'")} $extends a group, which the token compiler does not read; give it the tokens it would take instead"
+            );
         if (node.TryGetValue("$value", out var value))
         {
             if (type is null || !DtcgTypes.Contains(type))
@@ -126,19 +138,31 @@ static class TokenReader
 
         foreach (var pair in node)
         {
-            if (pair.Key.Length > 0 && pair.Key[0] == '$')
+            if (pair.Key.Length > 0 && pair.Key[0] == '$' && pair.Key != RootToken)
                 continue;
-            if (pair.Value is Dictionary<string, object?> child)
-                Walk(
-                    child,
-                    prefix.Length == 0 ? pair.Key : prefix + "." + pair.Key,
-                    type,
-                    tokens,
-                    errors,
-                    file
+            if (pair.Value is not Dictionary<string, object?> child)
+                continue;
+
+            var key = pair.Key == RootToken ? OwnToken : pair.Key;
+            var path = prefix.Length == 0 ? key : prefix + "." + key;
+            if (pair.Key != RootToken)
+                Walk(child, path, type, tokens, errors, file);
+            else if (!child.ContainsKey("$value"))
+                errors.Add($"{file}: '{prefix}' has a {RootToken} that is no token");
+            else if (node.ContainsKey(OwnToken))
+                errors.Add(
+                    $"{file}: '{prefix}' has both a {RootToken} and a {OwnToken} token, which are one token"
                 );
+            else
+                Walk(child, path, type, tokens, errors, file);
         }
     }
+
+    static string Rooted(string path) =>
+        path == RootToken ? OwnToken
+        : path.EndsWith("." + RootToken, StringComparison.Ordinal)
+            ? path.Substring(0, path.Length - RootToken.Length) + OwnToken
+        : path;
 
     static Token Token(string path, string type, object? value, List<string> errors, string file)
     {
@@ -217,6 +241,7 @@ static class TokenReader
                 entry.Alias = probe.Alias;
                 entry.Argb = probe.Argb;
                 entry.Alpha = probe.Alpha;
+                entry.AlphaOf = probe.AlphaOf;
             }
             read.Add(entry);
         }
@@ -226,7 +251,7 @@ static class TokenReader
 
     static string? Alias(object? value) =>
         value is string { Length: > 2 } text && text[0] == '{' && text[text.Length - 1] == '}'
-            ? text.Substring(1, text.Length - 2)
+            ? Rooted(text.Substring(1, text.Length - 2))
             : null;
 
     static string? ReadColor(Token token, object? value)
@@ -234,7 +259,14 @@ static class TokenReader
         if (value is not Dictionary<string, object?> map)
             return "has a $value that is neither an alias nor a colour object";
 
-        token.Alpha = map.TryGetValue("alpha", out var alpha) && alpha is double a ? a : 1;
+        if (!map.TryGetValue("alpha", out var alpha))
+            token.Alpha = 1;
+        else if (alpha is double a)
+            token.Alpha = a;
+        else if (Pointer(alpha, "alpha") is { } alphaOf)
+            token.AlphaOf = alphaOf;
+        else
+            return "has an alpha that is neither a number nor a $ref to another colour's alpha";
 
         if (map.TryGetValue("hex", out var hex) && hex is string text)
         {
@@ -272,7 +304,7 @@ static class TokenReader
         )
             return null;
 
-        return pointer.Substring(2, pointer.Length - 2 - suffix.Length).Replace('/', '.');
+        return Rooted(pointer.Substring(2, pointer.Length - 2 - suffix.Length).Replace('/', '.'));
     }
 
     static string? ReadDimension(Token token, object? value)

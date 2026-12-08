@@ -168,7 +168,7 @@ sealed class ThemeModel
     ];
 
     readonly Dictionary<string, List<string>> _vocabulary;
-    readonly HashSet<string> _uncovered = new(StringComparer.Ordinal);
+    readonly HashSet<string> _read = new(StringComparer.Ordinal);
     readonly List<string> _errors;
     readonly List<string> _warnings;
 
@@ -187,8 +187,10 @@ sealed class ThemeModel
 
     public List<GroupData> Groups { get; } = [];
 
-    /// <summary>Colours and gradients no Tralys.Ui slot and no declared group reads.</summary>
+    /// <summary>Colours and gradients no Tralys.Ui slot and no declared group reads, directly or through an alias.</summary>
     public List<string> Unclaimed { get; } = [];
+
+    public List<string> Unread { get; } = [];
 
     public string DefaultTheme { get; private set; } = "";
 
@@ -410,23 +412,23 @@ sealed class ThemeModel
             {
                 if (components.Contains(name))
                     Claim(component, "ComponentColor", name, path);
-                else
-                    _uncovered.Add(path);
                 continue;
             }
 
             var escapeHatch = path == "color.transparent";
             if (!escapeHatch && !path.StartsWith("color.", StringComparison.Ordinal))
+                continue;
+            if (!escapeHatch && palettePaths.Contains(path))
             {
-                _uncovered.Add(path);
+                _read.Add(path);
                 continue;
             }
-            if (!escapeHatch && palettePaths.Contains(path))
-                continue;
 
             if (tokens.Contains(name))
                 Claim(semantic, "ColorToken", name, path);
-            else if (!escapeHatch)
+            else if (escapeHatch)
+                _read.Add(path);
+            else
                 _errors.Add(
                     $"'{path}' is a semantic colour, but Tralys.Ui's ColorToken has no '{name}'; add it there or move the token out of color."
                 );
@@ -446,7 +448,6 @@ sealed class ThemeModel
     )
     {
         var components = new HashSet<string>(Members("ComponentColor"), StringComparer.Ordinal);
-        var claimed = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < declared.Count; i++)
         {
             var group = declared[i];
@@ -507,7 +508,6 @@ sealed class ThemeModel
                 }
                 named[member] = path;
                 memberPaths.Add(path);
-                claimed.Add(path);
                 data.Members.Add(
                     (
                         member,
@@ -536,19 +536,22 @@ sealed class ThemeModel
             Groups.Add(data);
         }
 
-        foreach (var (_, flat) in flats)
+        foreach (
+            var token in flats
+                .SelectMany(f => f.Flat.Values)
+                .Where(t => !_read.Contains(t.Path))
+                .GroupBy(t => t.Path, StringComparer.Ordinal)
+                .Select(g => g.First())
+                .OrderBy(t => t.Path, StringComparer.Ordinal)
+        )
         {
-            foreach (var token in flat.Values)
-            {
-                if (token.Kind == TokenKind.Gradient)
-                    _uncovered.Add(token.Path);
-            }
+            if (token.Kind is TokenKind.Color or TokenKind.Gradient)
+                Unclaimed.Add(
+                    $"no Tralys.Ui slot reads '{token.Path}', and the resolver declares no token group that holds it"
+                );
+            else
+                Unread.Add($"no Tralys.Ui slot reads '{token.Path}'");
         }
-        _uncovered.ExceptWith(claimed);
-        foreach (var path in _uncovered.OrderBy(p => p, StringComparer.Ordinal))
-            Unclaimed.Add(
-                $"no Tralys.Ui slot reads '{path}', and the resolver declares no token group that holds it"
-            );
     }
 
     bool Declares(GroupDeclaration group, List<GroupDeclaration> declared, int index)
@@ -635,20 +638,24 @@ sealed class ThemeModel
             );
             return new GradientData(180, []);
         }
-        if (Resolve(flat, path, TokenKind.Gradient, out _) is not { Stops: { } stops } gradient)
+        if (
+            Resolve(flat, path, TokenKind.Gradient, out _, out var angle, 0)
+            is not { Stops: { } stops }
+        )
             return new GradientData(180, []);
 
         var colors = new List<(double Position, Argb Color)>(stops.Count);
         foreach (var stop in stops)
         {
+            var own = stop.AlphaOf is { } of ? AlphaOf(flat, path, of, 0) : stop.Alpha;
             var color = stop.Alias is { } alias
                 ? Resolve(flat, alias, TokenKind.Color, out var alpha) is { Argb: { } argb }
-                    ? Argb.From(argb, stop.Alpha ?? alpha ?? 1)
+                    ? Argb.From(argb, own ?? alpha ?? 1)
                     : default
-                : Argb.From(stop.Argb ?? 0, stop.Alpha ?? 1);
+                : Argb.From(stop.Argb ?? 0, own ?? 1);
             colors.Add((stop.Position, color));
         }
-        return new GradientData(gradient.Angle, colors);
+        return new GradientData(angle ?? 180, colors);
     }
 
     void CheckInvariant(GroupData group)
@@ -720,10 +727,25 @@ sealed class ThemeModel
             : default;
     }
 
-    // The alias nearest the path that gives an alpha wins.
-    Token? Resolve(Dictionary<string, Token> flat, string path, TokenKind kind, out double? alpha)
+    Token? Resolve(
+        Dictionary<string, Token> flat,
+        string path,
+        TokenKind kind,
+        out double? alpha
+    ) => Resolve(flat, path, kind, out alpha, out _, 0);
+
+    // The alias nearest the path that gives an alpha, or an angle, wins.
+    Token? Resolve(
+        Dictionary<string, Token> flat,
+        string path,
+        TokenKind kind,
+        out double? alpha,
+        out double? angle,
+        int nesting
+    )
     {
         alpha = null;
+        angle = null;
         var at = path;
         for (var depth = 0; depth < MaxAliasDepth; depth++)
         {
@@ -737,13 +759,27 @@ sealed class ThemeModel
                 _errors.Add($"'{path}' resolves to '{at}', which is no {Lower(kind)}");
                 return null;
             }
-            alpha ??= token.Alpha;
+            _read.Add(at);
+            alpha ??= token.AlphaOf is { } of ? AlphaOf(flat, at, of, nesting) : token.Alpha;
+            angle ??= token.Angle;
             if (token.Alias is null)
                 return token;
             at = token.Alias;
         }
         _errors.Add($"'{path}' aliases in a cycle");
         return null;
+    }
+
+    double? AlphaOf(Dictionary<string, Token> flat, string path, string of, int nesting)
+    {
+        if (nesting == MaxAliasDepth)
+        {
+            _errors.Add($"'{path}' takes its alpha from '{of}' in a cycle");
+            return null;
+        }
+        return Resolve(flat, of, TokenKind.Color, out var alpha, out _, nesting + 1) is null
+            ? null
+            : alpha;
     }
 
     void ReadPalettes(ThemeData theme)

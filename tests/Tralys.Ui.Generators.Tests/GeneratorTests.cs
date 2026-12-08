@@ -277,6 +277,75 @@ public sealed class GeneratorTests
     }
 
     [Test]
+    public async Task A_partial_component_whose_base_list_is_on_a_later_part_compiles_its_call()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            public readonly record struct BadgeProps
+            {
+                public int Count { get; init; }
+            }
+
+            public sealed partial class Badge;
+
+            public sealed partial class Badge : Component<BadgeProps>
+            {
+                protected override void Render(Ui ui, in BadgeProps p) { }
+            }
+
+            public sealed class Board : Component<BadgeProps>
+            {
+                protected override void Render(Ui ui, in BadgeProps p) => ui.Badge(count: p.Count);
+            }
+            """;
+
+        var compiled = Harness.Generate(source, out _);
+
+        await Assert
+            .That(compiled.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task A_component_whose_props_take_a_nullable_type_argument_compiles_its_call_without_a_warning()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            public readonly record struct ChoiceProps<TItem>
+            {
+                public TItem Value { get; init; }
+            }
+
+            public sealed class Choice : Component<ChoiceProps<string?>>
+            {
+                protected override void Render(Ui ui, in ChoiceProps<string?> p) { }
+            }
+
+            public sealed class Board : Component<ChoiceProps<int>>
+            {
+                protected override void Render(Ui ui, in ChoiceProps<int> p) => ui.Choice(value: null);
+            }
+            """;
+
+        var compiled = Harness.Generate(source, out _);
+
+        await Assert
+            .That(
+                compiled
+                    .GetDiagnostics()
+                    .Where(d => d.Severity >= DiagnosticSeverity.Warning)
+                    .Select(d => d.ToString())
+            )
+            .IsEmpty();
+    }
+
+    [Test]
     public async Task A_caller_with_nullable_disabled_compiles_its_generic_and_reference_props_calls_without_a_warning()
     {
         const string source = """

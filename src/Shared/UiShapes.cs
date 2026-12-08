@@ -106,7 +106,10 @@ static class UiShapes
             case INamedTypeSymbol named:
                 var reach = Reach.Public;
                 for (INamedTypeSymbol? t = named; t is not null; t = t.ContainingType)
-                    reach = Min(reach, ReachOf(t.DeclaredAccessibility));
+                    reach = Min(
+                        reach,
+                        t.IsFileLocal ? Reach.None : ReachOf(t.DeclaredAccessibility)
+                    );
                 foreach (var argument in named.TypeArguments)
                     reach = Min(reach, ReachOf(argument));
                 return reach;

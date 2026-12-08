@@ -8,6 +8,7 @@ readonly record struct Owner(
     EquatableArray<string> Declarations,
     string? Namespace,
     string? NotPartial,
+    string? FileLocal,
     LocationInfo? Location
 )
 {
@@ -16,6 +17,7 @@ readonly record struct Owner(
     public static Owner From(INamedTypeSymbol type)
     {
         var notPartial = type.NotPartial();
+        var fileLocal = type.FileLocal();
         return new Owner(
             Keyed(type),
             type.Fq(),
@@ -24,7 +26,8 @@ readonly record struct Owner(
                 ? null
                 : type.ContainingNamespace.ToDisplayString(),
             notPartial?.ToDisplayString(),
-            LocationInfo.From((notPartial ?? type).Locations.FirstOrDefault())
+            fileLocal?.ToDisplayString(),
+            LocationInfo.From((fileLocal ?? notPartial ?? type).Locations.FirstOrDefault())
         );
     }
 

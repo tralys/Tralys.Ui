@@ -111,6 +111,39 @@ public sealed partial class ThemeCompilerTests
     }
 
     [Test]
+    public async Task An_invariant_gradient_group_compiles_once_and_reads_as_Themes_Gradient()
+    {
+        var resolver = GroupResolver.Replace(
+            "\"gradient\": {\"type\": \"GameGradient\"}",
+            "\"gradient\": {\"type\": \"GameGradient\", \"invariant\": true}"
+        );
+        var tokens = GroupTokens.Replace("\"{hud.glow}\"", "\"{data.axis.x}\"");
+        const string probe = """
+            namespace Sample;
+
+            public static class Probe
+            {
+                public static global::Tralys.Ui.Rendering.Paint Bar => global::Themes.Gradient(global::GameGradient.Bar);
+            }
+            """;
+
+        var type = await Assert
+            .That(
+                Harness
+                    .Load(new ThemeTokenGenerator(), probe, GroupFiles(tokens, resolver: resolver))
+                    .GetType("Sample.Probe")
+            )
+            .IsNotNull();
+        var bar = (Paint)(
+            type.GetProperty("Bar")?.GetValue(null) ?? throw new InvalidOperationException("Bar")
+        );
+
+        await Assert
+            .That((bar.Start.X, bar.Stops?.Stops[0].Color))
+            .IsEqualTo((45f, Color.FromRgb(0, 255, 0)));
+    }
+
+    [Test]
     public async Task An_invariant_group_that_differs_between_themes_is_an_error_naming_both_values()
     {
         var light = """
@@ -178,6 +211,26 @@ public sealed partial class ThemeCompilerTests
         await Assert.That(warnings).Contains(m => m.Contains("'extra.stray'"));
         await Assert.That(warnings).Contains(m => m.Contains("'extra.fade'"));
         await Assert.That(warnings).Contains(m => m.Contains("'component.stray'"));
+    }
+
+    [Test]
+    public async Task A_token_of_a_kind_no_group_holds_that_no_slot_reads_is_only_a_note_naming_it()
+    {
+        var tokens = GroupTokens.Replace(
+            "\"data\": {",
+            """
+            "layout": {"sidebar-width": {"$type": "dimension", "$value": {"value": 240, "unit": "px"}}},
+            "data": {
+            """
+        );
+
+        var reported = Harness
+            .Diagnostics(new ThemeTokenGenerator(), Source, GroupFiles(tokens))
+            .Where(d => d.GetMessage().Contains("'layout.sidebar-width'"))
+            .Select(d => (d.Id, d.Severity))
+            .ToList();
+
+        await Assert.That(reported).IsEquivalentTo([("TRL4004", DiagnosticSeverity.Info)]);
     }
 
     [Test]

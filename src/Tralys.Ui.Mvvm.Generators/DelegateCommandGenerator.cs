@@ -17,6 +17,12 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
         "'{0}' must be declared partial for its commands to be generated"
     );
 
+    static readonly DiagnosticDescriptor FileLocal = Descriptors.Correctness(
+        "TRL3107",
+        "Command owner is file-local",
+        "'{0}' is file-local, but its commands are generated in a file of their own"
+    );
+
     static readonly DiagnosticDescriptor BadReturnType = Descriptors.Correctness(
         "TRL3102",
         "Command method must return void or ValueTask",
@@ -136,7 +142,14 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
                 );
         }
 
-        OwnerOutput.Emit(context, commands.MoveToImmutable(), NotPartial, "Commands.g.cs", Source);
+        OwnerOutput.Emit(
+            context,
+            commands.MoveToImmutable(),
+            NotPartial,
+            FileLocal,
+            "Commands.g.cs",
+            Source
+        );
     }
 
     static string Source(Owner owner, List<Command> commands)

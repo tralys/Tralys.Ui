@@ -119,15 +119,15 @@ public sealed class ThemeBuilder
 
         return new Theme(
             _name,
-            _colors,
-            _componentColors,
-            _palettes,
-            _fields,
-            _families,
-            _weights,
+            _colors.ToArray(),
+            _componentColors.ToArray(),
+            _palettes.ToArray(),
+            _fields.ToArray(),
+            _families.ToArray(),
+            _weights.ToArray(),
             dimensions,
-            _durations,
-            _easings,
+            _durations.ToArray(),
+            _easings.ToArray(),
             new Dictionary<object, Array>(_groups, ReferenceEqualityComparer.Instance)
         );
     }

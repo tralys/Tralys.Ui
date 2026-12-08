@@ -102,7 +102,9 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
         if (UiShapes.ReachOf(type) == UiShapes.Reach.None)
             Component(
                 here,
-                "is private or protected, but its call is generated at namespace level"
+                type.FileLocal() is not null
+                    ? "is file-local, but its call is generated in a file of its own"
+                    : "is private or protected, but its call is generated at namespace level"
             );
         if (UiShapes.HasTypeParameter(props))
         {

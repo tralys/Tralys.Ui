@@ -83,6 +83,16 @@ static class SymbolText
         return outermost;
     }
 
+    public static INamedTypeSymbol? FileLocal(this INamedTypeSymbol type)
+    {
+        for (var t = type; t is not null; t = t.ContainingType)
+        {
+            if (t.IsFileLocal)
+                return t;
+        }
+        return null;
+    }
+
     public static ITypeSymbol? BoxedOnCompare(this ITypeSymbol type)
     {
         if (type.TypeKind != TypeKind.Struct)

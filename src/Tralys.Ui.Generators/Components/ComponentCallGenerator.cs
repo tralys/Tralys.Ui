@@ -95,7 +95,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
     {
         if (
             ctx.SemanticModel.GetDeclaredSymbol(ctx.Node, ct) is not INamedTypeSymbol type
-            || type.DeclaringSyntaxReferences[0].GetSyntax(ct) != ctx.Node
+            || type.DeclaringSyntaxReferences.Select(r => r.GetSyntax(ct))
+                .FirstOrDefault(s => s is ClassDeclarationSyntax { BaseList: not null }) != ctx.Node
         )
             return null;
 
@@ -157,8 +158,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
             DistinctChain(type) + "Calls",
             UiShapes.Chain(type, ""),
             reach == UiShapes.Reach.Public ? "public" : "internal",
-            ObliviousArgs(props) ? Annotated(type).FqNullable() : type.Fq(),
-            ObliviousArgs(props) ? Annotated(props).FqNullable() : props.Fq(),
+            (ObliviousArgs(props) ? Annotated(type) : type).FqNullable(),
+            (ObliviousArgs(props) ? Annotated(props) : props).FqNullable(),
             type.Fq().Replace('<', '{').Replace('>', '}'),
             new([.. typeParameters.Select(p => Literals.Identifier(p.Name))]),
             new([.. typeParameters.Select(Constraint).OfType<string>()]),
