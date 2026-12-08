@@ -419,11 +419,12 @@ public sealed partial class UiView
             }
         }
 
-        var fixedSum = 0f;
+        var bases = 0f;
         var weights = 0f;
         for (var t = 0; t < trackCount; t++)
         {
             ref var track = ref _tracks[trackStart + t];
+            bases += track.Base;
             if (track.Max.Kind == TrackKind.Fr)
             {
                 weights += track.Max.Value;
@@ -431,7 +432,6 @@ public sealed partial class UiView
             }
             if (float.IsNegativeInfinity(track.Limit) || track.Limit < track.Base)
                 track.Limit = track.Base;
-            fixedSum += track.Base;
         }
         var gapSum = gap * MathF.Max(0, trackCount - 1);
 
@@ -446,7 +446,7 @@ public sealed partial class UiView
             return;
         }
 
-        var free = definite ? available - fixedSum - gapSum : float.PositiveInfinity;
+        var free = definite ? available - bases - gapSum : float.PositiveInfinity;
         Maximize(trackStart, trackCount, ref free);
 
         if (weights > 0f)

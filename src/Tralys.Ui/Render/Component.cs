@@ -42,6 +42,8 @@ public readonly struct Host<TProps> : IEquatable<Host<TProps>>, IHandle
 
     internal UiView? View => _host.Item is { IsMounted: true } host ? host.View : null;
 
+    internal Node? Node => _host.Item is { IsMounted: true } host ? host.Node : null;
+
     /// <summary>The value of the nearest provider of <paramref name="key"/> above the component, as it is now; the
     /// read is not tracked.</summary>
     public T Use<T>(ContextKey<T> key)
@@ -241,4 +243,5 @@ internal enum EnvReads : ushort
     Shown = 256,
     FocusedWithin = 512,
     ViewSize = 1024,
+    ReducedMotion = 2048,
 }

@@ -128,4 +128,15 @@ public sealed partial class UiView
         if (CanFocus(node))
             MoveFocus(node, FocusCause.Code, visible);
     }
+
+    internal UiKey FocusedRow(Node list)
+    {
+        var focused = Focused;
+        for (var n = focused; n is not null; n = n._parent)
+        {
+            if (n._parent == list)
+                return !n.SpareRow && n.Host?.Root == focused ? n.Site.Key : default;
+        }
+        return default;
+    }
 }

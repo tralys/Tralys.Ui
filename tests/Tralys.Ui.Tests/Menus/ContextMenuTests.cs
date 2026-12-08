@@ -91,4 +91,26 @@ public sealed class ContextMenuTests
         await Assert.That(log.ToString()).IsEqualTo("outer");
         await Assert.That(driver.View.Layers.Length).IsEqualTo(1);
     }
+
+    [Test]
+    public async Task A_right_click_inside_an_open_menu_opens_no_context_menu_of_the_area_around_it()
+    {
+        var log = new Log();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(padding: 20))
+                using (ui.ContextMenu(menu: Rows, onOpenChange: Reports(log, "area")))
+                using (ui.Box(width: 300, height: 200, align: Align.Start))
+                    ui.MenuButton(text: "Actions", menu: MenuButtonTests.Rows, id: "menu");
+            },
+            context: TestIcons.Use
+        );
+
+        driver.Click(driver.Get("menu"));
+        driver.Click(driver.Get("rename"), MouseButton.Right);
+
+        await Assert.That(log.ToString()).IsEqualTo("");
+        await Assert.That(Menus.Panels(driver)).IsEqualTo(1);
+    }
 }

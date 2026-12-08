@@ -123,6 +123,30 @@ public sealed class CompositionTests
     }
 
     [Test]
+    public async Task Values_of_two_types_remembered_on_one_line_each_keep_their_own_type()
+    {
+        var counter = true;
+        object? remembered = null;
+        using var driver = UiDriver.Render(ui =>
+        {
+            remembered = counter ? Kept<Counter>(ui) : Kept<Log>(ui);
+        });
+
+        counter = false;
+        driver.Rerender();
+
+        await Assert.That(remembered).IsTypeOf<Log>();
+    }
+
+    [FramePath]
+    static T Kept<T>(
+        Ui ui,
+        [System.Runtime.CompilerServices.CallerFilePath] string file = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0
+    )
+        where T : class, new() => ui.Remember(static () => new T(), file: file, line: line);
+
+    [Test]
     public async Task Formatted_text_kept_in_state_or_provided_reads_as_written_in_later_renders()
     {
         var model = new Model();
@@ -235,6 +259,24 @@ public sealed class CompositionTests
 
         await Assert.That(strays).IsEmpty();
         await Assert.That(driver.Get("child").Text.ToString()).IsEqualTo("after");
+    }
+
+    [Test]
+    public async Task A_component_placing_its_callers_children_at_its_top_level_passes_the_callers_placement_to_whichever_comes_first()
+    {
+        var model = new Model { On = true };
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+                ui.Pair(model: model, margin: new Thickness(10, 0, 0, 0), id: "first");
+        });
+
+        model.On = false;
+        driver.Settle();
+
+        var first = driver.Get("first");
+        await Assert.That(first.Text.ToString()).IsEqualTo("B");
+        await Assert.That(first.ViewBounds.X).IsEqualTo(10f);
     }
 
     [Test]
@@ -366,6 +408,37 @@ public sealed class Shell : Component<ShellProps>
         }
         if (fails)
             throw new InvalidOperationException("The shell failed.");
+    }
+}
+
+public readonly record struct PassthroughProps
+{
+    public int Tag { get; init; }
+}
+
+/// <summary>Places its caller's children at its own top level, in no node of its own.</summary>
+[Children]
+public sealed class Passthrough : Component<PassthroughProps>
+{
+    protected override void Render(Ui ui, in PassthroughProps p) => ui.Children();
+}
+
+public readonly record struct PairProps
+{
+    public required Model Model { get; init; }
+}
+
+/// <summary>Passes a Passthrough two texts, the first only while its model is on.</summary>
+public sealed class Pair : Component<PairProps>
+{
+    protected override void Render(Ui ui, in PairProps p)
+    {
+        using (ui.Passthrough())
+        {
+            if (p.Model.On)
+                ui.Text("A");
+            ui.Text("B");
+        }
     }
 }
 

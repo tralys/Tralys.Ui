@@ -191,8 +191,17 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
 
     void Moved(ref PointerEvent e)
     {
+        ref var d = ref Data;
         if (e.Pointer.Kind == PointerKind.Touch)
-            Data.Coordinator?.FingerMoved(e.Pointer, e.ViewPosition);
+        {
+            d.Coordinator?.FingerMoved(e.Pointer, e.ViewPosition);
+            return;
+        }
+        if (!d.Pressing || e.Buttons != MouseButtons.None)
+            return;
+        d.Pressing = false;
+        if (!d.Hovered)
+            d.Quelled = false;
     }
 
     void Lifted(ref PointerEvent e)
@@ -383,7 +392,7 @@ internal sealed class TooltipCoordinator
             {
                 if (_hovered[i].Item is not { HasTip: true, Quelled: false, Covered: false } outer)
                     continue;
-                Arm(outer, delayed: false, touch: false);
+                Arm(outer, delayed: true, touch: false);
                 return;
             }
         }

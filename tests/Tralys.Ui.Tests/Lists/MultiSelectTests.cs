@@ -346,6 +346,18 @@ public sealed class MultiSelectTests
     }
 
     [Test]
+    public async Task A_double_click_on_a_row_ticks_it_then_unticks_it()
+    {
+        var pick = new ListPick();
+        using var driver = Render(pick);
+        driver.Click(FieldOf(driver));
+
+        driver.DoubleClick(Of(driver, "b"));
+
+        await Assert.That((pick.Toggled.Count, pick.Selected())).IsEqualTo((2, ""));
+    }
+
+    [Test]
     public async Task With_no_items_down_is_taken_and_it_stays_open()
     {
         var pick = new ListPick();

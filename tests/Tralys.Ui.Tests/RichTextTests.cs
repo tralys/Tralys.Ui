@@ -43,6 +43,46 @@ public sealed class RichTextTests
     }
 
     [Test]
+    public async Task A_span_dropped_from_sized_text_in_a_baseline_row_stops_drawing()
+    {
+        var model = new Model { On = true };
+        using var driver = UiDriver.Render(ui => SizedInRow(ui, model.On));
+        using var fresh = UiDriver.Render(static ui => SizedInRow(ui, false));
+
+        model.On = false;
+        driver.Settle();
+
+        await Assert.That(Glyphs(driver)).IsEqualTo(Glyphs(fresh));
+    }
+
+    [FramePath]
+    static void SizedInRow(
+        Ui ui,
+        bool middle,
+        [System.Runtime.CompilerServices.CallerFilePath] string file = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Box(align: Align.Baseline, file: file, line: line))
+        {
+            ui.Text("x");
+            using (ui.Text(width: 200, height: 30, id: "sized"))
+            {
+                ui.Span("Hello ");
+                if (middle)
+                    ui.Span("cruel ");
+                ui.Span("world");
+            }
+        }
+    }
+
+    static string Glyphs(UiDriver driver) =>
+        string.Join(
+            "\n",
+            driver.Draw().Lines.Where(static l => l.Contains("#sized") && l.Contains("glyph"))
+        );
+
+    [Test]
     public async Task A_link_takes_presses_on_its_own_glyphs_only_and_enter_activates_it()
     {
         var clicks = new Counter();

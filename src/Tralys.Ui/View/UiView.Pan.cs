@@ -247,11 +247,14 @@ public sealed partial class UiView
                     }
                 }
             }
-            if (node.Kind == NodeKind.Layer)
+            if (KeepsPans(node))
                 break;
         }
         return null;
     }
+
+    static bool KeepsPans(Node node) =>
+        node.Kind == NodeKind.Layer || node.Interaction?.Props.Modal == true;
 
     static Vector2 Axes(Panning panning) =>
         panning switch
@@ -286,7 +289,7 @@ public sealed partial class UiView
                     delta -= to - from;
                 }
             }
-            if (node.Kind == NodeKind.Layer)
+            if (KeepsPans(node))
                 break;
         }
         return moved;

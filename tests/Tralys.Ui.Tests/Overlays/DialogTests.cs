@@ -196,6 +196,114 @@ public sealed partial class DialogTests
     }
 
     [Test]
+    public async Task A_dialog_opened_from_a_popover_takes_a_click_on_its_submit_and_leaves_the_popover_beneath_it_open()
+    {
+        var open = new Switches();
+        var reports = new Reports();
+        var popover = new Reports();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(padding: 20, align: Align.Start))
+            using (
+                ui.Popover(
+                    onOpenChange: popover.OnOpenChange,
+                    content: Slot.Of(
+                        open,
+                        static (ui, s) =>
+                            ui.Button(
+                                text: "Delete...",
+                                onClick: Callback.Of(s, static s => s.A = true),
+                                id: "ask"
+                            )
+                    )
+                )
+            )
+            using (ui.PopoverTrigger(id: "trigger"))
+                ui.Text("More");
+            using (
+                ui.Dialog(
+                    open: open.A,
+                    onOpenChange: Applied(open, reports),
+                    onSubmit: reports.OnSubmit
+                )
+            )
+            {
+                ui.DialogTitle(text: "Delete the file?");
+                using (ui.DialogFooter())
+                    ui.DialogSubmit(text: "Delete");
+            }
+        });
+
+        driver.Click(driver.Get("trigger"));
+        driver.Click(driver.Get("ask"));
+        var layers = driver.View.Layers.Length;
+        driver.Click(driver.GetText("Delete"));
+
+        await Assert.That(layers).IsEqualTo(2);
+        await Assert.That(reports.Submits).IsEqualTo(1);
+        await Assert.That(popover.Opens).IsEquivalentTo([true]);
+        await Assert.That(driver.View.Layers.Length).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_click_on_a_dialogs_body_runs_no_click_of_the_card_it_is_written_in()
+    {
+        var card = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    width: 300,
+                    height: 100,
+                    onClick: Callback.Of(card, static c => c.Value++),
+                    id: "card"
+                )
+            )
+            {
+                ui.Text("Card");
+                using (ui.Dialog(open: true))
+                {
+                    ui.DialogTitle(text: "Details");
+                    using (ui.Box(width: 120, height: 30, id: "body")) { }
+                }
+            }
+        });
+
+        driver.Click(driver.Get("body"));
+
+        await Assert.That(card.Value).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task A_double_click_on_a_dialogs_body_runs_no_double_click_of_the_card_it_is_written_in()
+    {
+        var card = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    width: 300,
+                    height: 100,
+                    onDoubleClick: Callback.Of(card, static c => c.Value++),
+                    id: "card"
+                )
+            )
+            {
+                ui.Text("Card");
+                using (ui.Dialog(open: true))
+                {
+                    ui.DialogTitle(text: "Details");
+                    using (ui.Box(width: 120, height: 30, id: "body")) { }
+                }
+            }
+        });
+
+        driver.DoubleClick(driver.Get("body"));
+
+        await Assert.That(card.Value).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task A_dialog_leaving_the_view_with_focus_inside_gives_it_back_to_its_opener_past_a_popup_inside_it_and_tells_its_field_after_it_left()
     {
         var shown = new Switches { A = true };

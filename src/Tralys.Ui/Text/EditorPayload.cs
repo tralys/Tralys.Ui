@@ -91,6 +91,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
     internal bool ByContact;
 
     bool _written;
+    bool _rebound;
     ObservableText? _text;
     int _synced = Unsynced;
     bool _commitPending;
@@ -208,7 +209,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         CaretRecorded.Release();
         CaretDirty = false;
         Reconciling = ByContact = false;
-        _written = false;
+        _written = _rebound = false;
         _text = null;
         _synced = Unsynced;
         _commitPending = false;
@@ -270,6 +271,11 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         var view = Live;
         var node = Owner;
         var changed = false;
+        if (_commitPending && !ReferenceEquals(text, _text))
+        {
+            _commitPending = false;
+            view.QueueCommit(Props.OnCommit);
+        }
         if (!Props.Same(props))
         {
             var old = Props;
@@ -304,22 +310,27 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
         }
 
         var version = text.Version;
-        if (!_written)
+        if (!ReferenceEquals(text, _text))
         {
+            var rebound = _written;
             _written = true;
             _text = text;
             _synced = version;
             Editor.SetText(text.Span);
-            _shownCaret = Editor.Caret;
-            _shownAnchor = Editor.Anchor;
+            if (rebound)
+            {
+                _rebound = true;
+                TextChanged();
+                view.QueueReconcile(this);
+            }
+            else
+            {
+                _shownCaret = Editor.Caret;
+                _shownAnchor = Editor.Anchor;
+            }
             view.InvalidateMeasure(node);
             view.MarkPaint(node);
             return true;
-        }
-        if (!ReferenceEquals(text, _text))
-        {
-            _text = text;
-            _synced = Unsynced;
         }
         if (version != _synced)
         {
@@ -332,7 +343,16 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
     internal void Reconcile()
     {
         Reconciling = false;
-        if (Node is not { IsMounted: true } || _text is not { } text || text.Version == _synced)
+        if (Node is not { IsMounted: true } || _text is not { } text)
+            return;
+        if (_rebound)
+        {
+            _rebound = false;
+            if (text.Caret is { } at)
+                PlaceCaret(at);
+            ReportSelection();
+        }
+        if (text.Version == _synced)
             return;
         _synced = text.Version;
         var caret = text.Caret;
@@ -354,17 +374,31 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
     {
         TextChanged();
         _commitPending = true;
-        var view = Live;
         if (_text is { } text)
         {
-            view.Write(text, Editor.Text);
-            if (text.Caret is null && text.Span.SequenceEqual(Editor.Text))
-                _synced = text.Version;
-            else
-                view.QueueReconcile(this);
+            Live.Write(text, Editor.Text);
+            Rewritten(text);
         }
         ReportSelection();
         Props.OnEdit.Invoke();
+        if (_text is { } edited)
+            Rewritten(edited);
+    }
+
+    void Rewritten(ObservableText text)
+    {
+        var version = text.Version;
+        if (version == _synced)
+            return;
+        _synced = version;
+        var caret = text.Caret;
+        if (Editor.Amend(text.Span))
+        {
+            TextChanged();
+            ReportSelection();
+        }
+        if (caret is { } at)
+            PlaceCaret(at);
     }
 
     void TextChanged()
@@ -493,7 +527,7 @@ internal sealed class EditorPayload : NodePayload, IEditCommandTarget
     {
         Detached(view);
         Editor.Release();
-        _written = false;
+        _written = _rebound = false;
         _text = null;
         _scrollX = _scrollY = 0f;
         _reveal = true;

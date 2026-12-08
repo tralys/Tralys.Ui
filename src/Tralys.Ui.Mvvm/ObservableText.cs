@@ -31,7 +31,8 @@ public sealed class ObservableText : IObservable
     ref ObserverSet IObservable.Observers => ref _observers;
 
     /// <summary>Raised after every change, an edit or a <see cref="Set(ReadOnlySpan{char})"/>; a handler may
-    /// <see cref="Set(ReadOnlySpan{char})"/> it again, as one that clamps or reformats what was typed does.</summary>
+    /// <see cref="Set(ReadOnlySpan{char})"/> it again, as one that clamps or reformats what was typed does, and a field
+    /// takes that into the edit's undo step.</summary>
     public event Action? Changed;
 
     public ReadOnlySpan<char> Span

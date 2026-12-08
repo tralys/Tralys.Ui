@@ -54,6 +54,22 @@ public sealed partial class UiView
         return false;
     }
 
+    internal bool HoldsEscapableLayer(Node node)
+    {
+        for (var i = 0; i < _layers.Count; i++)
+        {
+            var layer = _layers[i];
+            if (
+                (PayloadOf(layer).Props.DismissOn & Dismiss.Escape) != 0
+                && node.IsAncestorOrSelfOf(layer._parent)
+                && LayerShown(layer)
+                && Reaches(layer)
+            )
+                return true;
+        }
+        return false;
+    }
+
     LayersByTier ByTier(bool topmostFirst) => new(this, topmostFirst);
 
     internal void LayerOpened(Node node)
@@ -81,6 +97,7 @@ public sealed partial class UiView
         {
             scope.Active = false;
             _activeModals.RemoveAt(_activeModals.IndexOf(scope));
+            _scopeActions.Changed();
         }
         _compositeDirty = true;
     }
@@ -467,7 +484,25 @@ public sealed partial class UiView
         (payload.Props.DismissOn & Dismiss.OutsidePress) != 0
         && LayerShown(layer)
         && !(payload.Bounded && !payload.Area.Contains(at))
-        && !Inside(layer, payload, hit);
+        && !Inside(layer, payload, hit)
+        && !UnderModal(layer);
+
+    bool UnderModal(Node layer)
+    {
+        for (var i = 0; i < _activeModals.Count; i++)
+        {
+            var scope = _activeModals[i];
+            if (
+                scope.IsLive
+                && Reaches(scope.Node)
+                && !scope.Node.IsAncestorOrSelfOf(layer)
+                && !layer.IsAncestorOrSelfOf(scope.Node)
+                && StacksAbove(scope.Node, layer)
+            )
+                return true;
+        }
+        return false;
+    }
 
     static bool ReleaseDismissed(PointerState state, MouseButton button)
     {

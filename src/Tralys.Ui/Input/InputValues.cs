@@ -9,7 +9,8 @@ public enum Navigation : byte
     /// <summary>No group: the children join the nearest group around them.</summary>
     Continue,
 
-    /// <summary>Wraps inside the group.</summary>
+    /// <summary>Wraps inside the group. The D-pad, with no Tab to leave by, passes on at the edges of an arrow group
+    /// that is <see cref="Once"/> for Tab.</summary>
     Cycle,
 
     /// <summary>Stops at the group's ends, still taking the key.</summary>
@@ -22,7 +23,8 @@ public enum Navigation : byte
     None,
 
     /// <summary>Tab stops in the group once: on its selected stop, else the one last focused there, else the container,
-    /// else its first stop. As <c>arrowNavigation</c> it acts as <see cref="Continue"/>.</summary>
+    /// else its first stop. An arrow from outside lands on that selected or last focused stop too, else the nearest. As
+    /// <c>arrowNavigation</c> it acts as <see cref="Continue"/>.</summary>
     Once,
 }
 

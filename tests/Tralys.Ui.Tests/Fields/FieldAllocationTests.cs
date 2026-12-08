@@ -38,6 +38,22 @@ public sealed class FieldAllocationTests
     }
 
     [Test]
+    public async Task An_input_typed_into_through_an_owner_that_rewrites_it_and_given_the_other_text_every_few_frames_allocates_nothing()
+    {
+        var model = new Model();
+        Shouted[] texts = [new(), new()];
+        using var driver = UiDriver.Render(ui =>
+            ui.Input(text: texts[model.Count % 2].Text, maxLength: 20, width: 120)
+        );
+        driver.Focus(driver.TextOf());
+        var shouting = new Shouting(model);
+
+        var bytes = driver.WorstFrameBytes(shouting, Shouting.Frame);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task Enter_and_escape_running_an_inputs_handlers_every_frame_allocate_nothing()
     {
         var runs = new Counter();
@@ -204,6 +220,42 @@ public sealed class FieldAllocationTests
                     text.Set(Values[tick / 8 % Values.Length]);
             }
             if (tick % 32 == 0)
+            {
+                d.KeyDown(Key.A, ModifierKeys.Control, settle: false);
+                d.KeyUp(Key.A, ModifierKeys.Control, settle: false);
+            }
+            d.Type(Letters[tick % Letters.Length], settle: false);
+            d.Frame();
+        }
+    }
+
+    sealed class Shouted
+    {
+        public readonly ObservableText Text = new();
+        readonly char[] _upper = new char[32];
+
+        public Shouted() => Text.Changed += Shout;
+
+        void Shout()
+        {
+            var typed = Text.Span;
+            var upper = _upper.AsSpan(0, typed.Length);
+            typed.ToUpperInvariant(upper);
+            Text.Set(upper);
+        }
+    }
+
+    sealed class Shouting(Model model)
+    {
+        readonly Model _model = model;
+        int _tick;
+
+        public static void Frame(UiDriver d, Shouting s)
+        {
+            var tick = s._tick++;
+            if (tick % 24 == 0)
+                s._model.Count++;
+            if (tick % 16 == 0)
             {
                 d.KeyDown(Key.A, ModifierKeys.Control, settle: false);
                 d.KeyUp(Key.A, ModifierKeys.Control, settle: false);

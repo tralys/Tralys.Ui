@@ -14,6 +14,8 @@ public sealed partial class UiView
 
     internal bool FocusReturning;
 
+    internal Node? FocusedBefore;
+
     /// <summary>Focuses <paramref name="node"/> from code, as <see cref="NodeRef.Focus"/> does, for a node found
     /// outside a render.</summary>
     /// <returns>False, leaving focus alone, when it can't take focus.</returns>
@@ -145,14 +147,13 @@ public sealed partial class UiView
             );
     }
 
-    void LetGoOfPressFocus()
+    void LetGoOfPressFocus(Node owner)
     {
         if (
             Context.PressKeepsFocus
-            || Focused is not { } focused
-            || focused.Kind == NodeKind.EditableText
-            || focused.Interaction?.Props.IsPressable != true
-            || InFocusScope(focused)
+            || Focused != owner
+            || owner.Kind == NodeKind.EditableText
+            || InFocusScope(owner)
         )
             return;
         MoveFocus(null, FocusCause.Pointer, visible: false);

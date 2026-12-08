@@ -20,7 +20,8 @@ public readonly record struct TouchButtonProps
     public Callback OnClick { get; init; }
 
     /// <summary>Makes a pointer dragged off the button past <see cref="GestureSlop.Tap"/> aim instead of clicking:
-    /// this takes a <see cref="TouchAim"/> as the pointer moves, and once as it lifts or is cancelled.</summary>
+    /// this takes a <see cref="TouchAim"/> as the pointer moves, and once as it lifts or is cancelled, as it is when
+    /// the button unmounts while aiming.</summary>
     public Callback<TouchAim> OnAim { get; init; }
 
     public Length Width { get; init; }
@@ -44,6 +45,7 @@ public sealed class TouchButton : Component<TouchButtonProps>
         ui.CanRun(p.OnClick);
         var model = ui.Model<Presser>();
         model.Data.Host = ui.Self(p);
+        model.Data.OnAim = p.OnAim;
         ui.Effect(model, ui.IsCapturing, static (m, capturing, _) => m.Captured(capturing));
         using (
             ui.Grid(
@@ -85,7 +87,7 @@ public sealed class TouchButton : Component<TouchButtonProps>
             d.Aiming = false;
             d.Pointer = e.Pointer;
             d.DownAt = e.Position;
-            d.DownInView = e.ViewPosition;
+            d.Origin = InPixels(e.ViewPosition);
         }
 
         void Moved(ref PointerEvent e)
@@ -97,7 +99,7 @@ public sealed class TouchButton : Component<TouchButtonProps>
             if (!d.Aiming)
             {
                 if (
-                    d.Host.Props.OnAim.IsEmpty
+                    d.OnAim.IsEmpty
                     || Vector2.DistanceSquared(e.Position, d.DownAt)
                         <= GestureSlop.Tap * GestureSlop.Tap
                 )
@@ -149,16 +151,15 @@ public sealed class TouchButton : Component<TouchButtonProps>
             if (!d.Aiming)
                 return;
             d.Aiming = false;
-            Aim(TouchAimPhase.Release, d.DownInView, over: true);
+            d.OnAim.Invoke(new TouchAim(TouchAimPhase.Release, d.Origin, IsOverButton: true));
         }
 
-        void Aim(TouchAimPhase phase, Vector2 inView, bool over)
-        {
-            ref readonly var d = ref Data;
-            d.Host.Props.OnAim.Invoke(
-                new TouchAim(phase, inView * (d.Host.View?.Scale ?? 1f), over)
-            );
-        }
+        protected override void Reset() => Drop();
+
+        void Aim(TouchAimPhase phase, Vector2 inView, bool over) =>
+            Data.OnAim.Invoke(new TouchAim(phase, InPixels(inView), over));
+
+        Vector2 InPixels(Vector2 inView) => inView * (Data.Host.View?.Scale ?? 1f);
 
         static bool Over(Vector2 at, Size size) =>
             at.X >= 0f && at.Y >= 0f && at.X < size.Width && at.Y < size.Height;
@@ -166,9 +167,10 @@ public sealed class TouchButton : Component<TouchButtonProps>
         internal struct Values
         {
             public Host<TouchButtonProps> Host;
+            public Callback<TouchAim> OnAim;
             public Pointer Pointer;
             public Vector2 DownAt;
-            public Vector2 DownInView;
+            public Vector2 Origin;
             public bool Held;
             public bool Aiming;
         }

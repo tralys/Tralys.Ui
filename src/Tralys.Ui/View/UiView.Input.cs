@@ -78,6 +78,7 @@ public sealed partial class UiView
             ArmPan(p, hit ?? target, state.Position, t);
         if (StopCoasts(target))
         {
+            state.DismissedButtons |= 1 << (int)b;
             UpdateHover(state);
             return true;
         }
@@ -244,8 +245,8 @@ public sealed partial class UiView
         if (b == MouseButton.Left && EndPan(p, t, fling: true))
             taken = true;
 
-        if (LetGo(state, bit, lifted: true))
-            LetGoOfPressFocus();
+        if (LetGo(state, bit, lifted: true) is { } owner)
+            LetGoOfPressFocus(owner);
         if (p.Kind != PointerKind.Mouse && state.Buttons == 0)
         {
             state.InContact = false;
@@ -265,14 +266,14 @@ public sealed partial class UiView
             return;
         if (Live(state.Captor) is null && state.Pressing && Live(state.Press.Target) is { } target)
             Cancel(state, target);
-        var pressed = LetGo(state, state.Buttons, lifted: false);
+        var owner = LetGo(state, state.Buttons, lifted: false);
         state.InContact = false;
         state.Inside = false;
         UpdateHover(state);
         if (p.Kind != PointerKind.Mouse)
             Forget(state);
-        if (pressed)
-            LetGoOfPressFocus();
+        if (owner is not null)
+            LetGoOfPressFocus(owner);
     }
 
     /// <summary>The pointer left the view: nothing is hovered, and a capture is kept.</summary>
@@ -477,6 +478,8 @@ public sealed partial class UiView
         }
 
         _focusNotifying++;
+        var before = FocusedBefore;
+        FocusedBefore = old;
         try
         {
             if (old is not null)
@@ -486,6 +489,7 @@ public sealed partial class UiView
         }
         finally
         {
+            FocusedBefore = before;
             _focusNotifying--;
         }
         FocusMoved();
@@ -650,8 +654,12 @@ public sealed partial class UiView
     {
         for (var n = target; n is not null; n = n._parent)
         {
-            if (n.Interaction?.Props.IsPressable == true)
+            if (n.Interaction is not { } interaction)
+                continue;
+            if (interaction.Props.IsPressable)
                 return n;
+            if (interaction.Props.Modal)
+                return null;
         }
         return null;
     }
@@ -756,6 +764,7 @@ public sealed partial class UiView
 
     void Bubble(PointerState state, Node target, ref PointerEvent e, PointerPhase phase)
     {
+        e.Target = target;
         for (var node = target; node is not null && !e.Stopped; node = node._parent)
         {
             if (node.Interaction is not { } interaction)
@@ -774,6 +783,7 @@ public sealed partial class UiView
 
     void Preview(PointerState state, Node target, ref PointerEvent e)
     {
+        e.Target = target;
         var start = _previewChain.Count;
         for (var node = target; node is not null; node = node._parent)
         {
@@ -880,9 +890,14 @@ public sealed partial class UiView
     static void SetCapturing(Node captor, bool on)
     {
         for (var n = captor; n is not null; n = n._parent)
+        {
+            n.CaptureCount = (byte)Math.Max(0, n.CaptureCount + (on ? 1 : -1));
             n.SetStates(
-                on ? n._states | InputStates.Capturing : n._states & ~InputStates.Capturing
+                n.CaptureCount > 0
+                    ? n._states | InputStates.Capturing
+                    : n._states & ~InputStates.Capturing
             );
+        }
     }
 
     static Node? Live(Node? node) => node is { IsMounted: true } ? node : null;

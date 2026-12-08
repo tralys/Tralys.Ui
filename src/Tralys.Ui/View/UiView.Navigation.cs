@@ -19,12 +19,14 @@ public sealed partial class UiView
         return true;
     }
 
-    bool ArrowNavigate(NavDirection direction)
+    bool ArrowNavigate(NavDirection direction, bool pad)
     {
         if (_windowInactive || Focused is not { } focused)
             return false;
         var root = FocusScopeRoot();
-        if (!root.IsAncestorOrSelfOf(focused) || Move(root, focused, direction) is not { } next)
+        if (
+            !root.IsAncestorOrSelfOf(focused) || Move(root, focused, direction, pad) is not { } next
+        )
             return false;
         MoveFocus(next, FocusCause.Arrow, visible: true);
         return true;
@@ -39,7 +41,7 @@ public sealed partial class UiView
         ArgumentNullException.ThrowIfNull(from);
         VerifyAccess();
         if (within is null)
-            return Move(FocusScopeRoot(), from, direction);
+            return Move(FocusScopeRoot(), from, direction, pad: false);
         var aim = new Aim(from, from.ViewBounds, direction, wrap: false);
         Sweep(within, ref aim);
         return aim.Best;
@@ -275,7 +277,7 @@ public sealed partial class UiView
         }
     }
 
-    Node? Move(Node root, Node current, NavDirection direction)
+    Node? Move(Node root, Node current, NavDirection direction, bool pad)
     {
         var origin = current.ViewBounds;
         for (var group = ArrowGroupOf(current, root); ; group = ArrowGroupOf(group, root))
@@ -286,20 +288,35 @@ public sealed partial class UiView
                 var aim = new Aim(current, origin, direction, wrap: false);
                 Sweep(group, ref aim);
                 if (aim.Best is { } best)
-                    return best;
+                    return Entered(current, best);
             }
             if (mode == Navigation.Contained)
                 return current;
-            if (mode == Navigation.Cycle)
+            if (mode == Navigation.Cycle && !(pad && TabModeOf(group) == Navigation.Once))
             {
                 var aim = new Aim(current, origin, direction, wrap: true);
                 Sweep(group, ref aim);
                 if (aim.Best is { } wrapped)
-                    return wrapped;
+                    return Entered(current, wrapped);
             }
             if (group == root)
                 return null;
         }
+    }
+
+    Node Entered(Node current, Node target)
+    {
+        Node? entered = null;
+        for (
+            var group = target;
+            group is not null && !group.IsAncestorOrSelfOf(current);
+            group = group._parent
+        )
+        {
+            if (TabModeOf(group) == Navigation.Once)
+                entered = group;
+        }
+        return entered is null ? target : SelectedIn(entered) ?? RememberedIn(entered) ?? target;
     }
 
     static Node ArrowGroupOf(Node node, Node root)

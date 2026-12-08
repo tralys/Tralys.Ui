@@ -55,6 +55,7 @@ public sealed partial class UiView
             node.Layout.Overflow != Overflow.Visible
             || node.Visual.Mask.IsVisible
             || node.Kind == NodeKind.EditableText
+            || HoldsLayers(node)
         )
             return false;
         foreach (ref readonly var command in CommandsOf(node, FrameSize(node)).Commands)

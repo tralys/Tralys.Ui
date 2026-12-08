@@ -284,6 +284,64 @@ public sealed class OverlaysAllocationTests
     }
 
     [Test]
+    public async Task An_overlay_clear_of_a_cutout_whose_escape_closes_its_popover_first_allocates_nothing()
+    {
+        var closes = new Counter();
+        var frames = new Counter();
+        var shown = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(width: 400, height: 200))
+            using (
+                ui.Overlay(
+                    open: true,
+                    onOpenChange: Callback<bool>.Of(closes, static (c, _) => c.Value++),
+                    position: Position.Absolute,
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0
+                )
+            )
+            using (
+                ui.Popover(
+                    content: Slot.Of(static ui =>
+                    {
+                        using (ui.Box(width: 60, height: 24)) { }
+                    })
+                )
+            )
+            using (ui.PopoverTrigger(id: "trigger"))
+                ui.Text("More");
+        });
+        driver.View.SafeInsets = new Thickness(0f, 30f, 0f, 20f);
+        driver.Settle();
+        var trigger = driver.Get("trigger");
+
+        var bytes = driver.WorstFrameBytes(
+            (trigger, frames, shown),
+            static (d, s) =>
+            {
+                switch (++s.frames.Value % 30)
+                {
+                    case 0:
+                        d.Click(s.trigger, settle: false);
+                        break;
+                    case 10 or 20:
+                        d.Press(Key.Escape, settle: false);
+                        break;
+                }
+                d.Frame();
+                s.shown.Value += d.View.Layers.Length;
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
+        await Assert.That(closes.Value).IsGreaterThan(0);
+    }
+
+    [Test]
     public async Task A_tip_shown_after_its_delay_hopped_to_the_next_trigger_and_hidden_every_90_frames_allocates_nothing()
     {
         var frames = new Counter();

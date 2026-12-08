@@ -55,7 +55,9 @@ public static partial class ListPrimitives
     /// <c>item</c> during layout, keyed by <c>itemKey</c>. Its offset is <c>scroll</c>'s, or its own.
     /// With more than one of <c>columns</c>, or a <c>columnWidth</c>, it is a grid: each column is
     /// <c>columnWidth</c> across, what is left staying at the end, or an even share of the width, and it takes the
-    /// whole of any bounded width it is offered. Across a horizontal list a column is a band of the height.</summary>
+    /// whole of any bounded width it is offered. Across a horizontal list a column is a band of the height.
+    /// The keys and typing pass over an item <c>itemDisabled</c> holds disabled, built or not, as over a built row
+    /// whose root is disabled.</summary>
     [Primitive]
     static void VirtualList<TItem>(
         Ui ui,
@@ -95,6 +97,7 @@ public static partial class ListPrimitives
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
+        Func<TItem, bool>? itemDisabled = null,
         UiKey key = default,
         string file = "",
         int line = 0
@@ -130,6 +133,7 @@ public static partial class ListPrimitives
                 OnSelectionChange = onSelectionChange,
                 OnAction = onAction,
                 Typeahead = typeahead,
+                ItemDisabled = itemDisabled,
                 Empty = empty,
             }
         );
@@ -194,6 +198,7 @@ internal record struct ListProps<TItem>
     public Callback<SelectionChange> OnSelectionChange;
     public Callback<UiKey> OnAction;
     public TextOf<TItem>? Typeahead;
+    public Func<TItem, bool>? ItemDisabled;
     public Slot Empty;
 }
 

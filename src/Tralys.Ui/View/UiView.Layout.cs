@@ -9,8 +9,8 @@ public sealed partial class UiView
     ValueList<Node> _layoutChildren;
     ValueList<FlexItem> _items;
     ValueList<FlexLine> _lines;
-    Node? _widthOf;
-    float _laidOutWidth;
+    Node? _locating;
+    Rect _locatedAt;
     bool _rechecking;
 
     internal void InvalidateMeasure(Node node)
@@ -144,10 +144,13 @@ public sealed partial class UiView
             && node.Kind is NodeKind.Image or NodeKind.Canvas
         )
             return Proportional(content, minW, maxW, minH, maxH);
-        return new Size(
-            float.IsNaN(w) ? Clamp(content.Width, minW, maxW) : w,
-            float.IsNaN(h) ? Clamp(content.Height, minH, maxH) : h
-        );
+        if (float.IsNaN(w))
+        {
+            w = Clamp(content.Width, minW, maxW);
+            if (float.IsNaN(h) && w != content.Width)
+                content = CachedContent(node, Avail.Exact(w), ah);
+        }
+        return new Size(w, float.IsNaN(h) ? Clamp(content.Height, minH, maxH) : h);
     }
 
     static Size Proportional(Size natural, float minW, float maxW, float minH, float maxH)
@@ -643,8 +646,6 @@ public sealed partial class UiView
                     _items[itemStart + i].CrossAvail,
                     row
                 );
-                if (child == _widthOf)
-                    _laidOutWidth = measured.Width;
                 ref var item = ref _items[itemStart + i];
                 item.Cross = CrossOf(measured, row);
                 var outer = item.Cross + item.MarginCrossStart + item.MarginCrossEnd;
@@ -693,7 +694,7 @@ public sealed partial class UiView
                 height.IsExact ? height.Value : usedMain + pbMain
             );
 
-        if (perform)
+        if (perform || _locating?.LayoutParent == box)
             PlaceFlex(
                 box,
                 itemStart,
@@ -706,7 +707,8 @@ public sealed partial class UiView
                 gapMain,
                 gapCross,
                 childStart,
-                childEnd
+                childEnd,
+                perform
             );
 
         _lines.Truncate(lineStart);
@@ -727,7 +729,8 @@ public sealed partial class UiView
         float gapMain,
         float gapCross,
         int childStart,
-        int childEnd
+        int childEnd,
+        bool arrange
     )
     {
         ref readonly var style = ref box.Layout;
@@ -736,7 +739,8 @@ public sealed partial class UiView
         var mainOrigin = row ? border.Left + pad.Left : border.Top + pad.Top;
         var crossOrigin = row ? border.Top + pad.Top : border.Left + pad.Left;
         var wraps = style.Wrap != FlexWrap.NoWrap;
-        var toView = ContentToView(box);
+        // Locating serves a measure, which must not read where the box was last arranged.
+        var toView = arrange ? ContentToView(box) : Matrix3x2.Identity;
         var snappedToView = ContentSnappedToView(box);
 
         var freeCross = usedCross - crossContent;
@@ -774,7 +778,7 @@ public sealed partial class UiView
             }
         }
 
-        var gaps = GapsOf(box);
+        var gaps = arrange ? GapsOf(box) : null;
         var reverse = style.Wrap == FlexWrap.WrapReverse;
         var crossPos = crossOrigin + (reverse ? usedCross - lineOffset : lineOffset);
         for (var l = 0; l < lineCount; l++)
@@ -844,6 +848,12 @@ public sealed partial class UiView
                     ? new Rect(mainAt, lineCross + crossAt, item.Target, cross)
                     : new Rect(lineCross + crossAt, mainAt, cross, item.Target);
                 mainPos = mainAt + item.Target + item.MarginMainEnd + gapMain + between;
+                if (!arrange)
+                {
+                    if (child == _locating)
+                        _locatedAt = rect;
+                    continue;
+                }
                 Arrange(child, rect, toView, snappedToView);
                 if (gaps is not null && gapMain > 0f && i + 1 < flexLine.Start + flexLine.Count)
                 {
@@ -874,6 +884,8 @@ public sealed partial class UiView
                 : crossPos + flexLine.Cross + gapCross + lineBetween;
         }
 
+        if (!arrange)
+            return;
         var paddingBox = PaddingBox(box, Own(box, box.Frame.Size));
         for (var c = childStart; c < childEnd; c++)
         {
@@ -1135,25 +1147,22 @@ public sealed partial class UiView
         )
         {
             inner.MarkBaselined();
-            ref readonly var style = ref child.Layout;
-            return style.Border.Top
-                + style.Padding.Top
-                + inner.Place.Margin.Top
-                + first.Baseline(this, LaidOutWidth(child, inner, measured));
+            var at = LaidOut(child, inner, measured);
+            return at.Y + first.Baseline(this, at.Width);
         }
         return measured.Height;
     }
 
-    float LaidOutWidth(Node box, Node item, Size size)
+    Rect LaidOut(Node box, Node item, Size size)
     {
-        var (outerItem, outerWidth) = (_widthOf, _laidOutWidth);
-        _widthOf = item;
-        _laidOutWidth = 0f;
+        var (outerItem, outerAt) = (_locating, _locatedAt);
+        _locating = item;
+        _locatedAt = default;
         var frame = Own(box, size);
         Container(box, Avail.Exact(frame.Width), Avail.Exact(frame.Height), perform: false);
-        var width = _laidOutWidth;
-        (_widthOf, _laidOutWidth) = (outerItem, outerWidth);
-        return width;
+        var at = _locatedAt;
+        (_locating, _locatedAt) = (outerItem, outerAt);
+        return at;
     }
 
     static Node? FirstLayoutChild(Node parent)

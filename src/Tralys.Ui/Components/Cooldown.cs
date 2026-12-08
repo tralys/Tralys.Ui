@@ -19,8 +19,8 @@ public readonly record struct CooldownProps
 
 /// <summary>Shades what it holds, such as a skill's icon, while a cooldown runs: a <see cref="Shade"/> covers the share
 /// of <see cref="CooldownProps.Duration"/> still <see cref="CooldownProps.Remaining"/>, under the seconds left in
-/// heading digits of one width, whole seconds rounded up and tenths in the last second. Input passes through the shade
-/// and the digits to what it holds.</summary>
+/// heading digits of one width, rounded up to whole seconds and to tenths in the last second. Input passes through the
+/// shade and the digits to what it holds.</summary>
 [Children]
 public sealed class Cooldown : Component<CooldownProps>
 {
@@ -62,7 +62,7 @@ public sealed class Cooldown : Component<CooldownProps>
                     ui.Text(
                         p.Remaining >= 1f
                             ? ui.Format($"{(int)MathF.Ceiling(p.Remaining)}")
-                            : ui.Format($"{p.Remaining:0.0}"),
+                            : ui.Format($"{MathF.Ceiling(p.Remaining * 10f) / 10f:0.0}"),
                         color: t.Color(ColorToken.FgStrong),
                         fontWeight: t.Weight(WeightToken.Interface),
                         variant: TextVariant.Heading,

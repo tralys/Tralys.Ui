@@ -6,13 +6,24 @@ namespace Tralys.Ui;
 public sealed partial class UiView
 {
     ValueList<Matrix3x2> _hitTransforms;
+    Node? _passedOver;
 
     /// <summary>The topmost node that takes pointer input at <paramref name="viewPixel"/>, disabled ones included.</summary>
-    public Node? HitTest(Vector2 viewPixel)
+    public Node? HitTest(Vector2 viewPixel) => HitTest(viewPixel, null);
+
+    internal Node? HitTest(Vector2 viewPixel, Node? passOver)
     {
         using var entered = Context.Enter();
         VerifyAccess();
-        return HitAt(viewPixel / _scale);
+        _passedOver = passOver;
+        try
+        {
+            return HitAt(viewPixel / _scale);
+        }
+        finally
+        {
+            _passedOver = null;
+        }
     }
 
     /// <summary>Whether a press at <paramref name="viewPixel"/> would be taken, by what lies there rather than by what
@@ -53,7 +64,7 @@ public sealed partial class UiView
 
     Node? Hit(Node node, Vector2 point, Vector2 viewPoint, bool pick = false)
     {
-        if (ExitingAbove(node))
+        if (ExitingAbove(node) || _passedOver?.IsAncestorOrSelfOf(node) == true)
             return null;
         if (HoldsLayers(node) && HitLayers(viewPoint, pick, node) is { } held)
             return held;

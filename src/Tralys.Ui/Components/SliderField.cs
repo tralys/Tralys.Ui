@@ -148,21 +148,13 @@ internal sealed class SliderFieldModel : UiModel<SliderFieldModel.Values>
         if (step > 0.0)
             value = Math.Round(
                 p.Min + Math.Round((shown - p.Min) / step) * step,
-                Math.Max(Places(step), Places(p.Min))
+                Math.Max(NumberText.Places(step), NumberText.Places(p.Min))
             );
         if (p.Mode == NumberMode.Integer)
             value = Math.Round(value);
         value = Math.Clamp(value, p.Min, Math.Max(p.Min, p.Max ?? 100.0));
         if (value != p.Value)
             p.OnValueChange.Invoke(value);
-    }
-
-    static int Places(double value)
-    {
-        var places = 0;
-        while (places < 15 && Math.Round(value, places) != value)
-            places++;
-        return places;
     }
 
     internal struct Values

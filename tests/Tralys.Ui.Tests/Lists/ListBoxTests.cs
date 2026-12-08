@@ -160,6 +160,24 @@ public sealed class ListBoxTests
     }
 
     [Test]
+    public async Task Page_down_onto_a_disabled_row_goes_on_to_the_next_enabled_one()
+    {
+        var pick = new ListPick();
+        using var driver = Single(
+            pick,
+            ItemsSource.From(Words.Numbered(40)),
+            height: 120,
+            disabled: static text => text.Length == 1 && text != "0"
+        );
+        driver.Click(Of(driver, "0"));
+
+        driver.Press(Key.PageDown);
+
+        await Assert.That(string.Join(" ", pick.Reports)).IsEqualTo("0 10");
+        await Assert.That(driver.Focused).IsSameReferenceAs(Of(driver, "10"));
+    }
+
+    [Test]
     public async Task Up_and_down_at_its_ends_keep_the_focus_in_the_list()
     {
         var pick = new ListPick { Value = "a" };

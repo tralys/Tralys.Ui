@@ -14,11 +14,12 @@ public static class Overlays
     /// It belongs to the node it is written in, its owner, for context, keys, bubbling and environment, and lives as
     /// long as this call. It dismisses only as <c>dismissOn</c> says, reporting through <c>onDismiss</c>; a press
     /// counts as inside when it lands in <c>content</c> (the root by default), in a layer opened from inside it, or in
-    /// <c>dismissExempt</c>. With <c>restoreFocus</c>, closing with focus inside gives focus back to what had it when
-    /// it opened; with <c>autoFocus</c>, its content's first stop takes focus once it shows. A <c>modal</c> root hits
-    /// over its whole bounds, keeps Tab inside and takes focus off what is outside. While it draws nothing, its own box
-    /// unpainted and all it holds hidden or collapsed, it is not shown: it takes no keys, presses or Escape, and
-    /// dismisses on none.</summary>
+    /// <c>dismissExempt</c>, and while a modal it doesn't hold stacks above it no press dismisses it. With
+    /// <c>restoreFocus</c>, closing with focus inside gives focus back to what had it when it opened; with
+    /// <c>autoFocus</c>, its content's first stop takes focus once it shows. A <c>modal</c> root hits over its whole
+    /// bounds, keeps Tab inside and takes focus off what is outside, and a press inside it clicks nothing outside it.
+    /// While it draws nothing, its own box unpainted and all it holds hidden or collapsed, it is not shown: it takes no
+    /// keys, presses or Escape, and dismisses on none.</summary>
     public static Scope Layer(
         this Ui ui,
         LayerHit hit = default,

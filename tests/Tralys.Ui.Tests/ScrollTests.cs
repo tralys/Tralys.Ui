@@ -525,6 +525,56 @@ public sealed class ScrollTests
     }
 
     [Test]
+    public async Task Gliding_a_node_into_view_scrolls_each_container_around_it_to_where_the_ones_inside_land()
+    {
+        var state = new ScrollState();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var outer = ui.ScrollHandle();
+                var inner = ui.ScrollHandle();
+                state.Target = ui.Ref();
+                state.Outer = outer;
+                state.Inner = inner;
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        overflow: Overflow.ScrollY,
+                        scroll: outer,
+                        height: 100
+                    )
+                )
+                {
+                    using (ui.Box(height: 150, shrink: 0)) { }
+                    using (
+                        ui.Box(
+                            direction: Direction.Column,
+                            overflow: Overflow.ScrollY,
+                            scroll: inner,
+                            height: 80,
+                            shrink: 0
+                        )
+                    )
+                    {
+                        using (ui.Box(height: 200, shrink: 0)) { }
+                        using (ui.Box(height: 30, shrink: 0, nodeRef: state.Target, id: "target"))
+                        { }
+                    }
+                    using (ui.Box(height: 500, shrink: 0)) { }
+                }
+            },
+            View
+        );
+
+        state.Target.ScrollIntoView(animate: true);
+        driver.Settle();
+
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0, 150));
+        await Assert.That(state.Outer.Offset).IsEqualTo(new Vector2(0, 130));
+        await Assert.That(driver.Get("target").ViewBounds).IsEqualTo(new Rect(0, 70, 200, 30));
+    }
+
+    [Test]
     public async Task Bringing_a_scaled_node_into_view_scrolls_to_where_it_draws()
     {
         var state = new ScrollState();

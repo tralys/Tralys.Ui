@@ -111,11 +111,18 @@ internal sealed class ListPayload<TItem>
         if (_props == props)
             return false;
         var old = _props;
+        var reshaped =
+            ReferenceEquals(old.Items, props.Items)
+            && (old.Columns != props.Columns || old.Horizontal != props.Horizontal);
+        if (reshaped)
+            Hold();
         _props = props;
         if (!ReferenceEquals(old.Items, props.Items))
             NewSource(props.Items);
         else if (old.ItemKey != props.ItemKey)
             Loosen(stale: true);
+        if (reshaped && _window.HeldLine >= 0)
+            _window.HeldLine = _window.HeldLine * old.Columns / props.Columns;
         if (
             old.Selection != props.Selection
             || old.SelectionMode != props.SelectionMode
@@ -552,13 +559,13 @@ internal sealed class ListPayload<TItem>
         for (var i = 0; i < _cells.Count; i++)
         {
             if (_cells[i] is { } row)
-                byKey.TryAdd(row.Site.Key, row);
+                Collect(byKey, row);
         }
         for (var i = 0; i < _loose.Count; i++)
-            byKey.TryAdd(_loose[i].Site.Key, _loose[i]);
+            Collect(byKey, _loose[i]);
         _loose.Clear();
         if (_kept is { } kept)
-            byKey.TryAdd(kept.Site.Key, kept);
+            Collect(byKey, kept);
         _kept = null;
 
         _nextSizes.Clear();
@@ -613,6 +620,17 @@ internal sealed class ListPayload<TItem>
             slide = _window.First * (Estimate() + g.Gap) - _window.StartU;
         _window.StartU += slide;
         ShiftOffset(grown + slide);
+    }
+
+    void Collect(Dictionary<UiKey, Node> byKey, Node row)
+    {
+        if (byKey.TryAdd(row.Site.Key, row))
+            return;
+        Retire(row);
+        if (_window.ReportedDuplicate)
+            return;
+        _window.ReportedDuplicate = true;
+        UserCode.Fault(Faults.DuplicateKey(row.Site.Key, _file, _line));
     }
 
     float RealizeLine(ref Geometry g, Dictionary<UiKey, Node> byKey, int line, bool append)
@@ -1507,8 +1525,14 @@ internal sealed class ListPayload<TItem>
                 target = Navigable(count - 1, -1, count);
                 break;
             case Key.PageDown or Key.PageUp when !control && !other:
-                target = Page(current, e.Key == Key.PageDown, count);
+            {
+                var down = e.Key == Key.PageDown;
+                var paged = Page(current, down, count);
+                target = Navigable(paged, down ? 1 : -1, count);
+                if (target < 0)
+                    target = Navigable(paged, down ? -1 : 1, count);
                 break;
+            }
             case Key.Space when !control && !other:
                 if (
                     _props.SelectionMode != SelectionMode.Multiple
@@ -1576,10 +1600,16 @@ internal sealed class ListPayload<TItem>
     }
 
     bool Navigable(int index) =>
+        (_props.ItemDisabled is null || Enabled(_props.Items.ItemAt(index))) && Reachable(index);
+
+    bool INavigableRows<TItem>.Navigable(TItem item, int index) =>
+        Enabled(item) && Reachable(index);
+
+    bool Enabled(TItem item) => _props.ItemDisabled is not { } off || !off(item);
+
+    bool Reachable(int index) =>
         RealizedRoot(index) is not { } root
         || ((root._states & InputStates.Disabled) == 0 && UiView.Shown(root, ListNode));
-
-    bool INavigableRows<TItem>.Navigable(TItem item, int index) => Navigable(index);
 
     Node? RealizedRoot(int index)
     {
@@ -1697,6 +1727,7 @@ internal sealed class ListPayload<TItem>
         public float NextWidest;
         public bool Narrowed;
         public bool ReportedUnbounded;
+        public bool ReportedDuplicate;
         public bool MeasuredUnbounded;
         public int PoolKeeps;
         public float PoolWindow;

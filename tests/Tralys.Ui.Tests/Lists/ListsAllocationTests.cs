@@ -407,6 +407,42 @@ public sealed partial class ListsAllocationTests
         await Assert.That(pick.Toggled.Count).IsGreaterThan(50);
     }
 
+    [Test]
+    public async Task Ticking_rows_of_an_open_multi_select_by_the_arrows_and_enter_every_frame_allocates_nothing()
+    {
+        var pick = new ListPick { Items = Words.Of("a", "b", "c", "d", "e", "f", "g") };
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                    ui.MultiSelect(
+                        items: pick.Items,
+                        itemKey: Words.ByText,
+                        itemText: Words.Text,
+                        value: pick.Selection,
+                        onValueChange: pick.OnSelectionChange,
+                        defaultOpen: true,
+                        width: 200
+                    );
+            },
+            new Size(400, 500)
+        );
+        pick.Toggled.Capacity = 4096;
+
+        var bytes = driver.WorstFrameBytes(
+            pick,
+            static (d, p) =>
+            {
+                d.Press(p.Toggled.Count % 10 < 5 ? Key.Down : Key.Up, settle: false);
+                d.Press(Key.Enter, settle: false);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(pick.Toggled.Count).IsGreaterThan(50);
+    }
+
     sealed class Walk
     {
         public int Tick;

@@ -448,7 +448,8 @@ internal sealed class TextPayload : NodePayload
 
     internal float Baseline(UiView view, float width)
     {
-        EnsureContent();
+        if (EnsureContent() && Owner is { } owner)
+            view.MarkPaint(owner);
         Lay(_layout, Bounded ? width : float.PositiveInfinity, view.Scale);
         var lines = _layout.Lines;
         return lines.Length > 0 ? lines[0].Baseline : _layout.Size.Height;

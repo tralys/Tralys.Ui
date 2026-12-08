@@ -380,6 +380,26 @@ public sealed class AnimationTests
     }
 
     [Test]
+    public async Task A_loop_reduced_motion_holds_at_rest_runs_again_once_it_turns_off()
+    {
+        var probe = new Probe();
+        using var driver = UiDriver.Render(
+            ui => ui.Looper(period: 1f, probe: probe),
+            context: static c => c.ReducedMotion = true
+        );
+        driver.Frame(0.25f);
+        var held = probe.Value;
+
+        driver.View.Context.ReducedMotion = false;
+        driver.Frame(0.25f);
+        driver.Frame(0.25f);
+
+        await Assert.That(held).IsEqualTo(0f);
+        await Assert.That(probe.Value).IsEqualTo(0.25f).Within(1e-3f);
+        await Assert.That(driver.View.NeedsFrame).IsTrue();
+    }
+
+    [Test]
     public async Task A_removed_component_stays_in_its_slot_untouchable_until_its_exit_fades_out()
     {
         var items = new ObservableList<int> { 1, 2, 3 };

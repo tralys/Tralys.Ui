@@ -196,6 +196,91 @@ public sealed partial class OverlayModalTests
     }
 
     [Test]
+    public async Task An_option_of_a_select_hanging_past_the_panel_of_an_overlay_that_closes_on_a_scrim_press_is_picked_and_the_overlay_stays()
+    {
+        var picked = new Picked { Value = "Apple" };
+        var reports = new Reports();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(width: 600, height: 500))
+                using (
+                    ui.Overlay(
+                        open: true,
+                        onOpenChange: reports.OnOpenChange,
+                        closesOnScrimClick: true,
+                        position: Position.Absolute,
+                        left: 0,
+                        top: 0,
+                        right: 0,
+                        bottom: 0
+                    )
+                )
+                    ui.Select(
+                        items: Fruits.Items,
+                        itemKey: Fruits.ByName,
+                        itemText: Fruits.Named,
+                        value: picked.Value,
+                        onValueChange: picked.OnValueChange,
+                        width: 200
+                    );
+            },
+            new Size(600, 500),
+            context: TestIcons.Use
+        );
+
+        driver.Click(driver.RootOf<Select<string>>());
+        var orange = driver.GetText("Orange");
+        var overhangs = orange.ViewBounds.Y > Panel(driver).ViewBounds.Bottom;
+        driver.Click(orange);
+
+        await Assert.That(overhangs).IsTrue();
+        await Assert.That(reports.Opens).IsEmpty();
+        await Assert.That(picked.Values).IsEquivalentTo(["Orange"]);
+    }
+
+    [Test]
+    public async Task Escape_on_the_trigger_of_a_popover_open_in_an_overlay_closes_the_popover_and_leaves_the_overlay()
+    {
+        var overlay = new Reports();
+        var popover = new Reports();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(width: 500, height: 400))
+            using (
+                ui.Overlay(
+                    open: true,
+                    onOpenChange: overlay.OnOpenChange,
+                    position: Position.Absolute,
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0
+                )
+            )
+            using (
+                ui.Popover(
+                    onOpenChange: popover.OnOpenChange,
+                    content: Slot.Of(static ui =>
+                    {
+                        using (ui.Box(width: 50, height: 20)) { }
+                    })
+                )
+            )
+            using (ui.PopoverTrigger(id: "trigger"))
+                ui.Text("More");
+        });
+
+        driver.Click(driver.Get("trigger"));
+        var opened = (driver.Focused == driver.Get("trigger"), driver.View.Layers.Length);
+        driver.Press(Key.Escape);
+
+        await Assert.That(opened).IsEqualTo((true, 1));
+        await Assert.That(popover.Opens).IsEquivalentTo([true, false]);
+        await Assert.That(overlay.Opens).IsEmpty();
+    }
+
+    [Test]
     public async Task A_closed_overlay_draws_nothing_and_lets_a_press_through_while_an_open_one_scrims_its_area_and_centres_its_panel_16_short_of_a_small_hosts_edges()
     {
         var model = new OverlayModel();

@@ -384,6 +384,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                     : model.Picked,
                 onAction: p.OnItemActivate,
                 typeahead: p.ItemText,
+                itemDisabled: p.ItemDisabled,
                 empty: p.EmptyText.IsNull ? default : model.Empty,
                 grow: 1f,
                 nodeRef: p.NodeRef
@@ -543,7 +544,7 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
             && d.RowHeight > 0f
             && scroll.Offset.Y is > 0f and var offset
         )
-            scroll.ScrollToIndex((int)(offset / d.RowHeight) * d.Columns, ScrollAlign.Start);
+            scroll.ScrollToShown((int)(offset / d.RowHeight) * d.Columns, ScrollAlign.Start);
         d.Columns = columns;
         d.RowHeight = rowHeight;
     }

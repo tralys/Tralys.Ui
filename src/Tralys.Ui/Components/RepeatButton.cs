@@ -65,9 +65,11 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
         d.Root = ui.Ref();
-        var look = ui.Animated(
-            t.Palette(p.Scheme ?? ColorScheme.Primary, p.Variant, ui.ComponentState)
-        );
+        d.Space = ui.State(false);
+        var state = ui.ComponentState;
+        if (d.Space.Value && state != ComponentState.Disabled)
+            state = ComponentState.Pressed;
+        var look = ui.Animated(t.Palette(p.Scheme ?? ColorScheme.Primary, p.Variant, state));
         using (
             ui.ButtonFace(
                 m: m,
@@ -111,7 +113,7 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
             Handler<PointerEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
         internal Handler<PointerEvent> PointerUp =>
-            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Data.Pointer = false);
+            Handler<PointerEvent>.Of(this, static (m, ref e) => m.Lifted(ref e));
 
         internal Handler<KeyEvent> KeyDown =>
             Handler<KeyEvent>.Of(this, static (m, ref e) => m.Down(ref e));
@@ -125,7 +127,7 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
                 static (m, change) =>
                 {
                     if (!change.Focused)
-                        m.Data.Space = false;
+                        m.Data.Space.Value = false;
                 }
             );
 
@@ -141,10 +143,22 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
                 return;
             e.Capture();
             ref var d = ref Data;
-            var repeating = d.Pointer || d.Space;
+            if (d.Pointer)
+                return;
             d.Pointer = true;
-            if (!repeating)
+            d.PressedBy = e.Pointer;
+            if (!d.Space.Peek)
                 Start();
+        }
+
+        void Lifted(ref PointerEvent e)
+        {
+            ref var d = ref Data;
+            if (
+                e.Pointer == d.PressedBy
+                && (e.Button == MouseButton.Left || e.Pointer.Kind != PointerKind.Mouse)
+            )
+                d.Pointer = false;
         }
 
         void Down(ref KeyEvent e)
@@ -152,16 +166,16 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
             ref var d = ref Data;
             if (e.Key != Key.Space)
             {
-                d.Space = false;
+                d.Space.Value = false;
                 return;
             }
             if (e.Modifiers != ModifierKeys.None)
                 return;
             e.PreventDefault();
-            if (e.IsRepeat || d.Space)
+            if (e.IsRepeat || d.Space.Peek)
                 return;
             var repeating = d.Pointer;
-            d.Space = true;
+            d.Space.Value = true;
             Run();
             if (!repeating)
                 Start();
@@ -170,7 +184,7 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
         void Up(ref KeyEvent e)
         {
             if (e.Key == Key.Space)
-                Data.Space = false;
+                Data.Space.Value = false;
         }
 
         Callback Tick => Callback.Of(this, static m => m.OnTick());
@@ -187,14 +201,17 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
             ref var d = ref Data;
             var root = d.Root.Node;
             if (root is null || (root.States & InputStates.Disabled) != 0)
-                d.Pointer = d.Space = false;
-            if (!d.Pointer && !d.Space)
+            {
+                d.Pointer = false;
+                d.Space.Value = false;
+            }
+            if (!d.Pointer && !d.Space.Peek)
                 d.Repeat.Stop();
             if (
                 d.Host.View is { } view
                 && d.Repeat.Due(
                     view.Context,
-                    d.Space || (root is not null && (root.States & InputStates.Pressed) != 0),
+                    d.Space.Peek || (root is not null && (root.States & InputStates.Pressed) != 0),
                     d.Host.Props.Interval ?? DefaultInterval,
                     Tick
                 )
@@ -207,8 +224,9 @@ public sealed class RepeatButton : Component<RepeatButtonProps>
             public Host<RepeatButtonProps> Host;
             public NodeRef Root;
             public HoldRepeat Repeat;
+            public State<bool> Space;
+            public Pointer PressedBy;
             public bool Pointer;
-            public bool Space;
         }
     }
 }

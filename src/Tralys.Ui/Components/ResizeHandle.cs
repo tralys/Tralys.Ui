@@ -144,13 +144,13 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
         var sizes = !p.OnValueChange.IsEmpty;
         var dragged = ui.IsCapturing;
         var edge = p.Variant == ResizeHandleVariant.Edge;
-        var strips = edge && IsCorner(p.Edge) && p.Band > 0f;
+        var strips = IsCorner(p.Edge) && p.Band > 0f;
         var bar = ui.Animate(Fill(t, p.Variant, ui.IsHovered, dragged || ui.IsFocusVisible));
         using (
             ui.Box(
                 width: p.Width,
                 height: p.Height,
-                background: edge ? default(Paint) : bar,
+                background: edge || strips ? default(Paint) : bar,
                 cursor: CursorOf(p.Edge),
                 focusable: sizes,
                 onDrag: strips ? default : model.Drag,
@@ -162,6 +162,18 @@ public sealed class ResizeHandle : Component<ResizeHandleProps>
         {
             if (strips)
                 ui.Strips(edge: p.Edge, band: p.Band, drag: model.Drag);
+            if (strips && !edge)
+                using (
+                    ui.Box(
+                        border: new Border(Sides(p.Edge, p.Band), bar),
+                        pointerEvents: PointerEvents.None,
+                        position: Position.Absolute,
+                        left: 0f,
+                        top: 0f,
+                        right: 0f,
+                        bottom: 0f
+                    )
+                ) { }
             if (edge)
             {
                 var lit = ui.Animate(ui.IsHovered || dragged ? 1f : 0f);

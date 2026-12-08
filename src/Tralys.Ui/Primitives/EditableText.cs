@@ -10,9 +10,11 @@ namespace Tralys.Ui;
 public static partial class EditableTextPrimitive
 {
     /// <summary>Text the user edits in <c>text</c>, which its owner keeps: each edit writes into it, making no string,
-    /// and after the update's render a change the owner made replaces what the field shows as an undo step.
-    /// <c>onEdit</c> runs once after each edit, never for a change from outside. <c>onCommit</c> runs on blur, on leaving
-    /// the view, on Enter, on Escape and on a whole replace, when the text changed since the last commit; Enter moves the
+    /// and after the update's render a change the owner made replaces what the field shows as an undo step, though one
+    /// made in answer to an edit, from <see cref="ObservableText.Changed"/> or <c>onEdit</c>, joins that edit's step;
+    /// another <c>text</c> starts a history of its own. <c>onEdit</c> runs once after each edit, never for a change from
+    /// outside. <c>onCommit</c> runs on blur, on leaving the view or the <c>text</c>, on Enter, on Escape and on a whole
+    /// replace, when the text changed since the last commit; Enter moves the
     /// focus to <c>next</c> when it can take it, else runs <c>onSubmit</c>; <c>onEscape</c> takes Escape before a layer
     /// can. <c>maxLength</c> (UTF-16 units) and <c>maxBytes</c> (UTF-8) bind only what typing and pasting
     /// insert.</summary>

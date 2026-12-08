@@ -389,6 +389,38 @@ public sealed class TabDragTests
     }
 
     [Test]
+    public async Task A_tab_released_over_a_box_covering_another_strips_tab_row_joins_no_strip_and_tears_off()
+    {
+        var board = new TabBoard();
+        board.Add("a", "One", "Two");
+        board.Add("b", "Three", "Four");
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(width: 500, height: 400))
+            {
+                board.Render(ui, grouped: true);
+                using (
+                    ui.Box(
+                        background: Color.FromRgb(50, 50, 50),
+                        position: Position.Absolute,
+                        left: 0,
+                        top: 68,
+                        width: 320,
+                        height: 40
+                    )
+                ) { }
+            }
+        });
+
+        var press = driver.Hold(driver.Get("One"));
+        press.MoveBy(new Vector2(20, 72), settle: false);
+        press.Release();
+
+        await Assert.That(board.Log.ToString()).IsEqualTo("tear One 60,88 end One");
+        await Assert.That(board.Order).IsEqualTo("One,Two | Three,Four");
+    }
+
+    [Test]
     public async Task A_strip_of_the_group_in_another_view_or_not_shown_is_never_a_drop_target()
     {
         var board = new TabBoard();

@@ -260,17 +260,18 @@ internal readonly struct NoDep : IEquatable<NoDep>
 }
 
 [FramePath]
-internal sealed class RememberHook<TDep> : Hook
+internal sealed class RememberHook<TDep, T> : Hook
+    where T : class
 {
     public HeldValue<TDep> Dep;
-    public object? Value;
+    public T? Value;
 
     public override void Discard()
     {
         var value = Value;
         Value = null;
         Dep.Clear();
-        Pool<RememberHook<TDep>>.Return(this);
+        Pool<RememberHook<TDep, T>>.Return(this);
         Kept.Dispose(value);
     }
 }

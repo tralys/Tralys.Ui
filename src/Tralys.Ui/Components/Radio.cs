@@ -21,8 +21,8 @@ public readonly record struct RadioProps
 
 /// <summary>One choice of the <see cref="RadioGroup"/> around it, drawn in the group's
 /// <see cref="RadioGroupVariant"/>: picked while the group's value is its <see cref="RadioProps.Value"/>. A press, Space
-/// or Enter picks it, and so does the focus reaching it by an arrow key; picking never unpicks. Outside a group it shows
-/// unpicked and picks nothing.</summary>
+/// or Enter picks it, and so does an arrow moving the focus to it from within the group; picking never unpicks. Outside
+/// a group it shows unpicked and picks nothing.</summary>
 public sealed class Radio : Component<RadioProps>
 {
     protected override void Render(Ui ui, in RadioProps p)
@@ -203,7 +203,11 @@ internal sealed class RadioModel : UiModel<RadioModel.Values>
             this,
             static (m, change) =>
             {
-                if (change.Focused && change.Cause == FocusCause.Arrow)
+                if (
+                    change.Focused
+                    && change.Cause == FocusCause.Arrow
+                    && m.Data.Group.Members?.HadFocus == true
+                )
                     m.Select();
             }
         );

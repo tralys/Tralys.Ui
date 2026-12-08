@@ -179,6 +179,23 @@ public sealed class LayoutTests
     }
 
     [Test]
+    public async Task An_auto_track_grows_only_into_the_room_an_fr_tracks_content_leaves()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Grid(columns: new GridTracks(Track.Auto, Track.Fr(1)), width: 300))
+            {
+                using (ui.Box(column: 1, minWidth: 50, height: 10, id: "auto"))
+                using (ui.Box(width: 200, height: 10)) { }
+                using (ui.Box(column: 2, width: 250, height: 10, id: "fr")) { }
+            }
+        });
+
+        await Assert.That(driver.Get("auto").ViewBounds.Width).IsEqualTo(50f);
+        await Assert.That(driver.Get("fr").ViewBounds).IsEqualTo(new Rect(50, 0, 250, 10));
+    }
+
+    [Test]
     public async Task A_grid_items_percentage_resolves_against_its_cell_and_sizes_its_track_as_auto()
     {
         using var driver = UiDriver.Render(ui =>

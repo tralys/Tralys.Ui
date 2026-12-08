@@ -712,6 +712,65 @@ public sealed class ListTests
         await Assert.That(driver.Get("grid").ViewBounds.Width).IsEqualTo(3 * 20f + 2 * 4f);
     }
 
+    [Test]
+    public async Task A_scrolled_list_going_from_one_column_to_three_and_back_keeps_the_item_its_first_line_starts_with()
+    {
+        var lines = Line.Many(300);
+        var items = ItemsSource.From(lines);
+        var columns = 1;
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var s = ui.ScrollHandle();
+                scroll.Value = s;
+                ui.VirtualList(
+                    items: items,
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    columns: columns,
+                    scroll: s,
+                    height: 200,
+                    id: "list"
+                );
+            },
+            View
+        );
+        scroll.Value.ScrollTo(null, 400);
+        driver.Settle();
+        var one = FirstInView(driver);
+
+        columns = 3;
+        driver.Rerender();
+        var three = FirstInView(driver);
+        columns = 1;
+        driver.Rerender();
+
+        await Assert
+            .That((one, three, FirstInView(driver)))
+            .IsEqualTo(("line 20", "line 18", "line 18"));
+    }
+
+    static string? FirstInView(UiDriver driver)
+    {
+        var list = driver.Get("list");
+        var top = list.ViewBounds.Y;
+        Node? first = null;
+        foreach (var row in Rows.Realized(list))
+        {
+            if (row.Host?.Root is not { } root || root.ViewBounds.Bottom <= top + 0.5f)
+                continue;
+            var at = root.ViewBounds;
+            if (
+                first is null
+                || at.Y < first.ViewBounds.Y
+                || (at.Y == first.ViewBounds.Y && at.X < first.ViewBounds.X)
+            )
+                first = root;
+        }
+        return first?.Id;
+    }
+
     static readonly Slot<Line> Squares = Slot<Line>.Of(
         static (ui, _, _) =>
         {
@@ -1079,6 +1138,46 @@ public sealed class ListTests
         await Assert.That(faults.Count).IsEqualTo(1);
         await Assert.That(faults[0]).IsTypeOf<InvalidOperationException>();
     }
+
+    [Test]
+    public async Task Items_sharing_a_key_fault_once_and_scrolling_among_them_leaves_no_row_behind()
+    {
+        var lines = Line.Many(200);
+        var items = ItemsSource.From(lines);
+        var faults = new List<Exception>();
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var s = ui.ScrollHandle();
+                scroll.Value = s;
+                ui.VirtualList(
+                    items: items,
+                    itemKey: Paired,
+                    item: LineSlots.Rows,
+                    scroll: s,
+                    height: 200,
+                    id: "list"
+                );
+            },
+            View,
+            onFault: faults.Add
+        );
+        var start = Rows.Realized(driver.Get("list")).Count;
+
+        for (var i = 0; i < 6; i++)
+        {
+            scroll.Value.ScrollTo(null, 10 + i * 3);
+            driver.Settle();
+        }
+        scroll.Value.ScrollTo(null, 0);
+        driver.Settle();
+
+        await Assert.That(Rows.Realized(driver.Get("list")).Count).IsEqualTo(start);
+        await Assert.That(faults.Count).IsEqualTo(1);
+    }
+
+    static readonly KeyOf<Line> Paired = static line => line.Id / 2;
 
     [Test]
     public async Task A_single_selection_reports_no_click_or_space_on_its_selected_row_nor_a_modified_arrow_and_an_arrow_on_the_focused_list_keeps_the_focus_there()

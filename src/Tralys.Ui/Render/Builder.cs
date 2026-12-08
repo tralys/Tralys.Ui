@@ -380,9 +380,31 @@ internal sealed class Builder
             host.Store(props);
             Render(host, fromCaller: true);
         }
-        else if (host.Root is { } root)
-            AssignRoot(root);
+        else
+        {
+            if (host.Outlet is { IsTransparent: true, IsMounted: true } outlet)
+                ReleaseOutletRoots(outlet, host.Node);
+            if (host.Root is { } root)
+                AssignRoot(root);
+        }
         return host;
+    }
+
+    // A root the caller's children gave is assigned again by their block, which runs next.
+    static void ReleaseOutletRoots(Node outlet, Node? top)
+    {
+        for (var p = outlet; p is { IsTransparent: true }; p = p._parent)
+        {
+            if (p.Host is { } host)
+            {
+                if (host.Root is { } root && !outlet.IsAncestorOrSelfOf(root))
+                    return;
+                host.RootAssigned = false;
+                host.Root = null;
+            }
+            if (p == top)
+                return;
+        }
     }
 
     internal void Render(ComponentHost host, bool fromCaller)
@@ -683,6 +705,7 @@ static class Faults
     public static InvalidOperationException Missing(NodeKind kind, Type part) =>
         new($"A {kind} node carries no {NameOf(part)}.");
 
+    [ColdPath]
     public static InvalidOperationException DuplicateKey(UiKey key, string file, int line) =>
         new($"Two siblings share the key '{key}' at {file}:{line}.");
 

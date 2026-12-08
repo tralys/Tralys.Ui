@@ -205,6 +205,30 @@ public sealed partial class TooltipTests
     }
 
     [Test]
+    public async Task A_press_on_a_trigger_that_takes_no_click_released_off_it_lets_its_tip_show_as_the_pointer_comes_back()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 60))
+            {
+                using (ui.Tooltip(text: "Plain tip"))
+                using (ui.Box(width: 60, height: 20, id: "plain")) { }
+                using (ui.Box(width: 40, height: 20, id: "blank")) { }
+            }
+        });
+
+        var held = driver.Hold(driver.Get("plain"));
+        held.MoveTo(driver.Get("blank"));
+        held.Release();
+        driver.Hover(driver.Get("blank"), settle: false);
+        driver.Frame(0.6f);
+        driver.Hover(driver.Get("plain"), settle: false);
+        driver.Frame(Wait);
+
+        await Assert.That(OverlayProbes.ShownTip(driver)).IsEqualTo("Plain tip");
+    }
+
+    [Test]
     public async Task No_tip_shows_while_a_popover_from_its_trigger_shows_as_the_pointer_comes_back_into_the_popover()
     {
         var open = new Switches();

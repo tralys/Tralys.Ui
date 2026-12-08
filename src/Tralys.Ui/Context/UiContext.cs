@@ -18,6 +18,7 @@ public sealed partial class UiContext : IDisposable, IFaultSink
     Density _density;
     bool _clockStarted;
     float _animationSpeed = 1f;
+    bool _reducedMotion;
 
     /// <param name="text">The fonts and glyph atlas text is set with.</param>
     /// <param name="textures">Resolves image keys; null resolves none.</param>
@@ -107,7 +108,19 @@ public sealed partial class UiContext : IDisposable, IFaultSink
 
     /// <summary>Lands every transition at its end at once, and shows loops at rest and sprites on their first
     /// frame.</summary>
-    public bool ReducedMotion { get; set; }
+    public bool ReducedMotion
+    {
+        get => _reducedMotion;
+        set
+        {
+            Dispatcher.VerifyAccess();
+            if (_reducedMotion == value)
+                return;
+            _reducedMotion = value;
+            foreach (var view in _views)
+                view.ReducedMotionChanged();
+        }
+    }
 
     internal double AnimationTime { get; private set; }
 

@@ -53,7 +53,12 @@ public sealed class CircularProgress : Component<CircularProgressProps>
         var size = info.Size;
         if (d.Variant == CircularProgressVariant.Orb)
         {
-            DrawOrb(dc, d, new Rect(size));
+            var side = MathF.Min(size.Width, size.Height);
+            DrawOrb(
+                dc,
+                d,
+                new Rect((size.Width - side) * 0.5f, (size.Height - side) * 0.5f, side, side)
+            );
             return;
         }
         var radius = MathF.Min(size.Width, size.Height) * 0.5f;

@@ -98,6 +98,27 @@ public sealed class CustomLayoutTests
             .IsEqualTo(3);
     }
 
+    [Test]
+    public async Task A_child_measured_at_its_max_content_keeps_to_its_max_width_and_is_as_tall_as_its_text_wraps_there()
+    {
+        const string words = "one two three four five six seven eight nine ten eleven twelve";
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            {
+                using (ui.Layout(algorithm: Spread.Instance, state: 1f))
+                using (ui.Box(maxWidth: 200, id: "capped"))
+                    ui.Text(words, wrap: true);
+                using (ui.Box(width: 200, id: "sized"))
+                    ui.Text(words, wrap: true);
+            }
+        });
+
+        await Assert
+            .That(driver.Get("capped").ViewBounds.Size)
+            .IsEqualTo(driver.Get("sized").ViewBounds.Size);
+    }
+
     sealed class Landing
     {
         public Vector2 At;
@@ -168,6 +189,23 @@ public sealed class CustomLayoutTests
         await Assert
             .That(dump.Nodes.Where(n => n.Hidden).Select(n => n.Path))
             .IsEquivalentTo(["Layout#fit/Box#long"]);
+    }
+
+    [Test]
+    public async Task A_child_that_grows_while_the_layout_shows_it_and_shrinks_while_hidden_flips_without_throwing()
+    {
+        var model = new Model { Count = 300 };
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            using (ui.Layout(algorithm: FirstThatFits.Instance, state: 0, width: model.Count))
+                ui.ShownWidth(wide: 200);
+        });
+
+        model.Count = 100;
+        await Assert.That(() => driver.Frame()).ThrowsNothing();
+        model.Count = 300;
+        driver.Settle();
     }
 
     // Shows the first child that fits the width and hides the rest, as a headline picks the wording that fits.
@@ -276,5 +314,19 @@ public sealed class CustomLayoutTests
                 0,
                 new Rect(0, 0, fault == Fault.Place ? float.PositiveInfinity : 10f, 10)
             );
+    }
+}
+
+public readonly record struct ShownWidthProps
+{
+    public required float Wide { get; init; }
+}
+
+/// <summary>A box as wide as its props say while it is shown, and a quarter as wide while it is not.</summary>
+public sealed class ShownWidth : Component<ShownWidthProps>
+{
+    protected override void Render(Ui ui, in ShownWidthProps p)
+    {
+        using (ui.Box(width: ui.IsShown ? p.Wide : p.Wide / 4, height: 20)) { }
     }
 }

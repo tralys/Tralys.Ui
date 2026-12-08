@@ -36,6 +36,7 @@ public sealed partial class Node : Pooled
     internal InputStates ForcedByScope;
     internal byte HoverCount;
     internal byte PressCount;
+    internal byte CaptureCount;
     internal byte CommandRefusals;
 
     internal Node(NodeKind kind) => Kind = kind;
@@ -276,6 +277,7 @@ public sealed partial class Node : Pooled
         ForcedByScope = InputStates.None;
         HoverCount = 0;
         PressCount = 0;
+        CaptureCount = 0;
         CommandRefusals = 0;
         ResetLayout();
         ResetScroll();

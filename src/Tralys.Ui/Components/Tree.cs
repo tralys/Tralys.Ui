@@ -464,12 +464,14 @@ internal abstract class TreeModel : UiModel<TreeModel.Values>
     int Parent(TreeRow row)
     {
         var depth = row.Depth;
-        if (depth == 0)
-            return -1;
-        for (var i = IndexOf(row) - 1; i >= 0; i--)
+        for (var i = IndexOf(row) - 1; i >= 0 && depth > 0; i--)
         {
-            if (At(i).Depth < depth)
+            var above = At(i);
+            if (above.Depth >= depth)
+                continue;
+            if (Reachable(above))
                 return i;
+            depth = above.Depth;
         }
         return -1;
     }

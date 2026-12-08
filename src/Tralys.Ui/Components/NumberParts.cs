@@ -292,10 +292,9 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
         ref var d = ref Data;
         d.Echoing = true;
         d.Shown = blank ? 0 : Format(value, NumberText.Grouped);
-        if (typed.SequenceEqual(_buffer.AsSpan(0, d.Shown)))
-            return;
-        // The take reads what the field shows, which holds the regrouped text only once it renders again.
-        Take(^trailing);
+        var grouped = _buffer.AsSpan(0, d.Shown);
+        if (!typed.SequenceEqual(grouped))
+            Draft.Set(grouped, ^trailing);
     }
 
     protected TextValue Empty()
@@ -485,11 +484,21 @@ internal static class NumberText
                     : NumberStyles.Any & ~NumberStyles.AllowExponent,
                 culture,
                 out result
-            ) || !double.IsFinite(result)
+            )
         )
             return false;
-        result /= Scale(format);
-        return true;
+        var scale = Scale(format);
+        var ten = Math.Pow(10.0, Math.Abs(scale));
+        result = scale > 0 ? result / ten : result * ten;
+        return double.IsFinite(result);
+    }
+
+    internal static int Places(double value)
+    {
+        var places = 0;
+        while (places < 15 && Math.Round(value, places) != value)
+            places++;
+        return places;
     }
 
     static ReadOnlySpan<char> WithoutAffixes(
@@ -515,11 +524,15 @@ internal static class NumberText
         return text;
     }
 
-    static double Scale(ReadOnlySpan<char> format)
+    static int Scale(ReadOnlySpan<char> format)
     {
         if (format.Length > 0 && char.IsAsciiLetter(format[0]) && AllDigits(format[1..]))
-            return format[0] is 'P' or 'p' ? 100.0 : 1.0;
-        var scale = 1.0;
+            return format[0] is 'P' or 'p' ? 2 : 0;
+        var scale = 0;
+        var digits = 0;
+        var point = -1;
+        var commasAt = -1;
+        var commas = 0;
         var quote = '\0';
         for (var i = 0; i < format.Length; i++)
         {
@@ -530,6 +543,8 @@ internal static class NumberText
                     quote = '\0';
                 continue;
             }
+            if (c == ';')
+                break;
             switch (c)
             {
                 case '\\':
@@ -538,17 +553,29 @@ internal static class NumberText
                 case '\'' or '"':
                     quote = c;
                     break;
-                case ';':
-                    return scale;
+                case '0' or '#':
+                    digits++;
+                    break;
+                case '.' when point < 0:
+                    point = digits;
+                    break;
+                case ',' when digits > 0 && point < 0:
+                    if (commasAt != digits)
+                    {
+                        commasAt = digits;
+                        commas = 0;
+                    }
+                    commas++;
+                    break;
                 case '%':
-                    scale *= 100.0;
+                    scale += 2;
                     break;
                 case '‰':
-                    scale *= 1000.0;
+                    scale += 3;
                     break;
             }
         }
-        return scale;
+        return commasAt == (point < 0 ? digits : point) ? scale - 3 * commas : scale;
     }
 
     static bool AllDigits(ReadOnlySpan<char> text)

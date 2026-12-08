@@ -478,6 +478,35 @@ public sealed class ScrollAreaTests
     }
 
     [Test]
+    public async Task Neither_a_drag_inside_an_overlay_nor_a_finger_running_past_the_end_of_an_area_in_it_pans_the_drag_to_pan_area_behind_it()
+    {
+        var state = new ScrollState();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                state.Outer = ui.ScrollHandle();
+                state.Inner = ui.ScrollHandle();
+                using (ui.ScrollArea(scroll: state.Outer, dragToPan: true, width: 200, height: 200))
+                using (ui.Box(width: 600, height: 600))
+                using (ui.Box(width: 200, height: 200))
+                using (ui.Overlay(open: true))
+                {
+                    using (ui.Box(width: 100, height: 40, id: "body")) { }
+                    using (ui.ScrollArea(scroll: state.Inner, width: 100, height: 60))
+                    using (ui.Box(width: 50, height: 100, id: "inner")) { }
+                }
+            },
+            new Size(400, 400)
+        );
+
+        driver.Drag(driver.Get("body"), new Vector2(-30f, -30f));
+        driver.Drag(driver.Get("inner"), new Vector2(0f, -60f), PointerKind.Touch);
+
+        await Assert.That(state.Inner.Offset).IsEqualTo(new Vector2(0f, 40f));
+        await Assert.That(state.Outer.Offset).IsEqualTo(Vector2.Zero);
+    }
+
+    [Test]
     public async Task Followers_hold_the_leads_horizontal_range_and_offset_and_scrolling_either_moves_both()
     {
         var follow = new FollowFixture();

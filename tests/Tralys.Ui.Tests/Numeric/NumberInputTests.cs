@@ -50,6 +50,27 @@ public sealed class NumberInputTests
     }
 
     [Test]
+    public async Task Undo_walks_typed_digits_back_to_empty_through_their_regrouping()
+    {
+        var owner = new FieldOwner<double>();
+        using var driver = owner.Render(
+            0.0,
+            static (ui, o) =>
+                ui.NumberInput(value: o.Shown, onValueChange: o.Set, width: 200, id: "field")
+        );
+        driver.Focus(driver.TextOf());
+        foreach (var digit in (string[])["1", "2", "3", "4"])
+            driver.Type(digit);
+        var typed = driver.Shown();
+
+        for (var i = 0; i < 6; i++)
+            driver.Press(Key.Z, ModifierKeys.Control);
+
+        await Assert.That(typed).IsEqualTo(Grouped(1234));
+        await Assert.That((driver.Shown(), owner.Value.Peek)).IsEqualTo(("", 0.0));
+    }
+
+    [Test]
     public async Task A_capped_field_refuses_a_digit_past_its_length_and_counts_what_it_holds()
     {
         var owner = new FieldOwner<double> { Format = "0" };
@@ -162,6 +183,9 @@ public sealed class NumberInputTests
         await Assert
             .That(Read("P0", NumberMode.Decimal, 0.25.ToString("P0", Culture)))
             .IsEqualTo(0.25);
+        await Assert
+            .That(Read("#,##0,K", NumberMode.Decimal, 2e6.ToString("#,##0,K", Culture)))
+            .IsEqualTo(2e6);
     }
 
     [Test]
@@ -298,6 +322,32 @@ public sealed class NumberInputTests
         await Assert.That(owner.Reports).IsEquivalentTo([1.0, 11.0, 21.0, 25.0, 24.0, 12.0, 13.0]);
         await Assert.That(shown).IsEqualTo("13");
         await Assert.That(taken).IsFalse();
+    }
+
+    [Test]
+    public async Task A_decimal_step_lands_on_the_places_of_the_step_or_the_value_it_starts_from()
+    {
+        var owner = new FieldOwner<double> { Mode = NumberMode.Decimal };
+        using var driver = owner.Render(
+            0.05,
+            static (ui, o) =>
+                ui.NumberInput(
+                    value: o.Shown,
+                    onValueChange: o.Set,
+                    mode: o.Mode,
+                    step: 0.1,
+                    width: 200,
+                    id: "field"
+                )
+        );
+        driver.Focus(driver.TextOf());
+
+        for (var i = 0; i < 10; i++)
+            driver.Press(Key.Up);
+
+        await Assert
+            .That(owner.Reports)
+            .IsEquivalentTo([0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.05]);
     }
 
     [Test]

@@ -35,6 +35,32 @@ public sealed class PaintTests
     }
 
     [Test]
+    public async Task A_fade_over_a_box_holding_a_layer_keeps_its_layer_and_a_change_patches_the_layer_too()
+    {
+        var model = new Model { Count = 50 };
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    width: 200,
+                    height: 100,
+                    containsLayers: true,
+                    opacity: model.Count / 100f,
+                    background: Ink,
+                    id: "faded"
+                )
+            )
+            using (ui.Layer(background: Color.FromRgb(30, 30, 30)))
+            using (ui.Box(width: 60, height: 30, background: Ink)) { }
+        });
+
+        model.Count = 60;
+        driver.Frame();
+
+        await Assert.That(Fade(driver, "faded")).IsEqualTo("layer 0.6");
+    }
+
+    [Test]
     public async Task A_changed_fade_is_patched_to_what_a_rebuild_draws()
     {
         var model = new Model();

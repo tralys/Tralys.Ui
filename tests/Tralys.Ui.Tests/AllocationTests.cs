@@ -647,6 +647,25 @@ public sealed class AllocationTests
         await Assert.That(stayed.Value).IsEqualTo(0);
     }
 
+    [Test]
+    public async Task A_centred_box_aligned_by_its_texts_baseline_and_resized_every_frame_allocates_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Baseline))
+            {
+                ui.Text("plain");
+                using (ui.Box(height: 30 + model.Count % 20, align: Align.Center))
+                    ui.Text("centred");
+            }
+        });
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
     sealed class Ticks
     {
         public int Ran;

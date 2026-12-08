@@ -80,7 +80,9 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
         rows.Bind(ui.Builder.View, groups, groupKey, groupItems, itemKey, folds, folds.Version);
         rows.Select(p.Value, d.Picked.Value);
         var scroll = ui.ScrollHandle();
-        if (p.Value != d.Revealed && rows.SelectedIndex >= 0)
+        if (rows.SelectedIndex < 0)
+            d.Revealed = default;
+        else if (p.Value != d.Revealed)
         {
             d.Revealed = p.Value;
             scroll.ScrollToIndex(rows.SelectedIndex);

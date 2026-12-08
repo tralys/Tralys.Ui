@@ -304,6 +304,35 @@ public sealed class KeyRoutingTests
     }
 
     [Test]
+    public async Task Scope_actions_hidden_by_a_modal_layer_come_back_as_it_closes()
+    {
+        var log = new Log();
+        var modal = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            {
+                ui.Screen(name: "OK", log: log, active: true);
+                ui.ActionBarProbe(id: "bar");
+            }
+            if (modal.On)
+                using (ui.Layer(modal: true, background: Color.FromRgb(5, 5, 5)))
+                using (ui.Box(width: 10, height: 10, focusable: true)) { }
+        });
+        var before = Nodes.Texts(driver.Get("bar"));
+        modal.On = true;
+        driver.Settle();
+        var covered = Nodes.Texts(driver.Get("bar"));
+
+        modal.On = false;
+        driver.Settle();
+
+        await Assert.That(before).IsNotEmpty();
+        await Assert.That(covered).IsEmpty();
+        await Assert.That(Nodes.Texts(driver.Get("bar"))).IsEquivalentTo(before);
+    }
+
+    [Test]
     public async Task A_gamepad_moves_focus_by_its_d_pad_and_presses_with_south()
     {
         var log = new Log();

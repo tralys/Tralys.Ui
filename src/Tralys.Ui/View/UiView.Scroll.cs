@@ -604,7 +604,7 @@ public sealed partial class UiView
             );
             if (delta == default)
                 continue;
-            var to = Clamp(SnapOffset(cell.Current) + delta, MaxOffset(container, cell));
+            var to = Clamp(SnapOffset(Heading(cell)) + delta, MaxOffset(container, cell));
             cell.ToEnd = false;
             MoveTo(cell, to, animate && Context.SmoothScrolling);
             Scrolled(container, cell);
@@ -637,10 +637,13 @@ public sealed partial class UiView
                 continue;
             matrix *= LocalTransform(node);
             if (node.LayoutParent is { Scroller: { } parentScroll })
-                matrix *= Matrix3x2.CreateTranslation(-SnapOffset(parentScroll.Current));
+                matrix *= Matrix3x2.CreateTranslation(-SnapOffset(Heading(parentScroll)));
         }
         return new Rect(FrameSize(target)).TransformedBy(matrix);
     }
+
+    static Vector2 Heading(ScrollCell cell) =>
+        cell.Motion == ScrollMotion.Glide ? cell.GlideTo : cell.Current;
 
     readonly record struct Reveal(Held<Node> Node, ScrollAlign Align, bool Animate);
 }

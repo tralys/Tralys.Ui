@@ -144,6 +144,7 @@ public sealed partial class UiView
         hook.Alternate = alternate;
         hook.Easing = easing;
 
+        Reads(builder, EnvReads.ReducedMotion);
         if (Context.ReducedMotion)
         {
             StopMotion(hook);
@@ -194,6 +195,8 @@ public sealed partial class UiView
     }
 
     static bool Seen(ComponentHost host) => Shown(host.Root ?? host.Node);
+
+    internal void ReducedMotionChanged() => InvalidateEnv(_root, EnvReads.ReducedMotion);
 
     internal float Presence(Builder builder, in Transition enter, in Transition exit)
     {

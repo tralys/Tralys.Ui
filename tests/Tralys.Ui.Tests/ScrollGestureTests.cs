@@ -9,7 +9,7 @@ public sealed class ScrollGestureTests
 
     static readonly string[] Rows = ScrollScenes.Ids("row", 40);
 
-    static UiDriver Feed(ScrollState state) =>
+    static UiDriver Feed(ScrollState state, PressMode press = default) =>
         UiDriver.Render(
             ui =>
             {
@@ -23,7 +23,7 @@ public sealed class ScrollGestureTests
                         height: 200
                     )
                 )
-                    ScrollScenes.ClickRows(ui, state, Rows);
+                    ScrollScenes.ClickRows(ui, state, Rows, press);
             },
             View
         );
@@ -85,6 +85,19 @@ public sealed class ScrollGestureTests
 
         await Assert.That(coasting).IsGreaterThan(60f);
         await Assert.That(state.Handle.Offset.Y).IsEqualTo(coasting);
+        await Assert.That(state.Clicks).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_tap_that_stops_a_coast_clicks_no_row_that_clicks_on_a_release_over_it()
+    {
+        var state = new ScrollState();
+        using var driver = Feed(state, PressMode.ReleaseOver);
+
+        driver.Fling(driver.Get("row2"), new Vector2(0, -60), settle: false);
+        driver.Frame();
+        driver.Tap(driver.Get("row4"));
+
         await Assert.That(state.Clicks).IsEmpty();
     }
 

@@ -172,12 +172,13 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
         var most = PickerParts.MaxDropdownHeight - Overlay.Frame.ListChrome;
         var extent = scroll.Extent.Height;
         var height = MathF.Min(extent > 0f ? extent : items.Count * t.Metrics(p.Size).Height, most);
+        d.List = ui.Ref();
         using (
             ui.Box(
                 direction: Direction.Column,
                 opacity: ui.Presence(),
                 tabNavigation: Navigation.Contained,
-                onKeyDown: MultiSelectModel<TItem>.PopupKey
+                onKeyDown: model.PopupKey
             )
         )
         using (ui.OverlayFrame(size: p.Size))
@@ -192,9 +193,10 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
                 selectionMode: SelectionMode.Multiple,
                 selection: model.Ticks.Of(p.Value),
                 onSelectionChange: model.Picked,
-                onAction: model.Activate,
                 typeahead: rows.Text,
-                grow: 1f
+                itemDisabled: rows.Disabled,
+                grow: 1f,
+                nodeRef: d.List
             );
             ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
         }
@@ -206,23 +208,6 @@ internal sealed class MultiSelectModel<TItem>
     : UiModel<MultiSelectModel<TItem>.Values>,
         IItemsSourceListener
 {
-    internal static readonly Handler<KeyEvent> PopupKey = Handler<KeyEvent>.Of(
-        static (ref KeyEvent e) =>
-        {
-            if (
-                e.Key
-                is Key.Up
-                    or Key.Down
-                    or Key.Home
-                    or Key.End
-                    or Key.PageUp
-                    or Key.PageDown
-                    or Key.Tab
-            )
-                e.Take();
-        }
-    );
-
     internal static readonly ContextKey<MultiSelectRows<TItem>> Rows = new(
         "MultiSelect.Rows",
         default
@@ -298,12 +283,34 @@ internal sealed class MultiSelectModel<TItem>
     internal Callback<SelectionChange> Picked =>
         Callback<SelectionChange>.Of(this, static (m, change) => m.Pick(change));
 
-    internal Callback<UiKey> Activate => Callback<UiKey>.Of(this, static (m, key) => m.Tick(key));
+    internal Handler<KeyEvent> PopupKey =>
+        Handler<KeyEvent>.Of(this, static (m, ref e) => m.Popup(ref e));
 
     internal Handler<KeyEvent> FieldKey =>
         Handler<KeyEvent>.Of(this, static (m, ref e) => m.Field(ref e));
 
     ref readonly MultiSelectProps<TItem> Props => ref Data.Host.Props;
+
+    void Popup(ref KeyEvent e)
+    {
+        switch (e.Key)
+        {
+            case Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown or Key.Tab:
+                e.Take();
+                break;
+            case Key.Enter:
+                var chord =
+                    e.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui);
+                if (chord != 0 || FocusedRow() is not { IsKeyed: true } key)
+                    return;
+                Tick(key);
+                e.Take();
+                break;
+        }
+    }
+
+    UiKey FocusedRow() =>
+        Data.Host.View is { } view && Data.List.Node is { } list ? view.FocusedRow(list) : default;
 
     void Field(ref KeyEvent e)
     {
@@ -351,6 +358,7 @@ internal sealed class MultiSelectModel<TItem>
         public Disclosure? Open;
         public State<int> Changes;
         public ItemsSubscription Items;
+        public NodeRef List;
         public int FirstEnabled;
         public int First;
         public int Ticked;

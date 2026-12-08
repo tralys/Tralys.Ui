@@ -74,6 +74,7 @@ public sealed class Overlay : Component<OverlayProps>
             onSubmit: default,
             submitDisabled: false
         );
+        var scrim = ui.Ref();
         if (!p.Open)
             return;
         var t = ui.Theme;
@@ -81,11 +82,13 @@ public sealed class Overlay : Component<OverlayProps>
             ui.Box(
                 align: Align.Center,
                 justify: Justify.Center,
-                padding: p.Padding ?? new Thickness(Modal.ScrimPadding),
+                padding: ClearOfCutouts(ui, scrim, p.Padding ?? new Thickness(Modal.ScrimPadding)),
                 background: t.Color(ColorToken.BgScrim),
                 modal: true,
                 onKeyDown: modal.Keys,
-                onPointerDown: modal.ScrimPress
+                onPointerDown: modal.ScrimPress,
+                onContextMenu: ButtonParts.KeepPress,
+                nodeRef: scrim
             )
         )
         using (ui.ActionScope())
@@ -95,6 +98,24 @@ public sealed class Overlay : Component<OverlayProps>
                 ui.Children();
             ui.ModalClose(model: modal);
         }
+    }
+
+    [FramePath]
+    static Thickness ClearOfCutouts(Ui ui, NodeRef scrim, Thickness padding)
+    {
+        var insets = ui.SafeInsets;
+        if (insets == default)
+            return padding;
+        var view = ui.ViewSize;
+        var at = scrim.Bounds;
+        if (at == default)
+            at = new Rect(view);
+        return new Thickness(
+            padding.Left + (at.X <= 0f ? insets.Left : 0f),
+            padding.Top + (at.Y <= 0f ? insets.Top : 0f),
+            padding.Right + (at.Right >= view.Width ? insets.Right : 0f),
+            padding.Bottom + (at.Bottom >= view.Height ? insets.Bottom : 0f)
+        );
     }
 
     /// <summary>The one surface everything floating is drawn on, a popover, a tooltip, a dropdown or a menu, so they
@@ -205,6 +226,11 @@ internal sealed class Modal : UiModel<Modal.Values>
         {
             case Key.Escape
                 when Data.ClosesOnEscape && e.Modifiers == ModifierKeys.None && CanClose:
+                if (Data.Panel.Node is { View: { } view } panel && view.HoldsEscapableLayer(panel))
+                {
+                    e.StopPropagation();
+                    break;
+                }
                 Data.OnOpenChange.Invoke(false);
                 e.Take();
                 break;
@@ -225,7 +251,7 @@ internal sealed class Modal : UiModel<Modal.Values>
             !Data.ClosesOnScrim
             || !CanClose
             || e.Button != MouseButton.Left
-            || Data.Panel.Bounds.Contains(e.ViewPosition)
+            || Data.Panel.Node?.IsAncestorOrSelfOf(e.Target) == true
         )
             return;
         Data.OnOpenChange.Invoke(false);

@@ -70,7 +70,9 @@ public sealed partial class UiView
         if (back && pad && DismissTopmostLayer())
             return true;
         if (chord.Button is { } button)
-            return ArrowOf(button) is { } step && Context.DPadNavigates && ArrowNavigate(step);
+            return ArrowOf(button) is { } step
+                && Context.DPadNavigates
+                && ArrowNavigate(step, pad: true);
         var m = chord.Modifiers;
         if ((m & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui)) != 0)
             return false;
@@ -78,7 +80,7 @@ public sealed partial class UiView
             return TabNavigate(backward: (m & ModifierKeys.Shift) != 0);
         return ArrowOf(chord.Key) is { } direction
             && Context.ArrowKeysNavigate
-            && ArrowNavigate(direction);
+            && ArrowNavigate(direction, pad: false);
     }
 
     static NavDirection? ArrowOf(Key key) =>

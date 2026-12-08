@@ -121,6 +121,29 @@ public sealed class EnvironmentTests
     }
 
     [Test]
+    public async Task A_faulted_component_and_the_one_whose_root_it_holds_learn_they_are_shown_once_it_renders_again()
+    {
+        var model = new Model { Count = 200 };
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                    ui.ShownAround(model: model, id: "around");
+            },
+            onFault: static _ => { }
+        );
+
+        model.On = true;
+        driver.Settle();
+        model.Count = 300;
+        driver.Settle();
+        model.On = false;
+        driver.Settle();
+
+        await Assert.That(driver.Get("around").ViewBounds.Width).IsEqualTo(300f);
+    }
+
+    [Test]
     public async Task A_component_learns_which_node_inside_it_holds_the_focus_as_focus_moves_between_them()
     {
         using var driver = UiDriver.Render(ui =>
@@ -292,6 +315,37 @@ public sealed class ShownProbe : Component<ShownProbeProps>
     {
         Seen[p.Name] = ui.IsShown;
         ui.Label(model: Shown);
+    }
+}
+
+public readonly record struct ShownAroundProps
+{
+    public required Model Model { get; init; }
+}
+
+/// <summary>A <see cref="BrittleWidth"/> as wide as its model's count while this is shown and half as wide while it is
+/// not, so its root is the brittle one's.</summary>
+public sealed class ShownAround : Component<ShownAroundProps>
+{
+    protected override void Render(Ui ui, in ShownAroundProps p) =>
+        ui.BrittleWidth(model: p.Model, wide: ui.IsShown ? p.Model.Count : p.Model.Count / 2f);
+}
+
+public readonly record struct BrittleWidthProps
+{
+    public required Model Model { get; init; }
+    public required float Wide { get; init; }
+}
+
+/// <summary>Throws while its model is on, and is otherwise a box as wide as its props say while it is shown and a
+/// quarter as wide while it is not.</summary>
+public sealed class BrittleWidth : Component<BrittleWidthProps>
+{
+    protected override void Render(Ui ui, in BrittleWidthProps p)
+    {
+        if (p.Model.On)
+            throw new InvalidOperationException("The render failed.");
+        using (ui.Box(width: ui.IsShown ? p.Wide : p.Wide / 4, height: 20)) { }
     }
 }
 

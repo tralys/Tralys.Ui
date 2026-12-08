@@ -280,11 +280,11 @@ public sealed partial class UiView
     // The buttons in lost came up without a release the view heard: their press, drag or pan ends without a click.
     void LoseButtons(PointerState state, int lost)
     {
-        if (LetGo(state, lost, lifted: false))
-            LetGoOfPressFocus();
+        if (LetGo(state, lost, lifted: false) is { } owner)
+            LetGoOfPressFocus(owner);
     }
 
-    bool LetGo(PointerState state, int lost, bool lifted)
+    Node? LetGo(PointerState state, int lost, bool lifted)
     {
         state.Buttons &= ~lost;
         ref var g = ref state.Gesture;
@@ -297,9 +297,12 @@ public sealed partial class UiView
             if (!g.Dragging.IsEmpty && (lost & (1 << (int)g.Button)) != 0)
                 CancelGestureDrag(state);
         }
-        var pressed = state.Pressing && (lost & (1 << (int)state.Press.Button)) != 0;
-        if (pressed)
+        Node? owner = null;
+        if (state.Pressing && (lost & (1 << (int)state.Press.Button)) != 0)
+        {
+            owner = state.Press.Owner.Item;
             EndPress(state);
+        }
         if (state.Buttons == 0)
         {
             g = default;
@@ -308,7 +311,7 @@ public sealed partial class UiView
             else
                 DropCaptor(state);
         }
-        return pressed;
+        return owner;
     }
 
     void LoseContact(PointerState state)
@@ -378,21 +381,15 @@ public sealed partial class UiView
     // A left double click goes to the innermost pressable it landed on, which may have no double click of its own.
     bool DoubleClick(Node target)
     {
-        for (var i = 0; i < _landed.Count; i++)
-        {
-            var node = _landed[i];
-            if (node.Interaction is not { Props.IsPressable: true } interaction)
-                continue;
-            if (
-                !node.IsMounted
-                || (node._states & InputStates.Disabled) != 0
-                || interaction.Props.OnDoubleClick.IsEmpty
-            )
-                return false;
-            interaction.Props.OnDoubleClick.Invoke();
-            return true;
-        }
-        return false;
+        if (
+            PressableOf(target) is not { Interaction: { } interaction } node
+            || !node.IsMounted
+            || (node._states & InputStates.Disabled) != 0
+            || interaction.Props.OnDoubleClick.IsEmpty
+        )
+            return false;
+        interaction.Props.OnDoubleClick.Invoke();
+        return true;
     }
 
     void DepartedGestures(Node node)

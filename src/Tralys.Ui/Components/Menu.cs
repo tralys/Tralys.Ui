@@ -458,6 +458,7 @@ internal sealed class MenuPanel : Component<MenuPanelProps>
                 focusable: true,
                 onKeyDown: level.KeyDown,
                 onPointerDown: ButtonParts.KeepPress,
+                onContextMenu: ButtonParts.KeepPress,
                 nodeRef: panel
             )
         )

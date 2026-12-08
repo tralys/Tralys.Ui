@@ -153,9 +153,9 @@ public readonly ref partial struct Ui
     )
         where T : class
     {
-        var hook = Builder.UseHook<RememberHook<TDep>>(key, file, line, out _);
+        var hook = Builder.UseHook<RememberHook<TDep, T>>(key, file, line, out _);
         if (hook.Value is { } kept && hook.Dep.Is(dep))
-            return Unsafe.As<T>(kept);
+            return kept;
         var made = make(dep, create);
         var old = hook.Value;
         hook.Dep.Hold(dep);

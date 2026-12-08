@@ -257,7 +257,12 @@ internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputPro
         )
             from = parsed;
         var step = p.Step ?? 1.0;
-        Report(from + direction * (tenfold ? step * 10.0 : step));
+        Report(
+            Math.Round(
+                from + direction * (tenfold ? step * 10.0 : step),
+                Math.Max(NumberText.Places(step), NumberText.Places(from))
+            )
+        );
         return true;
     }
 

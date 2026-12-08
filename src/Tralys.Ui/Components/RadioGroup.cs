@@ -54,9 +54,10 @@ internal readonly record struct RadioGroupContext(
 
 /// <summary>A controlled single choice among the <see cref="Radio"/>s written inside it: it shows the one whose value
 /// is <see cref="RadioGroupProps.Value"/> picked, and reports a press, Space or Enter on another through
-/// <see cref="RadioGroupProps.OnValueChange"/>. Tab stops in the group once, at the picked radio; the arrow keys move
-/// the focus to the radio beside the focused one in their direction, wrapping at the edges, and pick it, as Home and
-/// End do the first and last radio that can take focus.</summary>
+/// <see cref="RadioGroupProps.OnValueChange"/>. Tab stops in the group once, and an arrow from outside enters it, at
+/// the picked radio; inside, the arrows move the focus to the radio beside the focused one in their direction and pick
+/// it, as Home and End do the first and last radio that can take focus. The arrow keys wrap at the edges, where the
+/// D-pad passes on to the control beyond.</summary>
 [Children]
 public sealed class RadioGroup : Component<RadioGroupProps>
 {
@@ -148,6 +149,10 @@ public sealed class RadioGroup : Component<RadioGroupProps>
             Handler<KeyEvent>.Of(this, static (m, ref e) => m.Edge(ref e));
 
         internal NodeRef Root => Data.Root;
+
+        internal bool HadFocus =>
+            Data.Root.Node is { View.FocusedBefore: { } before } group
+            && group.IsAncestorOrSelfOf(before);
 
         internal void Bind(State<int> count, NodeRef root)
         {

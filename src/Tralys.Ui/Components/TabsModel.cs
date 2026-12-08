@@ -233,19 +233,26 @@ internal sealed class TabsModel : UiModel<TabsModel.Values>
         Props.OnTabDragEnd.Invoke(tab.Value);
     }
 
-    // A reorder waits for the app to move the tab, so moves before that layout don't reorder against stale places.
+    // A reorder waits for the next update to lay out the app's move, so moves before it don't use stale places.
     void ReorderTo(TabEntry tab, int gap)
     {
         _tabs.Order();
         ref var d = ref Data;
         var from = _tabs.IndexOf(tab);
-        if (from < 0 || from == d.ReorderedFrom)
+        var stamp = View?.UpdateStamp ?? 0;
+        if (from < 0 || (from == d.ReorderedFrom && stamp == d.ReorderedAt))
             return;
-        d.ReorderedFrom = -1;
         var to = gap > from ? gap - 1 : gap;
         if (to == from)
+        {
+            d.ReorderedFrom = -1;
+            return;
+        }
+        if (from == d.ReorderedFrom && to == d.ReorderedTo)
             return;
         d.ReorderedFrom = from;
+        d.ReorderedTo = to;
+        d.ReorderedAt = stamp;
         Props.OnReorder.Invoke(new TabReorder(tab.Value, from, to));
     }
 
@@ -382,6 +389,8 @@ internal sealed class TabsModel : UiModel<TabsModel.Values>
         public TabDragGroup? Group;
         public TabEntry? Dragged;
         public int ReorderedFrom;
+        public int ReorderedTo;
+        public int ReorderedAt;
     }
 }
 

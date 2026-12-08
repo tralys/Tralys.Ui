@@ -609,6 +609,98 @@ public sealed class InputEditingTests
     }
 
     [Test]
+    public async Task Redo_gives_nothing_back_once_texts_the_app_set_have_outgrown_the_history()
+    {
+        var entry = new Entry();
+        using var driver = Bound(entry, multiline: true, width: 300);
+        driver.Focus(driver.TextOf());
+        driver.Type("x");
+        entry.Value = string.Concat(Enumerable.Repeat(new string('a', 59) + "\n", 170));
+        driver.Settle();
+        var large = string.Concat(Enumerable.Repeat(new string('b', 59) + "\n", 1200));
+        entry.Value = large;
+        driver.Settle();
+
+        driver.Press(Key.Y, Ctrl);
+
+        await Assert.That(entry.Value.Length).IsEqualTo(large.Length);
+    }
+
+    [Test]
+    public async Task An_owners_rewrite_of_an_edit_undoes_and_redoes_with_it()
+    {
+        var text = new ObservableText();
+        text.Changed += () => text.Set(text.ToString().ToUpperInvariant());
+        using var driver = UiDriver.Render(ui => ui.Input(text: text, width: 200));
+        driver.Focus(driver.TextOf());
+
+        driver.Type("a");
+        driver.Type("b");
+        var typed = text.ToString();
+        driver.Press(Key.Z, Ctrl);
+        var undone = text.ToString();
+        driver.Press(Key.Y, Ctrl);
+
+        await Assert.That((typed, undone, text.ToString())).IsEqualTo(("AB", "", "AB"));
+    }
+
+    [Test]
+    public async Task An_input_given_another_text_commits_the_old_one_and_undoes_nothing_into_the_new()
+    {
+        var alpha = new Entry("alpha");
+        var beta = new Entry("beta");
+        var log = new List<(string, string)>();
+        var bound = alpha;
+        using var driver = UiDriver.Render(ui =>
+            ui.Input(
+                text: bound.Text,
+                onCommit: Into(log, bound == alpha ? "alpha" : "beta", bound.Text),
+                width: 200
+            )
+        );
+        driver.Focus(driver.TextOf());
+        driver.Type("x");
+
+        bound = beta;
+        driver.Rerender();
+        driver.Press(Key.Z, Ctrl);
+
+        await Assert
+            .That((alpha.Value, beta.Value, driver.Shown()))
+            .IsEqualTo(("x", "beta", "beta"));
+        await Assert.That(log).IsEquivalentTo([("alpha", "x")]);
+    }
+
+    [Test]
+    public async Task An_input_given_another_text_reports_the_selection_it_lands_on_at_the_caret_that_text_asks_for()
+    {
+        var alpha = new ObservableText();
+        alpha.Set("alphabet");
+        var beta = new ObservableText();
+        beta.Set("beta", ^1);
+        var bound = alpha;
+        var selections = new List<TextSelection>();
+        using var driver = UiDriver.Render(ui =>
+            ui.Input(
+                text: bound,
+                onSelectionChange: Callback<TextSelection>.Of(
+                    selections,
+                    static (log, selection) => log.Add(selection)
+                ),
+                width: 200
+            )
+        );
+        driver.Focus(driver.TextOf());
+        driver.Press(Key.A, Ctrl);
+        selections.Clear();
+
+        bound = beta;
+        driver.Rerender();
+
+        await Assert.That(selections).IsEquivalentTo([new TextSelection(3, 3)]);
+    }
+
+    [Test]
     public async Task Enter_moves_to_the_next_field_that_can_take_the_focus_and_in_the_last_commits_before_it_submits()
     {
         var name = new Entry();

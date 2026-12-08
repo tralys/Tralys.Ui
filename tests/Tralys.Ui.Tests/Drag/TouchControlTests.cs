@@ -212,6 +212,44 @@ public sealed class TouchControlTests
     }
 
     [Test]
+    public async Task A_stick_or_an_aiming_button_unmounted_while_held_counts_as_cancelled()
+    {
+        var steps = new Steps();
+        var aims = new Aims();
+        var shown = true;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                if (!shown)
+                    return;
+                using (ui.Box(gap: 32, align: Align.End))
+                {
+                    ui.TouchStick(onStepChange: steps.Report, id: "stick");
+                    using (ui.TouchButton(onAim: aims.Report, width: 48, height: 48, id: "button"))
+                    { }
+                }
+            },
+            scale: 2f
+        );
+        var from = driver.Get("button").ViewBounds.Centre();
+
+        var steering = driver.Hold(driver.Get("stick"), PointerKind.Touch);
+        steering.MoveBy(new Vector2(40f, 0f));
+        var aiming = driver.Hold(driver.Get("button"), PointerKind.Touch);
+        aiming.MoveBy(new Vector2(0f, -100f));
+        shown = false;
+        driver.Rerender();
+
+        await Assert
+            .That(steps.Reports)
+            .IsEquivalentTo([StickStep.Right, StickStep.None], CollectionOrdering.Matching);
+        await Assert.That(aims.Phases()).IsEqualTo("Move off, Release over");
+        await Assert
+            .That(aims.Taken[^1])
+            .IsEqualTo(new TouchAim(TouchAimPhase.Release, from * 2f, true));
+    }
+
+    [Test]
     public async Task A_second_finger_on_a_held_button_neither_aims_nor_clicks_and_leaves_the_first_its_click()
     {
         var clicks = new Counter();

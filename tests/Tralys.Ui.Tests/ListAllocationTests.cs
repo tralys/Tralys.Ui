@@ -169,6 +169,36 @@ public sealed class ListAllocationTests
     }
 
     [Test]
+    public async Task A_scrolled_list_switching_between_one_and_three_columns_every_frame_allocates_nothing()
+    {
+        var lines = Line.Many(1000);
+        var model = new Model();
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var s = ui.ScrollHandle();
+                scroll.Value = s;
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    columns: (model.Count & 1) == 0 ? 1 : 3,
+                    scroll: s,
+                    height: 200
+                );
+            },
+            new Size(300, 200)
+        );
+        scroll.Value.ScrollTo(null, 4000);
+        driver.Settle();
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task Mounting_a_list_again_allocates_nothing()
     {
         var lines = Line.Many(20);

@@ -144,6 +144,63 @@ public sealed class RadioGroupTests
     }
 
     [Test]
+    public async Task An_arrow_from_outside_lands_on_the_picked_option_and_into_a_group_with_none_picked_picks_nothing()
+    {
+        var picks = new Picks(new Choices { Picked = 2 });
+        var unpicked = new Picks(new Choices());
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 16))
+            {
+                ui.Button(text: "Before", id: "before");
+                using (ui.RadioGroup(value: picks.Choices.Picked, onValueChange: picks.Report))
+                    for (var i = 1; i <= 3; i++)
+                        ui.Radio(value: i, label: Labels[i], id: Labels[i], key: i);
+                ui.Button(text: "Middle", id: "middle");
+                using (
+                    ui.RadioGroup(value: unpicked.Choices.Picked, onValueChange: unpicked.Report)
+                )
+                    for (var i = 4; i <= 5; i++)
+                        ui.Radio(value: i, label: Labels[i], id: Labels[i], key: i);
+            }
+        });
+        driver.Focus(driver.Get("before"));
+
+        driver.Press(Key.Down);
+        var landed = driver.Focused?.Id;
+        driver.Focus(driver.Get("middle"));
+        driver.Press(Key.Down);
+
+        await Assert.That((landed, driver.Focused?.Id)).IsEqualTo(("two", "four"));
+        await Assert
+            .That((string.Join(" ", picks.Log), string.Join(" ", unpicked.Log)))
+            .IsEqualTo(("", ""));
+    }
+
+    [Test]
+    public async Task The_dpad_passes_on_past_the_groups_edge_where_the_arrow_keys_wrap()
+    {
+        var picks = new Picks(new Choices { Picked = 3 });
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 16))
+            {
+                using (ui.RadioGroup(value: picks.Choices.Picked, onValueChange: picks.Report))
+                    for (var i = 1; i <= 3; i++)
+                        ui.Radio(value: i, label: Labels[i], id: Labels[i], key: i);
+                ui.Button(text: "After", id: "after");
+            }
+        });
+        driver.Focus(driver.Get("three"));
+
+        driver.Press(GamepadButton.DPadDown);
+
+        await Assert
+            .That((driver.Focused?.Id, string.Join(" ", picks.Log)))
+            .IsEqualTo(("after", ""));
+    }
+
+    [Test]
     public async Task A_picked_radio_dots_its_circle_and_takes_the_accent_text_while_an_unpicked_one_hovered_takes_the_strong_text()
     {
         using var driver = UiDriver.Render(ui =>

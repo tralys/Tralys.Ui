@@ -94,6 +94,34 @@ internal sealed partial class TextEditor
         return true;
     }
 
+    [FramePath]
+    public bool Amend(ReadOnlySpan<char> text)
+    {
+        var old = Text;
+        if (text.SequenceEqual(old))
+            return false;
+
+        text = Unalias(text);
+        var start = old.CommonPrefixLength(text);
+        var room = Math.Min(old.Length, text.Length) - start;
+        var kept = 0;
+        while (kept < room && old[^(kept + 1)] == text[^(kept + 1)])
+            kept++;
+        var end = _length - kept;
+        var shift = text.Length - _length;
+        Fold(start, end, text);
+        var caret = Shifted(_caret, end, shift);
+        var anchor = Shifted(_anchor, end, shift);
+        Splice(start, end, text[start..^kept]);
+        _caret = TextClusters.Boundary(Text, caret);
+        _anchor = TextClusters.Boundary(Text, anchor);
+        return true;
+    }
+
+    [FramePath]
+    static int Shifted(int index, int end, int shift) =>
+        index >= end ? index + shift : Math.Min(index, end + shift);
+
     // Unlike MoveCaret, leaves a run of changes from outside open.
     [FramePath]
     public void PlaceCaret(int index)
@@ -243,7 +271,7 @@ internal sealed partial class TextEditor
     bool Keeps(char c) =>
         c is '\n' or '\r' or (char)0x85 or (char)0x2028 or (char)0x2029
             ? AcceptsLineBreaks
-            : c == '\t' || !(c < ' ' || c == '\u007F' || IsHiddenFormat(c));
+            : c == '\t' || !(char.IsControl(c) || IsHiddenFormat(c));
 
     // A format character draws nothing and can reorder what surrounds it; the joiners hold emoji and letters together.
     [FramePath]

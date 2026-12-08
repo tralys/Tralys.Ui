@@ -229,6 +229,35 @@ public sealed class TextAllocationTests
     }
 
     [Test]
+    public async Task Sized_rich_text_in_a_baseline_row_written_every_frame_allocates_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Baseline))
+            {
+                ui.Text("x");
+                using (ui.Text(width: 200, height: 30))
+                {
+                    ui.Span("Count: ");
+                    ui.Span(ui.Format($"{model.Count}"));
+                }
+            }
+        });
+
+        var bytes = driver.WorstFrameBytes(
+            model,
+            static (d, m) =>
+            {
+                m.Count = (m.Count + 7) % 1000;
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task Rich_text_under_a_theme_switching_every_ten_frames_takes_its_colours_and_allocates_nothing()
     {
         using var driver = UiDriver.Render(ui =>

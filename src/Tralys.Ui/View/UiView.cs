@@ -283,16 +283,23 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
 
     void Settle()
     {
-        for (var round = 0; ; round++)
+        var laidOutAgain = 0;
+        for (var round = 0; ; )
         {
             RenderDirty();
             ReconcileEditors();
             Layout();
             PlaceLayers(beforePaint: false);
             SettleScroll();
+            if (_effects.Count == 0)
+            {
+                if (_dirtyHosts.Count == 0 || ++laidOutAgain == MaxInputSettles)
+                    return;
+                continue;
+            }
             if (!RunEffects())
                 return;
-            if (round == MaxEffectRounds)
+            if (round++ == MaxEffectRounds)
                 throw new InvalidOperationException(
                     "Effects kept invalidating renders for 64 rounds in one update."
                 );
@@ -507,7 +514,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         {
             node.FaultHidden = false;
             _compositeDirty = true;
-            ShownBelowChanged(node);
+            VisibilityFlipped(node);
         }
         WakeResting();
     }

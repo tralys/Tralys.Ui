@@ -16,7 +16,8 @@ public enum StickStep : byte
 public readonly record struct TouchStickProps
 {
     /// <summary>Reports each step the stick's pointer comes to hold: <see cref="StickStep.None"/> inside the dead
-    /// zone, a quarter of the radius, and as the pointer lifts or is cancelled.</summary>
+    /// zone, a quarter of the radius, and as the pointer lifts or is cancelled, as it is when the stick unmounts while
+    /// held.</summary>
     public Callback<StickStep> OnStepChange { get; init; }
 
     /// <summary>120 by default.</summary>
@@ -47,7 +48,7 @@ public sealed class TouchStick : Component<TouchStickProps>
         var t = ui.Theme;
         var model = ui.Model<Steering>();
         ref var d = ref model.Data;
-        d.Host = ui.Self(p);
+        d.OnStepChange = p.OnStepChange;
         d.Knob = ui.State(Vector2.Zero);
         ui.Effect(model, ui.IsCapturing, static (m, capturing, _) => m.Captured(capturing));
         var knob = d.Knob.Value;
@@ -208,12 +209,14 @@ public sealed class TouchStick : Component<TouchStickProps>
             if (step == Data.Step)
                 return;
             Data.Step = step;
-            Data.Host.Props.OnStepChange.Invoke(step);
+            Data.OnStepChange.Invoke(step);
         }
+
+        protected override void Reset() => Report(StickStep.None);
 
         internal struct Values
         {
-            public Host<TouchStickProps> Host;
+            public Callback<StickStep> OnStepChange;
             public State<Vector2> Knob;
             public Pointer Pointer;
             public bool Held;

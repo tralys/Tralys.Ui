@@ -18,6 +18,7 @@ public enum PointerPhase : byte
 [FramePath]
 public ref struct PointerEvent
 {
+    internal Node? Target;
     internal Node? Handler;
     internal Node? CaptureRequest;
     internal bool ReleaseRequest;

@@ -388,6 +388,54 @@ public sealed class SelectTests
     }
 
     [Test]
+    public async Task End_passes_over_a_disabled_last_item_never_built_to_the_last_enabled_one_and_enter_picks_it()
+    {
+        var picked = new Picked();
+        using var driver = Render(
+            picked,
+            Tests.Towns.Make(200, "Item"),
+            disabled: static name => name == "Item 200"
+        );
+        driver.Focus(Box(driver));
+        driver.Press(Key.F4);
+
+        driver.Press(Key.End);
+        var ended = FocusedRow(driver);
+        driver.Press(Key.Enter);
+
+        await Assert
+            .That((ended, string.Join(" ", picked.Values)))
+            .IsEqualTo(("Item 199", "Item 199"));
+    }
+
+    [Test]
+    public async Task Over_a_matching_source_it_opens_on_a_far_value()
+    {
+        var picks = ItemsSource.Matching<Pick>(new PickSource(4000));
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(align: Align.Start))
+                    ui.Select(
+                        items: picks,
+                        itemKey: Pick.ById,
+                        itemText: PickName,
+                        value: 3000,
+                        width: 200
+                    );
+            },
+            context: TestIcons.Use
+        );
+        driver.Focus(driver.RootOf<Select<Pick>>());
+
+        driver.Press(Key.F4);
+
+        await Assert.That(FocusedRow(driver)).IsEqualTo("pick 3000");
+    }
+
+    static readonly TextOf<Pick> PickName = static pick => pick.Name;
+
+    [Test]
     public async Task End_then_home_in_one_frame_focuses_the_first_row_and_end_as_an_item_is_inserted_focuses_the_last_item()
     {
         var items = new ObservableList<string>();

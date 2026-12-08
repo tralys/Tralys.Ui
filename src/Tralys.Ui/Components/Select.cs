@@ -320,6 +320,7 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
                         gutter: ListBarParts.Gutter,
                         scroll: scroll,
                         realizeAll: p.RealizeAll,
+                        itemDisabled: ui.Use(SelectModel<TItem>.Rows).Disabled,
                         grow: 1f
                     );
                     ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
@@ -413,7 +414,7 @@ internal sealed class SelectModel<TItem>
         if (at < 0)
             return;
         d.Target = Props.ItemKey(listed.ItemAt(at));
-        d.Scroll.ScrollToIndex(at);
+        d.Scroll.ScrollToShown(at);
     }
 
     internal int SelectedIndex() =>
@@ -618,7 +619,7 @@ internal sealed class SelectModel<TItem>
         if (Listed is not { } listed)
             return;
         ref var d = ref Data;
-        d.Scroll.ScrollToIndex(index, ScrollAlign.Nearest);
+        d.Scroll.ScrollToShown(index, ScrollAlign.Nearest);
         var key = Props.ItemKey(listed.ItemAt(index));
         if (key == d.Lit)
             return;
@@ -643,7 +644,7 @@ internal sealed class SelectModel<TItem>
 
     void PickLit()
     {
-        if (Data.Lit.IsKeyed)
+        if (LitIndex() >= 0)
             Choose(Data.Lit);
         SetOpen(false);
     }

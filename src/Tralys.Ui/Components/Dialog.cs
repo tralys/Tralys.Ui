@@ -138,6 +138,7 @@ public sealed class Dialog : Component<DialogProps>
                     background: ui.Theme.Color(ColorToken.BgScrim),
                     modal: true,
                     onKeyDown: p.OnKeyDown,
+                    onContextMenu: ButtonParts.KeepPress,
                     opacity: shown
                 )
             )

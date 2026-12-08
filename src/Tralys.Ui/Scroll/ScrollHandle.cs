@@ -90,6 +90,9 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
     public void ScrollToIndex(int index, ScrollAlign align = default, bool animate = false) =>
         Cell?.ScrollToIndex(index, align, animate);
 
+    internal void ScrollToShown(int index, ScrollAlign align = default) =>
+        Cell?.ScrollToShown(index, align);
+
     internal bool CanScroll(Vector2 delta)
     {
         var offset = Offset;
@@ -219,8 +222,11 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
             ScrollToIndex(index, align, animate, shown: false);
     }
 
-    internal void ScrollToShown(int index) =>
-        ScrollToIndex(index, ScrollAlign.Nearest, animate: false, shown: true);
+    internal void ScrollToShown(int index, ScrollAlign align = default)
+    {
+        if (index >= 0)
+            ScrollToIndex(index, align, animate: false, shown: true);
+    }
 
     void ScrollToIndex(int index, ScrollAlign align, bool animate, bool shown)
     {

@@ -189,6 +189,7 @@ internal sealed partial class TextEditor
                 > MaxHistoryChars
         )
             Forget(Math.Min(Math.Max(1, _done / 4), _done - 1));
+        _stepCount = _done;
 
         ref var step = ref _steps[_done - 1];
         _historyLength = step.Start + step.RemovedLength;
@@ -196,6 +197,42 @@ internal sealed partial class TextEditor
         text.CopyTo(_history.AsSpan(_historyLength));
         step.InsertedLength = text.Length;
         _historyLength += text.Length;
+    }
+
+    [FramePath]
+    void Fold(int start, int end, ReadOnlySpan<char> text)
+    {
+        if (!_undoEnabled)
+            return;
+        if (_done == 0)
+        {
+            ClearUndo();
+            return;
+        }
+
+        var top = _steps[_done - 1];
+        var from = Math.Min(top.Position, start);
+        var to = Math.Max(top.Position + top.InsertedLength, end);
+        var before = top.Position - from;
+        var removed = before + top.RemovedLength + to - top.Position - top.InsertedLength;
+        var inserted = to - from + text.Length - _length;
+        _historyLength = top.End;
+        while (_done > 1 && _steps[_done - 1].Start + removed + inserted > MaxHistoryChars)
+            Forget(Math.Min(Math.Max(1, _done / 4), _done - 1));
+        _stepCount = _done;
+
+        ref var step = ref _steps[_done - 1];
+        var at = step.Start;
+        ReserveHistory(at + removed + inserted);
+        Array.Copy(_history, at, _history, at + before, step.RemovedLength);
+        Text[from..step.Position].CopyTo(_history.AsSpan(at));
+        Text[(step.Position + step.InsertedLength)..to]
+            .CopyTo(_history.AsSpan(at + before + step.RemovedLength));
+        text[from..(to + text.Length - _length)].CopyTo(_history.AsSpan(at + removed));
+        step.Position = from;
+        step.RemovedLength = removed;
+        step.InsertedLength = inserted;
+        _historyLength = at + removed + inserted;
     }
 
     [FramePath]

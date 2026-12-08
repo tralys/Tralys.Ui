@@ -127,6 +127,18 @@ public sealed class ComboboxTests
     }
 
     [Test]
+    public async Task With_no_items_its_chevron_opens_it_on_no_results()
+    {
+        var picked = new Picked();
+        using var driver = Render(picked, ItemsSource.From(Array.Empty<string>()));
+
+        driver.Click(Chevron(driver));
+
+        await Assert.That(picked.Opens).IsEquivalentTo([true]);
+        await Assert.That(driver.All<EmptyState>().Count).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_hovered_row_takes_the_light_in_the_row_hover_and_an_arrow_moves_it_off_the_row_under_the_pointer()
     {
         var picked = new Picked();

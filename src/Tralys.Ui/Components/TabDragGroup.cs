@@ -7,8 +7,9 @@ namespace Tralys.Ui.Components;
 /// <see cref="TabsProps.GroupKey"/>.</summary>
 /// <remarks>A dragged tab lands on the strip of the group under the pointer, in the dragging strip's view, at the gap
 /// the pointer falls in between the tabs' midpoints: over the band of a strip's tab row, across its whole width, or
-/// anywhere over a strip with no tabs to show. Where strips overlap, the one hit testing reaches there takes it, else
-/// the one later in tree order. One strip at a time shows where the tab would land.</remarks>
+/// anywhere over a strip with no tabs to show, unless hit testing there reaches something lying over the strip rather
+/// than in it or holding it. Where strips overlap, the one hit testing reaches there takes it, else the one later in
+/// tree order. One strip at a time shows where the tab would land.</remarks>
 [FramePath]
 public sealed class TabDragGroup
 {
@@ -22,10 +23,9 @@ public sealed class TabDragGroup
     public UiKey? HitTest(UiView view, Vector2 point, out int gap) =>
         HitTest(view, point, null, out gap);
 
-    /// <summary>As <see cref="HitTest(UiView, Vector2, out int)"/>, passing over every strip within
-    /// <paramref name="exclude"/>: a strip carried along under the pointer, as a window torn off with one tab carries
-    /// its strip. Hit testing still meets what is carried, so where the strips beneath it overlap, the one later in
-    /// tree order takes the point.</summary>
+    /// <summary>As <see cref="HitTest(UiView, Vector2, out int)"/>, passing over <paramref name="exclude"/> and all
+    /// within it, both as strips to land on and in hit testing: what is carried along under the pointer, as a window
+    /// torn off with one tab carries its strip.</summary>
     public UiKey? HitTest(UiView view, Vector2 point, Node? exclude, out int gap) =>
         Find(view, point, exclude, out gap) is { } strip ? strip.Props.GroupKey : null;
 
@@ -60,35 +60,42 @@ public sealed class TabDragGroup
     {
         ArgumentNullException.ThrowIfNull(view);
         gap = 0;
+        if (!AnyCovers(view, point, exclude))
+            return null;
+        var hit = view.HitTest(point * view.Scale, exclude);
         TabsModel? found = null;
-        var candidates = 0;
+        var reached = false;
         for (var i = 0; i < _strips.Count; i++)
         {
             var strip = _strips[i];
             if (!Covers(strip, view, point, exclude))
                 continue;
-            candidates++;
-            if (found is null || Over(strip, found))
-                found = strip;
-        }
-        if (candidates > 1 && view.HitTest(point * view.Scale) is { } hit)
-        {
-            TabsModel? reached = null;
-            for (var i = 0; i < _strips.Count; i++)
+            var reaches = hit is not null && Within(hit, strip.Root.Node);
+            if (!reaches && hit is not null && !Within(strip.Root.Node, hit))
+                continue;
+            if (
+                found is null
+                || (reaches && !reached)
+                || (reaches == reached && Over(strip, found))
+            )
             {
-                var strip = _strips[i];
-                if (
-                    Covers(strip, view, point, exclude)
-                    && Within(hit, strip.Root.Node)
-                    && (reached is null || Over(strip, reached))
-                )
-                    reached = strip;
+                found = strip;
+                reached = reaches;
             }
-            found = reached ?? found;
         }
         if (found is not null)
             gap = found.GapAt(point.X);
         return found;
+    }
+
+    bool AnyCovers(UiView view, Vector2 point, Node? exclude)
+    {
+        for (var i = 0; i < _strips.Count; i++)
+        {
+            if (Covers(_strips[i], view, point, exclude))
+                return true;
+        }
+        return false;
     }
 
     internal void Land(TabsModel? strip, int gap)

@@ -406,10 +406,12 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
         Data.Filtering.Value = false;
         Shown.Match("");
         var at = Shown.IndexOfKey(Props.Value, Props.ItemKey);
+        var count = Shown.Count;
         LightAt(
             at >= 0 ? at
+            : count == 0 ? -1
             : down ? 0
-            : Shown.Count - 1
+            : count - 1
         );
         SetOpen(true);
     }
