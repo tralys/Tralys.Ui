@@ -83,8 +83,7 @@ public sealed class Radio : Component<RadioProps>
             case RadioGroupVariant.Tile:
                 var frame = ui.Animate(
                     t.Color(
-                        ring ? ColorToken.BorderFocus
-                        : on ? ColorToken.BorderAccent
+                        on ? ColorToken.BorderAccent
                         : ui.IsHovered ? ColorToken.BorderHover
                         : ColorToken.Border
                     )
@@ -93,9 +92,6 @@ public sealed class Radio : Component<RadioProps>
                 var tint = ui.Animate(ui.LabelColor(accent: on));
                 using (
                     ui.Box(
-                        overflow: Overflow.Clip,
-                        radius: radius,
-                        background: t.Color(ColorToken.BgSunken),
                         color: tint,
                         fontSize: m.FontSize,
                         fontWeight: t.Weight(WeightToken.Interface),
@@ -107,23 +103,34 @@ public sealed class Radio : Component<RadioProps>
                     )
                 )
                 {
-                    ui.LabelGlyphs(
-                        text: p.Label,
-                        content: p.Content,
-                        iconLeft: default,
-                        iconRight: default,
-                        iconSize: m.FontSize,
-                        color: default
-                    );
-                    ui.Cover(background: t.Color(ColorToken.BgScrim), opacity: dim);
-                    ui.Cover(radius: radius, border: new Border(on ? 2f : 1f, frame));
+                    using (
+                        ui.Box(
+                            grow: 1f,
+                            overflow: Overflow.Clip,
+                            radius: radius,
+                            background: t.Color(ColorToken.BgSunken)
+                        )
+                    )
+                    {
+                        ui.LabelGlyphs(
+                            text: p.Label,
+                            content: p.Content,
+                            iconLeft: default,
+                            iconRight: default,
+                            iconSize: m.FontSize,
+                            color: default
+                        );
+                        ui.Cover(background: t.Color(ColorToken.BgScrim), opacity: dim);
+                        ui.Cover(radius: radius, border: new Border(on ? 2f : 1f, frame));
+                    }
+                    if (ring)
+                        ui.FocusRing(radius: radius, inset: 4f);
                 }
                 break;
             case RadioGroupVariant.Card:
                 var edge = ui.Animate(
                     t.Color(
-                        ring ? ColorToken.BorderFocus
-                        : on ? ColorToken.BorderSelected
+                        on ? ColorToken.BorderSelected
                         : ui.IsHovered ? ColorToken.BorderHover
                         : ColorToken.BorderMuted
                     )
@@ -146,6 +153,7 @@ public sealed class Radio : Component<RadioProps>
                         onFocusChange: model.Focused
                     )
                 )
+                {
                     ui.LabelGlyphs(
                         text: p.Label,
                         content: p.Content,
@@ -154,6 +162,9 @@ public sealed class Radio : Component<RadioProps>
                         iconSize: m.FontSize,
                         color: default
                     );
+                    if (ring)
+                        ui.FocusRing(radius: radius, inset: 4f);
+                }
                 break;
             default:
                 var label = ui.Animate(ui.LabelColor(accent: on));
