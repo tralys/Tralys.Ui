@@ -39,10 +39,10 @@ public sealed partial class UiDriver
             if (kind == PointerKind.Pen)
                 View.PointerMove(pointer, Pixels(at), MouseButtons.None, false, default, _time);
         }
-        View.PointerDown(pointer, Pixels(at), button, default, _time, clicks);
+        var taken = View.PointerDown(pointer, Pixels(at), button, default, _time, clicks);
         if (settle)
             Settle();
-        return new HeldPointer(this, pointer, button, at);
+        return new HeldPointer(this, pointer, button, at, taken);
     }
 
     /// <summary>A touch landing on <paramref name="from"/>, moving by <paramref name="by"/> in 4 steps spread over

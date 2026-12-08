@@ -411,6 +411,21 @@ public sealed partial class UiDriver : IDisposable
             Settle();
     }
 
+    /// <summary>Moves the mouse to <paramref name="viewPoint"/>, in layout units, whatever is there.</summary>
+    public void Hover(Vector2 viewPoint, bool settle = true)
+    {
+        View.PointerMove(
+            Pointer.Mouse,
+            Pixels(viewPoint),
+            MouseButtons.None,
+            false,
+            default,
+            _time
+        );
+        if (settle)
+            Settle();
+    }
+
     /// <summary>Moves the mouse out of the view.</summary>
     public void Unhover(bool settle = true)
     {

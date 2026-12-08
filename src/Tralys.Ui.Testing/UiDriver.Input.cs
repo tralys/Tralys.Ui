@@ -52,6 +52,24 @@ public sealed partial class UiDriver
             Settle();
     }
 
+    /// <summary>Sends <paramref name="button"/> down and keeps it held.</summary>
+    /// <returns>Whether the UI took it, so the host would keep it from the scene behind.</returns>
+    public bool GamepadDown(GamepadButton button, bool settle = true)
+    {
+        var taken = View.Gamepad(button, true);
+        if (settle)
+            Settle();
+        return taken;
+    }
+
+    /// <summary>Lets a held <paramref name="button"/> come up.</summary>
+    public void GamepadUp(GamepadButton button, bool settle = true)
+    {
+        View.Gamepad(button, false);
+        if (settle)
+            Settle();
+    }
+
     /// <summary>Moves <paramref name="stick"/> to <paramref name="value"/>, -1 to 1 on each axis with Y down; a
     /// stick held still sends nothing more until it moves, its return to centre included.</summary>
     public void Stick(GamepadStick stick, Vector2 value, bool settle = true)

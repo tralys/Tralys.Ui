@@ -8,12 +8,19 @@ public sealed class HeldPointer
 {
     readonly UiDriver _driver;
 
-    internal HeldPointer(UiDriver driver, Pointer pointer, MouseButton button, Vector2 position)
+    internal HeldPointer(
+        UiDriver driver,
+        Pointer pointer,
+        MouseButton button,
+        Vector2 position,
+        bool taken
+    )
     {
         _driver = driver;
         Pointer = pointer;
         Button = button;
         Position = position;
+        Taken = taken;
     }
 
     public Pointer Pointer { get; }
@@ -24,6 +31,9 @@ public sealed class HeldPointer
     public Vector2 Position { get; private set; }
 
     public bool IsDown { get; private set; } = true;
+
+    /// <summary>Whether the UI took the press, so the host would keep it from the scene behind.</summary>
+    public bool Taken { get; }
 
     /// <summary>Moves by <paramref name="by"/> in <paramref name="steps"/> equal steps, still holding, with
     /// <paramref name="seconds"/> spread over them: a frame of that share runs before each step.</summary>
