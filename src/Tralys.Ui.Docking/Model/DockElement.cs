@@ -26,13 +26,12 @@ public sealed partial class DockElement : ObservableObject
     private static readonly PropertyChangedEventArgs ContentArgs = PropertyChangedArgs.For(
         nameof(Content)
     );
-    private static readonly PropertyChangedEventArgs ManagerArgs = PropertyChangedArgs.For(
+    internal static readonly PropertyChangedEventArgs ManagerArgs = PropertyChangedArgs.For(
         nameof(Manager)
     );
 
     private DockState _state = DockState.Hidden;
     private DockPosition _position = DockPosition.None;
-    private DockManager? _manager;
     private ActiveElementChangedEventArgs? _activated;
     private DockClosed? _closed;
     private object? _content;
@@ -79,9 +78,9 @@ public sealed partial class DockElement : ObservableObject
         positionChanged = position != _position;
         _state = state;
         _position = position;
-        if (stateChanged)
-            NotifyObservers(StateBit);
     }
+
+    internal void NotifyState() => NotifyObservers(StateBit);
 
     internal DockLifecycle Lifecycle { get; set; }
 
@@ -104,18 +103,7 @@ public sealed partial class DockElement : ObservableObject
         }
     }
 
-    public DockManager? Manager
-    {
-        get => _manager;
-        internal set
-        {
-            if (_manager != value)
-            {
-                _manager = value;
-                OnPropertyChanged(ManagerArgs);
-            }
-        }
-    }
+    public DockManager? Manager { get; internal set; }
 
     public IDockSource? Source { get; internal set; }
 

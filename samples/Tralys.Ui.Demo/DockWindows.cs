@@ -148,7 +148,11 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
 
         public Vector2 Size => new Vector2(Sdl.PixelWidth, Sdl.PixelHeight) / Scale;
 
+        public float? Density => Sdl.PixelDensity;
+
         public event Action? Closed;
+
+        public event Action? Resized;
 
         [FramePath]
         public void Update()
@@ -163,6 +167,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             {
                 _host._device.ResizeWindowTarget(_target, Sdl);
                 ApplySize();
+                Resized?.Invoke();
             }
             _view.Update();
         }

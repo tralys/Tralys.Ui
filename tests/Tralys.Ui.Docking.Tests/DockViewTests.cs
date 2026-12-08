@@ -267,6 +267,21 @@ public sealed class DockViewTests
     }
 
     [Test]
+    public async Task A_loaded_layout_that_moves_a_float_past_the_docks_edge_keeps_it_inside()
+    {
+        var manager = DockView.Docked(("a", DockPosition.Left), ("c", DockPosition.Center));
+        manager.Float(manager.Element("a"), 100f, 100f, 300f, 200f);
+        var dock = new DockView(manager);
+        var saved = DockView.Docked(("a", DockPosition.Left), ("c", DockPosition.Center));
+        saved.Float(saved.Element("a"), 5000f, 100f, 300f, 200f);
+
+        manager.LoadLayout(saved.SaveLayout());
+        dock.Ui.Settle();
+
+        await Assert.That(manager.WindowOf(manager.Element("a"))?.X).IsEqualTo(700f);
+    }
+
+    [Test]
     public async Task Setting_a_splits_share_resizes_its_halves_in_the_dock()
     {
         var dock = DockView.SideBySide();
@@ -341,6 +356,24 @@ public sealed class DockViewTests
         dock.Ui.Press(Key.Right);
 
         await Assert.That(dock.Manager.ShareOf(split)).IsGreaterThan(0.5f);
+    }
+
+    [Test]
+    public async Task A_split_drag_cancelled_by_escape_leaves_the_split_to_shares_set_after_it()
+    {
+        var dock = DockView.SideBySide();
+        var split = await Assert
+            .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
+            .IsNotNull();
+        var mouse = dock.Ui.Hold(dock.Handles(nested: true)[0]);
+        mouse.MoveBy(new Vector2(60f, 0f));
+        dock.Ui.Press(Key.Escape);
+        mouse.Release();
+
+        dock.Manager.Resize(split, 0.8f);
+        dock.Ui.Settle();
+
+        await Assert.That(dock.WidthOf(dock["c"])).IsGreaterThan(3f * dock.WidthOf(dock["d"]));
     }
 
     [Test]

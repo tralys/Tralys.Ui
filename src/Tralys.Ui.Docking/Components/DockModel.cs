@@ -10,7 +10,7 @@ internal interface IDockDragSink
     void DragStarted(bool byTitle, DockElement element, Vector2 point, Vector2 grab);
 
     [FramePath]
-    void DragMoved(bool byTitle, Vector2 point, bool overStrip);
+    void DragMoved(bool byTitle, Vector2 point, bool overStrip, Node? carried);
 
     void Dropped(bool byTitle, DockElement element, Vector2 point);
 
@@ -332,7 +332,7 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
         Publish();
     }
 
-    void IDockDragSink.DragMoved(bool byTitle, Vector2 point, bool overStrip)
+    void IDockDragSink.DragMoved(bool byTitle, Vector2 point, bool overStrip, Node? carried)
     {
         ref var d = ref Data;
         if (!d.Dragging)
@@ -354,7 +354,7 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
             return;
         }
 
-        d.StripGroup = byTitle ? StripAt(point, out d.StripGap) : null;
+        d.StripGroup = byTitle ? StripAt(point, carried, out d.StripGap) : null;
         if (d.StripGroup is { } strip)
         {
             ClearTargets();
@@ -392,10 +392,10 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
 
     void IDockDragSink.DragEnded() => EndDrag();
 
-    DockTabs? StripAt(Vector2 point, out int gap)
+    DockTabs? StripAt(Vector2 point, Node? carried, out int gap)
     {
         gap = 0;
-        if (View is not { } view || Strips.HitTest(view, point, out gap) is not { } key)
+        if (View is not { } view || Strips.HitTest(view, point, carried, out gap) is not { } key)
             return null;
         return TabsOf(key);
     }
@@ -520,6 +520,8 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
     {
         if (Manager is not { } manager)
             return null;
+        if (Data.Hover is { } hovered && OnCompass(hovered, local))
+            return hovered;
         var floats = manager.Layout.Floats;
         for (var i = floats.Length - 1; i >= 0; i--)
         {
@@ -541,6 +543,23 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
         entry.Ref.Node is { ViewBounds.Width: > 0f } node
         && InView(node)
         && LocalBounds(entry.Ref).Contains(local);
+
+    bool OnCompass(TabGroupEntry entry, Vector2 local)
+    {
+        if (
+            entry.Tabs is null
+            || entry.Ref.Node is not { ViewBounds.Width: > 0f } node
+            || !InView(node)
+        )
+            return false;
+        var look = Data.Draft with { Compass = LocalBounds(entry.Ref), TabsOnly = entry.Floating };
+        for (var i = 0; i < 5; i++)
+        {
+            if (look.CompassShown(i) && look.CompassBox(i).Contains(local))
+                return true;
+        }
+        return false;
+    }
 
     bool InView(Node node)
     {
@@ -679,9 +698,9 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
         var grab = d.Grab == default ? new Vector2(TearOutInsetX, TearOutInsetY) : d.Grab;
         var toDesktop = (View?.Scale ?? 1f) / host.MainWindowDensity;
         var torn = new TornOut(this, floating, grab);
+        torn.Open(host, cursor - grab * toDesktop);
         _tornOut.Add(torn);
         d.Torn.Value++;
-        torn.Open(host, cursor - grab * toDesktop);
         manager.Activate(element);
     }
 
@@ -829,4 +848,7 @@ internal static class DockHandlers
 {
     [ColdPath]
     public static Action Closing(TornOut torn) => () => torn.Closed();
+
+    [ColdPath]
+    public static Action Resizing(TornOut torn) => () => torn.Resized();
 }

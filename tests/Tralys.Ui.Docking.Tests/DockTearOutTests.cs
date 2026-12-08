@@ -13,24 +13,32 @@ public sealed class DockTearOutTests
 
         public Vector2 CursorPosition { get; set; }
 
+        public float? WindowDensity { get; init; }
+
         public List<Window> Opened { get; } = [];
 
         public IDockWindow Open(FloatingWindow window, Vector2 position, Slot content)
         {
-            var opened = new Window(content) { Position = position };
+            var opened = new Window(content, WindowDensity) { Position = position };
             Opened.Add(opened);
             return opened;
         }
     }
 
-    internal sealed class Window(Slot content) : IDockWindow
+    internal sealed class Window(Slot content, float? density = null) : IDockWindow
     {
         public UiDriver Ui { get; } =
-            UiDriver.Render(ui => content.Render(ui), size: new Size(300f, 200f));
+            UiDriver.Render(
+                ui => content.Render(ui),
+                size: new Size(300f, 200f),
+                scale: density ?? 1f
+            );
 
         public Vector2 Position { get; set; }
 
-        public Vector2 Size => new(300f, 200f);
+        public Vector2 Size { get; private set; } = new(300f, 200f);
+
+        public float? Density => density;
 
         public bool IsClosed { get; private set; }
 
@@ -44,7 +52,15 @@ public sealed class DockTearOutTests
 
         public void CloseFromTheDesktop() => Closed?.Invoke();
 
+        public void ResizeFromTheDesktop(Vector2 size)
+        {
+            Size = size;
+            Resized?.Invoke();
+        }
+
         public event Action? Closed;
+
+        public event Action? Resized;
     }
 
     sealed class KeepingHandler : IDockCloseHandler
@@ -56,9 +72,13 @@ public sealed class DockTearOutTests
         public void RequestClose(IReadOnlyList<DockElement> elements) => Asked.AddRange(elements);
     }
 
-    internal static (DockView Dock, Desktop Desktop) TornOut()
+    internal static (DockView Dock, Desktop Desktop) TornOut(float? windowDensity = null)
     {
-        var desktop = new Desktop { CursorPosition = new Vector2(1700f, 300f) };
+        var desktop = new Desktop
+        {
+            CursorPosition = new Vector2(1700f, 300f),
+            WindowDensity = windowDensity,
+        };
         var dock = new DockView(
             DockView.Docked(("a", DockPosition.Left), ("c", DockPosition.Center)),
             desktop
@@ -119,6 +139,37 @@ public sealed class DockTearOutTests
         mouse.Release();
 
         await Assert.That(window.Position).IsEqualTo(new Vector2(1800f, 600f) - pressed);
+    }
+
+    [Test]
+    public async Task A_torn_out_window_on_a_denser_screen_dragged_by_its_title_still_keeps_its_title_where_it_was_pressed()
+    {
+        var (_, desktop) = TornOut(windowDensity: 2f);
+        var window = desktop.Opened[0];
+        var title = DockView.Title(window.Ui.Root);
+        desktop.CursorPosition = new Vector2(1800f, 600f);
+
+        var mouse = window.Ui.Hold(title);
+        var pressed = mouse.Position;
+        mouse.MoveBy(new Vector2(10f, 0f));
+        mouse.Release();
+
+        await Assert.That(window.Position).IsEqualTo(new Vector2(1800f, 600f) - pressed);
+    }
+
+    [Test]
+    public async Task A_torn_out_window_resized_on_the_desktop_records_its_size_and_reports_the_resize()
+    {
+        var (dock, desktop) = TornOut();
+        var resizes = dock.Resizes;
+
+        desktop.Opened[0].ResizeFromTheDesktop(new Vector2(420f, 260f));
+
+        var floating = await Assert.That(dock.Manager.WindowOf(dock["a"])).IsNotNull();
+        await Assert
+            .That(new Vector2(floating.Width, floating.Height))
+            .IsEqualTo(new Vector2(420f, 260f));
+        await Assert.That(dock.Resizes).IsEqualTo(resizes + 1);
     }
 
     [Test]

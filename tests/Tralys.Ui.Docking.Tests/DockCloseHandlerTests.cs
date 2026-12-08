@@ -210,17 +210,24 @@ public sealed class DockCloseHandlerTests
         var m = new DockManager();
         var docked = Docked(m, "docked", DockType.Document);
         var hidden = Docked(m, "hidden", DockType.Tool, DockPosition.Left);
+        var unplaced = m.Add("unplaced");
         m.Hide(hidden.Element);
         var changes = 0;
         m.LayoutChanged += (_, _) => changes++;
 
+        m.Unregister(unplaced);
+        await Assert.That(changes).IsEqualTo(0).Because("no saved layout records it.");
+
         m.Unregister(hidden.Element);
-        await Assert.That(changes).IsEqualTo(0).Because("nothing on screen moved.");
+        await Assert
+            .That(changes)
+            .IsEqualTo(1)
+            .Because("a saved layout records where it last sat.");
 
         m.Unregister(docked.Element);
         await Assert
             .That(changes)
-            .IsEqualTo(1)
+            .IsEqualTo(2)
             .Because("a control must rebuild a region the removal emptied or collapsed.");
     }
 

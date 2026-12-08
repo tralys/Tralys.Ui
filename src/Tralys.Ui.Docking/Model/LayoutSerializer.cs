@@ -96,33 +96,32 @@ internal static class LayoutSerializer
             return Tabs(manager, edit, saved.Elements, saved.ActiveElementId, placed);
 
         DockNode? built = null;
-        var share = 1f;
+        var share = 0f;
         foreach (var child in saved.Children)
         {
-            if (Build(manager, edit, child, placed) is not { } node)
-                continue;
-            if (built is null)
-            {
-                built = node;
-                share = child.SizeProportion;
-                continue;
-            }
-            built = edit.NewSplit(
-                built,
-                node,
-                saved.Orientation,
-                FirstShare(share, child.SizeProportion)
-            );
-            share += child.SizeProportion;
+            if (Build(manager, edit, child, placed) is { } node)
+                built = built is null
+                    ? node
+                    : edit.NewSplit(
+                        built,
+                        node,
+                        saved.Orientation,
+                        FirstShare(share, child.SizeProportion)
+                    );
+            if (Names(child))
+                share += child.SizeProportion;
         }
         return built;
     }
+
+    static bool Names(SavedGroup saved) =>
+        saved.Children.Count == 0 ? saved.Elements.Count > 0 : saved.Children.Exists(Names);
 
     internal static float FirstShare(float first, float second)
     {
         var total = first + second;
         return first > 0f && second > 0f && float.IsFinite(total)
-            ? first / total
+            ? DockManager.ClampShare(first / total)
             : DockManager.EvenShare;
     }
 
@@ -233,13 +232,16 @@ internal static class LayoutSerializer
         for (var i = 0; i < elements.Count; i++)
         {
             var element = elements[i];
-            if (element.CurrentState == DockState.Hidden && element.Position.IsRootRegion())
+            if (SavesHidden(element))
                 hidden.Add(
                     new SavedElementPosition { Id = element.Id, Position = element.Position }
                 );
         }
         return hidden;
     }
+
+    internal static bool SavesHidden(DockElement element) =>
+        element.CurrentState == DockState.Hidden && element.Position.IsRootRegion();
 
     private static List<SavedFloatingWindow> SerializeFloatingWindows(
         DockManager manager,

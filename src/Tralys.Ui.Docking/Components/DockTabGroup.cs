@@ -411,7 +411,7 @@ internal sealed class TabGroupEntry : UiModel<TabGroupEntry.Values>
             d.Dragging = true;
             d.Sink?.DragStarted(false, element, drag.Position, default);
         }
-        d.Sink?.DragMoved(false, drag.Position, drag.Over is not null);
+        d.Sink?.DragMoved(false, drag.Position, drag.Over is not null, null);
     }
 
     void TornOff(TabTearOff tearOff)

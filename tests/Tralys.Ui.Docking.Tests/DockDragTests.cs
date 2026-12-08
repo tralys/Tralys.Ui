@@ -231,6 +231,30 @@ public sealed class DockDragTests
     }
 
     [Test]
+    public async Task A_float_whose_title_has_followed_the_pointer_onto_a_strip_joins_it()
+    {
+        var dock = new DockView(
+            ("a", DockPosition.Left),
+            ("c", DockPosition.Center),
+            ("d", DockPosition.Center)
+        );
+        dock.Manager.Float(dock["a"], 600f, 400f, 300f, 200f);
+        dock.Ui.Settle();
+        var c = dock.Tab("c").ViewBounds;
+
+        var mouse = dock.Drag(dock.Title(), new Vector2(c.X + 2f, c.Y + c.Height / 2f));
+        var under = dock.Ui.View.HitTest(mouse.Position * dock.Ui.View.Scale);
+        var overFloat = under is not null && DockView.Above(under, typeof(DockFloat)) is not null;
+        mouse.MoveBy(new Vector2(1f, 0f));
+        mouse.Release();
+
+        await Assert.That(overFloat).IsTrue();
+        await Assert
+            .That(dock.Manager.ElementsAt(DockPosition.Center)[0])
+            .IsSameReferenceAs(dock["a"]);
+    }
+
+    [Test]
     public async Task A_float_dragged_past_the_docks_edge_stays_inside_and_the_dock_shrinking_brings_it_along()
     {
         var dock = new DockView(("a", DockPosition.Left), ("c", DockPosition.Center));

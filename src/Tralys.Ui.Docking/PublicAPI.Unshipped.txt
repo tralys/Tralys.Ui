@@ -1,1 +1,3 @@
 #nullable enable
+Tralys.Ui.Docking.IDockWindow.Density.get -> float?
+Tralys.Ui.Docking.IDockWindow.Resized -> System.Action?

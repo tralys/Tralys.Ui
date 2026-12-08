@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 
@@ -34,7 +35,7 @@ public readonly record struct DockProps
     public Length Height { get; init; }
 }
 
-internal readonly record struct FloatArea(Size Area, int Floats);
+internal readonly record struct FloatArea(Size Area, ImmutableArray<DockFloatPart> Floats);
 
 internal readonly record struct DockContext(
     DockModel? Dock,
@@ -82,7 +83,7 @@ public sealed class Dock : Component<DockProps>
         var area = model.Root.Size;
         ui.Effect(
             model,
-            new FloatArea(area, manager?.FloatingWindows.Count ?? 0),
+            new FloatArea(area, manager?.Layout.Floats ?? []),
             static (m, at, _) => m.KeepFloatsWithin(at.Area)
         );
 
@@ -269,9 +270,6 @@ public sealed class Dock : Component<DockProps>
 
     static Track Gap(bool shown) => Track.Px(shown ? SplitterTrack : 0f);
 
-    static float? Room(float extent, bool otherShown, float other)
-    {
-        var room = extent - SplitterTrack - (otherShown ? other + SplitterTrack : 0f);
-        return room > MinPanel ? room : null;
-    }
+    static float Room(float extent, bool otherShown, float other) =>
+        MathF.Max(extent - SplitterTrack - (otherShown ? other + SplitterTrack : 0f), MinPanel);
 }

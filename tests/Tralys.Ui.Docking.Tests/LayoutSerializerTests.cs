@@ -219,6 +219,23 @@ public sealed class LayoutSerializerTests
         ""
     )]
     [Arguments(
+        """
+            {
+              "version": "2",
+              "center": {
+                "children": [
+                  { "sizeProportion": 0.2, "elements": ["x"] },
+                  { "sizeProportion": 0.3, "elements": ["y"] },
+                  { "sizeProportion": 0.5, "elements": ["z"] }
+                ]
+              }
+            }
+            """,
+        "x z",
+        "y",
+        ""
+    )]
+    [Arguments(
         """{ "version": "2", "center": { "children": [{ "elements": ["x"] }, { "elements": ["y"] }] } }""",
         "",
         "x y",

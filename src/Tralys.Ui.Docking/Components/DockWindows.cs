@@ -37,10 +37,22 @@ public interface IDockWindow
     /// <summary>The window's size, in its view's units.</summary>
     Vector2 Size { get; }
 
+    /// <summary>The window's view pixels per desktop unit, which differs from
+    /// <see cref="IDockWindowHost.MainWindowDensity"/> on a screen of another density; null takes that one.</summary>
+    [FramePath]
+    float? Density => null;
+
     void Close();
 
     /// <summary>Raised when the window closes other than through <see cref="Close"/>, as the user closing it.</summary>
     event Action? Closed;
+
+    /// <summary>Raised after <see cref="Size"/> changes, as the user resizing the window.</summary>
+    event Action? Resized
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>A floating window torn out of its dock into a window of the host's, whose drags it reports back to the
@@ -51,6 +63,7 @@ internal sealed class TornOut : IDockDragSink, IDisposable
     readonly Held<DockModel> _dock;
     readonly FloatingWindow _window;
     readonly Action _onClosed;
+    readonly Action _onResized;
     readonly Slot _content;
     IDockWindow? _host;
     Vector2 _grab;
@@ -64,6 +77,7 @@ internal sealed class TornOut : IDockDragSink, IDisposable
         _grab = grab;
         _content = Slot.Of(this, static (ui, t) => ui.DockTornOut(torn: t));
         _onClosed = DockHandlers.Closing(this);
+        _onResized = DockHandlers.Resizing(this);
     }
 
     internal FloatingWindow Window => _window;
@@ -76,10 +90,9 @@ internal sealed class TornOut : IDockDragSink, IDisposable
     {
         var opened = host.Open(_window, position, _content);
         _host = opened;
-        var size = opened.Size;
-        _window.Width = size.X;
-        _window.Height = size.Y;
+        TakeSize(opened);
         opened.Closed += _onClosed;
+        opened.Resized += _onResized;
     }
 
     internal void Closed()
@@ -88,11 +101,26 @@ internal sealed class TornOut : IDockDragSink, IDisposable
             Dock?.TornOutClosed(_window);
     }
 
+    internal void Resized()
+    {
+        if (_disposed || _host is not { } host)
+            return;
+        TakeSize(host);
+        Dock?.RaiseResize();
+    }
+
+    void TakeSize(IDockWindow host)
+    {
+        var size = host.Size;
+        _window.Width = size.X;
+        _window.Height = size.Y;
+    }
+
     public void MoveTo(Vector2 cursor, float density)
     {
         if (_host is not { } host)
             return;
-        var toDesktop = (View?.Scale ?? 1f) / density;
+        var toDesktop = (View?.Scale ?? 1f) / (host.Density ?? density);
         host.Position = cursor - _grab * toDesktop;
     }
 
@@ -103,7 +131,7 @@ internal sealed class TornOut : IDockDragSink, IDisposable
         Dock?.CrossStarted(this);
     }
 
-    void IDockDragSink.DragMoved(bool byTitle, Vector2 point, bool overStrip) =>
+    void IDockDragSink.DragMoved(bool byTitle, Vector2 point, bool overStrip, Node? carried) =>
         Dock?.CrossMoved(this, byTitle, overStrip);
 
     void IDockDragSink.Dropped(bool byTitle, DockElement element, Vector2 point) =>
@@ -120,6 +148,7 @@ internal sealed class TornOut : IDockDragSink, IDisposable
         if (_host is { } host)
         {
             host.Closed -= _onClosed;
+            host.Resized -= _onResized;
             host.Close();
         }
     }

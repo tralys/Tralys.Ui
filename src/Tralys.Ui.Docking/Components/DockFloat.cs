@@ -193,7 +193,7 @@ internal sealed class FloatEntry : UiModel<FloatEntry.Values>
                 );
                 break;
             case DragPhase.Move when d.Dragging:
-                d.Sink?.DragMoved(true, point, false);
+                d.Sink?.DragMoved(true, point, false, d.Host.Node);
                 break;
             case DragPhase.End when d.Dragging:
                 d.Sink?.Dropped(true, active, point);

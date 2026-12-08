@@ -52,6 +52,7 @@ internal sealed class DockSplitView : Component<DockSplitViewProps>
                 max: pair > 2f * Dock.MinPanel ? pair - Dock.MinPanel : null,
                 onValueChange: split.Change,
                 onValueCommit: split.Commit,
+                onDrag: split.Drag,
                 variant: ResizeHandleVariant.GhostMuted,
                 width: vertical ? Length.Auto : Dock.HandleSize,
                 height: vertical ? Dock.HandleSize : Length.Auto,
@@ -104,6 +105,9 @@ internal sealed class SplitEntry : UiModel<SplitEntry.Values>
     internal Callback<float> Commit =>
         Callback<float>.Of(this, static (s, size) => s.Committed(size));
 
+    internal Handler<DragEvent> Drag =>
+        Handler<DragEvent>.Of(this, static (s, ref e) => s.Dragged(ref e));
+
     internal float Pair(bool vertical)
     {
         var size = Data.Box.Size;
@@ -131,6 +135,12 @@ internal sealed class SplitEntry : UiModel<SplitEntry.Values>
             return;
         manager.Resize(split, size / pair);
         dock.RaiseResize();
+    }
+
+    void Dragged(ref DragEvent e)
+    {
+        if (e.Phase is DragPhase.End or DragPhase.Cancel)
+            Data.Live.Value = float.NaN;
     }
 
     internal struct Values

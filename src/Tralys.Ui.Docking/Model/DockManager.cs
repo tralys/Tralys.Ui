@@ -154,8 +154,11 @@ public sealed class DockManager : IObservable
 
     internal const float EvenShare = 0.5f;
 
+    // Off the ends, as a layout saved with a side of no share loads it split evenly.
+    const float MinShare = 0.001f;
+
     internal static float ClampShare(float share) =>
-        float.IsFinite(share) ? Math.Clamp(share, 0f, 1f) : EvenShare;
+        float.IsFinite(share) ? Math.Clamp(share, MinShare, 1f - MinShare) : EvenShare;
 
     /// <summary>The share of <paramref name="split"/>'s room its <see cref="DockSplit.First"/> side takes, 0 to 1.</summary>
     public float ShareOf(DockSplit split)
@@ -168,8 +171,9 @@ public sealed class DockManager : IObservable
     internal float ShareOfCurrent(DockSplit split) =>
         _shares.TryGetValue(split.Id, out var share) ? share : EvenShare;
 
-    /// <summary>Gives <paramref name="split"/>'s first side <paramref name="share"/> of its room, clamped to 0 to 1; a
-    /// split no longer in the layout is left alone.</summary>
+    /// <summary>Gives <paramref name="split"/>'s first side <paramref name="share"/> of its room, clamped to just inside
+    /// 0 to 1, so each side keeps some share through a save and load; a split no longer in the layout is left
+    /// alone.</summary>
     public void Resize(DockSplit split, float share)
     {
         ArgumentNullException.ThrowIfNull(split);
@@ -244,6 +248,7 @@ public sealed class DockManager : IObservable
             _elementsById.Remove(element.Id);
             throw;
         }
+        Queue(new Pending(PendingKind.Property, element, args: DockElement.ManagerArgs));
         var edit = new DockEdit(this);
         Unplaced.Place(edit, element);
         Finish(edit, drain: false);
@@ -279,11 +284,13 @@ public sealed class DockManager : IObservable
         edit.Remove(element);
         if (element.Lifecycle != DockLifecycle.Closed)
             (edit.Closing ??= []).Add(element);
+        edit.Announce = LayoutSerializer.SavesHidden(element);
         Finish(edit, drain: false);
         _elementsById.Remove(element.Id);
         _registered.RemoveAt(at);
         element.Manager = null;
         element.Lifecycle = DockLifecycle.Unregistered;
+        Queue(new Pending(PendingKind.Property, element, args: DockElement.ManagerArgs));
         if (element.Source is DockSource source)
             Hold(source, static s => s.Bind(null));
         Drain();
@@ -311,7 +318,12 @@ public sealed class DockManager : IObservable
 
     bool CloseIn(DockEdit edit, DockElement element, HashSet<DockElement>? handled, bool fromWindow)
     {
-        if (!ReferenceEquals(element.Manager, this) || element.Lifecycle == DockLifecycle.Closed)
+        if (
+            !ReferenceEquals(element.Manager, this)
+            || element.Lifecycle == DockLifecycle.Closed
+            || edit.Closing?.Contains(element) == true
+            || edit.Handed?.Contains(element) == true
+        )
             return false;
         if (!element.CanClose)
         {
@@ -718,6 +730,8 @@ public sealed class DockManager : IObservable
                 position = edit.PositionOf(element);
             }
             element.Place(state, position, out var stateChanged, out var positionChanged);
+            if (stateChanged)
+                Hold(element, static e => e.NotifyState());
             if (positionChanged)
                 Queue(new Pending(PendingKind.Property, element, args: DockElement.PositionArgs));
             if (stateChanged)

@@ -75,6 +75,40 @@ public sealed class DockAllocationTests
     }
 
     [Test]
+    public async Task A_float_dragged_by_its_title_over_a_strip_allocates_nothing_per_move_and_joins_that_strip()
+    {
+        var dock = Docked();
+        dock.Manager.Float(dock["e"], 300f, 200f, 400f, 300f);
+        dock.Ui.Settle();
+        var mouse = dock.Drag(dock.Title(), DockView.CentreOf(dock.Tab("c")));
+
+        var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
+        mouse.Release();
+
+        await Assert.That(bytes).IsEqualTo(0);
+        await Assert
+            .That(dock.Manager.Tabs(dock["e"]).Id)
+            .IsEqualTo(dock.Manager.Tabs(dock["c"]).Id);
+    }
+
+    [Test]
+    public async Task A_torn_out_window_on_a_denser_screen_dragged_by_its_title_allocates_nothing_per_move()
+    {
+        var (dock, desktop) = DockTearOutTests.TornOut(windowDensity: 2f);
+        var window = desktop.Opened[0];
+        desktop.CursorPosition = new Vector2(1800f, 600f);
+        var mouse = window.Ui.Hold(DockView.Title(window.Ui.Root));
+        var pressed = mouse.Position;
+        mouse.MoveBy(new Vector2(10f, 0f));
+
+        var bytes = window.Ui.WorstFrameBytes(new Wiggle(mouse, 1f, dock.Ui), Move);
+        mouse.Release();
+
+        await Assert.That(bytes).IsEqualTo(0);
+        await Assert.That(window.Position).IsEqualTo(new Vector2(1800f, 600f) - pressed);
+    }
+
+    [Test]
     public async Task A_tab_of_a_torn_out_window_dragged_over_a_root_indicator_allocates_nothing_per_move()
     {
         var (dock, desktop) = DockTearOutTests.TornOut();
