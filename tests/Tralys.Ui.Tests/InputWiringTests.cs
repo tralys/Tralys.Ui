@@ -132,69 +132,6 @@ public sealed class InputWiringTests
     }
 
     [Test]
-    public async Task Escape_cancels_a_drag_before_it_dismisses_a_layer()
-    {
-        var open = new Switches { A = true };
-        var ended = new List<DragEffect>();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 20))
-            {
-                using (
-                    ui.Box(
-                        width: 40,
-                        height: 40,
-                        dragData: "payload",
-                        onDragEnd: Callback<DragEffect>.Of(
-                            ended,
-                            static (e, effect) => e.Add(effect)
-                        ),
-                        id: "source"
-                    )
-                ) { }
-                using (
-                    ui.Box(
-                        width: 60,
-                        height: 60,
-                        onDrop: Handler<DropEvent>.Of(static (ref DropEvent e) => { }),
-                        id: "target"
-                    )
-                ) { }
-                if (open.A)
-                {
-                    using (
-                        ui.Layer(
-                            hit: LayerHit.PassThrough,
-                            dismissOn: Dismiss.Escape,
-                            onDismiss: Callback.Of(open, static s => s.A = false)
-                        )
-                    )
-                        ui.Text("layer");
-                }
-            }
-        });
-        var view = driver.View;
-        var to = driver.CentreOf(driver.Get("target"));
-
-        view.PointerDown(
-            Pointer.Mouse,
-            driver.CentreOf(driver.Get("source")),
-            MouseButton.Left,
-            default,
-            default
-        );
-        view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
-        driver.Press(Key.Escape);
-        var openAfterCancel = open.A;
-        view.PointerUp(Pointer.Mouse, to, MouseButton.Left, default, default);
-        driver.Press(Key.Escape);
-
-        await Assert.That(ended).IsEquivalentTo([DragEffect.None]);
-        await Assert.That(openAfterCancel).IsTrue();
-        await Assert.That(open.A).IsFalse();
-    }
-
-    [Test]
     public async Task East_runs_back_before_dismissing_while_escape_dismisses_first()
     {
         var log = new Log();
@@ -311,11 +248,9 @@ public sealed class InputWiringTests
         );
         driver.Click(driver.Get("field"));
 
-        driver.View.WindowFocus(false);
-        driver.Settle();
+        driver.WindowFocus(false);
         var away = driver.TextInput;
-        driver.View.WindowFocus(true);
-        driver.Settle();
+        driver.WindowFocus(true);
         driver.Type("X");
 
         await Assert.That(away).IsNull();
@@ -345,33 +280,6 @@ public sealed class InputWiringTests
         await Assert.That(driver.Focused).IsNull();
         await Assert.That(driver.TextInput).IsNull();
         await Assert.That(commits.Items).IsEquivalentTo([name.ToString()]);
-    }
-
-    [Test]
-    public async Task An_edit_command_follows_the_focused_fields_selection_and_runs_on_it()
-    {
-        var command = new Seen<Command?>();
-        var can = new Seen<bool>();
-        var copied = new ObservableText("copied");
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start))
-            {
-                ui.EditableText(text: copied, width: 200, id: "field");
-                ui.CopyProbe(command: command, can: can);
-            }
-        });
-        driver.Click(driver.Get("field"));
-        var before = can.Value;
-
-        driver.Press(Key.A, ModifierKeys.Control);
-        var after = can.Value;
-        var copy = await Assert.That(command.Value).IsNotNull();
-        copy.Run();
-
-        await Assert.That(before).IsFalse();
-        await Assert.That(after).IsTrue();
-        await Assert.That(driver.Clipboard).IsEqualTo("copied");
     }
 
     [Test]
@@ -430,24 +338,16 @@ public sealed class InputWiringTests
                 id: "field"
             )
         );
-        var view = driver.View;
         var bounds = driver.Get("field").ViewBounds;
         Vector2 At(float x) => new(bounds.X + x, bounds.Y + bounds.Height / 2);
 
-        view.PointerDown(Pointer.Mouse, At(2), MouseButton.Left, default, default);
-        view.PointerDown(Pointer.Mouse, At(2), MouseButton.Right, default, default);
-        view.PointerMove(
-            Pointer.Mouse,
-            At(30),
-            MouseButtons.Left | MouseButtons.Right,
-            true,
-            default,
-            default
-        );
+        var left = driver.Hold(At(2));
+        var right = driver.Hold(At(2), button: MouseButton.Right);
+        left.MoveTo(At(30));
         var dragged = selections[^1];
-        view.PointerMove(Pointer.Mouse, At(150), MouseButtons.Right, true, default, default);
-        view.PointerUp(Pointer.Mouse, At(150), MouseButton.Right, default, default);
-        driver.Settle();
+        left.LoseRelease();
+        right.MoveTo(At(150));
+        right.Release();
 
         await Assert.That(dragged.Caret).IsGreaterThan(0);
         await Assert.That(selections[^1]).IsEqualTo(dragged);
@@ -471,21 +371,12 @@ public sealed class InputWiringTests
                 ) { }
             }
         });
-        var view = driver.View;
         var to = new Vector2(300, 200);
 
-        view.PointerDown(
-            Pointer.Mouse,
-            driver.CentreOf(driver.Get("source")),
-            MouseButton.Left,
-            default,
-            default
-        );
-        view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
-        driver.Settle();
+        var held = driver.Hold(driver.Get("source"));
+        held.MoveTo(to);
         var ghost = driver.GetText("ghost").ViewBounds.Centre();
-        view.PointerUp(Pointer.Mouse, to, MouseButton.Left, default, default);
-        driver.Settle();
+        held.Release();
 
         await Assert.That(Vector2.Distance(ghost, to)).IsLessThan(1f);
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);

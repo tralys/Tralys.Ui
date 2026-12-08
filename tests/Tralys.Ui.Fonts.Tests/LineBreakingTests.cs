@@ -1,5 +1,5 @@
 using System.Text;
-using Tralys.Ui.Testing;
+using Tralys.Ui.Fonts.Unicode;
 
 namespace Tralys.Ui.Fonts.Tests;
 
@@ -59,16 +59,12 @@ public sealed class LineBreakingTests
     }
 
     [Test]
-    public async Task TextTooSmallToSet_TakesNoSpaceRatherThanThrowing()
+    public async Task AnEastAsianBracket_BreaksFromALetterAndItsMarks_ButNeverAfterANoBreakSpace()
     {
-        using var driver = UiDriver.Render(static ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start))
-            using (ui.Text(fontSize: 0.005f, id: "block"))
-                ui.Span("x", underline: true);
-        });
+        var marked = Breaks("a\u0301\u300Cb");
+        var held = Breaks("a\u00A0\u300Cb");
 
-        await Assert.That(driver.Get("block").Bounds.Height).IsEqualTo(0f);
+        await Assert.That((marked, held)).IsEqualTo(("2 4", "4"));
     }
 
     [Test]
@@ -122,6 +118,15 @@ public sealed class LineBreakingTests
         await Assert.That(hidden).IsEqualTo(0);
         await Assert.That(shown).IsEqualTo(1);
         await Assert.That(boxes[0].Right).IsLessThanOrEqualTo(layout.Glyphs[^1].X);
+    }
+
+    static string Breaks(string text)
+    {
+        var at = new List<int>();
+        var breaker = new LineBreakEnumerator(text);
+        while (breaker.MoveNext(out var lineBreak))
+            at.Add(lineBreak.PositionWrap);
+        return string.Join(" ", at);
     }
 
     static TextLayout Layout(Font font, string text, float maxWidth)

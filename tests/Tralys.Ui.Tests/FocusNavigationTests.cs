@@ -24,9 +24,9 @@ public sealed class FocusNavigationTests
             }
         });
 
-        var forward = Walk(driver, 5, shift: false);
+        var forward = TabThrough(driver, 5, shift: false);
         driver.Focus(driver.Get("c"));
-        var backward = Walk(driver, 1, shift: true);
+        var backward = TabThrough(driver, 1, shift: true);
 
         await Assert.That(forward).IsEqualTo("c a b g c");
         await Assert.That(backward).IsEqualTo("g");
@@ -57,9 +57,11 @@ public sealed class FocusNavigationTests
         });
 
         driver.Focus(driver.Get("before"));
-        var selected = Walk(driver, 2, shift: false) + " " + Walk(driver, 1, shift: true);
+        var selected =
+            TabThrough(driver, 2, shift: false) + " " + TabThrough(driver, 1, shift: true);
         driver.Click(driver.Get("q"));
-        var remembered = Walk(driver, 1, shift: false) + " " + Walk(driver, 1, shift: true);
+        var remembered =
+            TabThrough(driver, 1, shift: false) + " " + TabThrough(driver, 1, shift: true);
 
         await Assert.That(selected).IsEqualTo("y middle y");
         await Assert.That(remembered).IsEqualTo("after q");
@@ -84,7 +86,7 @@ public sealed class FocusNavigationTests
 
         driver.Focus(driver.Get("after"));
 
-        await Assert.That(Walk(driver, 1, shift: true)).IsEqualTo("x");
+        await Assert.That(TabThrough(driver, 1, shift: true)).IsEqualTo("x");
     }
 
     [Test]
@@ -109,9 +111,9 @@ public sealed class FocusNavigationTests
         });
 
         driver.Focus(driver.Get("a2"));
-        var contained = Walk(driver, 1, shift: false);
+        var contained = TabThrough(driver, 1, shift: false);
         driver.Focus(driver.Get("b2"));
-        var cycled = Walk(driver, 1, shift: false);
+        var cycled = TabThrough(driver, 1, shift: false);
 
         await Assert.That(contained).IsEqualTo("a2");
         await Assert.That(cycled).IsEqualTo("b1");
@@ -142,8 +144,8 @@ public sealed class FocusNavigationTests
         var moved = Arrow(driver, Key.Right) + " " + Arrow(driver, Key.Down);
         driver.Focus(driver.Get("r"));
         var wrapped = Arrow(driver, Key.Right);
-        var downTaken = driver.View.KeyDown(Key.Down, default, false);
-        driver.View.KeyUp(Key.Down, default);
+        var downTaken = driver.KeyDown(Key.Down);
+        driver.KeyUp(Key.Down);
 
         await Assert.That(moved).IsEqualTo("b q");
         await Assert.That(wrapped).IsEqualTo("p");
@@ -154,24 +156,26 @@ public sealed class FocusNavigationTests
     [Test]
     public async Task Code_focus_shows_the_ring_only_after_a_key_though_the_mouse_moved_since_and_a_press_hides_it_in_place()
     {
+        var pressedRing = new Seen<StateProbe.States>();
+        var keyedRing = new Seen<StateProbe.States>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 10))
             {
-                ui.StateProbe(name: "ring after a press", focusable: true, id: "pressed");
-                ui.StateProbe(name: "ring after a key", focusable: true, id: "keyed");
+                ui.StateProbe(seen: pressedRing, focusable: true, id: "pressed");
+                ui.StateProbe(seen: keyedRing, focusable: true, id: "keyed");
             }
         });
 
         driver.Click(new Vector2(400, 300));
         driver.Focus(driver.Get("pressed"));
-        var afterPress = StateProbe.Last("ring after a press").FocusVisible;
+        var afterPress = pressedRing.Value.FocusVisible;
         driver.Press(Key.A);
         driver.Hover(driver.Get("keyed"));
         driver.Focus(driver.Get("keyed"));
-        var afterKey = StateProbe.Last("ring after a key").FocusVisible;
+        var afterKey = keyedRing.Value.FocusVisible;
         driver.Click(driver.Get("keyed"));
-        var pressedOn = StateProbe.Last("ring after a key");
+        var pressedOn = keyedRing.Value;
 
         await Assert.That((afterPress, afterKey)).IsEqualTo((false, true));
         await Assert.That((pressedOn.Focused, pressedOn.FocusVisible)).IsEqualTo((true, false));
@@ -180,21 +184,20 @@ public sealed class FocusNavigationTests
     [Test]
     public async Task A_window_losing_focus_keeps_the_focused_node_and_gives_it_back()
     {
+        var window = new Seen<StateProbe.States>();
         using var driver = UiDriver.Render(ui =>
-            ui.StateProbe(name: "window", focusable: true, id: "window")
+            ui.StateProbe(seen: window, focusable: true, id: "window")
         );
         driver.Tab();
 
-        driver.View.WindowFocus(false);
-        driver.Settle();
-        var away = StateProbe.Last("window");
+        driver.WindowFocus(false);
+        var away = window.Value;
         var tracked = driver.Focused;
-        driver.View.WindowFocus(true);
-        driver.Settle();
+        driver.WindowFocus(true);
 
         await Assert.That(away.Focused).IsFalse();
         await Assert.That(tracked).IsEqualTo(driver.Get("window"));
-        await Assert.That(StateProbe.Last("window").FocusVisible).IsTrue();
+        await Assert.That(window.Value.FocusVisible).IsTrue();
     }
 
     [Test]
@@ -228,6 +231,19 @@ public sealed class FocusNavigationTests
 
         await Assert.That(first).IsEqualTo("auto");
         await Assert.That(driver.Focused?.Id).IsEqualTo("auto");
+    }
+
+    [Test]
+    public async Task Boxes_and_fields_autofocus_in_one_queue_and_the_first_to_show_takes_the_focus()
+    {
+        var prefilled = new ObservableText("prefilled");
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(autoFocus: true, focusable: true, id: "box", width: 20, height: 20)) { }
+            ui.EditableText(text: prefilled, autoFocus: true, id: "field", width: 200);
+        });
+
+        await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("box"));
     }
 
     [Test]
@@ -481,11 +497,10 @@ public sealed class FocusNavigationTests
         model.Count = 0;
         driver.Settle();
         driver.Focus(driver.Get("field"));
-        driver.View.WindowFocus(false);
+        driver.WindowFocus(false);
         model.Count = 1;
         driver.Settle();
-        driver.View.WindowFocus(true);
-        driver.Settle();
+        driver.WindowFocus(true);
         landed.Add(driver.Focused?.Id);
 
         await Assert.That(string.Join(" ", landed)).IsEqualTo("form form form");
@@ -547,14 +562,14 @@ public sealed class FocusNavigationTests
         });
 
         driver.Focus(driver.Get("c2"));
-        var contained = (driver.View.KeyDown(Key.Right, default, false), driver.Focused?.Id);
-        driver.View.KeyUp(Key.Right, default);
+        var contained = (driver.KeyDown(Key.Right), driver.Focused?.Id);
+        driver.KeyUp(Key.Right);
         driver.Focus(driver.Get("l1"));
         var local = Arrow(driver, Key.Down);
         driver.Focus(driver.Get("l1"));
         driver.View.Context.ArrowKeysNavigate = false;
-        var off = (driver.View.KeyDown(Key.Right, default, false), driver.Focused?.Id);
-        driver.View.KeyUp(Key.Right, default);
+        var off = (driver.KeyDown(Key.Right), driver.Focused?.Id);
+        driver.KeyUp(Key.Right);
 
         await Assert.That(contained).IsEqualTo((true, "c2"));
         await Assert.That(local).IsEqualTo("below");
@@ -591,7 +606,7 @@ public sealed class FocusNavigationTests
         ) { }
     }
 
-    static string Walk(UiDriver driver, int steps, bool shift)
+    static string TabThrough(UiDriver driver, int steps, bool shift)
     {
         var seen = new List<string?>();
         for (var i = 0; i < steps; i++)

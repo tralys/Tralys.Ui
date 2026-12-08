@@ -19,8 +19,6 @@ public readonly record struct TextPartProps
     public TextValue Text { get; init; }
 }
 
-public readonly record struct FooterProps;
-
 /// <summary>The spec's modal dialog: a scrim and a panel in a modal layer, its parts reaching it through context.</summary>
 [Children]
 public sealed class SpecDialog : Component<SpecDialogProps>
@@ -78,22 +76,6 @@ public sealed class SpecDialog : Component<SpecDialogProps>
                     id: "dialog-panel"
                 )
             )
-                ui.Children();
-        }
-    }
-
-    public sealed class Title : Component<TextPartProps>
-    {
-        protected override void Render(Ui ui, in TextPartProps p) =>
-            ui.Text(p.Text, variant: TextVariant.Title);
-    }
-
-    [Children]
-    public sealed class Footer : Component<FooterProps>
-    {
-        protected override void Render(Ui ui, in FooterProps p)
-        {
-            using (ui.Box(justify: Justify.End, gap: 8, padding: new Thickness(0, 8, 0, 0)))
                 ui.Children();
         }
     }

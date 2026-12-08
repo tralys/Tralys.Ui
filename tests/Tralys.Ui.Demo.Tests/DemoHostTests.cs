@@ -6,7 +6,7 @@ using static SDL.SDL3;
 
 namespace Tralys.Ui.Demo.Tests;
 
-[NotInParallel([nameof(DemoHost), nameof(StoryPixels)])]
+[NotInParallel(nameof(BgfxDevice))]
 public sealed class DemoHostTests
 {
     [Test]
@@ -118,7 +118,8 @@ public sealed class DemoHostTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
         }
     }
 

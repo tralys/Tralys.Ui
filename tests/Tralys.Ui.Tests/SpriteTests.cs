@@ -106,24 +106,20 @@ public sealed class SpriteTests
                 );
         });
 
-        var image = driver.Draw().Lines.Single(l => l.Contains(": image "));
-        var source = image[(image.IndexOf(" from ", StringComparison.Ordinal) + " from ".Length)..];
-
-        await Assert.That(source).StartsWith("0.5,64.5 63x63 ");
+        await Assert.That(Sources(driver).Single()).StartsWith("0.5,64.5 63x63 ");
         await Assert.That(driver.Get("glow").ViewBounds.Size).IsEqualTo(Frame);
     }
 
-    static List<string> Shown(UiDriver driver)
-    {
-        var shown = new List<string>();
-        foreach (var line in driver.Draw().Lines)
-        {
-            var at = line.IndexOf(": image ", StringComparison.Ordinal);
-            if (at < 0)
-                continue;
-            var from = line.IndexOf(" from ", at, StringComparison.Ordinal) + " from ".Length;
-            shown.Add(line[from..line.IndexOf(' ', from)]);
-        }
-        return shown;
-    }
+    static List<string> Shown(UiDriver driver) =>
+        [.. Sources(driver).Select(static source => source[..source.IndexOf(' ')])];
+
+    static IEnumerable<string> Sources(UiDriver driver) =>
+        driver
+            .Draw()
+            .Commands.Where(static c => c.Name == "image")
+            .Select(static c =>
+                c.Operands[
+                    (c.Operands.IndexOf(" from ", StringComparison.Ordinal) + " from ".Length)..
+                ]
+            );
 }

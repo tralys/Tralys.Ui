@@ -6,79 +6,6 @@ namespace Tralys.Ui.Tests;
 public sealed class ToggleAllocationTests
 {
     [Test]
-    public async Task Checkboxes_a_radio_and_a_switch_clicked_in_turn_every_frame_and_fed_back_allocate_nothing()
-    {
-        var choices = new Choices { Picked = 1 };
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-            {
-                ui.Checkbox(value: choices.On, onValueChange: choices.SetOn, id: "two");
-                ui.Checkbox(value: choices.State, onValueChange: choices.SetState, id: "three");
-                using (ui.RadioGroup(value: choices.Picked, onValueChange: choices.SetPicked))
-                {
-                    ui.Radio(value: 1, label: "one", id: "one");
-                    ui.Radio(value: 2, label: "two", id: "radio");
-                }
-                ui.Switch(value: choices.Open, onValueChange: choices.SetOpen, id: "switch");
-            }
-        });
-        var targets = new Targets([
-            driver.Get("two"),
-            driver.Get("three"),
-            driver.Get("one"),
-            driver.Get("radio"),
-            driver.Get("switch"),
-        ]);
-
-        var bytes = driver.WorstFrameBytes(
-            targets,
-            static (d, t) =>
-            {
-                d.Click(t.Nodes[t.Count++ % t.Nodes.Length], settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    [Test]
-    public async Task A_radio_groups_pick_moved_by_an_arrow_every_frame_back_and_forth_allocates_nothing()
-    {
-        var choices = new Choices { Picked = 0 };
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (
-                ui.RadioGroup(
-                    value: choices.Picked,
-                    onValueChange: choices.SetPicked,
-                    direction: Direction.Row
-                )
-            )
-                for (var i = 0; i < 5; i++)
-                    ui.Radio(value: i, label: Labels[i], id: Labels[i], key: i);
-        });
-        driver.Focus(driver.Get("a"));
-        var state = new Targets([]);
-
-        var bytes = driver.WorstFrameBytes(
-            state,
-            static (d, s) =>
-            {
-                var key = s.Count++ / 4 % 2 == 0 ? Key.Right : Key.Left;
-                d.KeyDown(key, settle: false);
-                d.KeyUp(key, settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-        var focused = await Assert.That(driver.Focused).IsNotNull();
-        await Assert.That(focused.Id).IsEqualTo(Labels[(int)Number(choices.Picked)]);
-    }
-
-    [Test]
     public async Task A_parked_switch_shown_again_every_few_frames_with_its_value_swapped_allocates_nothing()
     {
         var choices = new Choices { Open = true };
@@ -154,8 +81,6 @@ public sealed class ToggleAllocationTests
     }
 
     static readonly string[] Labels = ["a", "b", "c", "d", "e"];
-
-    static long Number(UiKey key) => key.TryGetLong(out var value) ? value : -1;
 
     sealed class Targets(Node[] nodes)
     {

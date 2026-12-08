@@ -356,31 +356,6 @@ public sealed class Foldout : Component<FoldoutProps>
     }
 }
 
-public readonly record struct NestProps
-{
-    public int Tag { get; init; }
-}
-
-/// <summary>Shows the depth provided above it and provides one deeper to its caller's children.</summary>
-[Children]
-public sealed class Nest : Component<NestProps>
-{
-    public static readonly ContextKey<int> Depth = new("Depth", 0);
-
-    protected override void Render(Ui ui, in NestProps p)
-    {
-        var depth = ui.Use(Depth);
-        ui.Provide(Depth, depth + 1);
-        using (ui.Box(direction: Direction.Column))
-        {
-            ui.Text(ui.Format($"level {depth}"), id: "level");
-            ui.Text(ui.Format($"own {ui.Use(Depth)}"), id: "own");
-            using (ui.Box())
-                ui.Children();
-        }
-    }
-}
-
 public readonly record struct ShellProps
 {
     public required Model Model { get; init; }

@@ -62,20 +62,14 @@ public sealed class PanelTests
         using var panel = new TurnedPanel();
         var press = panel.OnScreen("press");
 
-        MoveTo(panel.Driver, press);
+        panel.Driver.Hover(press);
         var over = panel.Driver.Cursor;
         panel.Driver.Click(press);
         var clicked = panel.Driver.Cursor;
-        MoveTo(panel.Driver, Vector2.Zero);
+        panel.Driver.Hover(Vector2.Zero);
 
         await Assert.That((over, clicked)).IsEqualTo((Cursors.Hand, Cursors.Hand));
         await Assert.That(panel.Driver.Cursor).IsNull();
-    }
-
-    static void MoveTo(UiDriver driver, Vector2 at)
-    {
-        driver.View.PointerMove(Pointer.Mouse, at, MouseButtons.None, false, default, default);
-        driver.Settle();
     }
 
     sealed class TurnedPanel : IDisposable
@@ -98,9 +92,7 @@ public sealed class PanelTests
 
         public Vector2 OnScreen(string id)
         {
-            var inner =
-                Find(Image.View.Root, id)?.ViewBounds
-                ?? throw new InvalidOperationException($"The panel has no node '{id}'.");
+            var inner = Image.View.Root.Single(n => n.Id == id).ViewBounds;
             var image = Driver.Get("panel-image").ViewBounds;
             var centre = new Vector2(image.X + image.Width / 2f, image.Y + image.Height / 2f);
             var unturned = new Vector2(
@@ -111,18 +103,6 @@ public sealed class PanelTests
                 unturned,
                 Matrix3x2.CreateRotation(PanelImage.TurnDegrees * MathF.PI / 180f, centre)
             );
-        }
-
-        static Node? Find(Node node, string id)
-        {
-            foreach (var child in node.Children)
-            {
-                if (child.Id == id)
-                    return child;
-                if (Find(child, id) is { } found)
-                    return found;
-            }
-            return null;
         }
 
         public void Dispose()

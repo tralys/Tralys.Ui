@@ -37,10 +37,17 @@ public sealed partial class AnalyzerTests
                         const string label = "hp" + ":";
                         const int bonus = 2;
                         Func<int, int> boosted = x => x + bonus;
+                        var typed = _hp is IComparable _;
+                        Spread(1, 2);
+                        Each();
                         return Same(total, total) ? twice(total) : boosted(label.Length);
                     }
 
                     static bool Same<T>(T a, T b) where T : IEquatable<T> => a.Equals(b);
+
+                    static void Spread(params ReadOnlySpan<int> values) { }
+
+                    static void Each(params IEnumerable<int> values) { }
 
                     int Setup() => _values.Where(v => v > _hp).Count();
                 }
@@ -153,6 +160,98 @@ public sealed partial class AnalyzerTests
                 ("TRL2001", Harness.LineOf(source, "_prices.Average()")),
             ]);
         await Assert.That(reported.All(d => d.GetMessage().Contains("View.Frame"))).IsTrue();
+    }
+
+    [Test]
+    public async Task What_a_frame_path_member_reaches_through_an_index_a_deconstruction_a_pattern_a_with_or_a_collection_expression_is_held_to_its_bans()
+    {
+        const string source = """
+            namespace Sample
+            {
+                using System.Collections;
+                using System.Collections.Generic;
+                using System.Linq;
+
+                static class Data
+                {
+                    public static readonly int[] Values = new int[4];
+                }
+
+                sealed class Row
+                {
+                    public int Length => Data.Values.Count();
+
+                    public int this[int at] => Data.Values.Max();
+
+                    public Row Slice(int start, int length) => Data.Values.Any() ? this : this;
+                }
+
+                sealed class Pair
+                {
+                    public void Deconstruct(out int a, out int b) => (a, b) = (Data.Values.Sum(), 0);
+                }
+
+                sealed class Spot
+                {
+                    public void Deconstruct(out int x, out int y) => (x, y) = (Data.Values.Min(), 0);
+                }
+
+                readonly struct Cell
+                {
+                    public void Deconstruct(out int k, out int v) => (k, v) = (Data.Values.First(), 0);
+                }
+
+                record Tag
+                {
+                    public string Name { get; init; } = "";
+
+                    public Tag() { }
+
+                    protected Tag(Tag other) => Name = other.Name + "!";
+                }
+
+                sealed class Bag : IEnumerable<int>
+                {
+                    public Bag() => _ = Data.Values.Last();
+
+                    public void Add(int value) { }
+
+                    public IEnumerator<int> GetEnumerator() => throw new System.NotSupportedException();
+
+                    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+                }
+
+                sealed class View
+                {
+                    [Tralys.Ui.FramePath]
+                    void Frame(Row row, Pair pair, Spot spot, Cell[] cells, Tag tag)
+                    {
+                        var last = row[^1];
+                        var rest = row[1..];
+                        var (a, b) = pair;
+                        var at = spot is (1, 0);
+                        foreach (var (k, v) in cells) { }
+                        var renamed = tag with { };
+                        Bag bag = [1, 2];
+                    }
+                }
+            }
+            """;
+
+        var reported = await Harness.Analyze(new FramePathReachAnalyzer(), source);
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL2001", Harness.LineOf(source, "Data.Values.Count()")),
+                ("TRL2001", Harness.LineOf(source, "Data.Values.Max()")),
+                ("TRL2001", Harness.LineOf(source, "Data.Values.Any()")),
+                ("TRL2001", Harness.LineOf(source, "Data.Values.Sum()")),
+                ("TRL2001", Harness.LineOf(source, "Data.Values.Min()")),
+                ("TRL2001", Harness.LineOf(source, "Data.Values.First()")),
+                ("TRL2004", Harness.LineOf(source, "other.Name + \"!\"")),
+                ("TRL2001", Harness.LineOf(source, "Data.Values.Last()")),
+            ]);
     }
 
     [Test]

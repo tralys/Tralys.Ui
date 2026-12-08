@@ -148,11 +148,6 @@ public sealed class CanvasTests
         driver.View.HitTest(new Vector2(x, y))?.Id;
 }
 
-internal sealed class Counter
-{
-    public int Value;
-}
-
 /// <summary>Reads its first model's count, throws while its tripwire is set, then draws a bar as long as its second
 /// model's count.</summary>
 internal readonly record struct TwoReads(

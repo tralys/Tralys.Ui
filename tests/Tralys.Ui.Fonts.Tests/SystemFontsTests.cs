@@ -108,13 +108,31 @@ public sealed class SystemFontsTests
     }
 
     [Test]
-    public async Task Every_family_this_machine_lists_resolves()
+    public async Task A_variable_font_is_listed_as_its_named_instances_each_opening_at_its_own_weight()
     {
-        var unresolved = SystemFonts
-            .Families.Where(static family => SystemFonts.Find(family) is null)
-            .ToList();
+        var index = SystemFonts.Index([Font("Cantarell-VF.otf")]);
+        using var fonts = new FontCollection();
+        var bold = fonts.Add(Listed(index.Find("Cantarell", 700, false)));
 
-        await Assert.That(unresolved).IsEmpty();
+        await Assert
+            .That(index.Faces("Cantarell").Select(static face => face.Weight))
+            .IsEquivalentTo([100, 300, 400, 700, 800]);
+        await Assert.That(bold.Weight).IsEqualTo(700);
+    }
+
+    [Test]
+    public async Task Every_family_this_machine_lists_opens_under_that_name()
+    {
+        var misnamed = new List<string>();
+        foreach (var family in SystemFonts.Families)
+        {
+            using var fonts = new FontCollection();
+            var opened = fonts.Add(Listed(SystemFonts.Find(family)));
+            if (!string.Equals(opened.FamilyName, family, StringComparison.OrdinalIgnoreCase))
+                misnamed.Add($"{family}: {opened.FamilyName}");
+        }
+
+        await Assert.That(misnamed).IsEmpty();
     }
 
     // A collection's table offsets count from the file's start, so each font's records move by where it lands.

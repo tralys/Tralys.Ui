@@ -255,6 +255,15 @@ public sealed partial class AnalyzerTests
                 {
                     static readonly Slot<string> Row = Slot<string>.Of(static (ui, item, index) => ui.Text(item + "!"));
                     static readonly Func<string, string> Shout = static text => text + "!";
+
+                    static void Shape([FramePath] Func<string, string> shape) { }
+
+                    static void Wire(bool loud, Func<string, string>? given, int mode)
+                    {
+                        Shape(loud ? (static text => text + "?") : (static text => text));
+                        Shape(given ?? (static text => text + "#"));
+                        Shape(mode switch { 0 => static text => text + "%", _ => static text => text });
+                    }
                 }
                 """;
 
@@ -262,7 +271,12 @@ public sealed partial class AnalyzerTests
 
         await Assert
             .That(reported)
-            .IsEquivalentTo([("TRL2004", Harness.LineOf(source, "item + \"!\""))]);
+            .IsEquivalentTo([
+                ("TRL2004", Harness.LineOf(source, "item + \"!\"")),
+                ("TRL2004", Harness.LineOf(source, "text + \"?\"")),
+                ("TRL2004", Harness.LineOf(source, "text + \"#\"")),
+                ("TRL2004", Harness.LineOf(source, "text + \"%\"")),
+            ]);
     }
 
     [Test]
@@ -296,6 +310,11 @@ public sealed partial class AnalyzerTests
                     var hits = 0;
                     void Hit() => hits++;
                     System.Action strike = () => Hit();
+                    if (_hp is System.IComparable held) { }
+                    if (_hp is System.IComparable { }) { }
+                    Gather(1, 2);
+                    System.Func<int> size = name.Size;
+                    foreach (object item in _values) { }
                 }
 
                 [FramePath]
@@ -305,6 +324,13 @@ public sealed partial class AnalyzerTests
                 }
 
                 static void Log(string text, params int[] values) { }
+
+                static void Gather(params List<int> values) { }
+            }
+
+            static class Words
+            {
+                public static int Size(this string text) => text.Length;
             }
             """;
 
@@ -322,6 +348,11 @@ public sealed partial class AnalyzerTests
                 ("TRL2006", Harness.LineOf(source, "object boxed")),
                 ("TRL2006", Harness.LineOf(source, "_shrink.Equals(_shrink)")),
                 ("TRL2005", Harness.LineOf(source, "() => Hit()")),
+                ("TRL2006", Harness.LineOf(source, "IComparable held")),
+                ("TRL2006", Harness.LineOf(source, "IComparable { }")),
+                ("TRL2003", Harness.LineOf(source, "Gather(1, 2)")),
+                ("TRL2005", Harness.LineOf(source, "= name.Size;")),
+                ("TRL2006", Harness.LineOf(source, "foreach (object item")),
                 ("TRL2002", Harness.LineOf(source, "yield return")),
             ]);
     }
@@ -601,6 +632,48 @@ public sealed partial class AnalyzerTests
                     /// <summary>Shows nothing.</summary>
                     [FramePath]
                     static void Unmarked(Ui ui) { }
+                }
+                """
+            );
+    }
+
+    [Test]
+    public async Task The_frame_path_fix_on_a_partial_methods_implementation_marks_its_definition()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            static partial class Helpers
+            {
+                static partial void Show(Ui ui);
+
+                static partial void Show(Ui ui) { }
+            }
+            """;
+
+        var fixedSource = await Harness.Fix(
+            new UiFramePathAnalyzer(),
+            new FramePathCodeFix(),
+            source,
+            at: "Show(Ui ui) { }"
+        );
+
+        await Assert
+            .That(fixedSource)
+            .IsEqualTo(
+                """
+                using Tralys.Ui;
+
+                namespace Sample;
+
+                static partial class Helpers
+                {
+                    [FramePath]
+                    static partial void Show(Ui ui);
+
+                    static partial void Show(Ui ui) { }
                 }
                 """
             );

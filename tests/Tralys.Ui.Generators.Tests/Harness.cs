@@ -126,13 +126,23 @@ static class Harness
             Options
         );
 
+    public static CSharpCompilation Compile(string source, string omitted) =>
+        Compile(source)
+            .RemoveReferences(
+                References.Where(r => Path.GetFileNameWithoutExtension(r.Display) == omitted)
+            );
+
     public static SyntaxTree Edited(SyntaxTree tree, string source) =>
         tree.WithChangedText(SourceText.From(source));
 
-    public static GeneratorDriver Tracking(params IIncrementalGenerator[] generators) =>
+    public static GeneratorDriver Tracking(
+        IIncrementalGenerator[] generators,
+        ImmutableArray<AdditionalText> additionalTexts = default
+    ) =>
         CSharpGeneratorDriver.Create(
             [.. generators.Select(GeneratorExtensions.AsSourceGenerator)],
-            parseOptions: Parse,
+            additionalTexts.IsDefault ? [] : additionalTexts,
+            Parse,
             driverOptions: new GeneratorDriverOptions(
                 IncrementalGeneratorOutputKind.None,
                 trackIncrementalGeneratorSteps: true
@@ -180,7 +190,8 @@ static class Harness
     public static async Task<string> Fix(
         DiagnosticAnalyzer analyzer,
         CodeFixProvider fix,
-        string source
+        string source,
+        string? at = null
     )
     {
         using var workspace = new AdhocWorkspace();
@@ -202,7 +213,7 @@ static class Harness
             .IsNotNull();
         var diagnostic = (
             await compilation.WithAnalyzers([analyzer]).GetAnalyzerDiagnosticsAsync()
-        ).Single();
+        ).Single(d => at is null || d.Located().Line == LineOf(source, at));
 
         var actions = new List<CodeAction>();
         await fix.RegisterCodeFixesAsync(

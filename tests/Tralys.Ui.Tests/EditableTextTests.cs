@@ -6,30 +6,8 @@ namespace Tralys.Ui.Tests;
 
 public sealed class EditableTextTests
 {
-    static Callback Into(List<string> log, ObservableText text) =>
-        Callback.Of(log, text, static (l, t) => l.Add(t.ToString()));
-
     static Callback<TextSelection> Into(List<TextSelection> log) =>
         Callback<TextSelection>.Of(log, static (l, s) => l.Add(s));
-
-    [Test]
-    public async Task Typing_writes_each_edit_into_the_text_once_and_keeps_the_undo_history()
-    {
-        var text = new ObservableText();
-        var changes = new List<string>();
-        text.Changed += () => changes.Add(text.ToString());
-        using var driver = UiDriver.Render(ui =>
-            ui.EditableText(text: text, id: "field", width: 200)
-        );
-        driver.Focus(driver.Get("field"));
-
-        driver.Type("a");
-        driver.Type("b");
-        driver.Press(Key.Z, ModifierKeys.Control);
-
-        await Assert.That(changes).IsEquivalentTo(["a", "ab", ""]);
-        await Assert.That(text.ToString()).IsEqualTo("");
-    }
 
     [Test]
     public async Task On_edit_runs_once_after_each_edit_has_reached_the_text_and_never_for_a_change_from_outside()
@@ -174,29 +152,6 @@ public sealed class EditableTextTests
     }
 
     [Test]
-    public async Task Keys_the_field_cannot_use_now_go_on_to_its_ancestors()
-    {
-        var seen = new List<Key>();
-        var text = new ObservableText("hello");
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(onKeyDown: Handler<KeyEvent>.Of(seen, static (s, ref e) => s.Add(e.Key))))
-                ui.EditableText(text: text, id: "field", width: 200);
-        });
-        driver.Focus(driver.Get("field"));
-
-        driver.Press(Key.Z, ModifierKeys.Control);
-        driver.Press(Key.Escape);
-        driver.Press(Key.Up);
-        driver.Press(Key.Tab);
-        driver.Press(Key.Left, ModifierKeys.Alt);
-        driver.Press(Key.Left);
-        driver.Press(Key.BackSpace);
-
-        await Assert.That(seen).IsEquivalentTo([Key.Z, Key.Escape, Key.Up, Key.Tab, Key.Left]);
-    }
-
-    [Test]
     public async Task A_key_that_types_stays_with_an_editable_field_before_any_shortcut_and_a_read_only_one_passes_it_on()
     {
         var ran = new List<string>();
@@ -224,63 +179,12 @@ public sealed class EditableTextTests
     }
 
     [Test]
-    public async Task Enter_moves_to_the_next_field_else_commits_then_submits()
-    {
-        var first = new ObservableText();
-        var second = new ObservableText();
-        var log = new List<(string Kind, string Text)>();
-        using var driver = UiDriver.Render(ui =>
-        {
-            var next = ui.Ref();
-            using (ui.Box(direction: Direction.Column))
-            {
-                ui.EditableText(text: first, next: next, id: "first", width: 200);
-                ui.EditableText(
-                    text: second,
-                    onCommit: Callback.Of(
-                        log,
-                        second,
-                        static (l, t) => l.Add(("commit", t.ToString()))
-                    ),
-                    onSubmit: Callback.Of(
-                        log,
-                        second,
-                        static (l, t) => l.Add(("submit", t.ToString()))
-                    ),
-                    nodeRef: next,
-                    id: "second",
-                    width: 200
-                );
-            }
-        });
-        driver.Focus(driver.Get("first"));
-
-        driver.Press(Key.Enter);
-        await Assert.That(driver.Focused).IsEqualTo(driver.Get("second"));
-
-        driver.Type("x");
-        driver.Press(Key.Enter);
-        await Assert.That(log).IsEquivalentTo([("commit", "x"), ("submit", "x")]);
-    }
-
-    [Test]
-    public async Task The_clipboard_is_the_hosts_and_a_password_copies_nothing()
+    public async Task Cut_and_paste_go_through_the_hosts_clipboard()
     {
         var text = new ObservableText("hello");
-        var secret = new ObservableText("secret");
         using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column))
-            {
-                ui.EditableText(text: text, id: "field", width: 200);
-                ui.EditableText(
-                    text: secret,
-                    kind: TextInputKind.Password,
-                    id: "password",
-                    width: 200
-                );
-            }
-        });
+            ui.EditableText(text: text, id: "field", width: 200)
+        );
         driver.Focus(driver.Get("field"));
 
         driver.Press(Key.X, ModifierKeys.Control);
@@ -290,59 +194,6 @@ public sealed class EditableTextTests
         driver.Clipboard = "XY";
         driver.Press(Key.V, ModifierKeys.Control);
         await Assert.That(text.ToString()).IsEqualTo("XY");
-
-        driver.Focus(driver.Get("password"));
-        driver.Press(Key.C, ModifierKeys.Control);
-        await Assert.That(driver.Clipboard).IsEqualTo("XY");
-    }
-
-    [Test]
-    public async Task A_read_only_field_selects_and_copies_but_takes_no_edit()
-    {
-        var text = new ObservableText("abcd");
-        var reports = new List<string>();
-        text.Changed += () => reports.Add(text.ToString());
-        var seen = new List<Key>();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(onKeyDown: Handler<KeyEvent>.Of(seen, static (s, ref e) => s.Add(e.Key))))
-                ui.EditableText(text: text, readOnly: true, id: "field", width: 200);
-        });
-        driver.Focus(driver.Get("field"));
-
-        driver.Type("x");
-        driver.Press(Key.BackSpace);
-        driver.Press(Key.C, ModifierKeys.Control);
-
-        await Assert.That(reports).IsEmpty();
-        await Assert.That(seen).IsEquivalentTo([Key.BackSpace]);
-        await Assert.That(driver.Clipboard).IsEqualTo("abcd");
-    }
-
-    [Test]
-    public async Task The_host_types_into_the_focused_field_until_it_blurs()
-    {
-        var text = new ObservableText();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start))
-            {
-                ui.EditableText(text: text, kind: TextInputKind.Name, id: "field", width: 100);
-                using (ui.Box(focusable: true, width: 20, height: 20, id: "other")) { }
-            }
-        });
-        var field = driver.Get("field");
-
-        driver.Focus(field);
-        var input = await Assert.That(driver.TextInput).IsNotNull();
-        await Assert.That(input.Kind).IsEqualTo(TextInputKind.Name);
-        await Assert.That(input.ByContact).IsFalse();
-        await Assert
-            .That(field.ViewBounds.Contains(new Vector2(input.Area.X, input.Area.Y)))
-            .IsTrue();
-
-        driver.Click(driver.Get("other"));
-        await Assert.That(driver.TextInput).IsNull();
     }
 
     [Test]
@@ -408,7 +259,7 @@ public sealed class EditableTextTests
                 if (shown)
                     ui.EditableText(
                         text: text,
-                        onCommit: Into(commits, text),
+                        onCommit: Fields.Into(commits, text),
                         id: "field",
                         width: 100
                     );
@@ -453,44 +304,6 @@ public sealed class EditableTextTests
             density: Theming.Density.Touch
         );
         await Assert.That(touch.Focused).IsNull();
-    }
-
-    [Test]
-    public async Task A_double_click_selects_a_word_and_a_drag_extends_past_the_field()
-    {
-        var selections = new List<TextSelection>();
-        var text = new ObservableText("hello");
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(padding: 100))
-                ui.EditableText(text: text, onSelectionChange: Into(selections), id: "field");
-        });
-        var field = driver.Get("field");
-
-        driver.DoubleClick(field);
-        await Assert.That(selections[^1]).IsEqualTo(new TextSelection(0, 5));
-
-        driver.Drag(field, new Vector2(-80f, 0f));
-        await Assert.That(selections[^1].Caret).IsEqualTo(0);
-        await Assert.That(selections[^1].Anchor).IsGreaterThan(0);
-    }
-
-    [Test]
-    public async Task A_caret_past_the_fields_width_scrolls_into_view()
-    {
-        var text = new ObservableText("a line of text far longer than the field");
-        using var driver = UiDriver.Render(ui =>
-            ui.EditableText(text: text, id: "field", width: 60)
-        );
-        var field = driver.Get("field");
-        driver.Focus(field);
-
-        driver.Press(Key.End);
-
-        var input = await Assert.That(driver.TextInput).IsNotNull();
-        var area = input.Area;
-        await Assert.That(area.Right).IsLessThanOrEqualTo(field.ViewBounds.Right);
-        await Assert.That(area.X).IsGreaterThan(field.ViewBounds.X);
     }
 
     [Test]

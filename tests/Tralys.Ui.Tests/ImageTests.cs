@@ -54,7 +54,7 @@ public sealed class ImageTests
                 ui.Image(Wide, fit: ObjectFit.Cover, width: 50, height: 50);
         });
 
-        await Assert.That(ImageLine(driver)).EndsWith("image 0,0 50x50 from 25,0 50x50 of 100x50");
+        await Assert.That(ImageDrawn(driver)).IsEqualTo("0,0 50x50 from 25,0 50x50 of 100x50");
     }
 
     [Test]
@@ -119,14 +119,14 @@ public sealed class ImageTests
             },
             textures: new AtlasTextures()
         );
-        var atlas = ImageLine(driver);
+        var atlas = ImageDrawn(driver);
 
         model.Name = "sheet";
         driver.Frame();
 
         await Assert.That(driver.Get("sprite").Bounds.Size).IsEqualTo(new Size(64, 32));
-        await Assert.That(atlas).EndsWith("image 0,0 64x32 from 64,0 64x32 of 512x32");
-        await Assert.That(ImageLine(driver)).EndsWith("image 0,0 64x32 from 64,0 64x32 of 256x32");
+        await Assert.That(atlas).IsEqualTo("0,0 64x32 from 64,0 64x32 of 512x32");
+        await Assert.That(ImageDrawn(driver)).IsEqualTo("0,0 64x32 from 64,0 64x32 of 256x32");
     }
 
     [Test]
@@ -187,38 +187,8 @@ public sealed class ImageTests
         await Assert.That((idle, moved, after)).IsEqualTo((false, true, false));
     }
 
-    static string ImageLine(UiDriver driver)
-    {
-        foreach (var line in driver.Draw().Lines)
-        {
-            if (line.Contains(": image ", StringComparison.Ordinal))
-                return line;
-        }
-        return "";
-    }
-}
-
-/// <summary>A texture living in a layer of <paramref name="array"/> that a host can move to another.</summary>
-internal sealed class MovingLayer(RenderTextureArray array) : RenderTexture
-{
-    public int Layer;
-
-    public override int Width => array.Width;
-
-    public override int Height => array.Height;
-
-    public override RenderTexture Bind(out int layer)
-    {
-        layer = Layer;
-        return array;
-    }
-}
-
-internal sealed class TestTexture(int width, int height) : RenderTexture
-{
-    public override int Width => width;
-
-    public override int Height => height;
+    static string ImageDrawn(UiDriver driver) =>
+        driver.Draw().Commands.Single(static c => c.Name == "image").Operands;
 }
 
 internal sealed class AtlasTextures : ITextureProvider
@@ -233,35 +203,4 @@ internal sealed class AtlasTextures : ITextureProvider
             "sheet" => Sheet,
             _ => null,
         };
-}
-
-internal sealed class CountingTextures : ITextureProvider
-{
-    static readonly TestTexture Icon = new(30, 20);
-    static readonly TestTextureArray Icons = new(24, 24, layers: 2);
-    static readonly RenderTextureLayer First = new(Icons, 0);
-    static readonly RenderTextureLayer Second = new(Icons, 1);
-
-    public int Asked;
-
-    public RenderTexture? Resolve(string source)
-    {
-        Asked++;
-        return source switch
-        {
-            "icon" => Icon,
-            "layer 0" => First,
-            "layer 1" => Second,
-            _ => null,
-        };
-    }
-}
-
-internal sealed class TestTextureArray(int width, int height, int layers) : RenderTextureArray
-{
-    public override int Width => width;
-
-    public override int Height => height;
-
-    public override int LayerCount => layers;
 }

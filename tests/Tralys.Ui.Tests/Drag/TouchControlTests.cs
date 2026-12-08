@@ -52,7 +52,7 @@ public sealed class TouchControlTests
     {
         var steps = new Steps();
         var clicks = new Counter();
-        using var driver = UiDriver.Render(ui => StickAndButton(ui, steps, clicks));
+        using var driver = UiDriver.Render(ui => TouchScenes.StickAndButton(ui, steps, clicks));
         var stick = driver.Get("stick");
 
         var steering = driver.Hold(stick, PointerKind.Touch);
@@ -77,7 +77,7 @@ public sealed class TouchControlTests
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(disabled: disabled))
-                StickAndButton(ui, steps, clicks);
+                TouchScenes.StickAndButton(ui, steps, clicks);
         });
 
         var steering = driver.Hold(driver.Get("stick"), PointerKind.Touch);
@@ -303,29 +303,6 @@ public sealed class TouchControlTests
 
         await Assert.That(clicks.Value).IsEqualTo(2);
         await Assert.That(driver.Focused).IsSameReferenceAs(driver.Get("focused"));
-    }
-
-    [FramePath]
-    static void StickAndButton(
-        Ui ui,
-        Steps steps,
-        Counter clicks,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    )
-    {
-        using (ui.Box(gap: 32, align: Align.End, file: file, line: line))
-        {
-            ui.TouchStick(onStepChange: steps.Report, id: "stick");
-            using (
-                ui.TouchButton(
-                    onClick: Callback.Of(clicks, static c => c.Value++),
-                    width: 76,
-                    height: 76,
-                    id: "button"
-                )
-            ) { }
-        }
     }
 
     [FramePath]

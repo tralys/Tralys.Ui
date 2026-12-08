@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <Compile Include="../../src/Shared/MetadataNames.cs" LinkBase="Shared" />
+    <Compile Include="../Shared/ThrowingObserver.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

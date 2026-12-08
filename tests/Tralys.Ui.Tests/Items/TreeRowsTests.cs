@@ -182,11 +182,6 @@ public sealed class TreeRowsTests
 
     static List<int> Depths(TreeRows<Node> rows) => [.. rows.Select(static row => row.Depth)];
 
-    sealed class Deaf : IItemsSourceListener
-    {
-        public void OnItemsChanged(IItemsSource source, in ItemsChange change) { }
-    }
-
     sealed class Render : IChangeObserver
     {
         Dependencies _dependencies;
@@ -202,8 +197,6 @@ public sealed class TreeRowsTests
         public string Name { get; } = name;
 
         public Node[] Children { get; } = children;
-
-        public int Score { get; set; }
 
         public override string ToString() => Name;
     }

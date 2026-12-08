@@ -1,21 +1,10 @@
 using Tralys.Ui.Mvvm;
+using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Docking.Tests;
 
 public sealed class DockManagerTests
 {
-    [Test]
-    public async Task NewManager_HasFiveEmptyRootRegions()
-    {
-        var m = new DockManager();
-
-        await Assert
-            .That(DockPositionExtensions.RootRegions.Select(m.Shape))
-            .IsEquivalentTo(["-", "-", "-", "-", "-"]);
-        await Assert.That(m.Elements.Count).IsEqualTo(0);
-        await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
-    }
-
     [Test]
     public async Task Dock_PlacesElement_SetsStateAndPosition()
     {
@@ -25,15 +14,6 @@ public sealed class DockManagerTests
         await Assert.That(e.State).IsEqualTo(DockState.Docked);
         await Assert.That(e.Position).IsEqualTo(DockPosition.Left);
         await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a*]");
-    }
-
-    [Test]
-    public async Task Register_DuplicateId_Throws()
-    {
-        var m = new DockManager();
-        m.Add("dup");
-
-        await Assert.That(() => m.Add("dup")).Throws<InvalidOperationException>();
     }
 
     [Test]
@@ -63,30 +43,6 @@ public sealed class DockManagerTests
     }
 
     [Test]
-    public async Task DockRelativeTo_Right_CreatesHorizontalSplit_ExistingFirst_NewSecond()
-    {
-        var m = new DockManager();
-        var a = m.Add("a", DockPosition.Left);
-        var b = m.Add("b");
-
-        m.DockRelativeTo(b, a, DockDirection.Right);
-
-        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("H([a*] [b*])");
-    }
-
-    [Test]
-    public async Task DockRelativeTo_Bottom_CreatesVerticalSplit()
-    {
-        var m = new DockManager();
-        var a = m.Add("a", DockPosition.Center);
-        var b = m.Add("b");
-
-        m.DockRelativeTo(b, a, DockDirection.Bottom);
-
-        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("V([a*] [b*])");
-    }
-
-    [Test]
     public async Task Float_MovesElementIntoFloatingWindow()
     {
         var m = new DockManager();
@@ -100,58 +56,6 @@ public sealed class DockManagerTests
         await Assert.That(m.WindowOf(a)).IsSameReferenceAs(fw);
         await Assert.That(fw.Shape()).IsEqualTo("[a*]");
         await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("-");
-    }
-
-    [Test]
-    public async Task FloatingWindow_BoundsChanged_FiresOnlyOnRealChanges()
-    {
-        var m = new DockManager();
-        var a = m.Add("a", DockPosition.Left);
-        var window = m.Float(a, x: 10, y: 20, width: 300, height: 200);
-        var changes = 0;
-        window.BoundsChanged += (_, _) => changes++;
-
-        window.X = 10;
-        window.Y = 20;
-        window.Width = 300;
-        window.Height = 200;
-
-        await Assert.That(changes).IsEqualTo(0);
-
-        window.X = 11;
-        window.Y = 21;
-        window.Width = 301;
-        window.Height = 201;
-
-        await Assert.That(changes).IsEqualTo(4);
-    }
-
-    [Test]
-    public async Task ClosingOneSideOfSplit_CollapsesSynchronously()
-    {
-        var m = new DockManager();
-        var a = m.Add("a", DockPosition.Left);
-        var b = m.Add("b");
-        m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
-
-        m.Hide(b);
-
-        await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[a*]");
-    }
-
-    [Test]
-    public async Task ClosingDeepestPaneInNestedSplit_CollapsesOnlyThatLevel()
-    {
-        var m = new DockManager();
-        var a = m.Add("a", DockPosition.Center);
-        var b = m.Add("b");
-        var c = m.Add("c");
-        m.DockRelativeTo(b, a, DockDirection.Right); // [a | b]
-        m.DockRelativeTo(c, b, DockDirection.Bottom); // [a | (b / c)]
-
-        m.Close(c);
-
-        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a*] [b*])");
     }
 
     [Test]
@@ -274,6 +178,24 @@ public sealed class DockManagerTests
     }
 
     [Test]
+    public async Task RegisteringAndUnregistering_ReportTheElementsManagerEachTime()
+    {
+        var m = new DockManager();
+        var a = new DockElement("a", "a");
+        var managers = new List<DockManager?>();
+        a.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DockElement.Manager))
+                managers.Add(a.Manager);
+        };
+
+        m.Register(a);
+        m.Unregister(a);
+
+        await Assert.That(managers).IsEquivalentTo([m, null], CollectionOrdering.Matching);
+    }
+
+    [Test]
     public async Task Dock_RootIsSplit_RoutesToActiveLeaf()
     {
         var m = new DockManager();
@@ -289,23 +211,6 @@ public sealed class DockManagerTests
         m.Dock(c, DockPosition.Center);
 
         await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a*] [b c*])");
-    }
-
-    [Test]
-    public async Task Dock_RootIsSplit_NoActiveElement_RoutesToFirstLeaf()
-    {
-        var m = new DockManager();
-        var a = m.Add("a");
-        var b = m.Add("b");
-        var c = m.Add("c");
-
-        m.Dock(a, DockPosition.Center);
-        m.DockRelativeTo(b, a, DockDirection.Right);
-
-        m.Dock(c, DockPosition.Center);
-
-        await Assert.That(m.ActiveElement).IsNull();
-        await Assert.That(m.Shape(DockPosition.Center)).IsEqualTo("H([a c*] [b*])");
     }
 
     [Test]
@@ -376,18 +281,6 @@ public sealed class DockManagerTests
     }
 
     [Test]
-    public async Task UnregisteringTheActiveElement_ActivatesItsNeighbour()
-    {
-        var m = DockView.Docked(("a", DockPosition.Center), ("b", DockPosition.Center));
-        var a = m.Element("a");
-        m.Activate(a);
-
-        m.Unregister(a);
-
-        await Assert.That(m.ActiveElement).IsSameReferenceAs(m.GetElement("b"));
-    }
-
-    [Test]
     public async Task A_tab_docked_into_a_floating_window_reads_floating()
     {
         var m = new DockManager();
@@ -437,7 +330,7 @@ public sealed class DockManagerTests
     {
         var m = new DockManager();
         var a = m.Add("a");
-        using (Observation.Track(new Failing()))
+        using (Observation.Track(new ThrowingObserver()))
             _ = m.Layout;
 
         await Assert.That(() => m.Dock(a, DockPosition.Left)).Throws<InvalidOperationException>();
@@ -489,15 +382,5 @@ public sealed class DockManagerTests
         await Assert.That(m.GetElement("kept")).IsSameReferenceAs(kept);
         await Assert.That(m.Shape(DockPosition.Left)).IsEqualTo("[kept*]");
         await Assert.That(m.Elements.Select(e => e.Id)).IsEquivalentTo(["kept", "a"]);
-    }
-
-    sealed class Failing : IChangeObserver
-    {
-        Dependencies _dependencies;
-
-        public ref Dependencies Dependencies => ref _dependencies;
-
-        public void OnChanged(object source, int property) =>
-            throw new InvalidOperationException("The observer failed.");
     }
 }

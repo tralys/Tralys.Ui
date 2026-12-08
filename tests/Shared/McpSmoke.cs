@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Tralys.Ui.Mcp;
 
 namespace Tralys.Ui;
@@ -27,8 +28,13 @@ static class McpSmoke
             try
             {
                 var call = client.Snapshot();
+                var deadline = Stopwatch.StartNew();
                 while (!call.IsCompleted)
                 {
+                    if (deadline.Elapsed > TimeSpan.FromSeconds(30))
+                        throw new TimeoutException(
+                            "The ui_snapshot did not complete in 30 seconds of drains."
+                        );
                     server.Thread.Drain();
                     SpinWait.SpinUntil(() => call.IsCompleted, 1);
                 }

@@ -233,7 +233,8 @@ internal sealed class FollowFixture
                             vertical: ScrollbarVisibility.Disabled,
                             followScroll: Lead,
                             width: 200,
-                            height: 20
+                            height: 20,
+                            id: "header"
                         )
                     )
                     using (ui.Box(width: 600, height: 20)) { }
@@ -293,7 +294,6 @@ internal sealed class PanFixture
     public ScrollHandle Handle;
     public bool WithAround;
     public ScrollHandle Around;
-    public bool DragToPan;
     public bool WithInner;
     public ScrollHandle Inner;
     public Picked? Picked;
@@ -311,14 +311,7 @@ internal sealed class PanFixture
                     if (WithAround)
                     {
                         Around = ui.ScrollHandle();
-                        using (
-                            ui.ScrollArea(
-                                scroll: Around,
-                                dragToPan: DragToPan,
-                                width: 300,
-                                height: 200
-                            )
-                        )
+                        using (ui.ScrollArea(scroll: Around, width: 300, height: 200))
                         using (ui.Box(direction: Direction.Column, height: 1000))
                             View(ui);
                     }

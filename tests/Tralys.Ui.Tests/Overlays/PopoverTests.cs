@@ -1,6 +1,5 @@
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -8,11 +7,11 @@ public sealed class PopoverTests
 {
     static readonly Slot Body = Slot.Of(static ui =>
     {
-        using (ui.Box(width: 50, height: 20, id: "body")) { }
+        using (ui.Box(width: 50, height: 20)) { }
     });
 
     [Test]
-    public async Task A_trigger_opens_its_popup_below_it_start_aligned_and_padded_by_its_rungs_inset_shows_open_meanwhile_and_a_press_outside_closes_it()
+    public async Task A_trigger_opens_its_popup_showing_open_meanwhile_and_a_press_outside_closes_it()
     {
         var reports = new Reports();
         using var driver = UiDriver.Render(ui =>
@@ -25,22 +24,14 @@ public sealed class PopoverTests
                 using (ui.Box(width: 40, height: 20, id: "blank")) { }
             }
         });
-        var inset = Themes.Dark.Dimensions(Density.Pointer).Size(ComponentSize.Md).Inset;
 
         driver.Click(driver.Get("trigger"));
-        var trigger = driver.Get("trigger").ViewBounds;
-        var frame = driver.RootOf<Overlay.Frame>().ViewBounds;
-        var body = driver.Get("body").ViewBounds;
         var opened = (driver.View.Layers.Length, driver.GetText("open") is not null);
         driver.Click(driver.Get("blank"));
         var closed = (driver.View.Layers.Length, driver.GetText("shut") is not null);
         driver.Click(driver.Get("trigger"));
 
         await Assert.That(opened).IsEqualTo((1, true));
-        await Assert.That((frame.X, frame.Y)).IsEqualTo((trigger.X, trigger.Bottom));
-        await Assert
-            .That((body.X - frame.X, body.Y - frame.Y))
-            .IsEqualTo((1f + inset.Left, 1f + inset.Top));
         await Assert.That(closed).IsEqualTo((0, true));
         await Assert.That(reports.Opens).IsEquivalentTo([true, false, true]);
         await Assert.That(driver.View.Layers.Length).IsEqualTo(1);

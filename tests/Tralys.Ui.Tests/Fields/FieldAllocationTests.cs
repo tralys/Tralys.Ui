@@ -93,7 +93,7 @@ public sealed class FieldAllocationTests
             using (ui.Box(padding: 40))
                 ui.Input(text: line, width: 120);
         });
-        var drag = new Drag(driver.Hold(driver.RootOf()));
+        var drag = new Drag(driver.Hold(driver.BoxOf()));
 
         var bytes = driver.WorstFrameBytes(drag, Drag.Frame);
 
@@ -116,11 +116,7 @@ public sealed class FieldAllocationTests
             context: TestIcons.Use
         );
         var clearRoot = await Assert.That(driver.Get<InputClear>().Host?.Root).IsNotNull();
-        var clear = clearRoot.ViewBounds;
-        var state = new Clearing(
-            report,
-            new Vector2(clear.X + clear.Width / 2f, clear.Y + clear.Height / 2f)
-        );
+        var state = new Clearing(report, clearRoot.ViewBounds.Centre());
 
         var bytes = driver.WorstFrameBytes(state, Clearing.Frame);
 
@@ -171,36 +167,6 @@ public sealed class FieldAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(entry.Value).IsEqualTo("#3399FF");
-    }
-
-    [Test]
-    public async Task Typing_into_an_open_editable_every_frame_allocates_nothing()
-    {
-        var entry = new Entry("#3399FF");
-        using var driver = UiDriver.Render(ui =>
-            ui.Editable(value: entry.Value, onValueChange: entry.Set, width: 120, id: "editable")
-        );
-        driver.Focus(driver.Get("editable"));
-        driver.Press(Key.F2);
-        var frames = new Counter();
-
-        var bytes = driver.WorstFrameBytes(
-            frames,
-            static (d, f) =>
-            {
-                var tick = f.Value++;
-                if (tick % 32 == 0)
-                {
-                    d.KeyDown(Key.A, ModifierKeys.Control, settle: false);
-                    d.KeyUp(Key.A, ModifierKeys.Control, settle: false);
-                }
-                d.Type(Letters[tick % Letters.Length], settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(entry.Reports).IsEmpty();
     }
 
     sealed class Typing(ObservableText[] texts, Node[] fields)
@@ -298,5 +264,25 @@ public sealed class FieldAllocationTests
             }
             d.Frame();
         }
+    }
+
+    [Test]
+    public async Task Presses_on_an_inputs_padding_allocate_nothing()
+    {
+        var hello = new ObservableText("hello");
+        using var driver = UiDriver.Render(ui => ui.Input(text: hello, width: 200));
+        var input = driver.Get<Input>();
+
+        var bytes = driver.WorstFrameBytes(
+            input,
+            static (d, input) =>
+            {
+                d.Click(input, new Vector2(3, 3), settle: false);
+                d.Click(input, new Vector2(197, 3), settle: false);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
     }
 }

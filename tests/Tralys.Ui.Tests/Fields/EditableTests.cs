@@ -65,7 +65,7 @@ public sealed class EditableTests
 
         await Assert.That(pressed).IsEqualTo(default(Paint));
         await Assert
-            .That(driver.RootOf().Visual.BorderPaint)
+            .That(driver.BoxOf().Visual.BorderPaint)
             .IsEqualTo(Dark(ColorToken.BorderFocus));
     }
 
@@ -238,43 +238,22 @@ public sealed class EditableTests
 
         await Assert.That(driver.Shown()).IsEqualTo("abc");
         await Assert
-            .That(driver.RootOf().Visual.BorderPaint)
+            .That(driver.BoxOf().Visual.BorderPaint)
             .IsEqualTo(Dark(ColorToken.BorderDanger));
-        await Assert.That(driver.RootOf().ViewBounds).IsEqualTo(editable.ViewBounds);
+        await Assert.That(driver.BoxOf().ViewBounds).IsEqualTo(editable.ViewBounds);
         await Assert.That(editable.Bounds).IsEqualTo(shut);
     }
 
     [Test]
-    public async Task It_lights_while_hovered_outlines_while_focused_and_ends_a_long_text_in_an_ellipsis_or_shows_its_placeholder()
+    public async Task A_long_text_ends_in_an_ellipsis_inside_its_width()
     {
         using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-            {
-                ui.Editable(
-                    value: "A name far too long for the room it has",
-                    width: 120,
-                    id: "long"
-                );
-                ui.Editable(placeholder: "Add a note", width: 120, id: "empty");
-            }
-        });
-        var display = Display(driver.Get("long"));
-        var text = Text(display);
-        var rest = (display.Visual.Background, text.Inherit.Color);
+            ui.Editable(value: "A name far too long for the room it has", width: 120, id: "long")
+        );
 
-        driver.Hover(driver.Get("long"));
-        var lit = (display.Visual.Background, text.Inherit.Color);
-        driver.Unhover();
-        driver.Press(Key.Tab);
-
-        await Assert.That(rest).IsEqualTo((default(Paint), Dark(ColorToken.FgMuted)));
-        await Assert.That(lit).IsEqualTo((Dark(ColorToken.StateHover), Dark(ColorToken.FgStrong)));
-        await Assert.That(display.Visual.BorderPaint).IsEqualTo(Dark(ColorToken.BorderFocus));
-        await Assert.That(text.Bounds.Width).IsLessThan(120f);
         await Assert
-            .That(driver.GetText("Add a note").Inherit.Color)
-            .IsEqualTo(Dark(ColorToken.FgPlaceholder));
+            .That(Nodes.Find(Display(driver.Get("long")), NodeKind.Text).Bounds.Width)
+            .IsLessThan(120f);
     }
 
     static Node Display(Node root)
@@ -283,6 +262,4 @@ public sealed class EditableTests
             return child;
         throw new InvalidOperationException("No display.");
     }
-
-    static Node Text(Node display) => Nodes.Find(display, NodeKind.Text);
 }

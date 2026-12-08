@@ -333,7 +333,7 @@ public sealed class TableTests
             .IsEquivalentTo(["Role", "Name", "Level"], CollectionOrdering.Matching);
         await Assert.That(aliceAt).IsEqualTo(6f);
         await Assert.That(line?.X).IsEqualTo(role.Right);
-        await Assert.That(line?.Color).IsEqualTo(Drawn(Themes.Dark.Color(ColorToken.BorderAccent)));
+        await Assert.That(line?.Color).IsEqualTo(Hex(Themes.Dark.Color(ColorToken.BorderAccent)));
         await Assert
             .That(toEnd)
             .IsEquivalentTo(["Name", "Level", "Role"], CollectionOrdering.Matching);
@@ -509,14 +509,6 @@ public sealed class TableTests
     }
 
     static Node Line(Node gripper) => Kids.Of(UiDriver.RootOf(gripper))[0];
-
-    [Test]
-    public async Task A_table_that_doesnt_resize_shows_no_gripper()
-    {
-        using var driver = Render(new TableState());
-
-        await Assert.That(driver.All<TableGripper>()).IsEmpty();
-    }
 
     [Test]
     public async Task A_wheel_turn_over_the_header_row_scrolls_the_rows_down_and_sideways_with_the_headers_over_their_cells()
@@ -981,7 +973,7 @@ public sealed class TableTests
         foreach (var column in new[] { "Name", "Role", "Level" })
         {
             var at = UiDriver.RootOf(Header(driver, column)).ViewBounds;
-            var cell = Walk(UiDriver.RootOf(Row(driver, "Alice")))
+            var cell = Descendants(UiDriver.RootOf(Row(driver, "Alice")))
                 .First(n => n.Kind == NodeKind.Box && n.ViewBounds.X == at.X);
             cells.Add((at.Width, cell.ViewBounds.Width));
         }

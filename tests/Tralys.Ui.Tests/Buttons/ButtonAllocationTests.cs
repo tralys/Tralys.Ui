@@ -97,32 +97,6 @@ public sealed class ButtonAllocationTests
     }
 
     [Test]
-    public async Task A_flash_stopped_and_started_again_every_few_frames_allocates_nothing()
-    {
-        var model = new Model();
-        using var driver = UiDriver.Render(ui =>
-            ui.Button(
-                text: "Review",
-                variant: Theming.ComponentVariant.Outlined,
-                flashing: !model.On
-            )
-        );
-
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count++;
-                if (m.Count % 12 is 0 or 2)
-                    m.On = !m.On;
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    [Test]
     public async Task Space_held_on_a_repeat_button_for_many_frames_allocates_nothing()
     {
         var clicks = new Counter();
@@ -146,94 +120,10 @@ public sealed class ButtonAllocationTests
         await Assert.That(clicks.Value).IsGreaterThan(10);
     }
 
-    [Test]
-    public async Task Toggles_flipped_menus_opened_and_closed_and_art_buttons_hovered_and_pressed_allocate_nothing()
-    {
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                var bold = ui.State(false);
-                var star = ui.State(false);
-                using (ui.Box(align: Align.Start, gap: 8))
-                {
-                    ui.Toggle(
-                        text: "Bold",
-                        value: bold.Value,
-                        onValueChange: bold.Setter,
-                        id: "bold"
-                    );
-                    ui.Toggle(
-                        icon: new IconGlyph(0xe176, "lucide"),
-                        value: star.Value,
-                        onValueChange: star.Setter,
-                        id: "star"
-                    );
-                    ui.MenuButton(
-                        text: "Mode",
-                        chevron: true,
-                        menu: MenuButtonTests.Rows,
-                        id: "menu"
-                    );
-                    ui.SplitButton(text: "Sell", menu: MenuButtonTests.Rows, id: "split");
-                    ui.CloseButton(id: "close");
-                    ui.ImageButton(
-                        source: "rest",
-                        pressedSource: "down",
-                        width: 32,
-                        height: 32,
-                        id: "art"
-                    );
-                }
-            },
-            context: TestIcons.Use
-        );
-        var nodes = new Targets(
-            driver.Get("bold"),
-            driver.Get("star"),
-            driver.Get("menu"),
-            driver.Get("split"),
-            driver.All<SplitButtonPart>()[1],
-            driver.Get("close"),
-            driver.Get("art")
-        );
-
-        var bytes = driver.WorstFrameBytes(
-            nodes,
-            static (d, n) =>
-            {
-                d.Click(n.Bold, settle: false);
-                d.Click(n.Star, settle: false);
-                d.Frame();
-                d.Click(n.Menu, settle: false);
-                d.Frame();
-                d.Press(Key.Escape, settle: false);
-                d.Click(n.Chevron, settle: false);
-                d.Frame();
-                d.Click(n.Chevron, settle: false);
-                d.Hover(n.Close, settle: false);
-                d.Frame();
-                d.Click(n.Art, settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
     sealed class AsyncRun(Node save, PendingHandler handler)
     {
         public readonly Node Save = save;
         public readonly PendingHandler Handler = handler;
         public int Greyed;
     }
-
-    sealed record Targets(
-        Node Bold,
-        Node Star,
-        Node Menu,
-        Node Split,
-        Node Chevron,
-        Node Close,
-        Node Art
-    );
 }

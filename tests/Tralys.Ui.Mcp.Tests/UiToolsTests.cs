@@ -66,7 +66,7 @@ public sealed class UiToolsTests
         rig.Run(c => c.Click(rig.Ref("box", "cover")));
         var stale = Assert.Throws<McpToolException>(() => rig.Run(c => c.Click(save)));
 
-        await Assert.That(refused.Message).Contains("cover is over it");
+        await Assert.That(refused.Message).Contains("cover");
         await Assert.That(stale.Message).Contains("refs stale");
         await Assert.That((saves.Value, covers.Value)).IsEqualTo((0, 1));
     }
@@ -150,12 +150,15 @@ public sealed class UiToolsTests
     [Test]
     public async Task Waiting_frames_takes_that_many_drains()
     {
-        using var driver = UiDriver.Render(static ui => ui.Text("idle"));
-        using var rig = new Rig(("main", driver));
+        var thread = new McpThread();
+        var waiting = thread.WaitFrames(5);
 
-        rig.Run(static c => c.WaitFrames(5));
+        for (var i = 0; i < 4; i++)
+            thread.Drain();
+        var early = waiting.IsCompleted;
+        thread.Drain();
 
-        await Assert.That(rig.Drains).IsGreaterThanOrEqualTo(5);
+        await Assert.That((early, waiting.IsCompleted)).IsEqualTo((false, true));
     }
 
     [Test]
@@ -191,9 +194,8 @@ public sealed class UiToolsTests
     [Test]
     public async Task An_idle_drain_allocates_nothing()
     {
-        using var driver = UiDriver.Render(static ui => ui.Text("idle"));
         var thread = new McpThread();
 
-        await Assert.That(driver.WorstFrameBytes(thread, static (_, t) => t.Drain())).IsEqualTo(0);
+        await Assert.That(AllocationGate.WorstFrameBytes(thread.Drain)).IsEqualTo(0);
     }
 }

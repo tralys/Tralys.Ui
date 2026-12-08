@@ -12,28 +12,85 @@ public sealed class OverlaysAllocationTests
     });
 
     [Test]
-    public async Task A_popovers_open_flipped_every_20_frames_allocates_nothing()
+    public async Task A_popover_opened_by_its_trigger_and_closed_by_a_press_outside_over_and_over_allocates_nothing()
     {
-        var open = new Switches();
-        var frames = new Counter();
         using var driver = UiDriver.Render(ui =>
         {
-            using (ui.Popover(open: open.A, content: Body))
-            using (ui.PopoverTrigger())
+            using (ui.Popover(content: Body))
+            using (ui.PopoverTrigger(id: "trigger"))
                 ui.Text("Filters");
         });
+        var churn = (trigger: driver.Get("trigger"), frames: new Counter(), shown: new Counter());
+        for (var i = 0; i < 16; i++)
+            Churn(driver, churn);
+
+        var bytes = driver.WorstFrameBytes(churn, Churn);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(churn.shown.Value).IsGreaterThan(0);
+    }
+
+    static void Churn(UiDriver driver, (Node trigger, Counter frames, Counter shown) s)
+    {
+        switch (s.frames.Value++ % 4)
+        {
+            case 0:
+                driver.Click(s.trigger, settle: false);
+                break;
+            case 2:
+                driver.Click(new Vector2(700, 500), settle: false);
+                break;
+        }
+        driver.Frame();
+        s.shown.Value += driver.View.Layers.Length;
+    }
+
+    [Test]
+    public async Task A_positioner_following_an_anchor_that_moves_every_frame_allocates_nothing()
+    {
+        var shift = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            var anchor = ui.Ref();
+            var step = shift.Count;
+            using (
+                ui.Box(
+                    width: 20 + step / 8 % 2 * 10,
+                    height: 20,
+                    margin: new Thickness(step / 4 % 5 * 10, 0, 0, 0),
+                    transform: Transform.Translate(step % 7, 0),
+                    nodeRef: anchor,
+                    id: "anchor"
+                )
+            ) { }
+            using (ui.Positioner(anchor: anchor, sideOffset: 2, id: "placed"))
+            {
+                using (ui.Box(width: 30, height: 30)) { }
+            }
+        });
+        var follow = new Follow(shift, driver.Get("anchor"), driver.Get("placed"));
 
         var bytes = driver.WorstFrameBytes(
-            (open, frames),
-            static (d, s) =>
+            follow,
+            static (d, f) =>
             {
-                if (++s.frames.Value % 20 == 0)
-                    s.open.A = !s.open.A;
+                f.Model.Count++;
                 d.Frame();
+                if (f.Placed.ViewBounds.X != f.Anchor.ViewBounds.X + f.Model.Count % 7)
+                    f.Wrong++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(follow.Wrong).IsEqualTo(0);
+    }
+
+    sealed class Follow(Model model, Node anchor, Node placed)
+    {
+        public readonly Model Model = model;
+        public readonly Node Anchor = anchor;
+        public readonly Node Placed = placed;
+        public int Wrong;
     }
 
     [Test]
@@ -192,6 +249,7 @@ public sealed class OverlaysAllocationTests
     {
         var open = new Switches();
         var frames = new Counter();
+        var shown = new Counter();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Dialog(open: open.A, transition: new Transition(0.1f)))
@@ -203,9 +261,11 @@ public sealed class OverlaysAllocationTests
             if (++frames.Value % 10 == 0)
                 open.A = !open.A;
             driver.Frame();
+            shown.Value += driver.View.Layers.Length;
         });
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -213,6 +273,7 @@ public sealed class OverlaysAllocationTests
     {
         var open = new Switches();
         var frames = new Counter();
+        var shown = new Counter();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Sheet(open: open.A, edge: SheetEdge.Right, transition: new Transition(0.1f)))
@@ -224,9 +285,11 @@ public sealed class OverlaysAllocationTests
             if (++frames.Value % 10 == 0)
                 open.A = !open.A;
             driver.Frame();
+            shown.Value += driver.View.Layers.Length;
         });
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -259,9 +322,10 @@ public sealed class OverlaysAllocationTests
             }
         });
         var opener = driver.Get("opener");
+        var shown = new Counter();
 
         var bytes = driver.WorstFrameBytes(
-            (opener, frames),
+            (opener, frames, open, shown),
             static (d, s) =>
             {
                 switch (++s.frames.Value % 30)
@@ -277,10 +341,13 @@ public sealed class OverlaysAllocationTests
                         break;
                 }
                 d.Frame();
+                if (s.open.A)
+                    s.shown.Value++;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -403,9 +470,10 @@ public sealed class OverlaysAllocationTests
             }
         });
         var save = driver.Get("save");
+        var shown = new Counter();
 
         var bytes = driver.WorstFrameBytes(
-            (save, frames),
+            (save, frames, shown),
             static (d, s) =>
             {
                 if (++s.frames.Value % 10 == 0)
@@ -413,9 +481,11 @@ public sealed class OverlaysAllocationTests
                 else
                     d.Tab(settle: false);
                 d.Frame();
+                s.shown.Value += d.View.Layers.Length;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 }

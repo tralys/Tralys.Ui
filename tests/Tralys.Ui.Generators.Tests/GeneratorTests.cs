@@ -133,52 +133,7 @@ public sealed class GeneratorTests
     }
 
     [Test]
-    public async Task A_component_and_a_generic_one_of_its_name_in_one_namespace_both_compile_their_calls()
-    {
-        const string source = """
-            using Tralys.Ui;
-
-            namespace Sample;
-
-            public readonly record struct ChipProps
-            {
-                public string? Label { get; init; }
-            }
-
-            public readonly record struct ChipProps<TItem>
-            {
-                public TItem? Item { get; init; }
-            }
-
-            public sealed class Chip : Component<ChipProps>
-            {
-                protected override void Render(Ui ui, in ChipProps p) { }
-            }
-
-            public sealed partial class Chip<TItem> : Component<ChipProps<TItem>>
-            {
-                protected override void Render(Ui ui, in ChipProps<TItem> p) { }
-            }
-
-            public sealed class Board : Component<ChipProps>
-            {
-                protected override void Render(Ui ui, in ChipProps p)
-                {
-                    ui.Chip(label: p.Label);
-                    ui.Chip<int>(item: 3);
-                }
-            }
-            """;
-
-        var compiled = Harness.Generate(source, out _);
-
-        await Assert
-            .That(compiled.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
-            .IsEmpty();
-    }
-
-    [Test]
-    public async Task A_nested_component_beside_a_generic_one_of_its_name_keeps_its_call_class_name()
+    public async Task A_nested_component_beside_a_generic_one_of_its_name_keeps_its_call_class_name_and_both_compile()
     {
         const string source = """
             using Tralys.Ui;
@@ -210,8 +165,11 @@ public sealed class GeneratorTests
 
             public sealed class Board : Component<ChipProps>
             {
-                protected override void Render(Ui ui, in ChipProps p) =>
+                protected override void Render(Ui ui, in ChipProps p)
+                {
                     OuterChipCalls.OuterChip(ui, label: p.Label);
+                    ui.OuterChip<int>(item: 3);
+                }
             }
             """;
 
@@ -273,6 +231,53 @@ public sealed class GeneratorTests
 
         await Assert
             .That(compiled.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task A_file_local_component_story_subject_or_stories_class_gets_no_call_or_registration()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            public readonly record struct SecretProps
+            {
+                public int Count { get; init; }
+            }
+
+            file sealed class Secret : Component<SecretProps>
+            {
+                protected override void Render(Ui ui, in SecretProps p) { }
+            }
+
+            [Stories<Secret>("Samples")]
+            static class SecretStories
+            {
+                [FramePath]
+                public static void Plain(Ui ui) { }
+            }
+
+            public sealed class Gauge;
+
+            [Stories<Gauge>("Samples")]
+            file static class LocalStories
+            {
+                [FramePath]
+                public static void Plain(Ui ui) { }
+            }
+            """;
+
+        var compiled = Harness.Generate(source, out _);
+
+        await Assert
+            .That(
+                compiled
+                    .GetDiagnostics()
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => d.ToString())
+            )
             .IsEmpty();
     }
 

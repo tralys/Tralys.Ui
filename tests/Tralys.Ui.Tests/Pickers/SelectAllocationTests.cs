@@ -5,26 +5,9 @@ namespace Tralys.Ui.Tests;
 
 public sealed class SelectAllocationTests
 {
-    static readonly string[] TownNames = Name(10_000);
+    static readonly string[] TownNames = Tests.Towns.Lettered(10_000);
     static readonly IItemsSource<string> Towns10k = ItemsSource.From(TownNames);
     static readonly Key[] Letters = [Key.A, Key.B, Key.C, Key.D, Key.E, Key.F];
-
-    static string[] Name(int count)
-    {
-        string[] stems =
-        [
-            "Ashford",
-            "Brightwater",
-            "Coldharbour",
-            "Dunmere",
-            "Eastwick",
-            "Fairhaven",
-        ];
-        var names = new string[count];
-        for (var i = 0; i < count; i++)
-            names[i] = $"{stems[i % stems.Length]} {i / stems.Length + 1}";
-        return names;
-    }
 
     static UiDriver Towns(Picked picked)
     {
@@ -43,7 +26,7 @@ public sealed class SelectAllocationTests
             },
             context: TestIcons.Use
         );
-        driver.Focus(driver.RootOf<Select<string>>());
+        driver.Focus(driver.BoxOf<Select<string>>());
         return driver;
     }
 
@@ -53,6 +36,7 @@ public sealed class SelectAllocationTests
         var picked = new Picked { Value = TownNames[0] };
         using var driver = Towns(picked);
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -69,11 +53,13 @@ public sealed class SelectAllocationTests
                     }
                 }
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -82,6 +68,7 @@ public sealed class SelectAllocationTests
         var picked = new Picked { Value = TownNames[5000] };
         using var driver = Towns(picked);
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -95,11 +82,13 @@ public sealed class SelectAllocationTests
                     : Key.Up;
                 driver.Press(key, settle: false);
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -110,6 +99,7 @@ public sealed class SelectAllocationTests
         driver.Press(Key.F4);
 
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -126,11 +116,13 @@ public sealed class SelectAllocationTests
                         settle: false
                     );
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 900
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -139,6 +131,7 @@ public sealed class SelectAllocationTests
         var picked = new Picked { Value = TownNames[0] };
         using var driver = Towns(picked);
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -150,11 +143,13 @@ public sealed class SelectAllocationTests
                 else
                     driver.Press(Letters[block / 2 % Letters.Length], settle: false);
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -210,46 +205,4 @@ public sealed class SelectAllocationTests
         await Assert.That(ping).Contains(Server.PingOf(servers[4]).ToString());
         await Assert.That(picked.Value).StartsWith("Europe");
     }
-
-    [Test]
-    public async Task A_closed_select_and_collection_picker_whose_selected_item_comes_and_goes_every_frame_allocate_nothing()
-    {
-        var shelf = new Shelf(10);
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-                {
-                    ui.Select(
-                        items: shelf,
-                        itemKey: Tests.Towns.ByName,
-                        itemText: Tests.Towns.Named,
-                        value: "3",
-                        width: 200
-                    );
-                    ui.CollectionPicker(
-                        items: shelf,
-                        itemKey: Tests.Towns.ByName,
-                        itemText: Tests.Towns.Named,
-                        value: "3",
-                        width: 200
-                    );
-                }
-            },
-            context: TestIcons.Use
-        );
-
-        var bytes = driver.WorstFrameBytes(
-            (shelf, new Counter()),
-            static (d, s) =>
-            {
-                s.shelf.Filter(++s.Item2.Value % 2 == 0 ? null : WithoutThree);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    static readonly Func<string, bool> WithoutThree = static item => item != "3";
 }

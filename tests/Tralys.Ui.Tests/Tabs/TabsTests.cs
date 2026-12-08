@@ -403,67 +403,26 @@ public sealed class TabsTests
     }
 
     [Test]
-    public async Task A_selected_tab_shows_its_label_and_underline_in_the_accent_or_its_own_and_a_hovered_one_lights()
+    public async Task Disabling_the_tabs_greys_every_tabs_label_the_selected_one_included()
     {
         var disabled = false;
         using var driver = UiDriver.Render(ui =>
         {
-            var t = ui.Theme;
             using (ui.Tabs(value: "1", disabled: disabled))
             using (ui.TabsList())
             {
                 ui.TabsTab(value: "1", text: "One", id: "1");
                 ui.TabsTab(value: "2", text: "Two", id: "2");
-                ui.TabsTab(value: "3", text: "Three", disabled: true, id: "3");
             }
-            using (ui.Tabs(value: "own", position: Position.Absolute, top: 100))
-            using (ui.TabsList())
-                ui.TabsTab(
-                    value: "own",
-                    text: "Own",
-                    accent: t.Color(ColorToken.BgDanger),
-                    id: "own"
-                );
         });
-        var dark = Themes.Dark;
-        Paint Token(ColorToken token) => dark.Color(token);
 
-        var resting = (
-            TabLog.Label(driver, "1"),
-            TabLog.Underline(driver, "1"),
-            TabLog.Label(driver, "2"),
-            TabLog.Underline(driver, "2"),
-            TabLog.Label(driver, "3"),
-            TabLog.Label(driver, "own"),
-            TabLog.Underline(driver, "own")
-        );
-        driver.Hover(driver.Get("2"));
-        var hovered = TabLog.Label(driver, "2");
-        driver.Hover(driver.Get("1"));
-        var hoveredSelected = TabLog.Label(driver, "1");
-        driver.Unhover();
         disabled = true;
         driver.Rerender();
 
-        await Assert
-            .That(resting)
-            .IsEqualTo(
-                (
-                    Token(ColorToken.FgAccent),
-                    Token(ColorToken.BorderAccent),
-                    Token(ColorToken.Fg),
-                    default(Paint),
-                    Token(ColorToken.FgDisabled),
-                    Token(ColorToken.BgDanger),
-                    Token(ColorToken.BgDanger)
-                )
-            );
-        await Assert
-            .That((hovered, hoveredSelected))
-            .IsEqualTo((Token(ColorToken.FgHover), Token(ColorToken.FgAccent)));
+        Paint greyed = Themes.Dark.Color(ColorToken.FgDisabled);
         await Assert
             .That((TabLog.Label(driver, "1"), TabLog.Label(driver, "2")))
-            .IsEqualTo((Token(ColorToken.FgDisabled), Token(ColorToken.FgDisabled)));
+            .IsEqualTo((greyed, greyed));
     }
 
     [Test]

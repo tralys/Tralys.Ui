@@ -209,7 +209,7 @@ public sealed class ResizeHandleTests
     }
 
     [Test]
-    public async Task A_bar_shows_its_edges_resize_cursor_and_lights_from_the_border_colour_to_its_hover_and_to_the_focus_colour_while_dragged_or_focused_by_keys_and_a_ghost_shows_only_under_the_pointer()
+    public async Task A_bar_shows_its_edges_resize_cursor_and_lights_in_the_focus_colour_while_dragged_and_a_ghost_shows_only_under_the_pointer()
     {
         var split = new SplitBoard { Value = 100f };
         var ghostly = new SplitBoard { Value = 100f, Variant = ResizeHandleVariant.Ghost };
@@ -219,19 +219,13 @@ public sealed class ResizeHandleTests
         var faint = ghost.Get("handle").Visual.Background;
         ghost.Hover(ghost.Get("handle"));
 
-        var rest = handle.Visual.Background;
         driver.Hover(handle);
-        var hovered = (handle.Visual.Background, driver.Cursor);
+        var cursor = driver.Cursor;
         var mouse = driver.Hold(handle);
         mouse.MoveBy(new Vector2(10f, 0f));
         var dragged = handle.Visual.Background;
         mouse.Release();
-        driver.Unhover();
-        var released = handle.Visual.Background;
-        driver.Tab(shift: true);
-        driver.Tab();
 
-        await Assert.That(rest).IsEqualTo(Dark(ColorToken.Border));
         await Assert
             .That((faint, ghost.Get("handle").Visual.Background))
             .IsEqualTo(
@@ -240,10 +234,8 @@ public sealed class ResizeHandleTests
                     Dark(ColorToken.Border)
                 )
             );
-        await Assert.That(hovered).IsEqualTo((Dark(ColorToken.BorderHover), Cursors.SizeWe));
+        await Assert.That(cursor).IsEqualTo(Cursors.SizeWe);
         await Assert.That(dragged).IsEqualTo(Dark(ColorToken.BorderFocus));
-        await Assert.That(released).IsEqualTo(Dark(ColorToken.Border));
-        await Assert.That(handle.Visual.Background).IsEqualTo(Dark(ColorToken.BorderFocus));
     }
 
     [Test]

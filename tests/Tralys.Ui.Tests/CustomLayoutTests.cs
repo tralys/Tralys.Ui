@@ -74,28 +74,25 @@ public sealed class CustomLayoutTests
     }
 
     [Test]
-    public async Task An_algorithm_that_measures_in_or_returns_or_places_at_a_non_finite_size_throws_naming_itself()
+    [Arguments(Fault.Constraint)]
+    [Arguments(Fault.Size)]
+    [Arguments(Fault.Place)]
+    public async Task An_algorithm_that_measures_in_or_returns_or_places_at_a_non_finite_size_throws_naming_itself(
+        Fault fault
+    )
     {
-        var messages = new List<string>();
-
-        foreach (var fault in (Fault[])[Fault.Constraint, Fault.Size, Fault.Place])
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
         {
-            var model = new Model();
-            using var driver = UiDriver.Render(ui =>
-            {
-                using (ui.Box(direction: Direction.Column, align: Align.Start))
-                using (ui.Layout(algorithm: Faulty.Instance, state: (Fault)model.Count))
-                using (ui.Box(width: 10, height: 10)) { }
-            });
-            model.Count = (int)fault;
-            messages.Add(Assert.Throws<InvalidOperationException>(() => driver.Frame()).Message);
-        }
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            using (ui.Layout(algorithm: Faulty.Instance, state: (Fault)model.Count))
+            using (ui.Box(width: 10, height: 10)) { }
+        });
+        model.Count = (int)fault;
 
-        await Assert
-            .That(
-                messages.Count(static m => m.StartsWith(nameof(Faulty), StringComparison.Ordinal))
-            )
-            .IsEqualTo(3);
+        var thrown = Assert.Throws<InvalidOperationException>(() => driver.Frame());
+
+        await Assert.That(thrown.Message).StartsWith(nameof(Faulty));
     }
 
     [Test]
@@ -124,7 +121,7 @@ public sealed class CustomLayoutTests
         public Vector2 At;
     }
 
-    enum Fault
+    public enum Fault
     {
         None,
         Constraint,
@@ -132,8 +129,6 @@ public sealed class CustomLayoutTests
         Place,
     }
 
-    /// <summary>Stacks its children down its height, each scaled by the state, and spreads what height is left
-    /// between them.</summary>
     [Test]
     public async Task A_child_the_layout_hides_draws_hits_and_takes_tab_as_a_hidden_one_until_it_is_placed_again()
     {
@@ -162,7 +157,13 @@ public sealed class CustomLayoutTests
         await Assert.That(wide).IsEqualTo(("long", "long"));
         await Assert.That(driver.Focused?.Id).IsEqualTo("short");
         await Assert.That(driver.View.HitTest(new Vector2(70, 10))).IsNull();
-        await Assert.That(driver.Draw().Lines.Any(l => l.Contains("#long"))).IsFalse();
+        await Assert
+            .That(
+                driver
+                    .Draw()
+                    .Commands.Any(static c => c.Path.Contains("#long", StringComparison.Ordinal))
+            )
+            .IsFalse();
     }
 
     [Test]
@@ -241,6 +242,8 @@ public sealed class CustomLayoutTests
         }
     }
 
+    /// <summary>Stacks its children down its height, each scaled by the state, and spreads what height is left
+    /// between them.</summary>
     internal sealed class Spread : LayoutAlgorithm<float>
     {
         public static readonly Spread Instance = new();

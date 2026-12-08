@@ -79,15 +79,8 @@ public sealed class MultiSelectTests
 
     static string Summary(UiDriver driver) => string.Join(" ", Nodes.Texts(Root(driver)));
 
-    static Node Of(UiDriver driver, string text)
-    {
-        for (Node? n = InDropdown(driver.View.Layers[0], text); n is not null; n = n.Parent)
-        {
-            if (n.RowFocusable)
-                return n;
-        }
-        throw new InvalidOperationException($"No row '{text}'.");
-    }
+    static Node Of(UiDriver driver, string text) =>
+        Rows.Holding(InDropdown(driver.View.Layers[0], text));
 
     static Node? InDropdown(Node node, string text)
     {
@@ -346,6 +339,18 @@ public sealed class MultiSelectTests
     }
 
     [Test]
+    public async Task Control_a_in_the_open_dropdown_ticks_every_row()
+    {
+        var pick = new ListPick();
+        using var driver = Render(pick);
+        driver.Click(FieldOf(driver));
+
+        driver.Press(Key.A, ModifierKeys.Control);
+
+        await Assert.That(pick.Selected()).IsEqualTo("a b c d");
+    }
+
+    [Test]
     public async Task A_double_click_on_a_row_ticks_it_then_unticks_it()
     {
         var pick = new ListPick();
@@ -550,15 +555,7 @@ public sealed class MultiSelectTests
         await Assert.That(layer.ViewBounds.Height).IsEqualTo(400f);
     }
 
-    static Node RowAt(UiDriver driver, Vector2 point)
-    {
-        for (var n = driver.View.HitTest(point); n is not null; n = n.Parent)
-        {
-            if (n.RowFocusable)
-                return n;
-        }
-        throw new InvalidOperationException("No row there.");
-    }
+    static Node RowAt(UiDriver driver, Vector2 point) => Rows.Holding(driver.View.HitTest(point));
 
     static string? FirstText(Node node)
     {

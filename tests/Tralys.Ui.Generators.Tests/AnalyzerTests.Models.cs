@@ -88,7 +88,7 @@ public sealed partial class AnalyzerTests
                     public NodeHandle Handle { get; init; }
                 }
 
-                public sealed class Keeper
+                public sealed partial class Keeper
                 {
                     public Node? Last;
                     public System.Collections.Generic.HashSet<Node> Seen = [];
@@ -100,6 +100,10 @@ public sealed partial class AnalyzerTests
                     public Tralys.Ui.Mvvm.Command<Node>? Run;
 
                     public Node? Current { get; set; }
+
+                    public partial Node? Pinned { get; set; }
+
+                    public partial Node? Pinned { get => field; set => field = value; }
                 }
 
                 public sealed class Target : Component<TargetProps>
@@ -122,6 +126,7 @@ public sealed partial class AnalyzerTests
                 ("TRL3022", Harness.LineOf(source, "Node? Last")),
                 ("TRL3022", Harness.LineOf(source, "HashSet<Node> Seen")),
                 ("TRL3022", Harness.LineOf(source, "Node? Current")),
+                ("TRL3022", Harness.LineOf(source, "Node? Pinned { get; set; }")),
                 ("TRL3022", Harness.LineOf(source, "State<Node?>(null)")),
                 ("TRL3022", Harness.LineOf(source, "ui.Effect(new Model(), p.Target")),
             ]);

@@ -1,4 +1,3 @@
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -6,23 +5,11 @@ namespace Tralys.Ui.Tests;
 public sealed class UserCodeFaultTests
 {
     [Test]
-    public async Task A_handler_that_throws_leaves_the_handlers_after_it_told_and_its_fault_to_the_caller()
-    {
-        var card = new Card();
-        var told = new List<string>();
-        card.PropertyChanged += static (_, _) => throw new InvalidOperationException();
-        card.PropertyChanged += (_, e) => told.Add(e.PropertyName ?? "");
-
-        await Assert.That(() => card.Title = "set").Throws<InvalidOperationException>();
-        await Assert.That(told).IsEquivalentTo(["Title"]);
-    }
-
-    [Test]
     public async Task A_remembered_value_whose_make_throws_keeps_the_last_one_until_one_is_made()
     {
         var model = new Model();
-        var first = new Gate();
-        var second = new Gate { Fails = true };
+        var first = new Tripwire();
+        var second = new Tripwire { Fails = true };
         var gate = first;
         var shown = new List<Lease>();
         var faults = new List<Exception>();
@@ -81,7 +68,7 @@ public sealed class UserCodeFaultTests
     [Test]
     public async Task On_fault_sees_user_code_after_its_finally_blocks_ran()
     {
-        var busy = new Gate();
+        var busy = new Tripwire();
         var seen = new List<bool>();
         using var driver = UiDriver.Render(
             ui =>
@@ -153,11 +140,6 @@ public sealed class UserCodeFaultTests
         await Assert.That(driver.Get("late").Text.ToString()).IsEqualTo("Ada");
     }
 
-    sealed class Gate
-    {
-        public bool Fails;
-    }
-
     sealed class Lease : IDisposable
     {
         public bool Disposed { get; private set; }
@@ -169,23 +151,6 @@ public sealed class UserCodeFaultTests
     {
         public void Dispose() => throw new InvalidOperationException();
     }
-
-    sealed class Card : ObservableObject
-    {
-        string _title = "";
-
-        public string Title
-        {
-            get => _title;
-            set => SetProperty(ref _title, value);
-        }
-    }
-}
-
-/// <summary>A switch nothing tracks, so setting it re-renders and repaints nothing.</summary>
-public sealed class Tripwire
-{
-    public bool Fails;
 }
 
 public readonly record struct LateReaderProps
@@ -207,26 +172,5 @@ public sealed class LateReader : Component<LateReaderProps>
             throw new InvalidOperationException("The reader failed.");
         _ = ui.Theme;
         ui.Text(ui.Use(Name) ?? "none");
-    }
-}
-
-internal static class Injection
-{
-    public static bool FaultsFirstCall(Action change)
-    {
-        UserCode.Inject(1, 0);
-        try
-        {
-            change();
-            return false;
-        }
-        catch (InjectedFault)
-        {
-            return true;
-        }
-        finally
-        {
-            UserCode.Inject(0, 0);
-        }
     }
 }

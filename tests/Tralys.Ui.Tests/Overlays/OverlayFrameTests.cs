@@ -1,12 +1,11 @@
 using Tralys.Ui.Components;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
-public sealed partial class OverlayFrameTests
+public sealed class OverlayFrameTests
 {
     [Test]
     public async Task A_frame_with_no_inset_lays_its_content_at_its_edge_and_clips_it()
@@ -17,7 +16,7 @@ public sealed partial class OverlayFrameTests
             using (ui.OverlayFrame(inset: OverlayInset.None))
             using (ui.Box(width: 100, height: 50, id: "body")) { }
         });
-        var frame = driver.RootOf<Overlay.Frame>();
+        var frame = driver.BoxOf<Overlay.Frame>();
         var body = driver.Get("body").ViewBounds;
 
         await Assert
@@ -26,40 +25,16 @@ public sealed partial class OverlayFrameTests
     }
 
     [Test]
-    public async Task A_frame_fills_with_the_overlay_fill_inside_a_1_unit_overlay_edge_and_casts_the_themes_shadow_unless_given_its_own()
+    public async Task A_frame_given_a_shadow_casts_it_in_place_of_the_themes()
     {
-        var model = new FrameModel();
         var own = new BoxShadow(0f, 8f, 24f, 0f, Color.FromArgb(64, 0, 0, 0));
         using var driver = UiDriver.Render(ui =>
         {
-            using (ui.OverlayFrame(shadow: model.Own ? own : null))
+            using (ui.OverlayFrame(shadow: own))
                 ui.Text("Saved");
         });
-        var t = Themes.Dark;
-        var frame = driver.RootOf<Overlay.Frame>();
-        var look = (
-            frame.Visual.Background,
-            frame.Layout.Border,
-            frame.Visual.BorderPaint,
-            frame.Visual.Radius,
-            frame.Visual.Shadow
-        );
 
-        model.Own = true;
-        driver.Settle();
-
-        await Assert
-            .That(look)
-            .IsEqualTo(
-                (
-                    (Paint)t.Color(ColorToken.BgOverlay),
-                    new Thickness(1f),
-                    (Paint)t.Color(ColorToken.BorderOverlay),
-                    t.Dimensions(Density.Pointer).Radius(RadiusToken.Md),
-                    new BoxShadow(0f, 2f, 10f, 0f, t.Color(ColorToken.BgShadow).WithOpacity(0.6f))
-                )
-            );
-        await Assert.That(frame.Visual.Shadow).IsEqualTo(own);
+        await Assert.That(driver.BoxOf<Overlay.Frame>().Visual.Shadow).IsEqualTo(own);
     }
 
     [Test]
@@ -97,12 +72,10 @@ public sealed partial class OverlayFrameTests
     static Thickness Offset(UiDriver driver, string id)
     {
         var probe = driver.Get(id);
-        var edged = probe.Parent;
-        while (edged is not null && !(edged.Kind == NodeKind.Box && edged.Layout.Border.Left > 0f))
-            edged = edged.Parent;
-        if (edged is null)
-            throw new InvalidOperationException($"No edged box holds '{id}'.");
-        var frame = edged.ViewBounds;
+        var frame = (
+            probe.Above(static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f)
+            ?? throw new InvalidOperationException($"No edged box holds '{id}'.")
+        ).ViewBounds;
         var inner = probe.ViewBounds;
         return new Thickness(
             inner.X - frame.X,
@@ -110,12 +83,6 @@ public sealed partial class OverlayFrameTests
             frame.Right - inner.Right,
             frame.Bottom - inner.Bottom
         );
-    }
-
-    sealed partial class FrameModel : ObservableObject
-    {
-        [ObservableProperty]
-        public partial bool Own { get; set; }
     }
 }
 

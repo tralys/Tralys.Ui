@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
+using Tralys.Ui.Generators.Components;
+using Tralys.Ui.Generators.Stories;
 using Tralys.Ui.Mvvm.Generators;
 
 namespace Tralys.Ui.Generators.Tests;
@@ -38,7 +39,7 @@ public sealed class IncrementalTests
             ("Other.cs", "namespace Sample; static class Other { }")
         );
         var driver = Harness
-            .Tracking(new ObservablePropertyGenerator(), new DelegateCommandGenerator())
+            .Tracking([new ObservablePropertyGenerator(), new DelegateCommandGenerator()])
             .RunGenerators(compilation);
 
         var other = compilation.SyntaxTrees.Single(t => t.FilePath == "Other.cs");
@@ -83,28 +84,71 @@ public sealed class IncrementalTests
         );
 
     [Test]
+    public async Task An_edit_elsewhere_leaves_the_component_calls_and_the_story_registry_cached()
+    {
+        var compilation = Harness.Compile(
+            (
+                "Badge.cs",
+                """
+                using Tralys.Ui;
+
+                namespace Sample;
+
+                public readonly record struct BadgeProps
+                {
+                    public TextValue Label { get; init; }
+                }
+
+                public sealed class Badge : Component<BadgeProps>
+                {
+                    protected override void Render(Ui ui, in BadgeProps p) { }
+                }
+
+                [Stories<Badge>("Samples")]
+                static class BadgeStories
+                {
+                    /// <summary>A badge.</summary>
+                    [FramePath]
+                    public static void Plain(Ui ui) { }
+                }
+                """
+            ),
+            ("Other.cs", "namespace Sample; static class Other { }")
+        );
+        var driver = Harness
+            .Tracking([new ComponentCallGenerator(), new StoryRegistryGenerator()])
+            .RunGenerators(compilation);
+
+        var other = compilation.SyntaxTrees.Single(t => t.FilePath == "Other.cs");
+        compilation = compilation.ReplaceSyntaxTree(
+            other,
+            Harness.Edited(other, "namespace Sample; static class Other { static int _x; }")
+        );
+        driver = driver.RunGenerators(compilation);
+        var steps = Steps(driver.GetRunResult()).ToList();
+
+        await Assert.That(steps.Select(s => s.Generator).Distinct().Count()).IsEqualTo(2);
+        await Assert.That(steps.Where(s => s.Reemitted)).IsEmpty();
+    }
+
+    [Test]
     public async Task An_edit_elsewhere_leaves_the_theme_compilers_output_cached()
     {
         var compilation = Harness.Compile(("Other.cs", "namespace Sample; static class Other { }"));
         var tokens = Path.Combine(AppContext.BaseDirectory, "Tokens");
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new Tralys.Ui.Generators.Theming.ThemeTokenGenerator().AsSourceGenerator()],
-            [
-                .. Directory
-                    .EnumerateFiles(tokens, "*.json", SearchOption.AllDirectories)
-                    .Select(path => new Harness.Text(
-                        "/app/tokens/" + Path.GetRelativePath(tokens, path).Replace('\\', '/'),
-                        File.ReadAllText(path)
-                    )),
-            ],
-            (CSharpParseOptions)compilation.SyntaxTrees.First().Options,
-            null,
-            new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None,
-                trackIncrementalGeneratorSteps: true
+        var driver = Harness
+            .Tracking(
+                [new Tralys.Ui.Generators.Theming.ThemeTokenGenerator()],
+                [
+                    .. Directory
+                        .EnumerateFiles(tokens, "*.json", SearchOption.AllDirectories)
+                        .Select(path => new Harness.Text(
+                            "/app/tokens/" + Path.GetRelativePath(tokens, path).Replace('\\', '/'),
+                            File.ReadAllText(path)
+                        )),
+                ]
             )
-        );
-        driver = driver.RunGenerators(compilation);
+            .RunGenerators(compilation);
 
         var other = compilation.SyntaxTrees.Single(t => t.FilePath == "Other.cs");
         compilation = compilation.ReplaceSyntaxTree(

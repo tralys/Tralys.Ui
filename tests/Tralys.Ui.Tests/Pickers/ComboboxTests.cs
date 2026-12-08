@@ -28,9 +28,6 @@ public sealed class ComboboxTests
             context: TestIcons.Use
         );
 
-    static Node Text(UiDriver driver) =>
-        Nodes.Find(driver.Get<Combobox<string>>(), NodeKind.EditableText);
-
     static Node Chevron(UiDriver driver) => Nodes.Glyph(driver.Get<Combobox<string>>());
 
     static string[] Rows(UiDriver driver) =>
@@ -51,7 +48,7 @@ public sealed class ComboboxTests
     {
         var picked = new Picked();
         using var driver = Render(picked);
-        var text = Text(driver);
+        var text = driver.TextOf<Combobox<string>>();
         driver.Focus(text);
 
         driver.Type("an");
@@ -76,7 +73,7 @@ public sealed class ComboboxTests
     {
         var picked = new Picked { Value = "Cherry" };
         using var driver = Render(picked);
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
 
         driver.Press(Key.Down, ModifierKeys.Control);
         driver.Press(Key.End, ModifierKeys.Alt);
@@ -112,7 +109,7 @@ public sealed class ComboboxTests
     {
         var picked = new Picked();
         using var driver = Render(picked);
-        var text = Text(driver);
+        var text = driver.TextOf<Combobox<string>>();
 
         driver.Click(Chevron(driver));
         driver.Click(Row(driver, "Grape"), MouseButton.Right);
@@ -143,7 +140,7 @@ public sealed class ComboboxTests
     {
         var picked = new Picked();
         using var driver = Render(picked);
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
         var hover = Themes.Dark.Color(ColorToken.StateHover);
 
@@ -163,7 +160,7 @@ public sealed class ComboboxTests
     {
         var picked = new Picked();
         using var driver = Render(picked, Towns.Make(200, "Item"));
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
         driver.Hover(Row(driver, "Item 4"));
 
@@ -186,7 +183,7 @@ public sealed class ComboboxTests
     {
         var picked = new Picked { Value = "Cherry" };
         using var driver = Render(picked);
-        var text = Text(driver);
+        var text = driver.TextOf<Combobox<string>>();
         driver.Focus(text);
 
         driver.Type("an");
@@ -206,16 +203,16 @@ public sealed class ComboboxTests
     {
         var picked = new Picked { Value = "Banana" };
         using var driver = Render(picked);
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
 
         driver.Press(Key.Down);
         driver.Click(driver.Get("after"));
         var pressed = driver.View.Layers.Length;
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
         driver.Focus(driver.Get("after"));
         var left = driver.View.Layers.Length;
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
         driver.WindowFocus(false);
         driver.WindowFocus(true);
@@ -255,7 +252,7 @@ public sealed class ComboboxTests
             },
             context: TestIcons.Use
         );
-        var text = Text(driver);
+        var text = driver.TextOf<Combobox<string>>();
         driver.Focus(text);
 
         driver.Type("an");
@@ -291,7 +288,7 @@ public sealed class ComboboxTests
                 );
             }
         });
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
 
         driver.Press(GamepadButton.East);
@@ -318,12 +315,12 @@ public sealed class ComboboxTests
                     width: 200
                 );
         });
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
 
         driver.Press(Key.Down);
-        var field = driver.RootOf<Combobox<string>>().ViewBounds;
-        var narrow = driver.RootOf<Overlay.Frame>().ViewBounds;
-        var list = Nodes.Find(driver.RootOf<Overlay.Frame>(), NodeKind.VirtualList).ViewBounds;
+        var field = driver.BoxOf<Combobox<string>>().ViewBounds;
+        var narrow = driver.BoxOf<Overlay.Frame>().ViewBounds;
+        var list = Nodes.Find(driver.BoxOf<Overlay.Frame>(), NodeKind.VirtualList).ViewBounds;
         var rows = Rows(driver);
         wide.A = true;
         driver.Rerender();
@@ -335,7 +332,7 @@ public sealed class ComboboxTests
         await Assert.That(rows).Contains("Town 9000");
         await Assert.That(rows.Length).IsBetween(1, 99);
         await Assert.That(Fill(Row(driver, "Town 9000"))).IsNotEqualTo(default(Paint));
-        await Assert.That(driver.RootOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(300f);
+        await Assert.That(driver.BoxOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(300f);
     }
 
     [Test]
@@ -356,10 +353,10 @@ public sealed class ComboboxTests
             },
             scale: 2f
         );
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
 
-        var field = driver.RootOf<Combobox<string>>().ViewBounds;
+        var field = driver.BoxOf<Combobox<string>>().ViewBounds;
         var first = UiDriver.RootOf(Row(driver, "Apple")).ViewBounds;
         driver.Click(Row(driver, "Cherry"));
 
@@ -401,7 +398,7 @@ public sealed class ComboboxTests
             )
         );
 
-        driver.Click(Last<IconButton>(driver, "Brook"));
+        driver.Click(ButtonIn(driver, "Brook"));
 
         await Assert.That(forgets.Names).IsEquivalentTo(["Ada", "Cleo", "Dara"]);
         await Assert.That(picked.Values).IsEmpty();
@@ -419,7 +416,7 @@ public sealed class ComboboxTests
             letters.Add(letter);
         var picked = new Picked();
         using var driver = Render(picked, ItemsSource.From(letters));
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
 
         driver.Type("eta");
         driver.Press(Key.Down);
@@ -445,7 +442,7 @@ public sealed class ComboboxTests
         roles.Add("Engineer");
         var picked = new Picked();
         using var driver = Render(picked, ItemsSource.From(roles));
-        driver.Focus(Text(driver));
+        driver.Focus(driver.TextOf<Combobox<string>>());
 
         driver.Type("des");
         var none = driver.All<EmptyState>().Count;
@@ -461,22 +458,9 @@ public sealed class ComboboxTests
         await Assert.That(driver.All<EmptyState>().Count).IsEqualTo(1);
     }
 
-    static Node Last<T>(UiDriver driver, string row)
-    {
-        Node? found = null;
-        foreach (var item in driver.All<Combobox.Item>())
-        {
-            if (item.Props<ComboboxItemProps>().Value != (UiKey)row)
-                continue;
-            foreach (var button in driver.All<T>())
-            {
-                for (var at = button.Parent; at is not null; at = at.Parent)
-                {
-                    if (ReferenceEquals(at, item))
-                        found = button;
-                }
-            }
-        }
-        return found ?? throw new InvalidOperationException($"No {typeof(T).Name} in {row}.");
-    }
+    static Node ButtonIn(UiDriver driver, string row) =>
+        driver
+            .All<Combobox.Item>()
+            .Single(n => n.Props<ComboboxItemProps>().Value == (UiKey)row)
+            .Single(static n => n.Component == typeof(IconButton));
 }

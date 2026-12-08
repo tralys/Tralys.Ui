@@ -14,7 +14,7 @@ public sealed class GeneratedCallTests
 
         driver.Click(driver.Get("badge"));
 
-        driver.GetText("item 7");
+        await Assert.That(driver.Shows("item 7")).IsTrue();
     }
 
     [Test]
@@ -55,17 +55,6 @@ public sealed class GeneratedCallTests
 
         await Assert.That(described).IsTrue();
         await Assert.That(seen.Props).IsEquivalentTo(["Label=x", "Count=3", "Disabled=False"]);
-    }
-
-    [Test]
-    public async Task Stories_register_by_their_subjects_name_under_their_category_and_render_as_the_root()
-    {
-        var titled = StoryRegistry.All.Single(s => s.Key == "Panel.Header.Titled");
-        using var driver = UiDriver.Render(titled.Render);
-
-        await Assert.That(titled.Category).IsEqualTo("Panels");
-        await Assert.That(titled.Component).IsEqualTo(typeof(Panel.Header));
-        driver.Get<Panel.Header>();
     }
 
     sealed class Seen : IPropsVisitor
@@ -119,40 +108,5 @@ public sealed partial class Pick<TItem> : Component<PickProps<TItem>>
     protected override void Render(Ui ui, in PickProps<TItem> p)
     {
         using (ui.Box(width: 20, height: 20)) { }
-    }
-}
-
-public readonly record struct PanelProps
-{
-    public TextValue Title { get; init; }
-}
-
-[Children]
-public sealed class Panel : Component<PanelProps>
-{
-    protected override void Render(Ui ui, in PanelProps p)
-    {
-        using (ui.Box(direction: Direction.Column))
-        {
-            ui.PanelHeader(title: p.Title);
-            using (ui.Box())
-                ui.Children();
-        }
-    }
-
-    public sealed class Header : Component<PanelProps>
-    {
-        protected override void Render(Ui ui, in PanelProps p) => ui.Text(p.Title);
-    }
-}
-
-[Stories<Panel.Header>("Panels")]
-static class PanelHeaderStories
-{
-    [FramePath]
-    public static void Titled(Ui ui)
-    {
-        using (ui.Panel(title: "Settings"))
-            ui.Text("body");
     }
 }

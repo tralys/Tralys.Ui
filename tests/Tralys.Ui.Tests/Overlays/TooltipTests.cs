@@ -289,9 +289,7 @@ public sealed partial class TooltipTests
         foreach (var layer in driver.View.Layers)
         {
             if (layer.Layer?.Tier == LayerTier.Tooltip)
-                return OverlayProbes
-                    .FirstOf(layer, static n => n.Kind == NodeKind.Text)
-                    ?.Text.ToString();
+                return layer.Single(static n => n.Kind == NodeKind.Text).Text.ToString();
         }
         return null;
     }
@@ -587,27 +585,14 @@ public sealed partial class TooltipTests
         return driver.View.Layers.Length == 1;
     }
 
-    static Rect Frame(UiDriver driver)
-    {
-        var frame = OverlayProbes.FirstOf(
-            driver.View.Layers[0],
-            static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f
-        );
-        if (frame is null)
-            throw new InvalidOperationException("The tip has no framed box.");
-        return frame.ViewBounds;
-    }
+    static Rect Frame(UiDriver driver) =>
+        driver
+            .View.Layers[0]
+            .Single(static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f)
+            .ViewBounds;
 
-    static Node Text(UiDriver driver)
-    {
-        var text = OverlayProbes.FirstOf(
-            driver.View.Layers[0],
-            static n => n.Kind == NodeKind.Text
-        );
-        if (text is null)
-            throw new InvalidOperationException("The tip shows no text.");
-        return text;
-    }
+    static Node Text(UiDriver driver) =>
+        driver.View.Layers[0].Single(static n => n.Kind == NodeKind.Text);
 
     [Test]
     public async Task A_tip_opens_above_its_trigger_4_off_and_below_when_there_is_no_room_above()

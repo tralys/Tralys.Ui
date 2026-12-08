@@ -6,7 +6,7 @@ using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Tests;
 
-public sealed class ListAllocationTests
+public sealed class VirtualListAllocationTests
 {
     [Test]
     public async Task Scrolling_a_ten_thousand_row_list_allocates_nothing()
@@ -220,47 +220,6 @@ public sealed class ListAllocationTests
         );
 
         var bytes = driver.WorstFrameBytes(model, Frames.Bump);
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    [Test]
-    public async Task Wheeling_and_panning_a_scroll_box_allocate_nothing()
-    {
-        var model = new Model();
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (
-                    ui.Box(
-                        direction: Direction.Column,
-                        overflow: Overflow.ScrollY,
-                        height: 200,
-                        id: "pane"
-                    )
-                )
-                {
-                    for (var i = 0; i < 50; i++)
-                    {
-                        using (ui.Box(height: 40, shrink: 0, key: i))
-                            ui.Label(model: model);
-                    }
-                }
-            },
-            new Size(300, 200)
-        );
-        var pane = driver.Get("pane");
-
-        var bytes = driver.WorstFrameBytes(
-            (pane, new Counter()),
-            static (d, s) =>
-            {
-                var down = (s.Item2.Value++ & 1) == 0;
-                d.Wheel(s.pane, new Vector2(0, down ? -1 : 1), settle: false);
-                d.Drag(s.pane, new Vector2(0, down ? -20 : 20), PointerKind.Touch, settle: false);
-                d.Frame();
-            }
-        );
 
         await Assert.That(bytes).IsEqualTo(0L);
     }

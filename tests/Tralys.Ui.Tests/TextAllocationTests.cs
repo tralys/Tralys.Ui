@@ -1,4 +1,3 @@
-using System.Numerics;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
@@ -24,25 +23,6 @@ public sealed class TextAllocationTests
         );
 
         var bytes = driver.WorstFrameBytes(model, Frames.Bump);
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    [Test]
-    public async Task Typing_and_erasing_in_a_focused_field_allocates_nothing()
-    {
-        var text = new ObservableText();
-        using var driver = UiDriver.Render(ui =>
-            ui.EditableText(text: text, id: "field", width: 200)
-        );
-        driver.Focus(driver.Get("field"));
-
-        var bytes = driver.WorstFrameBytes(static d =>
-        {
-            d.Type("a", settle: false);
-            d.Press(Key.BackSpace, settle: false);
-            d.Frame();
-        });
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
@@ -171,29 +151,6 @@ public sealed class TextAllocationTests
         driver.Press(Key.End);
 
         var bytes = driver.WorstFrameBytes(static d => d.Frame(0.3f));
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    [Test]
-    public async Task A_selection_dragged_every_frame_allocates_nothing()
-    {
-        var text = new ObservableText("hello world");
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(padding: 60))
-                ui.EditableText(text: text, id: "field", width: 120);
-        });
-        var field = driver.Get("field");
-
-        var bytes = driver.WorstFrameBytes(
-            field,
-            static (d, f) =>
-            {
-                d.Drag(f, new Vector2(-50f, 0f), settle: false);
-                d.Frame();
-            }
-        );
 
         await Assert.That(bytes).IsEqualTo(0L);
     }

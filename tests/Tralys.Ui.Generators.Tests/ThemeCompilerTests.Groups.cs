@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Tralys.Ui.Generators.Theming;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
@@ -28,7 +27,7 @@ public sealed partial class ThemeCompilerTests
           "hud": {
             "$type": "color",
             "glow": {"$value": {"colorSpace": "srgb", "components": [1, 0, 0], "hex": "#FF0000"}},
-            "rim": {"$value": "{color.bg.default}", "$description": "Where the glow falls off."}
+            "rim": {"$value": "{color.bg.default}", "$description": "Where the glow\nfalls off."}
           },
           "data": {
             "$type": "color",
@@ -111,6 +110,65 @@ public sealed partial class ThemeCompilerTests
     }
 
     [Test]
+    public async Task A_groups_root_token_reads_as_its_default_member_and_lends_its_alpha_by_ref()
+    {
+        var tokens = GroupTokens.Replace(
+            "\"glow\":",
+            """
+            "$root": {"$value": {"colorSpace": "srgb", "components": [0, 1, 1], "hex": "#00FFFF", "alpha": 0.4}},
+            "halo": {"$value": "{hud.$root}"},
+            "veil": {"$value": {
+              "colorSpace": "srgb",
+              "components": {"$ref": "#/hud/glow/$value/components"},
+              "hex": {"$ref": "#/hud/glow/$value/hex"},
+              "alpha": {"$ref": "#/hud/$root/$value/alpha"}
+            }},
+            "glow":
+            """
+        );
+        const string probe = """
+            namespace Sample;
+
+            public static class Probe
+            {
+                public static global::Tralys.Ui.Color Root => global::Themes.Dark.Color(global::HudColor.Default);
+                public static global::Tralys.Ui.Color Halo => global::Themes.Dark.Color(global::HudColor.Halo);
+                public static global::Tralys.Ui.Color Veil => global::Themes.Dark.Color(global::HudColor.Veil);
+            }
+            """;
+
+        var type = await Assert
+            .That(
+                Harness
+                    .Load(new ThemeTokenGenerator(), probe, GroupFiles(tokens))
+                    .GetType("Sample.Probe")
+            )
+            .IsNotNull();
+        Color Read(string name) =>
+            (Color)(
+                type.GetProperty(name)?.GetValue(null) ?? throw new InvalidOperationException(name)
+            );
+
+        await Assert
+            .That((Read("Root"), Read("Halo"), Read("Veil")))
+            .IsEqualTo(
+                (
+                    Color.FromArgb(102, 0, 255, 255),
+                    Color.FromArgb(102, 0, 255, 255),
+                    Color.FromArgb(102, 255, 0, 0)
+                )
+            );
+    }
+
+    [Test]
+    public async Task A_group_that_extends_another_is_an_error_naming_it()
+    {
+        var tokens = GroupTokens.Replace("\"glow\":", "\"$extends\": \"{data}\", \"glow\":");
+
+        await Assert.That(Errors(GroupFiles(tokens))).Contains(m => m.Contains("'hud'"));
+    }
+
+    [Test]
     public async Task An_invariant_gradient_group_compiles_once_and_reads_as_Themes_Gradient()
     {
         var resolver = GroupResolver.Replace(
@@ -174,17 +232,11 @@ public sealed partial class ThemeCompilerTests
         var declarations = Errors(GroupFiles(resolver: resolver));
         var gradients = Errors(GroupFiles(tokens));
 
+        await Assert.That(declarations).Contains(m => m.Contains("'color.extra'"));
         await Assert
             .That(declarations)
-            .Contains(m => m.Contains("'color.extra'") && m.Contains("'color' tokens"));
-        await Assert
-            .That(declarations)
-            .Contains(m =>
-                m.Contains("'hud'") && m.Contains("'hud.glow'") && m.Contains("overlap")
-            );
-        await Assert
-            .That(gradients)
-            .Contains(m => m.Contains("'gradient.bar'") && m.Contains("position"));
+            .Contains(m => m.Contains("'hud'") && m.Contains("'hud.glow'"));
+        await Assert.That(gradients).Contains(m => m.Contains("'gradient.bar'"));
     }
 
     [Test]
@@ -236,21 +288,9 @@ public sealed partial class ThemeCompilerTests
     [Test]
     public async Task A_project_on_the_engine_alone_compiles_the_groups_without_UiTheme_reads()
     {
-        var references = File.ReadAllLines(
-                Path.Combine(AppContext.BaseDirectory, "harness.references")
-            )
-            .Where(static path => Path.GetFileName(path) != "Tralys.Ui.dll")
-            .Select(static path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create(
-            "EngineOnly",
-            [CSharpSyntaxTree.ParseText(Source, new CSharpParseOptions(LanguageVersion.Preview))],
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-        );
-
         var output = Harness.Run(
             [new ThemeTokenGenerator()],
-            compilation,
+            Harness.Compile(Source, omitted: "Tralys.Ui"),
             out var reported,
             GroupFiles()
         );

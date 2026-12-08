@@ -176,21 +176,15 @@ public sealed class DragDropTests
         var plain = driver.Get("plain");
         var target = driver.Get("target");
 
-        var left = driver.Hold(driver.Get("source"));
-        left.MoveTo(plain);
-        left.MoveTo(target);
-        left.MoveTo(plain);
-        left.MoveTo(target);
-        left.Release();
-        var byLeft = log.ToString();
-        log.Items.Clear();
-        var right = driver.Hold(driver.Get("source"), button: MouseButton.Right);
-        right.MoveTo(target);
-        right.Release();
+        var held = driver.Hold(driver.Get("source"));
+        held.MoveTo(plain);
+        held.MoveTo(target);
+        held.MoveTo(plain);
+        held.MoveTo(target);
+        held.Release();
 
-        await Assert.That(byLeft).IsEqualTo("over leave over payload");
-        await Assert.That(log.ToString()).IsEqualTo("over payload");
-        await Assert.That(ended).IsEquivalentTo([DragEffect.Move, DragEffect.Move]);
+        await Assert.That(log.ToString()).IsEqualTo("over leave over payload");
+        await Assert.That(ended).IsEquivalentTo([DragEffect.Move]);
         await Assert.That(driver.View.DragDropActive).IsFalse();
     }
 
@@ -457,8 +451,9 @@ public sealed class DragDropTests
     }
 
     [Test]
-    public async Task Escape_cancels_a_drag_so_its_release_drops_nothing()
+    public async Task Escape_cancels_a_drag_before_it_dismisses_a_layer_so_its_release_drops_nothing()
     {
+        var open = new Switches { A = true };
         var log = new Log();
         var ended = new List<DragEffect>();
         using var driver = UiDriver.Render(ui =>
@@ -478,20 +473,31 @@ public sealed class DragDropTests
                         id: "target"
                     )
                 ) { }
+                if (open.A)
+                {
+                    using (
+                        ui.Layer(
+                            hit: LayerHit.PassThrough,
+                            dismissOn: Dismiss.Escape,
+                            onDismiss: Callback.Of(open, static s => s.A = false)
+                        )
+                    )
+                        ui.Text("layer");
+                }
             }
         });
-        var view = driver.View;
-        var from = driver.CentreOf(driver.Get("source"));
-        var to = driver.CentreOf(driver.Get("target"));
 
-        view.PointerDown(Pointer.Mouse, from, MouseButton.Left, default, default);
-        view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
+        var held = driver.Hold(driver.Get("source"));
+        held.MoveTo(driver.Get("target"));
         driver.Press(Key.Escape);
-        view.PointerUp(Pointer.Mouse, to, MouseButton.Left, default, default);
-        driver.Settle();
+        var openAfterCancel = open.A;
+        held.Release();
+        driver.Press(Key.Escape);
 
         await Assert.That(log.ToString()).IsEqualTo("leave");
         await Assert.That(ended).IsEquivalentTo([DragEffect.None]);
+        await Assert.That(openAfterCancel).IsTrue();
+        await Assert.That(open.A).IsFalse();
     }
 
     [Test]
@@ -581,16 +587,12 @@ public sealed class DragDropTests
                 ) { }
             }
         });
-        var view = driver.View;
-        var from = driver.CentreOf(driver.Get("source"));
-        var to = driver.CentreOf(driver.Get("target"));
 
-        view.PointerDown(Pointer.Mouse, from, MouseButton.Left, default, default);
-        view.PointerMove(Pointer.Mouse, to, MouseButtons.Left, true, default, default);
+        var held = driver.Hold(driver.Get("source"));
+        held.MoveTo(driver.Get("target"));
         rows.Clear();
         driver.Settle();
-        view.PointerUp(Pointer.Mouse, to, MouseButton.Left, default, default);
-        driver.Settle();
+        held.Release();
 
         await Assert.That(ended).IsEquivalentTo([DragEffect.Move]);
     }

@@ -89,14 +89,17 @@ internal static class Words
 internal static class Rows
 {
     /// <summary>The node a list flags for the row showing <paramref name="text"/>.</summary>
-    public static Node Of(UiDriver driver, string text)
+    public static Node Of(UiDriver driver, string text) => Holding(driver.GetText(text));
+
+    /// <summary>The node a list flags for the row at or above <paramref name="node"/>.</summary>
+    public static Node Holding(Node? node)
     {
-        for (Node? n = driver.GetText(text); n is not null; n = n.Parent)
+        for (var n = node; n is not null; n = n.Parent)
         {
             if (n.RowFocusable)
                 return n;
         }
-        throw new InvalidOperationException($"'{text}' is in no row.");
+        throw new InvalidOperationException("The node is in no row.");
     }
 
     public static bool IsSelected(UiDriver driver, string text) =>
@@ -113,6 +116,17 @@ internal static class Rows
                 rows.Add(row);
         }
         return rows;
+    }
+
+    public static List<Node> Roots(Node list)
+    {
+        var roots = new List<Node>();
+        foreach (var row in Realized(list))
+        {
+            if (row.Host?.Root is { } root)
+                roots.Add(root);
+        }
+        return roots;
     }
 
     public static List<string?> Ids(Node list) =>

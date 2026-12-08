@@ -10,9 +10,9 @@ public sealed class ItemsTests
     {
         var list = new ObservableList<string>();
         var items = ItemsSource.From(list);
-        var newcomer = new Counter(null);
-        var leaving = new Counter(newcomer);
-        var staying = new Counter(null);
+        var newcomer = new Listener(null);
+        var leaving = new Listener(newcomer);
+        var staying = new Listener(null);
         items.AddListener(leaving);
         items.AddListener(staying);
 
@@ -32,7 +32,7 @@ public sealed class ItemsTests
             static (_, in _) => throw new InvalidOperationException()
         );
         var items = ItemsSource.From(list);
-        var counter = new Counter(null);
+        var counter = new Listener(null);
         items.AddListener(counter);
 
         await Assert.That(() => list.Add("first")).Throws<InvalidOperationException>();
@@ -53,9 +53,9 @@ public sealed class ItemsTests
         await Assert.That(view.ShownCount).IsEqualTo(1);
     }
 
-    sealed class Counter(Counter? successor) : IItemsSourceListener
+    sealed class Listener(Listener? successor) : IItemsSourceListener
     {
-        Counter? _successor = successor;
+        Listener? _successor = successor;
 
         public int Told { get; private set; }
 

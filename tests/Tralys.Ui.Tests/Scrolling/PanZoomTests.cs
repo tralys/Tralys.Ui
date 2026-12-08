@@ -384,19 +384,6 @@ public sealed class PanZoomTests
     }
 
     [Test]
-    public async Task A_mouse_drag_pans_it_before_a_drag_to_pan_scroll_area_around_it()
-    {
-        var view = new PanFixture { WithAround = true, DragToPan = true };
-        using var driver = view.Render();
-
-        driver.Drag(driver.Get("pz"), new Vector2(-30f, -40f));
-
-        await Assert.That(view.Offset(driver)).IsEqualTo(new Vector2(30f, 40f));
-        await Assert.That(view.Around.IsNone).IsFalse();
-        await Assert.That(view.Around.Offset).IsEqualTo(Vector2.Zero);
-    }
-
-    [Test]
     public async Task Code_pans_it_through_the_handle_it_is_given_from_before_it_first_shows()
     {
         var view = new PanFixture { WithHandle = true, StartAt = new Vector2(30f, 20f) };

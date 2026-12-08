@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.DevTools.Tests;
@@ -77,7 +78,12 @@ public sealed class InspectorPanelTests
         h.Model.Select(app.Get(Ids[79]));
         h.Sync();
 
-        await Assert.That(Find.Text(h.Panel.Root, "#" + Ids[79])).IsNotNull();
+        var tree = h.Panel.Get<Tree<InspectorRow>>();
+        var shown = tree.Children[0].ViewBounds;
+        var label = "#" + Ids[79];
+        var row = tree.Single(n => n.Kind == NodeKind.Text && n.Text.SequenceEqual(label));
+        await Assert.That(row.ViewBounds.Y).IsGreaterThanOrEqualTo(shown.Y);
+        await Assert.That(row.ViewBounds.Bottom).IsLessThanOrEqualTo(shown.Bottom);
     }
 
     static readonly string[] Ids = [.. Enumerable.Range(0, 80).Select(i => $"b{i}")];
@@ -190,7 +196,9 @@ public sealed class InspectorPanelTests
         h.Sync();
 
         var level = h.Panel.GetText("3");
-        var stepsHidden = Find.Text(h.Panel.Root, "Steps") is null;
+        var stepsHidden = !h.Panel.Root.Any(static n =>
+            n.Kind == NodeKind.Text && n.Text.SequenceEqual("Steps")
+        );
         gauge.Level = 4.5f;
         h.Sync();
         var changed = h.Panel.GetText("4.5");

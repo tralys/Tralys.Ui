@@ -49,7 +49,7 @@ public sealed class SelectTests
             context: TestIcons.Use
         );
 
-    static Node Box(UiDriver driver) => driver.RootOf<Select<string>>();
+    static Node Box(UiDriver driver) => driver.BoxOf<Select<string>>();
 
     static Node Item(UiDriver driver, string text) =>
         driver.All<Select.Item>().Single(n => Shows(n.Props<SelectItemProps>(), text));
@@ -74,35 +74,7 @@ public sealed class SelectTests
             .RootOf(Item(driver, text).Single(static n => n.Component == typeof(ListBox.Row)))
             .Visual.Background;
 
-    static Node Search(UiDriver driver) =>
-        Nodes.Find(driver.RootOf<Overlay.Frame>(), NodeKind.EditableText);
-
-    static bool HasIcon(Node within)
-    {
-        foreach (var child in within.Children)
-        {
-            if (child.Component == typeof(Icon) || HasIcon(child))
-                return true;
-        }
-        return false;
-    }
-
-    static IItemsSource<string> Towns(int count)
-    {
-        string[] stems =
-        [
-            "Ashford",
-            "Brightwater",
-            "Coldharbour",
-            "Dunmere",
-            "Eastwick",
-            "Fairhaven",
-        ];
-        var towns = new string[count];
-        for (var i = 0; i < count; i++)
-            towns[i] = $"{stems[i % stems.Length]} {i / stems.Length + 1}";
-        return ItemsSource.From(towns);
-    }
+    static bool HasIcon(Node within) => within.Any(static n => n.Component == typeof(Icon));
 
     [Test]
     public async Task A_dropdown_in_columns_lays_its_items_across_and_the_arrows_move_across_and_down()
@@ -210,8 +182,11 @@ public sealed class SelectTests
 
         await Assert.That(driver.Focused).IsSameReferenceAs(Row(driver, "Grape"));
         await Assert
-            .That((RowProbe.Selected("Cherry"), RowProbe.Selected("Grape")))
-            .IsEqualTo((true, false));
+            .That(Nodes.Texts(driver.View.Layers[0]))
+            .IsEquivalentTo(
+                ["Apple", "Banana", "Cherry", "selected", "Grape", "Mango", "Orange"],
+                CollectionOrdering.Matching
+            );
     }
 
     [Test]
@@ -277,7 +252,7 @@ public sealed class SelectTests
     public async Task Typing_in_an_open_dropdown_lights_the_next_row_starting_with_it_picking_nothing_and_reopening_forgets_what_was_typed()
     {
         var picked = new Picked { Value = "Ashford 1" };
-        using var driver = Render(picked, Towns(10_000));
+        using var driver = Render(picked, ItemsSource.From(Towns.Lettered(10_000)));
         driver.Focus(Box(driver));
 
         driver.Press(Key.F4);
@@ -352,7 +327,7 @@ public sealed class SelectTests
     [Test]
     public async Task Its_dropdown_is_as_wide_as_the_box_or_its_minimum_at_most_400_tall_and_opens_on_a_far_value_building_only_the_rows_in_view()
     {
-        var towns = Tests.Towns.Make(10_000);
+        var towns = Towns.Make(10_000);
         var wide = new Switches();
         using var driver = UiDriver.Render(
             ui =>
@@ -360,8 +335,8 @@ public sealed class SelectTests
                 using (ui.Box(align: Align.Start))
                     ui.Select(
                         items: towns,
-                        itemKey: Tests.Towns.ByName,
-                        itemText: Tests.Towns.Named,
+                        itemKey: Towns.ByName,
+                        itemText: Towns.Named,
                         value: "Town 9000",
                         popupMinWidth: wide.A ? 300 : 0,
                         width: 200
@@ -373,7 +348,7 @@ public sealed class SelectTests
 
         driver.Press(Key.F4);
         var field = Box(driver).ViewBounds;
-        var narrow = driver.RootOf<Overlay.Frame>().ViewBounds;
+        var narrow = driver.BoxOf<Overlay.Frame>().ViewBounds;
         var rows = Rows(driver);
         var focused = FocusedRow(driver);
         wide.A = true;
@@ -384,7 +359,7 @@ public sealed class SelectTests
             .IsEqualTo((field.X, field.Bottom, 200f, 400f));
         await Assert.That(focused).IsEqualTo("Town 9000");
         await Assert.That(rows.Length).IsBetween(1, 99);
-        await Assert.That(driver.RootOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(300f);
+        await Assert.That(driver.BoxOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(300f);
     }
 
     [Test]
@@ -393,7 +368,7 @@ public sealed class SelectTests
         var picked = new Picked();
         using var driver = Render(
             picked,
-            Tests.Towns.Make(200, "Item"),
+            Towns.Make(200, "Item"),
             disabled: static name => name == "Item 200"
         );
         driver.Focus(Box(driver));
@@ -426,7 +401,7 @@ public sealed class SelectTests
             },
             context: TestIcons.Use
         );
-        driver.Focus(driver.RootOf<Select<Pick>>());
+        driver.Focus(driver.BoxOf<Select<Pick>>());
 
         driver.Press(Key.F4);
 
@@ -462,7 +437,7 @@ public sealed class SelectTests
     public async Task A_hovered_row_takes_the_focus_and_the_light_an_arrow_moves_both_off_it_and_rows_scrolling_under_a_resting_pointer_never_take_them()
     {
         var picked = new Picked();
-        using var driver = Render(picked, Tests.Towns.Make(200, "Item"));
+        using var driver = Render(picked, Towns.Make(200, "Item"));
         driver.Focus(Box(driver));
         driver.Press(Key.F4);
         var hover = Themes.Dark.Color(ColorToken.StateHover);
@@ -486,7 +461,7 @@ public sealed class SelectTests
     public async Task Tab_and_shift_tab_step_through_the_rows_in_item_order_even_scrolled_to_the_end()
     {
         var picked = new Picked();
-        using var driver = Render(picked, Tests.Towns.Make(10_000));
+        using var driver = Render(picked, Towns.Make(10_000));
         driver.Focus(Box(driver));
         driver.Press(Key.F4);
 
@@ -510,7 +485,7 @@ public sealed class SelectTests
         driver.Focus(Box(driver));
 
         driver.Press(Key.F4);
-        var searching = ReferenceEquals(driver.Focused, Search(driver));
+        var searching = ReferenceEquals(driver.Focused, driver.TextOf<SearchInput>());
         driver.Type("zz");
         var missed = (driver.All<EmptyState>().Count, Rows(driver).Length);
         driver.Press(Key.A, ModifierKeys.Control);
@@ -529,7 +504,7 @@ public sealed class SelectTests
             .IsEquivalentTo(["Beta", "Zeta", "Eta", "Theta"], CollectionOrdering.Matching);
         await Assert.That(picks).IsEquivalentTo(["Theta"], CollectionOrdering.Matching);
         await Assert.That(Rows(driver).Length).IsEqualTo(8);
-        await Assert.That(Search(driver).Text.ToString()).IsEqualTo("");
+        await Assert.That(driver.TextOf<SearchInput>().Text.ToString()).IsEqualTo("");
     }
 
     [Test]
@@ -578,11 +553,11 @@ public sealed class SelectTests
 
         driver.Press(Key.Up);
         driver.Press(Key.PageUp);
-        var stayed = ReferenceEquals(driver.Focused, Search(driver));
+        var stayed = ReferenceEquals(driver.Focused, driver.TextOf<SearchInput>());
         driver.Press(Key.Down);
         var down = FocusedRow(driver);
         driver.Press(Key.Tab, ModifierKeys.Shift);
-        var back = ReferenceEquals(driver.Focused, Search(driver));
+        var back = ReferenceEquals(driver.Focused, driver.TextOf<SearchInput>());
         driver.Type("a");
         driver.Press(Key.Enter);
         var closed = driver.View.Layers.Length;
@@ -693,7 +668,7 @@ public sealed class SelectTests
                 ),
             context: TestIcons.Use
         );
-        driver.Focus(driver.RootOf<Select<Account>>());
+        driver.Focus(driver.BoxOf<Select<Account>>());
 
         driver.Press(Key.A);
         driver.Press(Key.F4);
@@ -762,19 +737,8 @@ public sealed class SelectTests
 
     static readonly TextOf<string> Shouted = static name => name.ToUpperInvariant();
 
-    static Node ButtonIn(UiDriver driver, string row)
-    {
-        var item = Item(driver, row);
-        foreach (var button in driver.All<IconButton>())
-        {
-            for (var at = button.Parent; at is not null; at = at.Parent)
-            {
-                if (ReferenceEquals(at, item))
-                    return button;
-            }
-        }
-        throw new InvalidOperationException($"No button in {row}.");
-    }
+    static Node ButtonIn(UiDriver driver, string row) =>
+        Item(driver, row).Single(static n => n.Component == typeof(IconButton));
 }
 
 public readonly record struct RowProbeProps
@@ -782,16 +746,12 @@ public readonly record struct RowProbeProps
     public required string Name { get; init; }
 }
 
-/// <summary>Shows its name and records whether the row holding it showed selected.</summary>
 public sealed class RowProbe : Component<RowProbeProps>
 {
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Seen = new();
-
-    public static bool Selected(string name) => Seen.TryGetValue(name, out var on) && on;
-
     protected override void Render(Ui ui, in RowProbeProps p)
     {
-        Seen[p.Name] = ui.Use(ListBox.RowContext).Selected;
         ui.Text(p.Name);
+        if (ui.Use(ListBox.RowContext).Selected)
+            ui.Text("selected");
     }
 }

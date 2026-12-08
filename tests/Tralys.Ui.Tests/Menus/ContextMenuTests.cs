@@ -102,7 +102,7 @@ public sealed class ContextMenuTests
                 using (ui.Box(padding: 20))
                 using (ui.ContextMenu(menu: Rows, onOpenChange: Reports(log, "area")))
                 using (ui.Box(width: 300, height: 200, align: Align.Start))
-                    ui.MenuButton(text: "Actions", menu: MenuButtonTests.Rows, id: "menu");
+                    ui.MenuButton(text: "Actions", menu: MenuButtons.Rows, id: "menu");
             },
             context: TestIcons.Use
         );

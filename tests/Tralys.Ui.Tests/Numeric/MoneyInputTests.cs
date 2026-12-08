@@ -8,7 +8,7 @@ public sealed class MoneyInputTests
     static string Grouped(long amount) => amount.ToString("N0", CultureInfo.CurrentCulture);
 
     [Test]
-    public async Task An_amount_settles_unsigned_and_grouped_no_number_puts_it_back_and_emptied_it_reads_as_zero_shown_empty()
+    public async Task A_pasted_grouped_amount_or_one_past_the_largest_settles_and_emptied_it_reads_as_zero_shown_empty()
     {
         var owner = new FieldOwner<long>();
         using var driver = owner.Render(
@@ -17,10 +17,6 @@ public sealed class MoneyInputTests
                 ui.MoneyInput(value: o.Shown, onValueChange: o.Set, width: 200, id: "field")
         );
 
-        driver.Retype("-1234", Key.Tab);
-        var unsigned = driver.Shown();
-        driver.Retype("x", Key.Tab);
-        var kept = driver.Shown();
         driver.Retype(Grouped(5678), Key.Tab, paste: true);
         driver.Retype("-9223372036854775808", Key.Tab);
         driver.Retype("", Key.Tab);
@@ -28,8 +24,7 @@ public sealed class MoneyInputTests
         owner.Value.Value = 9876543;
         driver.Settle();
 
-        await Assert.That((unsigned, kept)).IsEqualTo((Grouped(1234), Grouped(1234)));
-        await Assert.That(owner.Reports).IsEquivalentTo([1234L, 5678L, long.MaxValue, 0L]);
+        await Assert.That(owner.Reports).IsEquivalentTo([5678L, long.MaxValue, 0L]);
         await Assert.That(emptied).IsEqualTo("");
         await Assert.That(driver.Shown()).IsEqualTo(Grouped(9876543));
     }

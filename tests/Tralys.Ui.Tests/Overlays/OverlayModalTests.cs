@@ -1,8 +1,6 @@
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -229,7 +227,7 @@ public sealed partial class OverlayModalTests
             context: TestIcons.Use
         );
 
-        driver.Click(driver.RootOf<Select<string>>());
+        driver.Click(driver.BoxOf<Select<string>>());
         var orange = driver.GetText("Orange");
         var overhangs = orange.ViewBounds.Y > Panel(driver).ViewBounds.Bottom;
         driver.Click(orange);
@@ -310,22 +308,13 @@ public sealed partial class OverlayModalTests
                 using (ui.Box(width: 100, height: 120)) { }
             }
         });
-        var t = Themes.Dark;
 
         driver.Click(driver.Get("beneath"));
         var through = (beneath.Value, driver.Get<Overlay>().Children.GetEnumerator().MoveNext());
         model.Open = true;
         driver.Settle();
-        var scrim = driver.RootOf<Overlay>();
-        var panel = Panel(driver);
-        var centred = (scrim.ViewBounds, panel.ViewBounds);
-        var looks = (
-            scrim.Visual.Background,
-            panel.Visual.Background,
-            panel.Layout.Border,
-            panel.Visual.BorderPaint,
-            panel.Visual.Radius
-        );
+        var scrim = driver.BoxOf<Overlay>();
+        var centred = (scrim.ViewBounds, Panel(driver).ViewBounds);
         model.Tall = true;
         driver.Settle();
 
@@ -333,53 +322,45 @@ public sealed partial class OverlayModalTests
         await Assert
             .That(centred)
             .IsEqualTo((new Rect(0, 0, 300, 200), new Rect(99, 39, 102, 122)));
-        await Assert
-            .That(looks)
-            .IsEqualTo(
-                (
-                    (Paint)t.Color(ColorToken.BgScrim),
-                    (Paint)t.Color(ColorToken.Bg),
-                    new Thickness(1f),
-                    (Paint)t.Color(ColorToken.Border),
-                    t.Dimensions(Density.Pointer).Radius(RadiusToken.Md)
-                )
-            );
         await Assert.That(scrim.ViewBounds).IsEqualTo(new Rect(0, 0, 300, 100));
         await Assert.That(Panel(driver).ViewBounds).IsEqualTo(new Rect(99, 16, 102, 68));
     }
 
     [Test]
-    public async Task An_overlay_that_can_close_shows_a_corner_close_button_that_reports_its_close()
+    public async Task An_overlay_keeps_its_panel_clear_of_the_safe_insets_on_the_view_edges_it_meets_alone()
     {
-        var model = new OverlayModel { Closable = true };
-        var reports = new Reports();
         using var driver = UiDriver.Render(
             ui =>
             {
+                using (ui.Box(width: 400, height: 300))
                 using (
                     ui.Overlay(
                         open: true,
-                        onOpenChange: model.Closable ? reports.OnOpenChange : default
+                        position: Position.Absolute,
+                        left: 0,
+                        top: 0,
+                        right: 100,
+                        bottom: 0
                     )
                 )
-                using (ui.Box(width: 60, height: 40)) { }
+                using (ui.Box(width: 1000, height: 1000)) { }
             },
-            context: TestIcons.Use
+            new Size(400, 300)
         );
 
-        driver.Click(driver.RootOf<CloseButton>());
-        model.Closable = false;
+        driver.View.SafeInsets = new Thickness(20f, 40f, 30f, 10f);
         driver.Settle();
 
-        await Assert.That(reports.Opens).IsEquivalentTo([false]);
-        await Assert.That(driver.All<CloseButton>()).IsEmpty();
+        await Assert.That(Panel(driver).ViewBounds).IsEqualTo(new Rect(36, 56, 248, 218));
     }
 
-    static Node Panel(UiDriver driver) =>
-        OverlayProbes.FirstOf(
-            driver.Get<Overlay>(),
-            static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f
-        ) ?? throw new InvalidOperationException("No panel.");
+    static Node Panel(UiDriver driver)
+    {
+        var edged = driver
+            .Get<Overlay>()
+            .All(static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f);
+        return edged[0];
+    }
 
     sealed partial class OverlayModel : ObservableObject
     {

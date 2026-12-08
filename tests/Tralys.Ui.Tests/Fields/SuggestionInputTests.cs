@@ -358,34 +358,6 @@ public sealed class SuggestionInputTests
     }
 
     [Test]
-    public async Task Rows_shown_only_through_suggestion_rows_that_an_owner_fills_as_its_text_changes_ask_once_typing_pauses()
-    {
-        var server = new FakeServer();
-        var source = server.Source();
-        var text = new ObservableText();
-        var rows = new SuggestionList(5);
-        text.Changed += () => source.Suggest(text.Span, rows);
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, width: 200))
-            {
-                ui.Input(text: text, id: "field");
-                ui.SuggestionRows(rows: rows);
-            }
-        });
-        driver.Focus(Suggests.Text(driver));
-
-        driver.Type("d", settle: false);
-        driver.Frame(0.1f);
-        var early = server.Asks.Count;
-        driver.Frame(0.3f);
-        driver.Frame(0f);
-
-        await Assert.That(early).IsEqualTo(0);
-        await Assert.That(server.Queries).IsEquivalentTo(["d"]);
-    }
-
-    [Test]
     public async Task Rows_a_field_shows_wait_for_typing_to_pause_after_other_rows_showing_them_go()
     {
         var server = new FakeServer();

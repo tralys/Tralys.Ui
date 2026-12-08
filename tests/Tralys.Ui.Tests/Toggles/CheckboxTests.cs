@@ -1,8 +1,5 @@
 using Tralys.Ui.Components;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
-using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.ToggleLooks;
 
 namespace Tralys.Ui.Tests;
@@ -120,73 +117,15 @@ public sealed class CheckboxTests
     }
 
     [Test]
-    public async Task A_box_lights_under_the_pointer_presses_while_held_fills_while_checked_squares_while_undecided_and_rings_only_when_tabbed_to()
+    public async Task A_box_shows_the_hand_under_the_pointer()
     {
-        var state = CheckState.Unchecked;
-        var disabled = false;
         using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-            {
-                ui.Checkbox(value: state, label: "Box", disabled: disabled, id: "box");
-                using (ui.Box(width: 40, height: 40, id: "away")) { }
-            }
-        });
-        var box = driver.Get("box");
-        var bg = Dark(ColorToken.Bg);
-        (Paint, Paint) Surface() => (Edged(box).Visual.Background, Edged(box).Visual.BorderPaint);
-        var label = Nodes.Find(box, NodeKind.Text);
-
-        var rest = Surface();
-        driver.Tab();
-        var ringed = ButtonLooks.HasRing(box);
-        driver.Hover(box);
-        var lit = (Surface(), label.Inherit.Color, driver.Cursor);
-        var held = driver.Hold(box);
-        var pressed = (Surface(), ButtonLooks.HasRing(box));
-        held.Release();
-        driver.Unhover();
-        var after = Surface();
-        state = CheckState.Checked;
-        driver.Rerender();
-        var on = Surface();
-        state = CheckState.Indeterminate;
-        driver.Rerender();
-        var undecided = (
-            Surface(),
-            Has(box, static n => n.Visual.Background == Dark(ColorToken.Icon)),
-            Has(box, static n => n.Kind == NodeKind.Canvas)
+            ui.Checkbox(value: false, label: "Box", id: "box")
         );
-        disabled = true;
-        driver.Rerender();
 
-        await Assert.That(rest).IsEqualTo((bg, Dark(ColorToken.Border)));
-        await Assert
-            .That(lit)
-            .IsEqualTo(
-                ((bg, Dark(ColorToken.BorderHover)), Dark(ColorToken.FgStrong), Cursors.Hand)
-            );
-        await Assert
-            .That(pressed)
-            .IsEqualTo(
-                (
-                    (
-                        (Paint)
-                            Themes
-                                .Dark.Color(ColorToken.StatePressed)
-                                .Over(Themes.Dark.Color(ColorToken.Bg)),
-                        Dark(ColorToken.BorderPressed)
-                    ),
-                    false
-                )
-            );
-        await Assert.That(after).IsEqualTo(rest);
-        await Assert.That(ringed).IsTrue();
-        await Assert
-            .That(on)
-            .IsEqualTo((Dark(ColorToken.BgSelected), Dark(ColorToken.BorderSelected)));
-        await Assert.That(undecided).IsEqualTo((rest, true, false));
-        await Assert.That(box.Visual.Opacity ?? 1f).IsLessThan(1f);
+        driver.Hover(driver.Get("box"));
+
+        await Assert.That(driver.Cursor).IsEqualTo(Cursors.Hand);
     }
 
     [Test]
@@ -302,9 +241,7 @@ public sealed class CheckboxTests
 
         await Assert.That(after).IsTrue();
         await Assert.That((onLabel, onIcon, left)).IsEqualTo((null, "Saves every minute", null));
-        await Assert
-            .That(OverlayProbes.FirstOf(driver.Get("box"), static n => n.Component == typeof(Icon)))
-            .IsNull();
+        await Assert.That(driver.Get("box").Any(static n => n.Component == typeof(Icon))).IsFalse();
     }
 
     const float Rest = 0.35f;

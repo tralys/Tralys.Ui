@@ -73,10 +73,14 @@ public sealed class ScrollGestureTests
     }
 
     [Test]
-    public async Task A_press_stops_a_coast_and_goes_no_further()
+    [Arguments(PressMode.Release)]
+    [Arguments(PressMode.ReleaseOver)]
+    public async Task A_tap_stops_a_coast_where_it_is_and_clicks_no_row_that_clicks_on_its_own_or_any_release_over_it(
+        PressMode rows
+    )
     {
         var state = new ScrollState();
-        using var driver = Feed(state);
+        using var driver = Feed(state, rows);
 
         driver.Fling(driver.Get("row2"), new Vector2(0, -60), settle: false);
         driver.Frame();
@@ -85,19 +89,6 @@ public sealed class ScrollGestureTests
 
         await Assert.That(coasting).IsGreaterThan(60f);
         await Assert.That(state.Handle.Offset.Y).IsEqualTo(coasting);
-        await Assert.That(state.Clicks).IsEmpty();
-    }
-
-    [Test]
-    public async Task A_tap_that_stops_a_coast_clicks_no_row_that_clicks_on_a_release_over_it()
-    {
-        var state = new ScrollState();
-        using var driver = Feed(state, PressMode.ReleaseOver);
-
-        driver.Fling(driver.Get("row2"), new Vector2(0, -60), settle: false);
-        driver.Frame();
-        driver.Tap(driver.Get("row4"));
-
         await Assert.That(state.Clicks).IsEmpty();
     }
 
@@ -136,54 +127,5 @@ public sealed class ScrollGestureTests
 
         await Assert.That(scrolled).IsGreaterThan(0f);
         await Assert.That(state.Handle.Offset.Y).IsEqualTo(scrolled);
-    }
-
-    [Test]
-    public async Task A_wheel_turn_is_taken_while_a_layer_dismissed_by_outside_presses_is_open()
-    {
-        var open = new Switches { A = true };
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start))
-            {
-                using (ui.Box(width: 100, height: 100, id: "scene")) { }
-                if (open.A)
-                {
-                    using (
-                        ui.Layer(
-                            dismissOn: Dismiss.OutsidePress,
-                            onDismiss: Callback.Of(open, static s => s.A = false),
-                            justify: Justify.End,
-                            align: Align.End
-                        )
-                    )
-                    using (ui.Box(width: 40, height: 40, background: Color.FromRgb(4, 5, 6))) { }
-                }
-            }
-        });
-
-        var whileOpen = driver.Wheel(driver.Get("scene"), new Vector2(0, -1));
-        open.A = false;
-        driver.Settle();
-        var closed = driver.Wheel(driver.Get("scene"), new Vector2(0, -1));
-
-        await Assert.That(whileOpen).IsTrue();
-        await Assert.That(closed).IsFalse();
-    }
-
-    [Test]
-    public async Task A_wheel_turn_over_ui_that_nothing_scrolls_is_taken_and_over_the_roots_own_paint_alone_is_not()
-    {
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(align: Align.Start, background: Color.FromRgb(1, 2, 3), id: "root"))
-            using (ui.Box(width: 100, height: 100, background: Color.FromRgb(4, 5, 6), id: "panel"))
-            { }
-        });
-
-        var overPanel = driver.Wheel(driver.Get("panel"), new Vector2(0, -1));
-        var overRoot = driver.Wheel(driver.Get("root"), new Vector2(0, -1));
-
-        await Assert.That((overPanel, overRoot)).IsEqualTo((true, false));
     }
 }

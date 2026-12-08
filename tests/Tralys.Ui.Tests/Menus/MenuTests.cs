@@ -41,7 +41,7 @@ public sealed class MenuTests
 
     static readonly Slot Share = Slot.Of(static ui => ui.MenuItem(text: "By link", id: "link"));
 
-    static UiDriver Button(Slot rows, Opens? opens = null) =>
+    static UiDriver Button(Slot rows, Reports? opens = null) =>
         UiDriver.Render(
             ui =>
                 ui.MenuButton(
@@ -56,7 +56,7 @@ public sealed class MenuTests
     [Test]
     public async Task The_arrows_step_through_the_rows_that_can_take_focus_wrapping_round_and_escape_gives_the_focus_back()
     {
-        var opens = new Opens();
+        var opens = new Reports();
         using var driver = Button(Flat, opens);
         var button = driver.Get("button");
         var walked = new List<string>();
@@ -91,7 +91,7 @@ public sealed class MenuTests
         await Assert.That(stayed).IsEqualTo(1);
         await Assert.That(escaped).IsEqualTo((0, true));
         await Assert.That(driver.Focused?.Id).IsEqualTo("delete");
-        await Assert.That(opens.Reports).IsEquivalentTo([true, false, true]);
+        await Assert.That(opens.Opens).IsEquivalentTo([true, false, true]);
     }
 
     static readonly (Key, ModifierKeys)[] Walk =
@@ -267,7 +267,7 @@ public sealed class MenuTests
     [Test]
     public async Task A_click_opens_a_submenu_keeping_the_focus_on_its_row_whose_escape_shuts_it_for_good_before_the_menu()
     {
-        var opens = new Opens();
+        var opens = new Reports();
         using var driver = Button(Nested, opens);
         driver.Click(driver.Get("button"));
         var recent = driver.Get("recent");
@@ -285,7 +285,7 @@ public sealed class MenuTests
         await Assert.That(escaped).IsEqualTo((1, true, 1));
         await Assert.That(rested).IsEqualTo(1);
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
-        await Assert.That(opens.Reports).IsEquivalentTo([true, false]);
+        await Assert.That(opens.Opens).IsEquivalentTo([true, false]);
     }
 
     [Test]

@@ -10,42 +10,46 @@ public sealed class EnvironmentTests
     public async Task An_inherited_disabled_state_and_a_forced_input_state_reach_the_component()
     {
         var gate = new Model { On = true };
+        var disabled = new Seen<StateProbe.States>();
+        var pressed = new Seen<StateProbe.States>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column))
             {
                 using (ui.Box(disabled: gate.On))
-                    ui.StateProbe(name: "disabled", id: "disabled");
+                    ui.StateProbe(seen: disabled);
                 using (ui.Box(forceStates: InputStates.Pressed))
-                    ui.StateProbe(name: "pressed", id: "pressed");
+                    ui.StateProbe(seen: pressed);
             }
         });
 
-        await Assert.That(Seen(driver, "disabled")).IsEqualTo((true, false));
-        await Assert.That(Seen(driver, "pressed")).IsEqualTo((false, true));
+        await Assert.That(DisabledAndPressed(disabled)).IsEqualTo((true, false));
+        await Assert.That(DisabledAndPressed(pressed)).IsEqualTo((false, true));
 
         gate.On = false;
         driver.Settle();
 
-        await Assert.That(Seen(driver, "disabled")).IsEqualTo((false, false));
+        await Assert.That(DisabledAndPressed(disabled)).IsEqualTo((false, false));
     }
 
     [Test]
     public async Task States_forced_on_a_component_type_reach_only_that_type()
     {
+        var named = new Seen<StateProbe.States>();
+        var other = new Seen<StateProbe.States>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column))
             {
                 using (ui.Box(forceStates: InputStates.Pressed, forceStatesOn: typeof(StateProbe)))
-                    ui.StateProbe(name: "named", id: "named");
+                    ui.StateProbe(seen: named);
                 using (ui.Box(forceStates: InputStates.Pressed, forceStatesOn: typeof(Button)))
-                    ui.StateProbe(name: "other", id: "other");
+                    ui.StateProbe(seen: other);
             }
         });
 
-        await Assert.That(Seen(driver, "named")).IsEqualTo((false, true));
-        await Assert.That(Seen(driver, "other")).IsEqualTo((false, false));
+        await Assert.That(DisabledAndPressed(named)).IsEqualTo((false, true));
+        await Assert.That(DisabledAndPressed(other)).IsEqualTo((false, false));
     }
 
     [Test]
@@ -78,46 +82,41 @@ public sealed class EnvironmentTests
             },
             new Size(400, 300)
         );
-        var before = driver.GetText("400");
+        var before = driver.Shows("400");
 
         driver.View.Size = new Size(500, 300);
         driver.Settle();
 
-        await Assert.That(before).IsNotNull();
-        driver.GetText("500");
+        await Assert.That((before, driver.Shows("500"))).IsEqualTo((true, true));
     }
 
     [Test]
     public async Task A_component_learns_it_is_hidden_as_an_ancestor_or_its_caller_hides_it_and_shown_again()
     {
         var gate = new Model();
+        var under = new Seen<bool>();
+        var own = new Seen<bool>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column))
             {
                 using (ui.Box(hidden: gate.On))
                 using (ui.Box())
-                    ui.ShownProbe(name: "under");
-                ui.ShownProbe(name: "own", collapsed: gate.Count == 1);
+                    ui.ShownProbe(seen: under);
+                ui.ShownProbe(seen: own, collapsed: gate.Count == 1);
             }
         });
-        await Assert
-            .That((ShownProbe.Last("under"), ShownProbe.Last("own")))
-            .IsEqualTo((true, true));
+        await Assert.That((under.Value, own.Value)).IsEqualTo((true, true));
 
         gate.On = true;
         gate.Count = 1;
         driver.Settle();
-        await Assert
-            .That((ShownProbe.Last("under"), ShownProbe.Last("own")))
-            .IsEqualTo((false, false));
+        await Assert.That((under.Value, own.Value)).IsEqualTo((false, false));
 
         gate.On = false;
         gate.Count = 0;
         driver.Settle();
-        await Assert
-            .That((ShownProbe.Last("under"), ShownProbe.Last("own")))
-            .IsEqualTo((true, true));
+        await Assert.That((under.Value, own.Value)).IsEqualTo((true, true));
     }
 
     [Test]
@@ -146,34 +145,36 @@ public sealed class EnvironmentTests
     [Test]
     public async Task A_component_learns_which_node_inside_it_holds_the_focus_as_focus_moves_between_them()
     {
+        var focused = new Seen<string?>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Column))
             {
-                ui.FocusedProbe(name: "moves");
+                ui.FocusedProbe(seen: focused);
                 using (ui.Box(width: 20, height: 20, focusable: true, id: "outside")) { }
             }
         });
 
         driver.Click(driver.Get("first"));
-        await Assert.That(FocusedProbe.Last("moves")).IsEqualTo("first");
+        await Assert.That(focused.Value).IsEqualTo("first");
         driver.Click(driver.Get("second"));
-        await Assert.That(FocusedProbe.Last("moves")).IsEqualTo("second");
+        await Assert.That(focused.Value).IsEqualTo("second");
         driver.Click(driver.Get("outside"));
-        await Assert.That(FocusedProbe.Last("moves")).IsNull();
+        await Assert.That(focused.Value).IsNull();
     }
 
     [Test]
     public async Task Hover_and_press_focus_reach_the_component_that_owns_the_root()
     {
+        var probe = new Seen<StateProbe.States>();
         using var driver = UiDriver.Render(ui =>
-            ui.StateProbe(name: "probe", focusable: true, id: "probe")
+            ui.StateProbe(seen: probe, focusable: true, id: "probe")
         );
         driver.Hover(driver.Get("probe"));
-        await Assert.That(StateProbe.Last("probe").Hovered).IsTrue();
+        await Assert.That(probe.Value.Hovered).IsTrue();
 
         driver.Click(driver.Get("probe"));
-        var seen = StateProbe.Last("probe");
+        var seen = probe.Value;
         await Assert.That(seen.Focused).IsTrue();
         await Assert.That(seen.FocusVisible).IsFalse();
         await Assert.That(driver.Focused).IsEqualTo(driver.Get("probe"));
@@ -182,13 +183,14 @@ public sealed class EnvironmentTests
     [Test]
     public async Task A_hovered_button_looks_hovered_over_its_focus_ring_and_a_hovered_field_looks_focused()
     {
+        var look = new Seen<StateProbe.States>();
         using var driver = UiDriver.Render(ui =>
-            ui.StateProbe(name: "look", focusable: true, id: "look")
+            ui.StateProbe(seen: look, focusable: true, id: "look")
         );
 
         driver.Tab();
         driver.Hover(driver.Get("look"));
-        var seen = StateProbe.Last("look");
+        var seen = look.Value;
 
         await Assert
             .That((seen.FocusVisible, seen.Hovered, seen.Look, seen.FieldLook))
@@ -199,11 +201,12 @@ public sealed class EnvironmentTests
     public async Task A_theme_change_rerenders_what_read_the_theme()
     {
         var model = new Model { Name = "n" };
+        var drawn = new Seen<Color>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box())
             {
-                ui.ThemedSwatch(id: "swatch");
+                ui.ThemedSwatch(drawn: drawn, id: "swatch");
                 ui.Label(model: model);
             }
         });
@@ -213,15 +216,11 @@ public sealed class EnvironmentTests
 
         await Assert.That(driver.Stats.RendersOf<ThemedSwatch>()).IsEqualTo(1);
         await Assert.That(driver.Stats.RendersOf<Label>()).IsEqualTo(0);
-        await Assert.That(ThemedSwatch.Drawn).IsEqualTo(Themes.Light.Color(ColorToken.BgRaised));
+        await Assert.That(drawn.Value).IsEqualTo(Themes.Light.Color(ColorToken.BgRaised));
     }
 
-    static (bool Disabled, bool Pressed) Seen(UiDriver driver, string id)
-    {
-        driver.Get<StateProbe>(id);
-        var last = StateProbe.Last(id);
-        return (last.Disabled, last.Pressed);
-    }
+    static (bool Disabled, bool Pressed) DisabledAndPressed(Seen<StateProbe.States> seen) =>
+        (seen.Value.Disabled, seen.Value.Pressed);
 }
 
 public readonly record struct ViewSizeProbeProps;
@@ -235,7 +234,7 @@ public sealed class ViewSizeProbe : Component<ViewSizeProbeProps>
 
 public readonly record struct StateProbeProps
 {
-    public required string Name { get; init; }
+    public required Seen<StateProbe.States> Seen { get; init; }
 
     public bool Focusable { get; init; }
 }
@@ -243,8 +242,6 @@ public readonly record struct StateProbeProps
 /// <summary>Records the input states each render sees.</summary>
 public sealed class StateProbe : Component<StateProbeProps>
 {
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, States> Seen = new();
-
     public readonly record struct States(
         bool Disabled,
         bool Pressed,
@@ -255,12 +252,9 @@ public sealed class StateProbe : Component<StateProbeProps>
         ComponentState FieldLook
     );
 
-    public static States Last(string name) =>
-        Seen.TryGetValue(name, out var states) ? states : default;
-
     protected override void Render(Ui ui, in StateProbeProps p)
     {
-        Seen[p.Name] = new States(
+        p.Seen.Value = new States(
             ui.IsDisabled,
             ui.IsPressed,
             ui.IsHovered,
@@ -282,39 +276,32 @@ public sealed class StateProbe : Component<StateProbeProps>
 
 public readonly record struct ThemedSwatchProps
 {
-    public int Tag { get; init; }
+    public required Seen<Color> Drawn { get; init; }
 }
 
 /// <summary>Paints a theme colour, so it reads the theme.</summary>
 public sealed class ThemedSwatch : Component<ThemedSwatchProps>
 {
-    public static Color Drawn;
-
     protected override void Render(Ui ui, in ThemedSwatchProps p)
     {
         var color = ui.Theme.Color(ColorToken.BgRaised);
-        Drawn = color;
+        p.Drawn.Value = color;
         using (ui.Box(width: 10, height: 10, background: color)) { }
     }
 }
 
 public readonly record struct ShownProbeProps
 {
-    public required string Name { get; init; }
+    public required Seen<bool> Seen { get; init; }
 }
 
 /// <summary>Records whether each render saw itself shown, through a component its root belongs to.</summary>
 public sealed class ShownProbe : Component<ShownProbeProps>
 {
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Seen = new();
-    static readonly Model Shown = new() { Name = "shown" };
-
-    public static bool Last(string name) => Seen.TryGetValue(name, out var shown) && shown;
-
     protected override void Render(Ui ui, in ShownProbeProps p)
     {
-        Seen[p.Name] = ui.IsShown;
-        ui.Label(model: Shown);
+        p.Seen.Value = ui.IsShown;
+        ui.Ticker();
     }
 }
 
@@ -351,20 +338,15 @@ public sealed class BrittleWidth : Component<BrittleWidthProps>
 
 public readonly record struct FocusedProbeProps
 {
-    public required string Name { get; init; }
+    public required Seen<string?> Seen { get; init; }
 }
 
 /// <summary>Records the id of the node inside it that each render saw holding the focus.</summary>
 public sealed class FocusedProbe : Component<FocusedProbeProps>
 {
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> Seen =
-        new();
-
-    public static string? Last(string name) => Seen.TryGetValue(name, out var id) ? id : null;
-
     protected override void Render(Ui ui, in FocusedProbeProps p)
     {
-        Seen[p.Name] = ui.FocusedWithin?.Id;
+        p.Seen.Value = ui.FocusedWithin?.Id;
         using (ui.Box(gap: 4))
         {
             using (ui.Box(width: 20, height: 20, focusable: true, id: "first")) { }

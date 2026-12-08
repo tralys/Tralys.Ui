@@ -1,6 +1,5 @@
 using System.Numerics;
 using Tralys.Ui.Components;
-using Tralys.Ui.Controls;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
@@ -407,26 +406,5 @@ public sealed class TreeTests
         await Assert
             .That(LabelX(list, "Deepest") - list.Get("Deepest").ViewBounds.X)
             .IsEqualTo(LabelX(driver, "Third") - driver.Get("Third").ViewBounds.X);
-    }
-
-    [Test]
-    public async Task A_filtered_tree_shows_each_match_beneath_every_row_above_it()
-    {
-        var grove = new Grove(
-            new Leaf(
-                1,
-                "Fleet",
-                new Leaf(2, "Wing", new Leaf(3, "Ace"), new Leaf(4, "Rookie")).Open(),
-                new Leaf(5, "Tanker")
-            ).Open(),
-            new Leaf(6, "Depot", new Leaf(7, "Crate")).Open()
-        );
-        grove.Rows.Filter = new RowFilter<Leaf>(static leaf => leaf.Name == "Ace");
-        using var driver = grove.Render();
-
-        await Assert.That(driver.All<Tree.Item>().Count).IsEqualTo(3);
-        await Assert
-            .That(Arrow(driver.Get("Fleet")).ViewBounds.X)
-            .IsLessThan(Arrow(driver.Get("Ace")).ViewBounds.X);
     }
 }

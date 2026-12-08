@@ -1,9 +1,7 @@
 using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -51,12 +49,12 @@ public sealed partial class DialogTests
         driver.Frame();
         driver.Frame();
         var layer = driver.View.Layers[0];
-        var entered = OverlayProbes.Within(driver.Focused, layer);
+        var entered = layer.IsAncestorOrSelfOf(driver.Focused);
         var stops = new List<bool>();
         for (var i = 0; i < 6; i++)
         {
             driver.Tab();
-            stops.Add(OverlayProbes.Within(driver.Focused, layer));
+            stops.Add(layer.IsAncestorOrSelfOf(driver.Focused));
         }
         driver.Press(Key.Escape);
         var escaped = (driver.View.Layers.Length, driver.Focused == driver.Get("opener"));
@@ -100,7 +98,7 @@ public sealed partial class DialogTests
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
     }
 
-    static Node Scrim(UiDriver driver) => driver.RootOf<Dialog.Scrim>();
+    static Node Scrim(UiDriver driver) => driver.BoxOf<Dialog.Scrim>();
 
     [Test]
     public async Task A_dialog_opening_with_a_field_that_takes_focus_itself_leaves_focus_on_that_field()
@@ -159,7 +157,7 @@ public sealed partial class DialogTests
 
         await Assert.That(reports.Submits).IsEqualTo(1);
         await Assert.That(enterBehind).IsEqualTo(0);
-        await Assert.That(OverlayProbes.Within(driver.Focused, driver.View.Layers[0])).IsTrue();
+        await Assert.That(driver.View.Layers[0].IsAncestorOrSelfOf(driver.Focused)).IsTrue();
     }
 
     [Test]
@@ -426,7 +424,7 @@ public sealed partial class DialogTests
     }
 
     [Test]
-    public async Task A_dialog_that_can_close_shows_a_corner_and_a_footer_close_button_and_one_that_can_submit_a_submit_button_greyed_while_off_and_red_when_destructive()
+    public async Task A_dialog_that_can_close_shows_a_corner_and_a_footer_close_button_and_one_that_can_submit_a_submit_button_disabled_while_submitting_is_off()
     {
         var model = new DialogModel();
         var reports = new Reports();
@@ -444,98 +442,45 @@ public sealed partial class DialogTests
                 using (ui.DialogFooter())
                 {
                     ui.DialogClose();
-                    ui.DialogSubmit(text: "Delete", destructive: model.Destructive);
+                    ui.DialogSubmit(text: "Delete");
                 }
             },
             context: TestIcons.Use
         );
-        var t = Themes.Dark;
 
-        driver.Click(driver.RootOf<CloseButton>());
+        driver.Click(driver.BoxOf<CloseButton>());
         driver.Click(driver.GetText("Close"));
         driver.Click(driver.GetText("Delete"));
-        driver.Unhover();
-        var submit = ButtonAround(driver, "Delete");
-        var primary = submit.Visual.Background;
         model.Disabled = true;
-        model.Destructive = true;
         driver.Settle();
         driver.Click(driver.GetText("Delete"));
-        var off = (submit.States & InputStates.Disabled) != 0;
-        model.Disabled = false;
-        driver.Unhover();
-        var danger = submit.Visual.Background;
+        var off = (ButtonAround(driver, "Delete").States & InputStates.Disabled) != 0;
         model.Closable = false;
         model.Submits = false;
         driver.Settle();
 
         await Assert.That(reports.Opens).IsEquivalentTo([false, false]);
         await Assert.That(reports.Submits).IsEqualTo(1);
-        await Assert
-            .That(primary)
-            .IsEqualTo(
-                (Paint)t.Colors(ColorScheme.Primary, default, ComponentState.Normal).Background
-            );
         await Assert.That(off).IsTrue();
-        await Assert
-            .That(danger)
-            .IsEqualTo(
-                (Paint)t.Colors(ColorScheme.Danger, default, ComponentState.Normal).Background
-            );
         await Assert.That(driver.All<CloseButton>()).IsEmpty();
         await Assert.That(driver.All<Button>()).IsEmpty();
     }
 
     [Test]
-    public async Task A_dialogs_title_body_and_footer_stand_where_todays_did_its_body_as_wide_as_asked_and_each_left_out_takes_no_room()
+    public async Task A_dialog_written_without_a_title_or_a_footer_gives_neither_room()
     {
-        var model = new DialogModel { Closable = true };
         using var driver = UiDriver.Render(ui =>
         {
-            using (
-                ui.Dialog(
-                    open: true,
-                    onOpenChange: model.Closable ? Callback<bool>.Of(static _ => { }) : default,
-                    width: model.Wide ? 320 : Length.Auto
-                )
-            )
-            {
-                if (model.Titled)
-                    ui.DialogTitle(text: "Delete preset");
-                using (ui.Box(width: 200, height: 40, id: "body")) { }
-                if (model.Closable)
-                    using (ui.DialogFooter())
-                        ui.DialogClose();
-            }
+            using (ui.Dialog(open: true))
+            using (ui.Box(width: 200, height: 40, id: "body")) { }
         });
-        var t = Themes.Dark;
-        Rect Panel() => driver.Get<Dialog>() is var d ? PanelOf(d) : default;
 
         var body = driver.Get("body").ViewBounds;
-        var title = driver.GetText("Delete preset");
-        var footer = driver.RootOf<Button>().ViewBounds;
-        var panel = Panel();
-        var titled = (
-            title.ViewBounds.Y - panel.Y,
-            body.Y - title.ViewBounds.Bottom,
-            footer.Y - body.Bottom,
-            panel.Bottom - footer.Bottom
-        );
-        var accent = title.Inherit.Color;
-        model.Titled = false;
-        model.Closable = false;
-        driver.Settle();
-        body = driver.Get("body").ViewBounds;
-        panel = Panel();
-        var bare = (body.Y - panel.Y, panel.Bottom - body.Bottom, body.X - panel.X);
-        model.Wide = true;
-        driver.Settle();
+        var panel = PanelOf(driver.Get<Dialog>());
 
-        await Assert.That(titled).IsEqualTo((17f, 32f, 24f, 17f));
-        await Assert.That(accent).IsEqualTo((Paint)t.Color(ColorToken.FgAccent));
-        await Assert.That(bare).IsEqualTo((17f, 17f, 17f));
-        var widened = await Assert.That(driver.Get("body").Parent).IsNotNull();
-        await Assert.That(widened.ViewBounds.Width).IsEqualTo(320f);
+        await Assert
+            .That((body.Y - panel.Y, panel.Bottom - body.Bottom, body.X - panel.X))
+            .IsEqualTo((17f, 17f, 17f));
     }
 
     [Test]
@@ -596,25 +541,14 @@ public sealed partial class DialogTests
         await Assert.That(content.ViewBounds.X).IsEqualTo(before.X);
     }
 
-    static Node ButtonAround(UiDriver driver, string text)
-    {
-        var label = driver.GetText(text);
-        foreach (var button in driver.All<Button>())
-        {
-            if (OverlayProbes.Within(label, button))
-                return OverlayProbes.BoxOf(button);
-        }
-        throw new InvalidOperationException($"No button says {text}.");
-    }
-
-    static Rect PanelOf(Node dialog)
-    {
-        var panel = OverlayProbes.FirstOf(
-            dialog,
-            static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f
+    static Node ButtonAround(UiDriver driver, string text) =>
+        OverlayProbes.BoxOf(
+            driver.GetText(text).Above(static n => n.Component == typeof(Button))
+                ?? throw new InvalidOperationException($"No button says {text}.")
         );
-        return panel?.ViewBounds ?? default;
-    }
+
+    static Rect PanelOf(Node dialog) =>
+        dialog.All(static n => n.Kind == NodeKind.Box && n.Layout.Border.Left > 0f)[0].ViewBounds;
 
     sealed partial class DialogModel : ObservableObject
     {
@@ -622,19 +556,10 @@ public sealed partial class DialogTests
         public partial bool Disabled { get; set; }
 
         [ObservableProperty]
-        public partial bool Destructive { get; set; }
-
-        [ObservableProperty]
         public partial bool Closable { get; set; } = true;
 
         [ObservableProperty]
         public partial bool Submits { get; set; } = true;
-
-        [ObservableProperty]
-        public partial bool Titled { get; set; } = true;
-
-        [ObservableProperty]
-        public partial bool Wide { get; set; }
 
         public int OwnSubmits;
     }

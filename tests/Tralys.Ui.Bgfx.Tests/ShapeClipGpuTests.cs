@@ -8,7 +8,7 @@ namespace Tralys.Ui.Bgfx.Tests;
 public sealed class ShapeClipGpuTests
 {
     [Test]
-    public async Task ARoundedClip_HidesWhatFallsOutsideItsCorners()
+    public async Task ARoundedClip_HidesWhatFallsOutsideItsCorners_AndSoftensItsCurve()
     {
         using var gpu = new GpuDevice();
 
@@ -26,6 +26,7 @@ public sealed class ShapeClipGpuTests
         await Assert.That(frame[61, 61]).IsEqualTo(Pixel.Clear);
         await Assert.That(frame[32, 32]).IsEqualTo(Pixel.Opaque(White));
         await Assert.That(frame[32, 1]).IsEqualTo(Pixel.Opaque(White));
+        await Assert.That(frame.SoftPixels()).IsGreaterThan(0);
     }
 
     [Test]
@@ -47,24 +48,6 @@ public sealed class ShapeClipGpuTests
         await Assert.That(frame[32, 32]).IsEqualTo(Pixel.Opaque(White));
         await Assert.That(frame[12, 12]).IsEqualTo(Pixel.Clear);
         await Assert.That(frame[32, 12]).IsEqualTo(Pixel.Opaque(White));
-        await Assert.That(frame.SoftPixels()).IsGreaterThan(0);
-    }
-
-    [Test]
-    public async Task ARoundedClip_SoftensItsCurve()
-    {
-        using var gpu = new GpuDevice();
-
-        var frame = gpu.Render(
-            64,
-            64,
-            dc =>
-            {
-                dc.PushClip(new Rect(0, 0, 64, 64), new CornerRadius(24));
-                dc.DrawRectangle(White, new Rect(0, 0, 64, 64));
-            }
-        );
-
         await Assert.That(frame.SoftPixels()).IsGreaterThan(0);
     }
 

@@ -7,7 +7,7 @@ using static SDL.SDL3;
 
 namespace Tralys.Ui.Demo.Tests;
 
-[NotInParallel(nameof(DemoHost))]
+[NotInParallel(nameof(BgfxDevice))]
 public sealed class DemoHostAllocationTests
 {
     const float Scale = 1.25f;
@@ -39,25 +39,8 @@ public sealed class DemoHostAllocationTests
                 Scale = Scale,
             }
         );
-        var frame = 0;
 
-        void Frame()
-        {
-            frame++;
-            PushInput(frame, new Vector2(250f + frame % 510, 660f), pressed: frame % 2 == 0);
-            if (!host.Frame())
-                throw new InvalidOperationException("The host stopped.");
-        }
-
-        // One unbroken window, so a late first-time spike is not forgiven; feed rows warm over many appends.
-        var worst = AllocationGate.WorstFrameBytes(Frame, frames: 600, windows: 1, warmup: 900);
-        var unclicked = new List<int>();
-        var workload = await Assert.That(host.Workload).IsNotNull();
-        foreach (var action in workload.Model.Actions)
-        {
-            if (action.Clicks == 0)
-                unclicked.Add(action.Number);
-        }
+        var (worst, unclicked) = PumpWorkload(host);
 
         await Assert.That(worst).IsEqualTo(0L);
         await Assert.That(unclicked).IsEmpty();
@@ -77,28 +60,12 @@ public sealed class DemoHostAllocationTests
             }
         );
         host.Frame();
-        var shown = await Assert.That(Find(host.View.Root, typeof(WorkloadFeed))).IsNotNull();
+        var shown = host.View.Root.Single(static n => n.Component == typeof(WorkloadFeed));
         var feed = await Assert.That(shown.Parent).IsNotNull();
         var inspector = await Assert.That(host.Inspector).IsNotNull();
         inspector.Selected = feed;
-        var frame = 0;
 
-        void Frame()
-        {
-            frame++;
-            PushInput(frame, new Vector2(250f + frame % 510, 660f), pressed: frame % 2 == 0);
-            if (!host.Frame())
-                throw new InvalidOperationException("The host stopped.");
-        }
-
-        var worst = AllocationGate.WorstFrameBytes(Frame, frames: 600, windows: 1, warmup: 900);
-        var unclicked = new List<int>();
-        var workload = await Assert.That(host.Workload).IsNotNull();
-        foreach (var action in workload.Model.Actions)
-        {
-            if (action.Clicks == 0)
-                unclicked.Add(action.Number);
-        }
+        var (worst, unclicked) = PumpWorkload(host);
 
         await Assert.That(worst).IsEqualTo(0L);
         await Assert.That(inspector.Selected).IsSameReferenceAs(feed);
@@ -172,16 +139,29 @@ public sealed class DemoHostAllocationTests
         await Assert.That(worst).IsEqualTo(0L);
     }
 
-    static Node? Find(Node node, Type component)
+    static (long Worst, List<int> Unclicked) PumpWorkload(DemoHost host)
     {
-        foreach (var child in node.Children)
+        var workload =
+            host.Workload ?? throw new InvalidOperationException("The host runs no workload.");
+        var frame = 0;
+
+        void Frame()
         {
-            if (child.Component == component)
-                return child;
-            if (Find(child, component) is { } found)
-                return found;
+            frame++;
+            PushInput(frame, new Vector2(250f + frame % 510, 660f), pressed: frame % 2 == 0);
+            if (!host.Frame())
+                throw new InvalidOperationException("The host stopped.");
         }
-        return null;
+
+        // One unbroken window, so a late first-time spike is not forgiven; feed rows warm over many appends.
+        var worst = AllocationGate.WorstFrameBytes(Frame, frames: 600, windows: 1, warmup: 900);
+        var unclicked = new List<int>();
+        foreach (var action in workload.Model.Actions)
+        {
+            if (action.Clicks == 0)
+                unclicked.Add(action.Number);
+        }
+        return (worst, unclicked);
     }
 
     static unsafe void PushInput(int frame, Vector2 pointer, bool pressed)

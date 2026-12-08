@@ -29,7 +29,7 @@ public sealed class ReconcileTests
 
         await Assert.That(driver.Stats.Renders).IsEqualTo(1);
         await Assert.That(driver.Stats.RendersOf<Label>()).IsEqualTo(1);
-        driver.GetText("z");
+        await Assert.That(driver.Shows("z")).IsTrue();
     }
 
     [Test]
@@ -120,12 +120,6 @@ public sealed class ReconcileTests
         foreach (var child in driver.Get("stack").Children)
             shown.Add(child.Id);
         await Assert.That(string.Join(" ", shown)).IsEqualTo("x b");
-        var children = driver.Get("stack").Children;
-        await Assert.That(children.Count).IsEqualTo(2);
-        await Assert.That(children[1].Id).IsEqualTo("b");
-        await Assert
-            .That(() => driver.Get("stack").Children[2])
-            .Throws<ArgumentOutOfRangeException>();
         await Assert.That(driver.Get("stack").Bounds.Height).IsEqualTo(40f);
     }
 

@@ -7,27 +7,6 @@ namespace Tralys.Ui.Tests;
 public sealed class SearchInputTests
 {
     [Test]
-    public async Task A_search_input_leads_with_a_search_glass_and_shows_its_clear_button_only_while_it_has_text()
-    {
-        var entry = new Entry();
-        using var driver = UiDriver.Render(
-            ui => ui.SearchInput(text: entry.Text, width: 200),
-            context: TestIcons.Use
-        );
-        var glyph = Nodes.Glyph(driver.Get<SearchInput>());
-        var empty = driver.All<InputClear>().Count;
-
-        driver.Focus(driver.TextOf());
-        driver.Type("a");
-
-        await Assert.That(glyph.ViewBounds.Right).IsLessThanOrEqualTo(driver.TextOf().ViewBounds.X);
-        await Assert
-            .That(FirstText(glyph))
-            .IsEqualTo(char.ConvertFromUtf32(0xE000 + (int)IconRole.Search));
-        await Assert.That((empty, driver.All<InputClear>().Count)).IsEqualTo((0, 1));
-    }
-
-    [Test]
     public async Task A_small_touch_field_keeps_its_height_while_its_clear_button_shows()
     {
         var entry = new Entry();
@@ -95,13 +74,5 @@ public sealed class SearchInputTests
         await Assert.That(entry.Reports).IsEquivalentTo([""]);
         await Assert.That(log).IsEquivalentTo([("search", ""), ("commit", "")]);
         await Assert.That(driver.Focused).IsSameReferenceAs(driver.TextOf());
-    }
-
-    static string FirstText(Node within)
-    {
-        foreach (var child in within.Children)
-            if (child.Kind == NodeKind.Text)
-                return child.Text.ToString();
-        return "";
     }
 }

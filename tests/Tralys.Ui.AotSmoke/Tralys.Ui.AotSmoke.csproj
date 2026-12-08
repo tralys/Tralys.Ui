@@ -1,12 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
     <PublishDocumentationFile>false</PublishDocumentationFile>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- A background GC counts the unused rest of a thread's allocation context as allocated: a 0-byte frame can read as ~8 KB. -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

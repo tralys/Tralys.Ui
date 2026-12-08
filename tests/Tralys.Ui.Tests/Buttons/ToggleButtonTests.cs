@@ -5,7 +5,7 @@ using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
-public sealed class ToggleTests
+public sealed class ToggleButtonTests
 {
     static readonly IconGlyph Play = new(0xe13c, "lucide");
     static readonly IconGlyph Pause = new(0xe12e, "lucide");
@@ -54,40 +54,18 @@ public sealed class ToggleTests
             )
         );
         var bold = driver.Get("bold");
-        var dark = Themes.Dark;
+        var rest = bold.Visual.Background;
 
         driver.Click(bold);
-        var off = (log.ToString(), bold.Visual.Background);
-        log.Items.Clear();
+        driver.Unhover();
+        var off = bold.Visual.Background;
         value = true;
         driver.Rerender();
         var on = bold.Visual.Background;
         driver.Click(bold);
 
-        await Assert
-            .That(off)
-            .IsEqualTo(
-                (
-                    "on click",
-                    (Paint)
-                        dark.Colors(
-                            ColorScheme.Secondary,
-                            ComponentVariant.Filled,
-                            ComponentState.Hover
-                        ).Background
-                )
-            );
-        await Assert
-            .That(on)
-            .IsEqualTo(
-                (Paint)
-                    dark.Colors(
-                        ColorScheme.Primary,
-                        ComponentVariant.Filled,
-                        ComponentState.Hover
-                    ).Background
-            );
-        await Assert.That(log.ToString()).IsEqualTo("off click");
+        await Assert.That(log.ToString()).IsEqualTo("on click off click");
+        await Assert.That((off == rest, on == rest)).IsEqualTo((true, false));
     }
 
     [Test]

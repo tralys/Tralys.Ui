@@ -174,8 +174,6 @@ public sealed partial class Grove : ObservableObject, ITreeChildren<Leaf>
 
 internal static class Trees
 {
-    public static Node Row(UiDriver driver, string name) => driver.Get(name);
-
     public static bool Selected(UiDriver driver, string name) =>
         (driver.Get(name).States & InputStates.Selected) != 0;
 

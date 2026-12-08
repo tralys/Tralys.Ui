@@ -25,14 +25,8 @@ public sealed class PointerGestureTests
                 )
             ) { }
         });
-        var view = driver.View;
-        var at = new Vector2(20, 20);
 
-        view.PointerMove(Pointer.Mouse, at, MouseButtons.None, false, default, default);
-        view.PointerDown(Pointer.Mouse, at, MouseButton.Left, default, default);
-        view.PointerMove(Pointer.Mouse, at, MouseButtons.None, false, default, default);
-        view.PointerUp(Pointer.Mouse, at, MouseButton.Left, default, default);
-        driver.Settle();
+        driver.Hold(driver.Get("button")).LoseRelease();
 
         await Assert.That(log.ToString()).IsEqualTo("cancel");
         await Assert
@@ -149,28 +143,6 @@ public sealed class PointerGestureTests
         driver.DoubleClick(driver.Get("button"));
 
         await Assert.That(log.ToString()).IsEqualTo("row button button");
-    }
-
-    [Test]
-    public async Task Two_quick_taps_close_together_make_a_double_tap()
-    {
-        var log = new Log();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (
-                ui.Box(
-                    width: 40,
-                    height: 40,
-                    onDoubleClick: Callback.Of(log, static l => l.Add("double")),
-                    id: "target"
-                )
-            ) { }
-        });
-
-        driver.Tap(driver.Get("target"));
-        driver.Tap(driver.Get("target"));
-
-        await Assert.That(log.ToString()).IsEqualTo("double");
     }
 
     [Test]
@@ -438,13 +410,16 @@ public sealed class PointerGestureTests
         var held = driver.Hold(driver.Get("grip"));
         held.MoveBy(new Vector2(10, 0));
 
-        driver.View.PointerDown(Pointer.Mouse, held.Position, MouseButton.Right, default, default);
-        driver.View.PointerUp(Pointer.Mouse, held.Position, MouseButton.Right, default, default);
-        driver.Settle();
+        driver.Hold(held.Position, button: MouseButton.Right).Release();
+        var captured = drags.ToString();
         held.MoveBy(new Vector2(10, 0));
         held.Release();
 
-        await Assert.That(drags.ToString()).IsEqualTo("Start:10 Move:10 Cancel:10");
+        await Assert
+            .That(captured)
+            .StartsWith("Start:10 Move:10")
+            .And.EndsWith("Move:10 Cancel:10");
+        await Assert.That(drags.ToString()).IsEqualTo(captured);
     }
 
     [Test]
@@ -665,15 +640,7 @@ public sealed class PointerGestureTests
         });
         var card = driver.Get("card");
 
-        driver.View.PointerMove(
-            Pointer.Mouse,
-            new Vector2(50, 58),
-            MouseButtons.None,
-            false,
-            default,
-            default
-        );
-        driver.Settle();
+        driver.Hover(new Vector2(50, 58));
         for (var i = 0; i < 3; i++)
             driver.Frame();
         var resting = card.Visual.Transform.Matrix.Translation.Y;

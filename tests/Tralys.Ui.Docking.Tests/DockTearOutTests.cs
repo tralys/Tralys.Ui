@@ -142,22 +142,6 @@ public sealed class DockTearOutTests
     }
 
     [Test]
-    public async Task A_torn_out_window_on_a_denser_screen_dragged_by_its_title_still_keeps_its_title_where_it_was_pressed()
-    {
-        var (_, desktop) = TornOut(windowDensity: 2f);
-        var window = desktop.Opened[0];
-        var title = DockView.Title(window.Ui.Root);
-        desktop.CursorPosition = new Vector2(1800f, 600f);
-
-        var mouse = window.Ui.Hold(title);
-        var pressed = mouse.Position;
-        mouse.MoveBy(new Vector2(10f, 0f));
-        mouse.Release();
-
-        await Assert.That(window.Position).IsEqualTo(new Vector2(1800f, 600f) - pressed);
-    }
-
-    [Test]
     public async Task A_torn_out_window_resized_on_the_desktop_records_its_size_and_reports_the_resize()
     {
         var (dock, desktop) = TornOut();

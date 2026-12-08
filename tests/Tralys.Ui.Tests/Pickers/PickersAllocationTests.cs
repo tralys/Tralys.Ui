@@ -1,21 +1,14 @@
 using System.Numerics;
 using Tralys.Ui.Components;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
 
 public sealed partial class PickersAllocationTests
 {
-    static readonly string[] TownNames = Name(10_000);
+    static readonly string[] TownNames = Tests.Towns.Names(10_000);
     static readonly IItemsSource<string> Towns10k = ItemsSource.From(TownNames);
-
-    static string[] Name(int count)
-    {
-        var names = new string[count];
-        for (var i = 0; i < count; i++)
-            names[i] = $"Town {i + 1}";
-        return names;
-    }
 
     static UiDriver Towns(Picked picked) =>
         UiDriver.Render(
@@ -35,16 +28,14 @@ public sealed partial class PickersAllocationTests
             context: TestIcons.Use
         );
 
-    static void FocusText(UiDriver driver) =>
-        driver.Focus(Nodes.Find(driver.Get<Combobox<string>>(), NodeKind.EditableText));
-
     [Test]
     public async Task A_ten_thousand_row_combobox_opened_on_a_far_value_and_closed_by_escape_every_10_frames_allocates_nothing()
     {
         var picked = new Picked { Value = TownNames[0] };
         using var driver = Towns(picked);
-        FocusText(driver);
+        driver.Focus(driver.TextOf<Combobox<string>>());
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -61,11 +52,13 @@ public sealed partial class PickersAllocationTests
                     }
                 }
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -73,8 +66,9 @@ public sealed partial class PickersAllocationTests
     {
         var picked = new Picked { Value = TownNames[5000] };
         using var driver = Towns(picked);
-        FocusText(driver);
+        driver.Focus(driver.TextOf<Combobox<string>>());
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -88,11 +82,13 @@ public sealed partial class PickersAllocationTests
                     : Key.Up;
                 driver.Press(key, settle: false);
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -100,19 +96,22 @@ public sealed partial class PickersAllocationTests
     {
         var picked = new Picked();
         using var driver = Towns(picked);
-        FocusText(driver);
+        driver.Focus(driver.TextOf<Combobox<string>>());
         driver.Press(Key.Down);
+        var paging = (frames: new Counter(), shown: new Counter());
 
         var bytes = driver.WorstFrameBytes(
-            new Counter(),
-            static (d, c) =>
+            paging,
+            static (d, s) =>
             {
-                d.Press(c.Value++ % 35 < 20 ? Key.PageDown : Key.PageUp, settle: false);
+                d.Press(s.frames.Value++ % 35 < 20 ? Key.PageDown : Key.PageUp, settle: false);
                 d.Frame();
+                s.shown.Value += d.View.Layers.Length;
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(paging.shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -120,7 +119,7 @@ public sealed partial class PickersAllocationTests
     {
         var picked = new Picked { Value = TownNames[0] };
         using var driver = Towns(picked);
-        FocusText(driver);
+        driver.Focus(driver.TextOf<Combobox<string>>());
         var frames = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
@@ -177,19 +176,21 @@ public sealed partial class PickersAllocationTests
                     itemKey: Server.ByName,
                     itemText: Server.Named,
                     value: "Asia",
-                    width: 200
+                    width: 200,
+                    id: "name"
                 );
                 ui.Combobox(
                     items: items,
                     itemKey: Server.ByName,
                     itemText: Server.PingOf,
                     value: "Asia",
-                    width: 200
+                    width: 200,
+                    id: "ping"
                 );
             }
         });
 
-        driver.Focus(Nodes.Find(driver.All<Combobox<Server>>()[0], NodeKind.EditableText));
+        driver.Focus(driver.TextOf<Combobox<Server>>("name"));
 
         var bytes = driver.WorstFrameBytes(
             (servers, new Counter()),
@@ -207,9 +208,52 @@ public sealed partial class PickersAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        var ping = Nodes.Find(driver.All<Combobox<Server>>()[1], NodeKind.EditableText);
-        await Assert.That(ping.Text.ToString()).IsEqualTo(Server.PingOf(servers[4]).ToString());
+        await Assert
+            .That(driver.TextOf<Combobox<Server>>("ping").Text.ToString())
+            .IsEqualTo(Server.PingOf(servers[4]).ToString());
     }
+
+    [Test]
+    public async Task A_closed_select_and_collection_picker_whose_selected_item_comes_and_goes_every_frame_allocate_nothing()
+    {
+        var shelf = new Shelf(10);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
+                {
+                    ui.Select(
+                        items: shelf,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
+                        value: "3",
+                        width: 200
+                    );
+                    ui.CollectionPicker(
+                        items: shelf,
+                        itemKey: Tests.Towns.ByName,
+                        itemText: Tests.Towns.Named,
+                        value: "3",
+                        width: 200
+                    );
+                }
+            },
+            context: TestIcons.Use
+        );
+
+        var bytes = driver.WorstFrameBytes(
+            (shelf, new Counter()),
+            static (d, s) =>
+            {
+                s.shelf.Filter(++s.Item2.Value % 2 == 0 ? null : WithoutThree);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    static readonly Func<string, bool> WithoutThree = static item => item != "3";
 
     [Test]
     public async Task A_picker_field_opened_and_shut_by_space_every_6_frames_allocates_nothing()
@@ -219,8 +263,9 @@ public sealed partial class PickersAllocationTests
             using (ui.Box(align: Align.Start))
                 ui.PickerField(text: "Short", content: Body, width: 120);
         });
-        driver.Focus(driver.RootOf<PickerField>());
+        driver.Focus(driver.BoxOf<PickerField>());
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -228,11 +273,13 @@ public sealed partial class PickersAllocationTests
                 if (++frames.Value % 6 == 0)
                     driver.Press(Key.Space, settle: false);
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     static readonly Slot Body = Slot.Of(static ui =>
@@ -257,7 +304,7 @@ public sealed partial class PickersAllocationTests
                     width: 240
                 );
         });
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
         driver.Press(Key.Down);
 
         var bytes = driver.WorstFrameBytes(
@@ -290,8 +337,8 @@ public sealed partial class PickersAllocationTests
                     width: 240
                 );
         });
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
-        var search = Nodes.Find(driver.All<SearchInput>()[0], NodeKind.EditableText);
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
+        var search = driver.TextOf<SearchInput>();
 
         var bytes = driver.WorstFrameBytes(
             (search, new Counter()),
@@ -333,7 +380,7 @@ public sealed partial class PickersAllocationTests
                 width: 300
             )
         );
-        driver.Focus(Nodes.Find(driver.Get<ColorPicker>(), NodeKind.EditableText));
+        driver.Focus(driver.TextOf<ColorPicker>());
 
         var bytes = driver.WorstFrameBytes(
             new Counter(),
@@ -401,6 +448,7 @@ public sealed partial class PickersAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(colors.Reports.Count).IsGreaterThan(10);
     }
 
     [Test]
@@ -420,6 +468,7 @@ public sealed partial class PickersAllocationTests
                 );
         });
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -427,11 +476,13 @@ public sealed partial class PickersAllocationTests
                 if (++frames.Value % 10 == 0)
                     open.A = !open.A;
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -448,6 +499,7 @@ public sealed partial class PickersAllocationTests
         );
         var button = driver.Get<IconButton>();
         var frames = new Counter();
+        var shown = new Counter();
 
         var bytes = AllocationGate.WorstFrameBytes(
             () =>
@@ -457,11 +509,13 @@ public sealed partial class PickersAllocationTests
                 if (n % 8 == 0)
                     driver.Click(button, settle: false);
                 driver.Frame();
+                shown.Value += driver.View.Layers.Length;
             },
             warmup: 1200
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(shown.Value).IsGreaterThan(0);
     }
 
     [Test]
@@ -493,13 +547,53 @@ public sealed partial class PickersAllocationTests
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(page.Steps).IsGreaterThan(0);
     }
 
     sealed partial class Paging : Tralys.Ui.Mvvm.ObservableObject
     {
+        public int Steps;
+
         [Tralys.Ui.Mvvm.ObservableProperty]
         public partial int Value { get; set; }
 
-        public Callback<int> Set => Callback<int>.Of(this, static (p, page) => p.Value = page);
+        public Callback<int> Set =>
+            Callback<int>.Of(
+                this,
+                static (p, page) =>
+                {
+                    p.Steps++;
+                    p.Value = page;
+                }
+            );
+    }
+
+    [Test]
+    public async Task A_filtered_combobox_whose_items_change_every_frame_allocates_nothing()
+    {
+        var names = new ObservableList<string>();
+        foreach (var name in Fruits.Names)
+            names.Add(name);
+        using var driver = UiDriver.Render(ui =>
+            ui.Combobox(
+                items: ItemsSource.From(names),
+                itemKey: Fruits.ByName,
+                itemText: Fruits.Named,
+                width: 200
+            )
+        );
+        driver.Focus(driver.TextOf<Combobox<string>>());
+        driver.Type("an");
+
+        var bytes = driver.WorstFrameBytes(
+            names,
+            static (d, n) =>
+            {
+                n[1] = n[1] == "Banana" ? "Plantain" : "Banana";
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
     }
 }

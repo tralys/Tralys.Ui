@@ -125,10 +125,10 @@ public sealed class InputAllocationTests
         var bytes = driver.WorstFrameBytes(static d =>
         {
             d.Press(GamepadButton.South, settle: false);
-            d.View.Gamepad(GamepadButton.DPadRight, true);
+            d.GamepadDown(GamepadButton.DPadRight, settle: false);
             d.Frame(0.5f);
-            d.View.Gamepad(GamepadButton.DPadRight, false);
-            d.View.Stick(GamepadStick.Left, new Vector2(0.5f, 0));
+            d.GamepadUp(GamepadButton.DPadRight, settle: false);
+            d.Stick(GamepadStick.Left, new Vector2(0.5f, 0), settle: false);
             d.Press(Key.A, settle: false);
             d.Frame();
         });
@@ -344,8 +344,8 @@ public sealed class InputAllocationTests
             (gate, button),
             static (d, s) =>
             {
-                d.View.WindowFocus(false);
-                d.View.WindowFocus(true);
+                d.WindowFocus(false, settle: false);
+                d.WindowFocus(true, settle: false);
                 s.gate.On = !s.gate.On;
                 d.Click(s.button, settle: false);
                 d.Frame();

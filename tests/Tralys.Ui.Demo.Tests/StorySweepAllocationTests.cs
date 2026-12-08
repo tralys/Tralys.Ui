@@ -164,18 +164,19 @@ public sealed class StorySweepAllocationTests
     }
 
     [Test]
+    [Category(Shard.Category)]
     public async Task Walking_every_story_on_one_stage_a_second_time_takes_all_it_rents_from_the_pools()
     {
-        var stories = StoryRegistry.All;
-        var sweeps = new Sweep[stories.Count][];
-        var misses = new long[stories.Count];
+        var stories = Shard.Stories().ToArray();
+        var sweeps = new Sweep[stories.Length][];
+        var misses = new long[stories.Length];
         using var stage = new StoryStage();
-        Walk(stage, sweeps, misses);
+        Walk(stage, stories, sweeps, misses);
 
-        Walk(stage, sweeps, misses);
+        Walk(stage, stories, sweeps, misses);
 
         var missing = new List<(string Story, long Misses)>();
-        for (var i = 0; i < stories.Count; i++)
+        for (var i = 0; i < stories.Length; i++)
         {
             if (misses[i] != 0)
                 missing.Add((stories[i].Key, misses[i]));
@@ -188,10 +189,9 @@ public sealed class StorySweepAllocationTests
     const int WalkFrames = 12;
 
     // The first walk makes each story's sweeps from its settled layout; the second replays them.
-    static void Walk(StoryStage stage, Sweep[][] sweeps, long[] misses)
+    static void Walk(StoryStage stage, Story[] stories, Sweep[][] sweeps, long[] misses)
     {
-        var stories = StoryRegistry.All;
-        for (var i = 0; i < stories.Count; i++)
+        for (var i = 0; i < stories.Length; i++)
         {
             var before = PoolMisses.Count;
             var story = stories[i];

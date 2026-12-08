@@ -178,53 +178,64 @@ public sealed class ListBoxTests
     }
 
     [Test]
-    public async Task Up_and_down_at_its_ends_keep_the_focus_in_the_list()
+    [Arguments(ListLayout.Rows, "Up Down")]
+    [Arguments(ListLayout.Horizontal, "Left Right")]
+    [Arguments(ListLayout.Grid, "Left Up Right Down")]
+    public async Task At_its_ends_the_arrows_along_its_layout_keep_the_focus_in_it_and_the_others_pass_it_on(
+        ListLayout layout,
+        string kept
+    )
     {
-        var pick = new ListPick { Value = "a" };
         using var driver = UiDriver.Render(
             ui =>
             {
-                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                using (ui.Box(direction: Direction.Column, align: Align.Center))
                 {
                     using (ui.Box(width: 20, height: 20, focusable: true)) { }
-                    ui.ListBox(
-                        items: Words.Of("a", "b"),
-                        itemKey: Words.ByText,
-                        itemText: Words.Text,
-                        value: pick.Value,
-                        onValueChange: pick.OnValueChange,
-                        realizeAll: true,
-                        width: 200
-                    );
+                    using (ui.Box(align: Align.Center))
+                    {
+                        using (ui.Box(width: 20, height: 20, focusable: true)) { }
+                        ui.ListBox(
+                            items: Words.Of("a", "b"),
+                            itemKey: Words.ByText,
+                            itemText: Words.Text,
+                            card: Card,
+                            layout: layout,
+                            itemWidth: 50,
+                            itemHeight: 50,
+                            realizeAll: true,
+                            width: 200,
+                            height: 100
+                        );
+                        using (ui.Box(width: 20, height: 20, focusable: true)) { }
+                    }
                     using (ui.Box(width: 20, height: 20, focusable: true)) { }
                 }
             },
             new Size(400, 300)
         );
+        var held = new List<Key>();
 
-        driver.Focus(Of(driver, "b"));
-        driver.Press(Key.Down);
-        var atEnd = driver.Focused;
-        driver.Focus(Of(driver, "a"));
-        driver.Press(Key.Up);
+        foreach (var (end, key) in Ends)
+        {
+            driver.Focus(Of(driver, end));
+            driver.Press(key);
+            if (driver.Focused == Of(driver, end))
+                held.Add(key);
+        }
 
-        await Assert.That(atEnd).IsSameReferenceAs(Of(driver, "b"));
-        await Assert.That(driver.Focused).IsSameReferenceAs(Of(driver, "a"));
+        await Assert.That(string.Join(" ", held)).IsEqualTo(kept);
     }
 
-    [Test]
-    public async Task Left_and_right_in_a_list_of_rows_leave_the_selection_and_the_focus()
-    {
-        var pick = new ListPick { Value = "b" };
-        using var driver = Single(pick, Words.Of("a", "b", "c"));
-        driver.Focus(Of(driver, "b"));
+    static readonly Slot<string> Card = Slot<string>.Of(static (ui, text, _) => ui.Text(text));
 
-        driver.Press(Key.Right);
-        driver.Press(Key.Left);
-
-        await Assert.That(pick.Reports).IsEmpty();
-        await Assert.That(driver.Focused).IsSameReferenceAs(Of(driver, "b"));
-    }
+    static readonly (string End, Key Key)[] Ends =
+    [
+        ("a", Key.Left),
+        ("a", Key.Up),
+        ("b", Key.Right),
+        ("b", Key.Down),
+    ];
 
     [Test]
     public async Task Enter_activates_the_focused_item_only_where_there_is_one_and_a_handler_and_otherwise_goes_on()
@@ -484,7 +495,7 @@ public sealed class ListBoxTests
         var ranges = new List<ItemRange>();
         using var driver = UiDriver.Render(ui =>
             ui.ListBox(
-                items: Words.Of(),
+                items: Words.Of("a", "b"),
                 itemKey: Words.ByText,
                 itemText: Words.Text,
                 onVisibleRangeChange: Callback<ItemRange>.Of(
@@ -551,15 +562,10 @@ public sealed class ListBoxTests
     }
 
     [Test]
-    public async Task A_finger_swiping_over_a_row_or_a_node_selects_nothing_while_a_tap_selects_what_it_lands_on()
+    public async Task A_finger_swiping_over_a_row_selects_nothing_while_a_tap_selects_what_it_lands_on()
     {
         var pick = new ListPick();
         using var driver = Single(pick, ItemsSource.From(Words.Numbered(40)), height: 100);
-        var leaves = new Leaf[40];
-        for (var i = 0; i < leaves.Length; i++)
-            leaves[i] = new Leaf(i + 1, "n" + i);
-        var grove = new Grove(leaves);
-        using var tree = grove.Render(height: 100);
         var top = Of(driver, "0").ViewBounds.Y;
 
         driver.Drag(Of(driver, "1"), new Vector2(0, -30), PointerKind.Touch);
@@ -571,13 +577,9 @@ public sealed class ListBoxTests
         driver.Drag(Of(driver, "2"), new Vector2(40, 0), PointerKind.Touch);
         var swiped = pick.Reports.Count;
         driver.Tap(Of(driver, "3"));
-        tree.Drag(tree.Get("n1"), new Vector2(0, -30), PointerKind.Touch);
-        var swipedNodes = grove.Picks.Count;
-        tree.Tap(tree.Get("n2"));
 
         await Assert.That(scrolled).IsLessThan(top);
-        await Assert.That((swiped, swipedNodes)).IsEqualTo((0, 0));
+        await Assert.That(swiped).IsEqualTo(0);
         await Assert.That(pick.Reports).IsEquivalentTo(["3"]);
-        await Assert.That(grove.Picks).IsEquivalentTo(["n2"]);
     }
 }

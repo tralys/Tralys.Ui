@@ -362,12 +362,47 @@ public sealed class ScrollingAllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(view.Zooms.Count).IsGreaterThan(2);
     }
-}
 
-internal sealed class Walk(Node target)
-{
-    public readonly Node Target = target;
-    public int Tick;
+    [Test]
+    public async Task Wheeling_and_panning_a_scroll_box_allocate_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        overflow: Overflow.ScrollY,
+                        height: 200,
+                        id: "pane"
+                    )
+                )
+                {
+                    for (var i = 0; i < 50; i++)
+                    {
+                        using (ui.Box(height: 40, shrink: 0, key: i))
+                            ui.Label(model: model);
+                    }
+                }
+            },
+            new Size(300, 200)
+        );
+        var pane = driver.Get("pane");
+
+        var bytes = driver.WorstFrameBytes(
+            (pane, new Counter()),
+            static (d, s) =>
+            {
+                var down = (s.Item2.Value++ & 1) == 0;
+                d.Wheel(s.pane, new Vector2(0, down ? -1 : 1), settle: false);
+                d.Drag(s.pane, new Vector2(0, down ? -20 : 20), PointerKind.Touch, settle: false);
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
 }
 
 /// <summary>A scroll area 100 high over content 50 or 1000 high.</summary>

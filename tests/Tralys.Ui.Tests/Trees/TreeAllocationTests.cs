@@ -25,13 +25,12 @@ public sealed class TreeAllocationTests
         var grove = new Grove(regions) { Logs = false };
         using var driver = grove.Render(height: 320);
         driver.Click(driver.Get("Region 1"));
-        var walk = new Walk();
 
         var bytes = driver.WorstFrameBytes(
-            walk,
-            static (d, w) =>
+            new Counter(),
+            static (d, steps) =>
             {
-                var key = Keys[w.Step++ % Keys.Length];
+                var key = Keys[steps.Value++ % Keys.Length];
                 d.KeyDown(key, settle: false);
                 d.KeyUp(key, settle: false);
                 d.Frame();
@@ -74,10 +73,9 @@ public sealed class TreeAllocationTests
         using var driver = grove.Render();
         driver.Click(driver.Get("B"));
         var focused = driver.Focused;
-        var walk = new Walk();
 
         var bytes = driver.WorstFrameBytes(
-            (grove, swaps, walk),
+            (grove, swaps, steps: new Counter()),
             static (d, s) =>
             {
                 var roots = s.grove.Roots;
@@ -85,7 +83,7 @@ public sealed class TreeAllocationTests
                 var moved = roots[b];
                 roots.RemoveAt(b);
                 roots.Insert(1 - b, moved);
-                roots[3] = s.swaps[s.walk.Step++ % 2];
+                roots[3] = s.swaps[s.steps.Value++ % 2];
                 s.grove.Rows.Refresh();
                 d.Frame();
             }
@@ -117,20 +115,20 @@ public sealed class TreeAllocationTests
             ui => ui.VirtualList(items: grove.Rows, itemKey: Leaf.Key, item: row, height: 400),
             context: TestIcons.Use
         );
-        var churn = (grove, scores, filter, walk: new Walk());
+        var churn = (grove, scores, filter, counts: new RowCounts());
 
         var bytes = driver.WorstFrameBytes(churn, Churn);
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(churn.walk.Most).IsGreaterThan(churn.walk.Fewest);
+        await Assert.That(churn.counts.Most).IsGreaterThan(churn.counts.Fewest);
     }
 
     static void Churn(
         UiDriver driver,
-        (Grove grove, Threshold scores, RowFilter<Leaf> filter, Walk walk) s
+        (Grove grove, Threshold scores, RowFilter<Leaf> filter, RowCounts counts) s
     )
     {
-        var step = s.walk.Step++;
+        var step = s.counts.Step++;
         var branch = s.grove.Roots[step % s.grove.Roots.Count];
         branch.IsExpanded = !branch.IsExpanded;
         if (step % 3 == 0)
@@ -144,8 +142,8 @@ public sealed class TreeAllocationTests
             (leaves[0].Score, leaves[1].Score) = (leaves[1].Score, leaves[0].Score);
             s.grove.Rows.Refresh();
         }
-        s.walk.Fewest = Math.Min(s.walk.Fewest, s.grove.Rows.Count);
-        s.walk.Most = Math.Max(s.walk.Most, s.grove.Rows.Count);
+        s.counts.Fewest = Math.Min(s.counts.Fewest, s.grove.Rows.Count);
+        s.counts.Most = Math.Max(s.counts.Most, s.grove.Rows.Count);
         driver.Frame();
     }
 
@@ -156,7 +154,7 @@ public sealed class TreeAllocationTests
         public bool Passes(Leaf leaf) => leaf.Children.Count > 0 || leaf.Score >= Least;
     }
 
-    sealed class Walk
+    sealed class RowCounts
     {
         public int Step;
         public int Fewest = int.MaxValue;

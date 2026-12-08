@@ -76,11 +76,7 @@ public sealed class RichTextTests
         }
     }
 
-    static string Glyphs(UiDriver driver) =>
-        string.Join(
-            "\n",
-            driver.Draw().Lines.Where(static l => l.Contains("#sized") && l.Contains("glyph"))
-        );
+    static string Glyphs(UiDriver driver) => string.Join("\n", driver.Drawn("glyphs", "#sized"));
 
     [Test]
     public async Task A_link_takes_presses_on_its_own_glyphs_only_and_enter_activates_it()
@@ -387,19 +383,7 @@ public sealed class RichTextTests
         await Assert.That((before, Underlines(driver))).IsEqualTo((0, 2));
     }
 
-    static int Underlines(UiDriver driver)
-    {
-        var count = 0;
-        foreach (var line in driver.Draw().Lines)
-        {
-            if (
-                line.Contains("/Text[", StringComparison.Ordinal)
-                && line.Contains(": box ", StringComparison.Ordinal)
-            )
-                count++;
-        }
-        return count;
-    }
+    static int Underlines(UiDriver driver) => driver.Drawn("box", "/Text[").Count;
 
     static List<(int Start, int Length)> Runs(TextPayload text)
     {
@@ -407,5 +391,18 @@ public sealed class RichTextTests
         foreach (var run in text.Buffer.Runs)
             runs.Add((run.Start, run.Length));
         return runs;
+    }
+
+    [Test]
+    public async Task Text_too_small_to_set_takes_no_space_rather_than_throwing()
+    {
+        using var driver = UiDriver.Render(static ui =>
+        {
+            using (ui.Box(direction: Direction.Column, align: Align.Start))
+            using (ui.Text(fontSize: 0.005f, id: "block"))
+                ui.Span("x", underline: true);
+        });
+
+        await Assert.That(driver.Get("block").Bounds.Height).IsEqualTo(0f);
     }
 }

@@ -74,16 +74,6 @@ public sealed class KerningTests
         await Assert.That(x).IsEqualTo(advance - 1f);
     }
 
-    [Test]
-    public async Task AnEmWideGlyph_AdvancesExactlyItsPixelSize()
-    {
-        using var fonts = new TestFonts();
-
-        var face = fonts.Collection.Resolve(fonts.Cjk, new Rune('你'), out var glyph);
-
-        await Assert.That(face.GetAdvance(glyph, 12f)).IsEqualTo(12f);
-    }
-
     static (float Advance, float X) SecondGlyph(Font font, string pair, float size = 64f)
     {
         var layout = new TextLayout();

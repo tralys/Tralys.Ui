@@ -58,7 +58,7 @@ public sealed class ProgressTests
         using var driver = UiDriver.Render(ui =>
             ui.Progress(value: model.Count, indeterminate: model.On, width: 200, id: "bar")
         );
-        var progress = AnimatedLooks.Hex(Themes.Dark.Color(ColorToken.BgProgress));
+        var progress = Paints.Hex(Themes.Dark.Color(ColorToken.BgProgress));
 
         model.On = true;
         driver.Frame();
@@ -117,35 +117,20 @@ public sealed class ProgressTests
             .IsEqualTo(new Rect(0, 0, 98, 10));
     }
 
-    static Node Track(UiDriver driver)
-    {
-        foreach (var child in driver.Get("bar").Children)
-        {
-            if (child.Kind == NodeKind.Box)
-                return child;
-        }
-        throw new InvalidOperationException("No track.");
-    }
+    static Node Track(UiDriver driver) =>
+        Kids.Of(driver.Get("bar")).First(static c => c.Kind == NodeKind.Box);
 
-    static bool HasFill(UiDriver driver)
-    {
-        foreach (var child in Track(driver).Children)
-        {
-            if (child.Kind == NodeKind.Box)
-                return true;
-        }
-        return false;
-    }
+    static bool HasFill(UiDriver driver) =>
+        Kids.Of(Track(driver)).Any(static c => c.Kind == NodeKind.Box);
 
     static Node Fill(UiDriver driver) => Nodes.Find(Track(driver), NodeKind.Box);
 
     static string Segment(UiDriver driver)
     {
-        foreach (var line in driver.Draw().Lines)
+        foreach (var command in driver.Draw().Commands)
         {
-            var at = line.IndexOf("/Canvas[0]: ", StringComparison.Ordinal);
-            if (at >= 0)
-                return line[(at + "/Canvas[0]: ".Length)..];
+            if (command.Path.EndsWith("/Canvas[0]", StringComparison.Ordinal))
+                return $"{command.Name} {command.Operands}";
         }
         return "";
     }

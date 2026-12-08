@@ -100,36 +100,6 @@ public sealed class RepeatButtonTests
     }
 
     [Test]
-    public async Task A_negative_delay_or_an_interval_of_zero_is_refused_where_a_delay_of_zero_is_not()
-    {
-        await Assert
-            .That(() => UiDriver.Render(static ui => ui.RepeatButton(delay: -0.1f)))
-            .Throws<ArgumentOutOfRangeException>();
-        await Assert
-            .That(() => UiDriver.Render(static ui => ui.RepeatButton(interval: 0f)))
-            .Throws<ArgumentOutOfRangeException>();
-        using var driver = UiDriver.Render(static ui =>
-            ui.RepeatButton(text: "Now", delay: 0f, interval: 0.001f, id: "now")
-        );
-        driver.Get("now");
-    }
-
-    [Test]
-    public async Task An_endless_delay_or_interval_is_refused()
-    {
-        await Assert
-            .That(() =>
-                UiDriver.Render(static ui => ui.RepeatButton(delay: float.PositiveInfinity))
-            )
-            .Throws<ArgumentOutOfRangeException>();
-        await Assert
-            .That(() =>
-                UiDriver.Render(static ui => ui.RepeatButton(interval: float.PositiveInfinity))
-            )
-            .Throws<ArgumentOutOfRangeException>();
-    }
-
-    [Test]
     public async Task A_delay_or_interval_longer_than_the_clock_holds_never_comes_round()
     {
         var clicks = new Counter();

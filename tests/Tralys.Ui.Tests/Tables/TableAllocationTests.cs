@@ -25,7 +25,7 @@ public sealed class TableAllocationTests
                 ),
             context: c => c.SmoothScrolling = false
         );
-        var list = Walk(driver.Root).First(n => n.Kind == NodeKind.VirtualList);
+        var list = Rows.List(driver);
 
         var bytes = driver.WorstFrameBytes(
             list,
@@ -81,7 +81,7 @@ public sealed class TableAllocationTests
                 ),
             context: c => c.SmoothScrolling = false
         );
-        var walk = new Steps(Header(driver, "Name"));
+        var walk = new Walk(Header(driver, "Name"));
 
         var bytes = driver.WorstFrameBytes(
             walk,
@@ -137,7 +137,7 @@ public sealed class TableAllocationTests
                 height: 320
             )
         );
-        var walk = new Steps(Header(driver, "Level"));
+        var walk = new Walk(Header(driver, "Level"));
 
         var bytes = driver.WorstFrameBytes(
             walk,
@@ -182,12 +182,6 @@ public sealed class TableAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(state.Reports).IsGreaterThan(20);
-    }
-
-    sealed class Steps(Node target)
-    {
-        public readonly Node Target = target;
-        public int Tick;
     }
 
     sealed class PagerSteps(UiDriver driver, DataTableState state)

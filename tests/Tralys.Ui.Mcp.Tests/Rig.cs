@@ -30,8 +30,6 @@ sealed class Rig : IDisposable, IMcpUiHost
 
     public UiMcpClient Client { get; }
 
-    public int Drains { get; private set; }
-
     public void ListViews(List<McpView> views) => views.AddRange(_listed);
 
     public string? Label(Node node) => node.Id == "host-labelled" ? "From the host" : null;
@@ -45,7 +43,6 @@ sealed class Rig : IDisposable, IMcpUiHost
             if (deadline.Elapsed > TimeSpan.FromSeconds(30))
                 throw new TimeoutException("The call did not complete in 30 seconds of frames.");
             Server.Thread.Drain();
-            Drains++;
             foreach (var (_, driver) in _views)
                 driver.Frame();
             SpinWait.SpinUntil(() => task.IsCompleted, 1);

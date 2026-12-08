@@ -55,9 +55,4 @@ public sealed class ItemsAllocationTests
             Rows.Apply();
         }
     }
-
-    sealed class Deaf : IItemsSourceListener
-    {
-        public void OnItemsChanged(IItemsSource source, in ItemsChange change) { }
-    }
 }

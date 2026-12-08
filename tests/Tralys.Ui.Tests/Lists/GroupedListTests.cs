@@ -109,6 +109,42 @@ public sealed class GroupedListTests
     }
 
     [Test]
+    public async Task Up_and_down_at_its_ends_keep_the_focus_in_the_list()
+    {
+        var groups = Two();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                {
+                    using (ui.Box(width: 20, height: 20, focusable: true)) { }
+                    ui.GroupedList(
+                        groups: groups,
+                        groupKey: Crew.ByName,
+                        groupItems: Crew.Members,
+                        groupText: Crew.Named,
+                        itemKey: Words.ByText,
+                        itemText: Words.Text,
+                        realizeAll: true,
+                        width: 200
+                    );
+                    using (ui.Box(width: 20, height: 20, focusable: true)) { }
+                }
+            },
+            new Size(400, 400)
+        );
+
+        driver.Focus(Of(driver, "b2"));
+        driver.Press(Key.Down);
+        var atEnd = driver.Focused;
+        driver.Focus(Of(driver, "one"));
+        driver.Press(Key.Up);
+
+        await Assert.That(atEnd).IsSameReferenceAs(Of(driver, "b2"));
+        await Assert.That(driver.Focused).IsSameReferenceAs(Of(driver, "one"));
+    }
+
+    [Test]
     public async Task Space_or_enter_on_a_header_the_arrows_reached_folds_it_and_keeps_the_selected_row()
     {
         var pick = new ListPick();
@@ -405,8 +441,8 @@ public sealed class GroupedListTests
     public async Task It_listens_to_its_groups_and_each_groups_items_while_it_shows_them_and_to_none_once_gone()
     {
         var pick = new ListPick();
-        var a = new Heard();
-        var b = new Heard();
+        var a = new Counted<string>(Words.List("x", "y"));
+        var b = new Counted<string>(Words.List("x", "y"));
         var groups = Words.List("A", "B");
         Func<string, IItemsSource<string>?> itemsOf = name => name == "A" ? a : b;
         var shown = true;
@@ -479,9 +515,8 @@ public sealed class GroupedListTests
 
     static string Selected(UiDriver driver)
     {
-        var shown = Shown(driver);
         var selected = new List<string>();
-        var nodes = AllRows(driver);
+        var nodes = Roots(List(driver));
         for (var i = 0; i < nodes.Count; i++)
         {
             if ((nodes[i].States & InputStates.Selected) != 0)
@@ -501,31 +536,7 @@ public sealed class GroupedListTests
         return all;
     }
 
-    static List<Node> AllRows(UiDriver driver)
-    {
-        var rows = new List<Node>();
-        foreach (var wrapper in Realized(List(driver)))
-        {
-            for (var n = wrapper; n is not null; n = Child(n))
-            {
-                if (n.RowFocusable)
-                {
-                    rows.Add(n);
-                    break;
-                }
-            }
-        }
-        return rows;
-    }
-
-    static Node? Child(Node node)
-    {
-        foreach (var child in node.Children)
-            return child;
-        return null;
-    }
-
-    static Node SecondShared(UiDriver driver) => AllRows(driver)[4];
+    static Node SecondShared(UiDriver driver) => Roots(List(driver))[4];
 
     static float Chevron(UiDriver driver, string header)
     {
@@ -537,26 +548,5 @@ public sealed class GroupedListTests
         throw new InvalidOperationException("No chevron.");
     }
 
-    static HashSet<Node> RowNodes(UiDriver driver) => [.. AllRows(driver)];
-}
-
-/// <summary>A group's items that count who listens to them.</summary>
-internal sealed class Heard : IItemsSource<string>
-{
-    readonly string[] _items = ["x", "y"];
-    readonly List<IItemsSourceListener> _listeners = [];
-
-    public int Listeners => _listeners.Count;
-
-    public int Count => _items.Length;
-
-    public object? this[int index] => _items[index];
-
-    public string ItemAt(int index) => _items[index];
-
-    public int IndexOf(object? item) => Array.IndexOf(_items, item);
-
-    public void AddListener(IItemsSourceListener listener) => _listeners.Add(listener);
-
-    public void RemoveListener(IItemsSourceListener listener) => _listeners.Remove(listener);
+    static HashSet<Node> RowNodes(UiDriver driver) => [.. Roots(List(driver))];
 }

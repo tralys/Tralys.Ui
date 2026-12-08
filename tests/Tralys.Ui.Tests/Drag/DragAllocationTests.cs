@@ -82,21 +82,7 @@ public sealed class DragAllocationTests
     {
         var steps = new Steps();
         var clicks = new Counter();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(gap: 32, align: Align.End))
-            {
-                ui.TouchStick(onStepChange: steps.Report, id: "stick");
-                using (
-                    ui.TouchButton(
-                        onClick: Callback.Of(clicks, static c => c.Value++),
-                        width: 76,
-                        height: 76,
-                        id: "button"
-                    )
-                ) { }
-            }
-        });
+        using var driver = UiDriver.Render(ui => TouchScenes.StickAndButton(ui, steps, clicks));
         var finger = driver.Hold(driver.Get("stick"), PointerKind.Touch);
         finger.MoveBy(new Vector2(50f, 0f));
         var circle = new Circle(finger, driver.Get("button"), steps);

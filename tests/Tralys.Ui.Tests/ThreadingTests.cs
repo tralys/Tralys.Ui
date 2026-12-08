@@ -19,7 +19,7 @@ public sealed class ThreadingTests
                 driver.Frame();
 
                 await Assert.That(driver.Stats.RendersOf<Label>()).IsEqualTo(1);
-                driver.GetText("after");
+                await Assert.That(driver.Shows("after")).IsTrue();
             }
         );
     }

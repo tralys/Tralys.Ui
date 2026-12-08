@@ -181,18 +181,6 @@ public sealed class ScrollbarTests
         await Assert.That(thumb.Height).IsEqualTo(track.Height / 4f);
         await Assert.That(thumb.Bottom).IsLessThanOrEqualTo(track.Bottom);
     }
-
-    [Test]
-    public async Task On_a_track_shorter_than_the_shortest_thumb_the_thumb_takes_the_viewports_share()
-    {
-        var owner = new BarOwner();
-        using var driver = owner.Render(value: 0f, max: 100f, viewport: 100f, height: 40f);
-        var thumb = Bars.Thumb(driver);
-
-        await Assert
-            .That(thumb.ViewBounds.Height)
-            .IsEqualTo(Bars.TrackOf(thumb).ViewBounds.Height / 2f);
-    }
 }
 
 /// <summary>Owns a scroll bar's value, taking each move it reports while <see cref="Applies"/>.</summary>

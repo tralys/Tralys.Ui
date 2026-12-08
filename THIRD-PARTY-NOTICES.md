@@ -230,9 +230,10 @@ Apache License, Version 2.0, whose text follows below.
 ## Test fonts
 
 `tests/Fonts/` holds Inter (Copyright 2016 The Inter Project Authors), Cascadia Code (Copyright (c) 2019 - Present,
-Microsoft Corporation) and a subset of Noto Sans SC (Copyright 2014-2021 Adobe), each under the SIL Open Font License
-1.1, and the Lucide icon font (Copyright (c) Lucide Icons and Contributors) under the ISC License, with icons derived
-from Feather (Copyright (c) 2013-present Cole Bemis) under the MIT License. Each license's text sits beside its font.
+Microsoft Corporation), a subset of Noto Sans SC (Copyright 2014-2021 Adobe) and the Cantarell variable font (Copyright
+(c) 2009--2019, The Cantarell Authors), each under the SIL Open Font License 1.1, and the Lucide icon font (Copyright
+(c) Lucide Icons and Contributors) under the ISC License, with icons derived from Feather (Copyright (c) 2013-present
+Cole Bemis) under the MIT License. Each license's text sits beside its font.
 
 ## Apache License, Version 2.0
 

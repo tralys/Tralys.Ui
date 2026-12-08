@@ -16,7 +16,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task A_row_lands_past_a_rows_middle_counting_its_own_place_and_moves_nothing_on_its_own_place_where_refused_or_turned_off()
     {
-        var moves = new Moves { Can = static m => m.To != 3 && m.Value != "c" };
+        var moves = new Reorders { Can = static m => m.To != 3 && m.Value != "c" };
         using var driver = Render(moves, Words.Of("a", "b", "c", "d"));
 
         DragRow(driver, "a", "c", 0.75f);
@@ -37,7 +37,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task A_row_carried_while_a_row_comes_above_it_stays_carried_and_moves_from_where_it_is_now()
     {
-        var moves = new Moves();
+        var moves = new Reorders();
         var words = Words.List("a", "b", "c", "d");
         using var driver = Render(moves, ItemsSource.From(words));
 
@@ -56,7 +56,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task One_insert_line_shows_above_the_row_under_a_carried_row_or_below_past_its_middle_and_none_off_the_rows_or_for_other_data()
     {
-        var moves = new Moves();
+        var moves = new Reorders();
         var items = Words.Of("a", "b", "c", "d");
         using var driver = UiDriver.Render(
             ui =>
@@ -99,7 +99,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task A_press_leaving_the_list_short_of_the_threshold_is_held_until_it_crosses_and_one_released_short_leaves_no_drag()
     {
-        using var driver = Render(new Moves(), Words.Of("a", "b", "c", "d"));
+        using var driver = Render(new Reorders(), Words.Of("a", "b", "c", "d"));
         var row = Of(driver, "a").ViewBounds;
         var frame = await Assert.That(List(driver).Parent).IsNotNull();
         var list = frame.ViewBounds;
@@ -131,7 +131,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task A_finger_swiping_a_row_scrolls_the_list_and_carries_nothing()
     {
-        var moves = new Moves();
+        var moves = new Reorders();
         using var driver = Render(moves, Words.Of("a", "b", "c", "d"), height: 40);
         var scroll = moves.Scroll;
         var overflow = scroll.Extent.Height - scroll.Viewport.Height;
@@ -146,7 +146,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task A_held_finger_carries_a_row_a_second_finger_leaves_it_the_drop_and_the_drop_reports_the_move_then_the_item()
     {
-        var moves = new Moves();
+        var moves = new Reorders();
         using var driver = Render(moves, Words.Of("a", "b", "c", "d"), selects: true);
 
         var first = driver.Hold(Of(driver, "a"), PointerKind.Touch);
@@ -199,7 +199,7 @@ public sealed class ListBoxReorderTests
     [Test]
     public async Task A_sideways_list_lays_its_items_in_a_row_and_drags_one_past_another_items_middle_along_it()
     {
-        var moves = new Moves();
+        var moves = new Reorders();
         using var driver = UiDriver.Render(
             ui =>
                 ui.ListBox(
@@ -228,7 +228,7 @@ public sealed class ListBoxReorderTests
         await Assert.That(moves.Log).IsEquivalentTo(["a 0>2"]);
     }
 
-    internal sealed class Moves
+    internal sealed class Reorders
     {
         readonly ValueLog<(ListReorder? Move, UiKey Value)> _log = new(Spelled);
         public bool On = true;
@@ -250,7 +250,7 @@ public sealed class ListBoxReorderTests
     }
 
     static UiDriver Render(
-        Moves moves,
+        Reorders moves,
         IItemsSource<string> items,
         float height = 0,
         bool selects = false
@@ -267,7 +267,7 @@ public sealed class ListBoxReorderTests
     [FramePath]
     static void Reordering(
         Ui ui,
-        Moves moves,
+        Reorders moves,
         IItemsSource<string> items,
         float height = 0,
         bool selects = false,

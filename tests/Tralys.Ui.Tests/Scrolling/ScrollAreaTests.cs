@@ -1,12 +1,21 @@
 using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
+using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class ScrollAreaTests
 {
-    static readonly string[] Ids = ["content0", "content1", "content2", "content3"];
+    static readonly string[] Ids =
+    [
+        "content0",
+        "content1",
+        "content2",
+        "content3",
+        "content4",
+        "content5",
+    ];
 
     [Test]
     public async Task An_arrow_glides_a_line_unless_smooth_scrolling_is_off_and_the_thumb_moves_the_content_at_once()
@@ -264,14 +273,16 @@ public sealed class ScrollAreaTests
     [Test]
     public async Task Each_panning_mode_takes_only_the_axes_and_moves_it_allows()
     {
-        var handles = new ScrollHandle[4];
         Panning[] modes =
         [
             Panning.HorizontalFirst,
             Panning.HorizontalFirst,
             Panning.VerticalOnly,
             Panning.HorizontalOnly,
+            Panning.VerticalFirst,
+            Panning.VerticalFirst,
         ];
+        var handles = new ScrollHandle[modes.Length];
         using var driver = UiDriver.Render(
             ui =>
             {
@@ -291,22 +302,29 @@ public sealed class ScrollAreaTests
                         using (ui.Box(width: 400, height: 400, id: Ids[i])) { }
                     }
             },
-            new Size(600, 200)
+            new Size(700, 200)
         );
 
         driver.Drag(driver.Get("content0"), new Vector2(-10f, -40f), PointerKind.Touch);
         driver.Drag(driver.Get("content1"), new Vector2(-40f, -30f), PointerKind.Touch);
         driver.Drag(driver.Get("content2"), new Vector2(-20f, -40f), PointerKind.Touch);
         driver.Drag(driver.Get("content3"), new Vector2(-40f, -20f), PointerKind.Touch);
+        driver.Drag(driver.Get("content4"), new Vector2(-40f, -10f), PointerKind.Touch);
+        driver.Drag(driver.Get("content5"), new Vector2(-30f, -40f), PointerKind.Touch);
 
         await Assert
             .That(handles.Select(static h => h.Offset))
-            .IsEquivalentTo([
-                Vector2.Zero,
-                new Vector2(40f, 30f),
-                new Vector2(0f, 40f),
-                new Vector2(40f, 0f),
-            ]);
+            .IsEquivalentTo(
+                [
+                    Vector2.Zero,
+                    new Vector2(40f, 30f),
+                    new Vector2(0f, 40f),
+                    new Vector2(40f, 0f),
+                    Vector2.Zero,
+                    new Vector2(30f, 40f),
+                ],
+                CollectionOrdering.Matching
+            );
     }
 
     [Test]
@@ -520,11 +538,14 @@ public sealed class ScrollAreaTests
         header.ScrollTo(150f, null);
         driver.Settle();
         var asked = (lead.Offset.X, header.Offset.X);
+        driver.Wheel(driver.Get("header"), new Vector2(1f, 0f));
+        var wheeled = (lead.Offset.X, header.Offset.X);
         lead.ScrollTo(1000f, null);
         driver.Settle();
 
         await Assert.That(panned).IsEqualTo((30f, 30f, 30f));
         await Assert.That(asked).IsEqualTo((150f, 150f));
+        await Assert.That(wheeled).IsEqualTo((198f, 198f));
         await Assert.That(lead.Offset.X).IsEqualTo(500f);
         await Assert.That(header.Offset.X).IsEqualTo(500f);
     }

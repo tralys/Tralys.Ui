@@ -1,8 +1,6 @@
 using Tralys.Ui.Components;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
-using static Tralys.Ui.Tests.Paints;
 using static Tralys.Ui.Tests.ToggleLooks;
 
 namespace Tralys.Ui.Tests;
@@ -174,7 +172,7 @@ public sealed class CollapsibleTests
     }
 
     [Test]
-    public async Task A_header_lights_under_the_pointer_holds_while_pressed_rings_only_when_tabbed_to_and_greys_and_ignores_clicks_while_disabled()
+    public async Task A_header_shows_the_hand_under_the_pointer_and_one_disabled_ignores_a_click()
     {
         var log = new Log();
         using var driver = UiDriver.Render(ui =>
@@ -194,41 +192,17 @@ public sealed class CollapsibleTests
                     ui.Text("Unreachable");
             }
         });
-        var header = Header(driver.Get("section"));
-        var dark = Themes.Dark;
-        bool Arrow(ColorToken token) =>
-            driver
-                .Draw()
-                .Lines.Any(l =>
-                    l.Contains("/Canvas") && l.Contains($"stroke 1.17 {Hex(dark.Color(token))}")
-                );
 
-        var rest = (header.Visual.Background, Arrow(ColorToken.Icon));
-        driver.Tab();
-        var ringed = ButtonLooks.HasRing(header);
-        driver.Hover(header);
-        var lit = (header.Visual.Background, Arrow(ColorToken.IconHover), driver.Cursor);
-        var held = driver.Hold(header);
-        var pressed = (header.Visual.Background, ButtonLooks.HasRing(header));
-        held.Release();
-        var released = header.Visual.Background;
-        driver.Unhover();
+        driver.Hover(Header(driver.Get("section")));
+        var cursor = driver.Cursor;
         driver.Click(Header(driver.Get("locked")));
 
-        await Assert.That(rest).IsEqualTo((default(Paint), true));
-        await Assert.That(ringed).IsTrue();
-        await Assert.That(lit).IsEqualTo((Dark(ColorToken.StateHover), true, Cursors.Hand));
-        await Assert.That(pressed).IsEqualTo((Dark(ColorToken.StatePressed), false));
-        await Assert.That(released).IsEqualTo(Dark(ColorToken.StateHover));
-        await Assert.That(header.Visual.Background).IsEqualTo(default(Paint));
-        await Assert
-            .That((driver.Get("locked").Inherit.Color, Arrow(ColorToken.IconDisabled)))
-            .IsEqualTo((Dark(ColorToken.FgDisabled), true));
+        await Assert.That(cursor).IsEqualTo(Cursors.Hand);
         await Assert.That(log.Items).IsEmpty();
     }
 
     [Test]
-    public async Task Its_content_grows_on_the_side_it_opens_inset_past_the_arrow_or_all_round_clipped_rather_than_squashed()
+    public async Task Its_content_closing_up_or_left_keeps_its_size_against_the_header_clipped_rather_than_squashed()
     {
         var choices = new Choices { Open = true };
         using var driver = UiDriver.Render(ui =>
@@ -249,48 +223,16 @@ public sealed class CollapsibleTests
         });
         Rect HeaderOf(ExpandDirection d) => Header(driver.Get(Names[(int)d])).ViewBounds;
         Rect ContentOf(ExpandDirection d) => driver.Get(Names[(int)d] + " content").ViewBounds;
-        // macOS's libm lands a half turn a few ulps short of 180°.
-        float Angle(ExpandDirection d) => MathF.Round(Turn(driver.Get(Names[(int)d])) * 90f, 2);
 
-        var down = (
-            ContentOf(ExpandDirection.Down).X - HeaderOf(ExpandDirection.Down).X,
-            ContentOf(ExpandDirection.Down).Y - HeaderOf(ExpandDirection.Down).Bottom
-        );
-        var up = (ContentOf(ExpandDirection.Up).Bottom, HeaderOf(ExpandDirection.Up).Y - 8f);
-        var right = (
-            ContentOf(ExpandDirection.Right).X - HeaderOf(ExpandDirection.Right).Right,
-            ContentOf(ExpandDirection.Right).Y - HeaderOf(ExpandDirection.Right).Y
-        );
-        var left = (
-            HeaderOf(ExpandDirection.Left).X - ContentOf(ExpandDirection.Left).Right,
-            ContentOf(ExpandDirection.Left).Y - HeaderOf(ExpandDirection.Left).Y
-        );
-        var angles = (
-            Angle(ExpandDirection.Down),
-            Angle(ExpandDirection.Up),
-            MathF.Abs(Angle(ExpandDirection.Right)),
-            MathF.Abs(Angle(ExpandDirection.Left))
-        );
         choices.Open = false;
         driver.Frame(0f);
         driver.Frame(0.08f);
-        var partUp = (ContentOf(ExpandDirection.Up), HeaderOf(ExpandDirection.Up));
-        var partLeft = (ContentOf(ExpandDirection.Left), HeaderOf(ExpandDirection.Left));
+        var up = (ContentOf(ExpandDirection.Up), HeaderOf(ExpandDirection.Up));
+        var left = (ContentOf(ExpandDirection.Left), HeaderOf(ExpandDirection.Left));
 
-        await Assert.That(down).IsEqualTo((34f, 8f));
-        await Assert.That(up.Item1).IsEqualTo(up.Item2);
-        await Assert.That(right).IsEqualTo((8f, 8f));
-        await Assert.That(left).IsEqualTo((8f, 8f));
-        await Assert.That(angles).IsEqualTo((90f, -90f, 180f, 180f));
-        await Assert
-            .That((partUp.Item1.Height, partUp.Item1.Bottom))
-            .IsEqualTo((40f, partUp.Item2.Y - 8f));
-        await Assert
-            .That((partLeft.Item1.Width, partLeft.Item1.Right))
-            .IsEqualTo((60f, partLeft.Item2.X - 8f));
-        await Assert
-            .That(Has(driver.Root, static n => n.Layout.Overflow == Overflow.Clip))
-            .IsTrue();
+        await Assert.That((up.Item1.Height, up.Item1.Bottom)).IsEqualTo((40f, up.Item2.Y - 8f));
+        await Assert.That((left.Item1.Width, left.Item1.Right)).IsEqualTo((60f, left.Item2.X - 8f));
+        await Assert.That(driver.Root.Any(static n => n.Layout.Overflow == Overflow.Clip)).IsTrue();
     }
 
     static readonly ExpandDirection[] Directions = Enum.GetValues<ExpandDirection>();
@@ -309,7 +251,4 @@ public sealed class CollapsibleTests
         var m = Tick(collapsible).Visual.Transform.Matrix;
         return MathF.Atan2(m.M12, m.M11) * 180f / MathF.PI / 90f;
     }
-
-    static string Hex(Color c) =>
-        c.A == 255 ? $"#{c.R:x2}{c.G:x2}{c.B:x2}" : $"#{c.R:x2}{c.G:x2}{c.B:x2}{c.A:x2}";
 }

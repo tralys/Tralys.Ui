@@ -48,7 +48,7 @@ public sealed class MenuAllocationTests
             ui => ui.Menu(open: true, content: Rows),
             context: TestIcons.Use
         );
-        var cycle = new Cycle(driver);
+        var cycle = new Cycle();
 
         var bytes = driver.WorstFrameBytes(
             cycle,
@@ -64,11 +64,12 @@ public sealed class MenuAllocationTests
                         break;
                 }
                 d.Frame();
+                c.Count(d.View.Layers.Length > 1);
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(cycle.Driver.View.Layers.Length).IsGreaterThanOrEqualTo(1);
+        await Assert.That(cycle.Shown).IsGreaterThan(0);
     }
 
     [Test]
@@ -79,19 +80,22 @@ public sealed class MenuAllocationTests
             context: TestIcons.Use
         );
         driver.Focus(driver.Get("button"));
+        var cycle = new Cycle();
 
         var bytes = driver.WorstFrameBytes(
-            new Cycle(driver),
+            cycle,
             static (d, c) =>
             {
                 var step = c.Step++ % 24;
                 if (step % 4 == 0)
                     d.Press(ButtonWalk[step / 4], settle: false);
                 d.Frame();
+                c.Count(d.View.Layers.Length > 1);
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(cycle.Shown).IsGreaterThan(0);
     }
 
     static readonly Key[] ButtonWalk =
@@ -119,7 +123,7 @@ public sealed class MenuAllocationTests
             },
             context: TestIcons.Use
         );
-        var cycle = new Cycle(driver) { Target = driver.Get("file") };
+        var cycle = new Cycle { Target = driver.Get("file") };
 
         var bytes = driver.WorstFrameBytes(
             cycle,
@@ -137,10 +141,12 @@ public sealed class MenuAllocationTests
                 else if (step % 4 == 0)
                     d.Press(BarWalk[step / 4 - 1], settle: false);
                 d.Frame();
+                c.Count(d.View.Layers.Length > 0);
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(cycle.Shown).IsGreaterThan(0);
     }
 
     static readonly Key[] BarWalk =
@@ -173,11 +179,12 @@ public sealed class MenuAllocationTests
             },
             context: TestIcons.Use
         );
-        var cycle = new Cycle(driver) { Target = driver.Get("area"), Off = driver.Get("off") };
+        var cycle = new Cycle { Target = driver.Get("area"), Off = driver.Get("off") };
 
         var bytes = driver.WorstFrameBytes(cycle, Rest);
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(cycle.Shown).IsGreaterThan(0);
     }
 
     static void Rest(UiDriver d, Cycle c)
@@ -204,13 +211,20 @@ public sealed class MenuAllocationTests
                 break;
         }
         d.Frame();
+        c.Count(d.View.Layers.Length > 1);
     }
 
-    sealed class Cycle(UiDriver driver)
+    sealed class Cycle
     {
-        public readonly UiDriver Driver = driver;
         public int Step;
+        public int Shown;
         public Node? Target;
         public Node? Off;
+
+        public void Count(bool shown)
+        {
+            if (shown)
+                Shown++;
+        }
     }
 }

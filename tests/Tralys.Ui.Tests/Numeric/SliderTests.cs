@@ -307,17 +307,14 @@ public sealed class SliderTests
 
     static readonly TestTexture Art = new(14, 14);
 
-    static List<string> Ticks(UiDriver driver)
-    {
-        var ticks = new List<string>();
-        foreach (var line in driver.Draw().Lines)
-        {
-            var at = line.IndexOf(": line ", StringComparison.Ordinal);
-            if (at >= 0)
-                ticks.Add(line[(at + 7)..line.IndexOf(" width", StringComparison.Ordinal)]);
-        }
-        return ticks;
-    }
+    static List<string> Ticks(UiDriver driver) =>
+        [
+            .. driver
+                .Drawn("line")
+                .Select(static tick =>
+                    tick.Operands[..tick.Operands.IndexOf(" width", StringComparison.Ordinal)]
+                ),
+        ];
 
     sealed class RowItems
     {

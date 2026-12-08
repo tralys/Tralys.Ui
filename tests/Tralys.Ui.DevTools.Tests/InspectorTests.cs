@@ -41,6 +41,12 @@ public sealed class InspectorTests
         inspector.PointerUp(Pointer.Mouse, at, button, default, default);
     }
 
+    static void TogglePicking(Inspector inspector)
+    {
+        inspector.KeyDown(Key.C, CtrlShift, repeat: false);
+        inspector.KeyUp(Key.C, CtrlShift);
+    }
+
     [Test]
     public async Task A_press_while_picking_selects_the_deepest_node_there_and_never_reaches_the_target()
     {
@@ -49,8 +55,7 @@ public sealed class InspectorTests
         using var inspector = Beside(driver);
         var at = Find.Corner(driver.Get("inner")) + new Vector2(5f, 5f);
 
-        inspector.KeyDown(Key.C, CtrlShift, repeat: false);
-        inspector.KeyUp(Key.C, CtrlShift);
+        TogglePicking(inspector);
         Click(inspector, at);
         driver.Settle();
 
@@ -68,7 +73,7 @@ public sealed class InspectorTests
         var at = Find.Corner(driver.Get("card")) + new Vector2(60f, 10f);
 
         inspector.PointerDown(Pointer.Mouse, at, MouseButton.Left, default, default);
-        inspector.IsPicking = true;
+        TogglePicking(inspector);
         Click(inspector, at, MouseButton.Right);
         inspector.PointerUp(Pointer.Mouse, at, MouseButton.Left, default, default);
         driver.Settle();
@@ -323,14 +328,10 @@ public sealed class InspectorTests
 
         inspector.Selected = driver.Get("high");
         inspector.Update();
-        var below = (
-            await Assert.That(Find.Id(inspector.View.Root, "environment")).IsNotNull()
-        ).ViewBounds;
+        var below = inspector.View.Root.Single(static n => n.Id == "environment").ViewBounds;
         inspector.Selected = driver.Get("low");
         inspector.Update();
-        var above = (
-            await Assert.That(Find.Id(inspector.View.Root, "environment")).IsNotNull()
-        ).ViewBounds;
+        var above = inspector.View.Root.Single(static n => n.Id == "environment").ViewBounds;
 
         await Assert.That(below.X).IsEqualTo(high.X);
         await Assert.That(below.Y).IsGreaterThanOrEqualTo(high.Bottom);
@@ -367,7 +368,9 @@ public sealed class InspectorTests
         using var inspector = Beside(driver);
         Click(inspector, Find.Centre(driver.Get("field")));
         inspector.Update();
-        var row = await Assert.That(Find.Text(inspector.View.Root, "Box")).IsNotNull();
+        var row = inspector.View.Root.Single(static n =>
+            n.Kind == NodeKind.Text && n.Text.SequenceEqual("Box")
+        );
 
         inspector.KeyDown(Key.Space, default, repeat: false);
         Click(inspector, Find.Centre(row));
@@ -432,12 +435,12 @@ public sealed class InspectorTests
         inspector.PointerMove(Pointer.Mouse, at, default, false, default, default);
         driver.Settle();
         var hoveredBefore = probe.Hovered;
-        inspector.IsPicking = true;
+        TogglePicking(inspector);
         inspector.PointerMove(Pointer.Mouse, at + Vector2.One, default, false, default, default);
         driver.Settle();
         inspector.Update();
         var box = inspector.Model.HoverBox;
-        inspector.IsPicking = false;
+        TogglePicking(inspector);
 
         await Assert.That(hoveredBefore).IsTrue();
         await Assert.That(probe.Hovered).IsFalse();

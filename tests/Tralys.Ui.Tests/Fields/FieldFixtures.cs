@@ -83,10 +83,12 @@ internal static class Fields
             static (l, w) => l.Add((w.Value.What, w.Value.Text.ToString()))
         );
 
-    public static Node TextOf(this UiDriver driver, string? id = null) =>
-        Nodes.Find(driver.Get<Input>(id), NodeKind.EditableText);
+    public static Node TextOf(this UiDriver driver, string? id = null) => driver.TextOf<Input>(id);
 
-    public static Node RootOf(this UiDriver driver, string? id = null) =>
+    public static Node TextOf<TComponent>(this UiDriver driver, string? id = null) =>
+        Nodes.Find(driver.Get<TComponent>(id), NodeKind.EditableText);
+
+    public static Node BoxOf(this UiDriver driver, string? id = null) =>
         Nodes.Find(driver.Get<Input>(id), NodeKind.Box);
 
     public static string Shown(this UiDriver driver, string? id = null) =>

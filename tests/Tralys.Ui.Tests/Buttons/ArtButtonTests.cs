@@ -1,56 +1,11 @@
-using System.Globalization;
 using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
 public sealed class ArtButtonTests
 {
-    [Test]
-    public async Task A_close_button_is_a_round_disc_that_lights_with_its_cross_while_hovered()
-    {
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (ui.Box(padding: 40))
-                using (ui.Box(width: 120, height: 100))
-                    ui.CloseButton(position: Position.Absolute, top: -10, right: -10, id: "close");
-            },
-            context: TestIcons.Use
-        );
-        var t = Themes.Dark;
-        var m = t.Dimensions(Density.Pointer).Size(ComponentSize.Md);
-        var close = driver.Get("close");
-        var backdrop = t.Color(ColorToken.BgBackdrop);
-
-        var resting = (
-            close.Visual.Background,
-            close.Visual.BorderPaint,
-            close.Visual.Radius,
-            Crosses(driver, t.Color(ColorToken.FgMuted))
-        );
-        driver.Hover(close);
-        var lit = (close.Visual.Background, Crosses(driver, t.Color(ColorToken.FgHover)));
-        driver.Unhover();
-
-        await Assert
-            .That(resting)
-            .IsEqualTo(
-                (
-                    (Paint)backdrop,
-                    (Paint)t.Color(ColorToken.BorderOverlay),
-                    new CornerRadius(m.Height / 2f),
-                    true
-                )
-            );
-        await Assert
-            .That(lit)
-            .IsEqualTo(((Paint)t.Color(ColorToken.StateHover).Over(backdrop), true));
-        await Assert.That(close.Visual.Background).IsEqualTo((Paint)backdrop);
-    }
-
     [Test]
     public async Task A_close_button_wears_the_skins_close_art_in_place_of_its_disc_and_its_hover_art_while_hovered()
     {
@@ -77,7 +32,7 @@ public sealed class ArtButtonTests
             ButtonLooks.Images(close),
             close.Visual.Background,
             close.Visual.BorderPaint,
-            Has(close, NodeKind.Text)
+            close.Any(static n => n.Kind == NodeKind.Text)
         );
         driver.Hover(close);
 
@@ -138,27 +93,5 @@ public sealed class ArtButtonTests
         var size = shown(id);
         press.Release();
         return size;
-    }
-
-    static bool Has(Node node, NodeKind kind)
-    {
-        foreach (var child in node.Children)
-            if (child.Kind == kind || Has(child, kind))
-                return true;
-        return false;
-    }
-
-    static bool Crosses(UiDriver driver, Color color)
-    {
-        var hex = string.Create(
-            CultureInfo.InvariantCulture,
-            $"#{color.R:x2}{color.G:x2}{color.B:x2}{(color.A == 255 ? "" : color.A.ToString("x2", CultureInfo.InvariantCulture))}"
-        );
-        return driver
-            .Draw()
-            .Lines.Any(l =>
-                l.Contains("/Icon[", StringComparison.Ordinal)
-                && l.Contains(hex, StringComparison.Ordinal)
-            );
     }
 }

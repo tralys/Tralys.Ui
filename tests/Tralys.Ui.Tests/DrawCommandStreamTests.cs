@@ -20,14 +20,14 @@ public sealed class DrawCommandStreamTests
             scale: 2
         );
 
-        var lines = driver.Draw().Lines;
+        var commands = driver.Draw().Commands;
 
-        await Assert.That(lines[0]).StartsWith("(view): ");
-        await Assert.That(lines[1]).Contains("Box#box: ");
+        await Assert.That(commands[0].Path).IsEqualTo("(view)");
+        await Assert.That(commands[1].Path).EndsWith("Box#box");
     }
 
     [Test]
-    public async Task A_trace_between_frames_leaves_the_next_frame_to_draw_what_changed()
+    public void A_trace_between_frames_leaves_the_next_frame_to_draw_what_changed_and_to_move_the_caret()
     {
         var text = new ObservableText();
         using var driver = UiDriver.Render(ui =>
@@ -35,26 +35,12 @@ public sealed class DrawCommandStreamTests
         );
         driver.Focus(driver.Get("field"));
 
-        driver.Type("a", settle: false);
+        driver.Type("ab", settle: false);
         driver.Draw();
-
-        await Assert.That(() => driver.Frame()).ThrowsNothing();
-    }
-
-    [Test]
-    public async Task A_trace_between_frames_leaves_the_next_frame_to_move_the_caret()
-    {
-        var text = new ObservableText();
-        using var driver = UiDriver.Render(ui =>
-            ui.EditableText(text: text, id: "field", width: 200)
-        );
-        driver.Focus(driver.Get("field"));
-        driver.Type("ab");
-
+        driver.Frame();
         driver.Press(Key.Left, settle: false);
         driver.Draw();
-
-        await Assert.That(() => driver.Frame()).ThrowsNothing();
+        driver.Frame();
     }
 
     [Test]
@@ -101,14 +87,14 @@ public sealed class DrawCommandStreamTests
             }
         });
 
-        var lines = driver.Draw().Lines;
-        var caption = lines.Where(l => l.Contains("Text#caption")).ToArray();
+        var commands = driver.Draw().Commands;
+        var caption = commands.Where(static c => c.Path.EndsWith("Text#caption")).ToArray();
 
         await Assert.That(caption.Length).IsEqualTo(2);
         await Assert
-            .That(caption[0])
-            .Contains("drop-shadow #000000 direction 270 depth 1 blur 8 opacity 0.9");
-        await Assert.That(caption[1]).Contains("glyphs");
-        await Assert.That(lines.Where(l => l.Contains("Text#plain")).Count()).IsEqualTo(1);
+            .That((caption[0].Name, caption[0].Operands))
+            .IsEqualTo(("drop-shadow", "#000000 direction 270 depth 1 blur 8 opacity 0.9"));
+        await Assert.That(caption[1].Name).IsEqualTo("glyphs");
+        await Assert.That(commands.Count(static c => c.Path.EndsWith("Text#plain"))).IsEqualTo(1);
     }
 }

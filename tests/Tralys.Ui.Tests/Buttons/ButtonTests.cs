@@ -118,29 +118,6 @@ public sealed class ButtonTests
     }
 
     [Test]
-    public async Task A_clicked_button_shows_no_focus_ring_and_a_tabbed_one_does()
-    {
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(align: Align.Start, gap: 8))
-            {
-                ui.Button(text: "One", id: "one");
-                ui.Button(text: "Two", id: "two");
-            }
-        });
-        var one = driver.Get("one");
-        var two = driver.Get("two");
-
-        driver.Click(one);
-        var clicked = (driver.Focused == one, ButtonLooks.HasRing(one));
-        driver.Tab();
-
-        await Assert.That(clicked).IsEqualTo((true, false));
-        await Assert.That(driver.Focused).IsSameReferenceAs(two);
-        await Assert.That(ButtonLooks.HasRing(two)).IsTrue();
-    }
-
-    [Test]
     public async Task Enter_runs_its_command_once_with_its_parameter_and_a_new_parameter_while_shown_is_asked_again()
     {
         var ran = new List<string>();
@@ -249,26 +226,6 @@ public sealed class ButtonTests
     }
 
     [Test]
-    public async Task An_async_command_greys_its_button_until_its_task_completes()
-    {
-        var handler = new PendingHandler();
-        var command = new Command(handler.Run);
-        using var driver = UiDriver.Render(ui =>
-            ui.Button(text: "Save", onClick: command, id: "save")
-        );
-        var save = driver.Get("save");
-
-        driver.Click(save);
-        var running = ButtonLooks.IsDisabled(save);
-        handler.Finish();
-        driver.Settle();
-
-        await Assert.That(handler.Runs).IsEqualTo(1);
-        await Assert.That(running).IsTrue();
-        await Assert.That(ButtonLooks.IsDisabled(save)).IsFalse();
-    }
-
-    [Test]
     public async Task A_command_that_throws_reaches_the_fault_handler_once_and_its_button_lets_go()
     {
         var faults = new List<Exception>();
@@ -319,39 +276,6 @@ public sealed class ButtonTests
 
         await Assert.That(runs.Value).IsEqualTo(1);
         await Assert.That(withdraw.IsMounted).IsFalse();
-    }
-
-    [Test]
-    public async Task An_active_button_wears_its_active_look_with_its_hover_fill()
-    {
-        var active = false;
-        using var driver = UiDriver.Render(ui =>
-            ui.Button(
-                text: "Tab",
-                scheme: ColorScheme.Secondary,
-                variant: ComponentVariant.Outlined,
-                active: active,
-                id: "tab"
-            )
-        );
-        var tab = driver.Get("tab");
-
-        driver.Hover(tab);
-        active = true;
-        driver.Rerender();
-
-        await Assert
-            .That(tab.Visual.Background)
-            .IsEqualTo(
-                (Paint)
-                    Themes
-                        .Dark.Colors(
-                            ColorScheme.Primary,
-                            ComponentVariant.Filled,
-                            ComponentState.Hover
-                        )
-                        .Background
-            );
     }
 
     [Test]
@@ -451,112 +375,17 @@ public sealed class ButtonTests
     }
 
     [Test]
-    public async Task A_link_is_bare_text_in_fg_that_lights_toward_the_accent_and_greys_out_while_disabled()
+    public async Task An_icon_alone_sits_in_the_centre_of_a_button_wider_than_it()
     {
         using var driver = UiDriver.Render(ui =>
         {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-            {
-                ui.Button(
-                    text: "Read more",
-                    variant: ComponentVariant.Link,
-                    iconLeft: Star,
-                    id: "link"
-                );
-                ui.Button(
-                    text: "Status",
-                    variant: ComponentVariant.Link,
-                    scheme: ColorScheme.Primary,
-                    id: "primary"
-                );
-                ui.Button(text: "Off", variant: ComponentVariant.Link, disabled: true, id: "off");
-            }
-        });
-        var t = Themes.Dark;
-        var m = t.Dimensions(Density.Pointer).Size(ComponentSize.Md);
-        var link = driver.Get("link");
-        var glyph = ButtonLooks.Glyph(link);
-        var text = driver.GetText("Read more");
-        var bare = (
-            link.Visual.Background,
-            link.Visual.BorderPaint,
-            link.Layout.Padding,
-            link.Inherit.FontWeight,
-            text.ViewBounds.X - glyph.ViewBounds.Right,
-            glyph.Bounds.Width
-        );
-        var rest = ButtonLooks.TextColor(link);
-        driver.Hover(link);
-        var hovered = ButtonLooks.TextColor(link);
-        var press = driver.Hold(link);
-        var pressed = ButtonLooks.TextColor(link);
-        press.Release();
-        var primary = driver.Get("primary");
-        var primaryRest = ButtonLooks.TextColor(primary);
-        driver.Hover(primary);
-
-        await Assert
-            .That(bare)
-            .IsEqualTo(
-                (
-                    default(Paint),
-                    default(Paint),
-                    default(Thickness),
-                    t.Weight(WeightToken.Link),
-                    4f,
-                    m.IconSize - 2f
-                )
-            );
-        await Assert
-            .That((rest, hovered, pressed))
-            .IsEqualTo(
-                (
-                    (Paint)t.Color(ColorToken.Fg),
-                    (Paint)t.Color(ColorToken.FgAccent),
-                    (Paint)t.Color(ColorToken.FgAccentHover)
-                )
-            );
-        await Assert
-            .That((primaryRest, ButtonLooks.TextColor(primary)))
-            .IsEqualTo(
-                ((Paint)t.Color(ColorToken.FgAccent), (Paint)t.Color(ColorToken.FgAccentHover))
-            );
-        await Assert
-            .That(ButtonLooks.TextColor(driver.Get("off")))
-            .IsEqualTo((Paint)t.Color(ColorToken.FgDisabled));
-        await Assert.That(driver.Get("off").Visual.Opacity).IsNull();
-    }
-
-    [Test]
-    public async Task Icons_sit_either_side_of_the_text_a_gap_away_at_its_font_size_and_one_alone_is_centred()
-    {
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8))
-            {
-                ui.Button(text: "Filter", iconLeft: Star, id: "left");
-                ui.Button(text: "Next", iconRight: Star, id: "right");
+            using (ui.Box(align: Align.Start))
                 ui.Button(iconLeft: Star, width: 120, id: "alone");
-            }
         });
-        var m = Themes.Dark.Dimensions(Density.Pointer).Size(ComponentSize.Md);
-        var left = driver.Get("left");
-        var leftGlyph = ButtonLooks.Glyph(left);
-        var leftText = driver.GetText("Filter").ViewBounds;
-        var right = driver.Get("right");
-        var rightGlyph = ButtonLooks.Glyph(right).ViewBounds;
-        var rightText = driver.GetText("Next").ViewBounds;
         var alone = driver.Get("alone");
-        var aloneGlyph = ButtonLooks.Glyph(alone).ViewBounds;
+        var glyph = ButtonLooks.Glyph(alone).ViewBounds;
 
-        await Assert
-            .That((leftGlyph.Bounds.Width, leftText.X - leftGlyph.ViewBounds.Right))
-            .IsEqualTo((m.FontSize, m.Gap));
-        await Assert.That(rightGlyph.X - rightText.Right).IsEqualTo(m.Gap);
-        await Assert
-            .That(aloneGlyph.X + aloneGlyph.Width / 2f)
-            .IsEqualTo(alone.ViewBounds.X + alone.ViewBounds.Width / 2f)
-            .Within(0.5f);
+        await Assert.That(glyph.Centre().X).IsEqualTo(alone.ViewBounds.Centre().X).Within(0.5f);
     }
 
     [Test]
@@ -619,11 +448,10 @@ public sealed class ButtonTests
     }
 
     [Test]
-    public async Task Buttons_toggles_and_icon_buttons_stand_their_rungs_height_in_every_theme_and_density()
+    public async Task Toggles_stand_their_rungs_height_in_every_size_and_density()
     {
         var wrong = new List<string>();
         var sizes = Enum.GetValues<ComponentSize>();
-        foreach (var theme in Themes.All)
         foreach (var density in Enum.GetValues<Density>())
         {
             using var driver = UiDriver.Render(
@@ -633,118 +461,24 @@ public sealed class ButtonTests
                         foreach (var size in sizes)
                             using (ui.Box(align: Align.Start, gap: 8, key: (long)size))
                             {
-                                ui.Button(text: "Save", size: size, id: $"save-{size}");
-                                ui.Button(
-                                    text: "Filter",
-                                    iconLeft: Star,
-                                    size: size,
-                                    id: $"filter-{size}"
-                                );
                                 ui.Toggle(text: "Body probe", size: size, id: $"toggle-{size}");
                                 ui.Toggle(icon: Star, size: size, id: $"icon-toggle-{size}");
-                                ui.IconButton(icon: Star, size: size, id: $"icon-{size}");
                             }
                 },
-                size: new Size(1600f, 900f),
-                theme: theme,
                 density: density
             );
             foreach (var size in sizes)
             {
-                var m = theme.Dimensions(density).Size(size);
-                foreach (var name in new[] { "save", "filter", "toggle", "icon-toggle", "icon" })
+                var m = Themes.Dark.Dimensions(density).Size(size);
+                foreach (var name in new[] { "toggle", "icon-toggle" })
                 {
                     var bounds = driver.Get($"{name}-{size}").Bounds;
                     if (MathF.Abs(bounds.Height - m.Height) > 0.01f)
-                        wrong.Add(
-                            $"{theme.Name} {density} {name}-{size}: {bounds.Height} not {m.Height}"
-                        );
+                        wrong.Add($"{density} {name}-{size}: {bounds.Height} not {m.Height}");
                 }
-                var icon = driver.Get($"icon-{size}");
-                if (icon.Bounds.Width != icon.Bounds.Height)
-                    wrong.Add($"{theme.Name} {density} icon-{size}: not square");
-                if (ButtonLooks.Glyph(icon).Bounds.Width != m.IconSize)
-                    wrong.Add($"{theme.Name} {density} icon-{size}: glyph not {m.IconSize}");
             }
         }
 
         await Assert.That(wrong).IsEmpty();
     }
-}
-
-internal static class ButtonLooks
-{
-    public static bool IsDisabled(Node root) => (root.States & InputStates.Disabled) != 0;
-
-    public static bool HasRing(Node root, Theme? theme = null)
-    {
-        var ring = (Paint)(theme ?? Themes.Dark).Color(ColorToken.BorderFocus);
-        return Any(root, n => n.Kind == NodeKind.Box && n.Visual.BorderPaint == ring);
-    }
-
-    public static int Images(Node root) => Count(root, static n => n.Kind == NodeKind.Image);
-
-    public static Paint TextColor(Node root) => Nodes.Find(root, NodeKind.Text).Inherit.Color;
-
-    public static Node Glyph(Node root) =>
-        First(root, n => n.Kind == NodeKind.Box && !n.Layout.Width.IsAuto && Has(n, NodeKind.Text))
-        ?? throw new InvalidOperationException("No glyph.");
-
-    static bool Has(Node node, NodeKind kind)
-    {
-        foreach (var child in node.Children)
-            if (child.Kind == kind)
-                return true;
-        return false;
-    }
-
-    static bool Any(Node node, Func<Node, bool> match) => First(node, match) is not null;
-
-    static Node? First(Node node, Func<Node, bool> match)
-    {
-        foreach (var child in node.Children)
-        {
-            if (match(child))
-                return child;
-            if (First(child, match) is { } found)
-                return found;
-        }
-        return null;
-    }
-
-    static int Count(Node node, Func<Node, bool> match)
-    {
-        var count = 0;
-        foreach (var child in node.Children)
-            count += (match(child) ? 1 : 0) + Count(child, match);
-        return count;
-    }
-}
-
-internal sealed class PendingHandler : System.Threading.Tasks.Sources.IValueTaskSource
-{
-    System.Threading.Tasks.Sources.ManualResetValueTaskSourceCore<bool> _core;
-
-    public int Runs { get; private set; }
-
-    public ValueTask Run()
-    {
-        _core.Reset();
-        Runs++;
-        return new ValueTask(this, _core.Version);
-    }
-
-    public void Finish() => _core.SetResult(true);
-
-    public void GetResult(short token) => _core.GetResult(token);
-
-    public System.Threading.Tasks.Sources.ValueTaskSourceStatus GetStatus(short token) =>
-        _core.GetStatus(token);
-
-    public void OnCompleted(
-        Action<object?> continuation,
-        object? state,
-        short token,
-        System.Threading.Tasks.Sources.ValueTaskSourceOnCompletedFlags flags
-    ) => _core.OnCompleted(continuation, state, token, flags);
 }

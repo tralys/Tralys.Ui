@@ -47,8 +47,6 @@ public sealed class ColorPickerTests
 
     static Node KnobOf(Node part) => Kids.Of(Kids.Of(part)[^1])[0];
 
-    static Node HexText(UiDriver driver) => Nodes.Find(driver.Get<Input>(), NodeKind.EditableText);
-
     static Vector2 At(Node part, float x, float y)
     {
         var b = part.ViewBounds;
@@ -68,7 +66,7 @@ public sealed class ColorPickerTests
         var hued = (colors.Value, Square(driver).Visual.Background);
         var held = driver.Hold(Square(driver));
         held.MoveBy(new Vector2(400f, 400f));
-        var black = (colors.Value, HexText(driver).Text.ToString());
+        var black = (colors.Value, driver.TextOf<Input>().Text.ToString());
         held.MoveBy(At(Square(driver), 1f, 0.98f) - held.Position);
         var dim = colors.Value;
         held.MoveBy(At(Square(driver), 1f, 0f) - held.Position);
@@ -82,7 +80,7 @@ public sealed class ColorPickerTests
         await Assert.That(black).IsEqualTo((Color.FromRgb(0, 0, 0), "#000000"));
         await Assert.That(dim).IsEqualTo(Color.FromRgb(0x02, 0x05, 0x00));
         await Assert.That(colors.Value).IsEqualTo(Color.FromRgb(0x55, 0xFF, 0x00));
-        await Assert.That(HexText(driver).Text.ToString()).IsEqualTo("#55FF00");
+        await Assert.That(driver.TextOf<Input>().Text.ToString()).IsEqualTo("#55FF00");
     }
 
     [Test]
@@ -170,7 +168,7 @@ public sealed class ColorPickerTests
     {
         var colors = new Colors { Value = Red };
         using var driver = Render(colors);
-        var text = HexText(driver);
+        var text = driver.TextOf<Input>();
         driver.Focus(text);
         void Replace(string typed)
         {
@@ -209,16 +207,16 @@ public sealed class ColorPickerTests
             ui.ColorPicker(value: colors.Value, showAlpha: alpha.A, width: 300)
         );
 
-        var translucent = HexText(driver).Text.ToString();
+        var translucent = driver.TextOf<Input>().Text.ToString();
         alpha.A = false;
         driver.Rerender();
-        var hidden = HexText(driver).Text.ToString();
+        var hidden = driver.TextOf<Input>().Text.ToString();
         colors.Value = Color.FromRgb(0xC0, 0x50, 0x28);
         alpha.A = true;
         driver.Rerender();
 
         await Assert.That((translucent, hidden)).IsEqualTo(("#C0502880", "#C05028"));
-        await Assert.That(HexText(driver).Text.ToString()).IsEqualTo("#C05028");
+        await Assert.That(driver.TextOf<Input>().Text.ToString()).IsEqualTo("#C05028");
     }
 
     [Test]
@@ -321,7 +319,7 @@ public sealed class ColorPickerTests
 
         driver.Click(UiDriver.RootOf(driver.Get<ColorPicker.Select>("clear")));
         var trigger = OverlayProbes.BoxOf(driver.Get<ColorPicker.Select>("clear")).ViewBounds;
-        var frame = driver.RootOf<Overlay.Frame>().ViewBounds;
+        var frame = driver.BoxOf<Overlay.Frame>().ViewBounds;
         driver.Click(Blue(driver));
         var closed = driver.View.Layers.Length;
         driver.Click(UiDriver.RootOf(driver.Get<ColorPicker.Select>("kept")));

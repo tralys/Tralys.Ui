@@ -115,30 +115,6 @@ public sealed class Dial : Component<DialProps>
 
 static class Find
 {
-    public static Node? Text(Node node, string text)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.Text && child.Text.SequenceEqual(text))
-                return child;
-            if (Text(child, text) is { } found)
-                return found;
-        }
-        return null;
-    }
-
-    public static Node? Id(Node node, string id)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Id == id)
-                return child;
-            if (Id(child, id) is { } found)
-                return found;
-        }
-        return null;
-    }
-
     public static Vector2 Corner(Node node) => new(node.ViewBounds.X, node.ViewBounds.Y);
 
     public static Vector2 Centre(Node node)

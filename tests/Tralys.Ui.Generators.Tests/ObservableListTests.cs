@@ -3,7 +3,7 @@ using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Generators.Tests;
 
-public sealed class ObservableListTests
+public sealed partial class ObservableListTests
 {
     [Test]
     public async Task Syncing_into_a_new_order_moves_only_the_rows_out_of_place()
@@ -182,7 +182,7 @@ public sealed class ObservableListTests
         var (a, b) = (view.Rows[0], view.Rows[1]);
         var heard = 0;
         view.Changed += (_, in _) => heard++;
-        using (Observation.Track(new Throwing()))
+        using (Observation.Track(new ThrowingObserver()))
             _ = view.Rows.Count;
 
         await Assert.That(() => items.RemoveAt(0)).Throws<InvalidOperationException>();
@@ -245,6 +245,20 @@ public sealed class ObservableListTests
     }
 
     [Test]
+    public async Task Replacing_every_item_keeps_a_row_for_each_repeat_of_an_item_that_stays()
+    {
+        var items = new ObservableList<string> { "a", "a" };
+        using var view = items.ToView(static item => new Row(item));
+        var (first, second) = (view.Rows[0], view.Rows[1]);
+
+        items.ReplaceAll(["a", "a", "a"]);
+
+        await Assert
+            .That((ReferenceEquals(view.Rows[0], first), ReferenceEquals(view.Rows[1], second)))
+            .IsEqualTo((true, true));
+    }
+
+    [Test]
     public async Task An_observer_changing_a_list_while_it_raises_throws()
     {
         var list = new ObservableList<string>();
@@ -255,26 +269,10 @@ public sealed class ObservableListTests
         await Assert.That(() => list.Add("first")).Throws<InvalidOperationException>();
     }
 
-    sealed class Flag : IObservable
+    sealed partial class Flag : ObservableObject
     {
-        ObserverSet _observers;
-        bool _on;
-
-        ref ObserverSet IObservable.Observers => ref _observers;
-
-        public bool On
-        {
-            get
-            {
-                Observation.Read(this, 0);
-                return _on;
-            }
-            set
-            {
-                _on = value;
-                _observers.Notify(this, 0);
-            }
-        }
+        [ObservableProperty]
+        public partial bool On { get; set; }
     }
 
     sealed class Row(string item) : IDisposable
@@ -298,41 +296,13 @@ public sealed class ObservableListTests
         public int Value { get; set; } = value;
     }
 
-    sealed class Gate : IObservable
+    sealed partial class Gate : ObservableObject
     {
-        ObserverSet _observers;
-        bool _ownedOnly;
-        string _query = "";
+        [ObservableProperty]
+        public partial bool OwnedOnly { get; set; }
 
-        ref ObserverSet IObservable.Observers => ref _observers;
-
-        public bool OwnedOnly
-        {
-            get
-            {
-                Observation.Read(this, 0);
-                return _ownedOnly;
-            }
-            set
-            {
-                _ownedOnly = value;
-                _observers.Notify(this, 0);
-            }
-        }
-
-        public string Query
-        {
-            get
-            {
-                Observation.Read(this, 1);
-                return _query;
-            }
-            set
-            {
-                _query = value;
-                _observers.Notify(this, 1);
-            }
-        }
+        [ObservableProperty]
+        public partial string Query { get; set; } = "";
     }
 
     sealed class Meddling(ObservableList<string> list) : IChangeObserver
@@ -342,14 +312,5 @@ public sealed class ObservableListTests
         public ref Dependencies Dependencies => ref _dependencies;
 
         public void OnChanged(object source, int property) => list.Clear();
-    }
-
-    sealed class Throwing : IChangeObserver
-    {
-        Dependencies _dependencies;
-
-        public ref Dependencies Dependencies => ref _dependencies;
-
-        public void OnChanged(object source, int property) => throw new InvalidOperationException();
     }
 }

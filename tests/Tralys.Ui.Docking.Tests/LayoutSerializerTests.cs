@@ -114,6 +114,22 @@ public sealed class LayoutSerializerTests
     }
 
     [Test]
+    public async Task RoundTrip_KeepsASplitResizedPastItsEnd_ASliver()
+    {
+        var m = DockView.NewManager("a", "b");
+        var a = m.Element("a");
+        m.Dock(a, DockPosition.Center);
+        m.DockRelativeTo(m.Element("b"), a, DockDirection.Right);
+        m.Resize(await Assert.That(m.Layout.Center as DockSplit).IsNotNull(), -1f);
+
+        var m2 = DockView.NewManager("a", "b");
+        m2.LoadLayout(m.SaveLayout());
+
+        var split = await Assert.That(m2.Layout.Center as DockSplit).IsNotNull();
+        await Assert.That(m2.ShareOf(split)).IsLessThan(0.01f);
+    }
+
+    [Test]
     public async Task Load_DocksAnOpenDocumentTheLayoutLeavesOut_BackInTheCentre()
     {
         var layout = DockView.Docked(("tool", DockPosition.Left)).SaveLayout();
@@ -150,20 +166,6 @@ public sealed class LayoutSerializerTests
         await Assert.That(m.FloatingWindows.Single().Width).IsEqualTo(300f);
         await Assert.That(m.Element("h").State).IsEqualTo(DockState.Hidden);
         await Assert.That(m.Element("h").Position).IsEqualTo(DockPosition.Right);
-    }
-
-    [Test]
-    public async Task APanelAloneInItsRegion_RegisteredAfterALoad_DocksThere_EvenThroughASaveMadeBeforeIt()
-    {
-        var early = DockView.NewManager();
-        early.LoadLayout(DockView.Docked(("r", DockPosition.Right)).SaveLayout());
-        var m = DockView.NewManager();
-        m.LoadLayout(early.SaveLayout());
-
-        m.Register(new DockElement("r", "r"));
-
-        await Assert.That(m.Shape(DockPosition.Right)).IsEqualTo("[r*]");
-        await Assert.That(m.FloatingWindows.Count).IsEqualTo(0);
     }
 
     [Test]

@@ -26,8 +26,8 @@ public sealed class CircularProgressTests
             ) { }
         });
         var t = Themes.Dark;
-        var track = AnimatedLooks.Hex(t.Color(ColorToken.BgSunken));
-        var fill = AnimatedLooks.Hex(t.Color(ColorToken.BgAccent));
+        var track = Paints.Hex(t.Color(ColorToken.BgSunken));
+        var fill = Paints.Hex(t.Color(ColorToken.BgAccent));
 
         string[] Arcs(float v, float? depth, float side)
         {

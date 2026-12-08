@@ -44,7 +44,7 @@ public sealed class ObservablePropertyTests
     {
         var reading = new Reading();
         reading.PropertyChanged += (_, e) => reading.Log.Add(e.PropertyName);
-        using (Observation.Track(new Failing()))
+        using (Observation.Track(new ThrowingObserver()))
             _ = reading.Score;
 
         await Assert.That(() => reading.Score = 30).Throws<InvalidOperationException>();
@@ -63,6 +63,18 @@ public sealed class ObservablePropertyTests
 
         await Assert.That(() => person.First = "Ada").Throws<InvalidOperationException>();
         await Assert.That(raised.SequenceEqual(["First", "FullName"])).IsTrue();
+    }
+
+    [Test]
+    public async Task AHandlerThrowingOnAPlainHandWrittenSet_LeavesTheHandlersAfterItTold_ThenThrows()
+    {
+        var card = new Card();
+        var told = new List<string?>();
+        card.PropertyChanged += static (_, _) => throw new InvalidOperationException();
+        card.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        await Assert.That(() => card.Title = "set").Throws<InvalidOperationException>();
+        await Assert.That(told.SequenceEqual(["Title"])).IsTrue();
     }
 
     [Test]
@@ -182,6 +194,17 @@ sealed class Person : ObservableObject
     public string FullName => _first;
 }
 
+sealed class Card : ObservableObject
+{
+    string _title = "";
+
+    public string Title
+    {
+        get => _title;
+        set => SetProperty(ref _title, value);
+    }
+}
+
 [ObservedByHand(1)]
 sealed partial class Labelled : TreeRow
 {
@@ -196,16 +219,6 @@ sealed partial class Labelled : TreeRow
 
     [ObservableProperty]
     public partial string? Label { get; set; }
-}
-
-sealed class Failing : IChangeObserver
-{
-    Dependencies _dependencies;
-
-    public ref Dependencies Dependencies => ref _dependencies;
-
-    public void OnChanged(object source, int property) =>
-        throw new InvalidOperationException("The observer failed.");
 }
 
 sealed class Counting : IChangeObserver

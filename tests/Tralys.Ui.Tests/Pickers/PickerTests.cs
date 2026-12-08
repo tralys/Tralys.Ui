@@ -1,6 +1,5 @@
 using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
-using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Tests;
 
@@ -28,8 +27,8 @@ public sealed class PickerFieldTests
                 );
         });
 
-        driver.Click(driver.RootOf<PickerField>());
-        var clicked = (driver.View.Layers.Length, driver.RootOf<Overlay.Frame>().ViewBounds.Width);
+        driver.Click(driver.BoxOf<PickerField>());
+        var clicked = (driver.View.Layers.Length, driver.BoxOf<Overlay.Frame>().ViewBounds.Width);
         driver.Press(Key.Space);
         var spaced = driver.View.Layers.Length;
         driver.Press(Key.Space);
@@ -39,7 +38,7 @@ public sealed class PickerFieldTests
         await Assert.That(clicked).IsEqualTo((1, 100f));
         await Assert.That(spaced).IsEqualTo(0);
         await Assert.That(reports.Opens).IsEquivalentTo([true, false, true]);
-        await Assert.That(driver.RootOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(300f);
+        await Assert.That(driver.BoxOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(300f);
     }
 
     [Test]
@@ -60,7 +59,7 @@ public sealed class PickerFieldTests
 
         wide.A = true;
         driver.Rerender();
-        var frame = driver.RootOf<Overlay.Frame>().ViewBounds;
+        var frame = driver.BoxOf<Overlay.Frame>().ViewBounds;
 
         await Assert.That((frame.Width, frame.Right)).IsEqualTo((160f, 360f));
     }
@@ -112,15 +111,8 @@ public sealed class CollectionPickerTests
                 .Single(n => n.Props<CollectionPickerEntryProps<string>>().Item == name)
         );
 
-    static bool SearchFocused(UiDriver driver)
-    {
-        for (var at = driver.Focused; at is not null; at = at.Parent)
-        {
-            if (at.Component == typeof(SearchInput))
-                return true;
-        }
-        return false;
-    }
+    static bool SearchFocused(UiDriver driver) =>
+        driver.Focused?.Above(static n => n.Component == typeof(SearchInput)) is not null;
 
     [Test]
     public async Task Opening_focuses_its_search_which_keeps_the_items_holding_it_and_enter_with_one_left_picks_it_and_closes()
@@ -128,7 +120,7 @@ public sealed class CollectionPickerTests
         var picked = new Picked();
         using var driver = Render(picked);
 
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
         var focused = SearchFocused(driver);
         driver.Type("VELvet");
         var velvet = Shown(driver);
@@ -136,7 +128,7 @@ public sealed class CollectionPickerTests
         var many = (picked.Values.Count, driver.View.Layers.Length);
         driver.Type(" robe");
         driver.Press(Key.Enter);
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
         var reopened = Shown(driver).Length;
         driver.Type("zz");
 
@@ -193,7 +185,7 @@ public sealed class CollectionPickerTests
     {
         var picked = new Picked();
         using var driver = Render(picked);
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
         var every = Shown(driver);
 
         driver.Type("VELvet");
@@ -260,26 +252,15 @@ public sealed class CollectionPickerTests
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
     }
 
-    static Node Button(UiDriver driver, string row)
-    {
-        var entry = Entry(driver, row);
-        foreach (var button in driver.All<Button>())
-        {
-            for (var at = button.Parent; at is not null; at = at.Parent)
-            {
-                if (ReferenceEquals(at, entry))
-                    return button;
-            }
-        }
-        throw new InvalidOperationException($"No button in {row}.");
-    }
+    static Node Button(UiDriver driver, string row) =>
+        Entry(driver, row).Single(static n => n.Component == typeof(Button));
 
     [Test]
     public async Task Down_from_the_search_moves_into_the_items_whose_arrows_pick_each_one_and_enter_closes()
     {
         var picked = new Picked { Value = "Linen Tunic" };
         using var driver = Render(picked);
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
 
         driver.Press(Key.Down);
         var left = SearchFocused(driver);
@@ -298,7 +279,7 @@ public sealed class CollectionPickerTests
     {
         var picked = new Picked();
         using var driver = Render(picked);
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
         static (ListLayout, string) Seen(UiDriver d) =>
             (
                 d.Get<ListBox<string>>().Props<ListBoxProps<string>>().Layout,
@@ -340,15 +321,15 @@ public sealed class CollectionPickerTests
         );
         using var wide = Render(picked, width: 390);
 
-        narrow.Click(narrow.RootOf<CollectionPicker<string?>>());
-        wide.Click(wide.RootOf<CollectionPicker<string>>());
-        var field = narrow.RootOf<CollectionPicker<string?>>().ViewBounds;
-        var frame = narrow.RootOf<Overlay.Frame>().ViewBounds;
+        narrow.Click(narrow.BoxOf<CollectionPicker<string?>>());
+        wide.Click(wide.BoxOf<CollectionPicker<string>>());
+        var field = narrow.BoxOf<CollectionPicker<string?>>().ViewBounds;
+        var frame = narrow.BoxOf<Overlay.Frame>().ViewBounds;
         var list = narrow.Get<ListBox<string?>>().Props<ListBoxProps<string?>>();
         narrow.Click(new System.Numerics.Vector2(frame.X + 20f, frame.Bottom - 1f));
 
         await Assert.That((frame.X, frame.Width)).IsEqualTo((field.X, 360f));
-        await Assert.That(wide.RootOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(390f);
+        await Assert.That(wide.BoxOf<Overlay.Frame>().ViewBounds.Width).IsEqualTo(390f);
         await Assert.That((list.ItemWidth, list.ItemHeight)).IsEqualTo((80f, 96f));
         await Assert.That(Shown(narrow)).IsEquivalentTo(["Cape", "Hood"]);
         await Assert.That(narrow.View.Layers.Length).IsEqualTo(1);
@@ -371,7 +352,7 @@ public sealed class CollectionPickerTests
                 ),
             context: TestIcons.Use
         );
-        driver.Click(driver.RootOf<CollectionPicker<string>>());
+        driver.Click(driver.BoxOf<CollectionPicker<string>>());
 
         shouted = true;
         picked.Value = "Linen Robe";
@@ -384,137 +365,4 @@ public sealed class CollectionPickerTests
     }
 
     static readonly TextOf<string> Shouted = static name => name.ToUpperInvariant();
-}
-
-public sealed class PaginationTests
-{
-    [Test]
-    public async Task It_reports_the_page_a_step_asks_for_and_shows_the_page_it_is_given_within_its_pages()
-    {
-        var page = new Paged { Value = 1 };
-        using var driver = UiDriver.Render(
-            ui =>
-                ui.Pagination(
-                    value: page.Value,
-                    onValueChange: page.OnValueChange,
-                    total: page.Total,
-                    pageSize: 10,
-                    width: 320
-                ),
-            context: TestIcons.Use
-        );
-        static bool[] Enabled(UiDriver d) =>
-            [.. d.All<IconButton>().Select(b => (b.States & InputStates.Disabled) == 0)];
-
-        driver.Click(driver.All<IconButton>()[2]);
-        var stepped = (page.Reports.Count, driver.GetText("Page 1 of 5") is not null);
-        page.Value = 5;
-        driver.Rerender();
-        var last = Enabled(driver);
-        driver.Click(driver.All<IconButton>()[0]);
-        page.Value = 7;
-        driver.Rerender();
-        var past = driver.GetText("Page 5 of 5") is not null;
-        page.Value = 0;
-        driver.Rerender();
-        var before = (driver.GetText("Page 1 of 5") is not null, Enabled(driver));
-        page.Value = 5;
-        page.Total = 30;
-        driver.Rerender();
-        driver.Click(driver.All<IconButton>()[1]);
-
-        await Assert.That(stepped).IsEqualTo((1, true));
-        await Assert.That(last).IsEquivalentTo([true, true, false, false]);
-        await Assert.That(past).IsTrue();
-        await Assert.That(before.Item1).IsTrue();
-        await Assert.That(before.Item2).IsEquivalentTo([false, false, true, true]);
-        await Assert.That(page.Reports).IsEquivalentTo([2, 1, 2]);
-    }
-
-    [Test]
-    public async Task One_page_or_none_renders_nothing()
-    {
-        var page = new Paged { Total = 30 };
-        var size = new Counter();
-        using var driver = UiDriver.Render(ui =>
-            ui.Pagination(value: 1, total: page.Total, pageSize: size.Value)
-        );
-
-        var unpaged = Kids.Of(driver.Get<Pagination>()).Length;
-        size.Value = 10;
-        driver.Rerender();
-        var paged = Kids.Of(driver.Get<Pagination>()).Length;
-        page.Total = 10;
-        driver.Rerender();
-
-        await Assert.That((unpaged, paged)).IsEqualTo((0, 1));
-        await Assert.That(Kids.Of(driver.Get<Pagination>()).Length).IsEqualTo(0);
-    }
-
-    sealed class Paged
-    {
-        public readonly List<int> Reports = [];
-        public int Value;
-        public int Total = 45;
-
-        public Callback<int> OnValueChange =>
-            Callback<int>.Of(this, static (p, page) => p.Reports.Add(page));
-    }
-}
-
-public sealed class FilterButtonTests
-{
-    static readonly Slot Filters = Slot.Of(static ui =>
-    {
-        using (ui.Box(width: 120, height: 40)) { }
-    });
-
-    [Test]
-    public async Task A_click_toggles_its_filters_below_its_end_edge_and_active_shows_a_dot_over_its_corner()
-    {
-        var reports = new Reports();
-        var active = new Switches { A = true };
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (ui.Box(padding: 200, align: Align.Start))
-                    ui.FilterButton(
-                        content: Filters,
-                        active: active.A,
-                        onOpenChange: reports.OnOpenChange
-                    );
-            },
-            context: TestIcons.Use
-        );
-        var button = OverlayProbes.BoxOf(driver.Get<IconButton>()).ViewBounds;
-        var look = driver.Get<IconButton>().Props<IconButtonProps>();
-        var dotNode = Kids.Of(UiDriver.RootOf(driver.Get<Popover>()))[^1];
-        var dot = (dotNode.ViewBounds, dotNode.Visual.Background);
-
-        driver.Click(driver.Get<IconButton>());
-        var frame = UiDriver
-            .RootOf(
-                driver
-                    .All<Overlay.Frame>()
-                    .Single(f => f.Props<OverlayFrameProps>().Inset == OverlayInset.Block)
-            )
-            .ViewBounds;
-        driver.Click(driver.Get<IconButton>());
-        active.A = false;
-        driver.Rerender();
-
-        await Assert.That(reports.Opens).IsEquivalentTo([true, false]);
-        await Assert.That((frame.Right, frame.Y)).IsEqualTo((button.Right, button.Bottom));
-        await Assert
-            .That((look.Variant, look.Scheme, look.Size))
-            .IsEqualTo((ComponentVariant.Outlined, ColorScheme.Secondary, ComponentSize.Sm));
-        await Assert
-            .That(driver.Get<Tooltip>().Props<TooltipProps>().Text.ToString())
-            .IsEqualTo("Filter");
-        await Assert
-            .That((dot.ViewBounds.Width, dot.ViewBounds.Right, dot.ViewBounds.Y))
-            .IsEqualTo((6f, button.Right - 2f, button.Y + 2f));
-        await Assert.That(dot.Background).IsEqualTo(Themes.Dark.Color(ColorToken.BgAccent));
-        await Assert.That(Kids.Of(UiDriver.RootOf(driver.Get<Popover>())).Length).IsEqualTo(1);
-    }
 }

@@ -197,7 +197,9 @@ public sealed class InputEditingTests
 
         await Assert.That(entry.Reports).IsEmpty();
         await Assert.That(entry.Value).IsEqualTo("abcd");
-        await Assert.That(seen).Contains(Key.Enter);
+        await Assert
+            .That(seen)
+            .IsEquivalentTo([Key.Enter, Key.V, Key.Delete, Key.BackSpace, Key.Z, Key.Y, Key.X]);
         await Assert.That((cut, driver.Clipboard)).IsEqualTo(("XY", "abcd"));
     }
 
@@ -370,12 +372,14 @@ public sealed class InputEditingTests
         });
         driver.CaretAt(0);
 
+        driver.Press(Key.BackSpace);
         driver.Press(Key.Z, Ctrl);
         driver.Press(Key.Z, Ctrl | Shift);
         driver.Type("hello");
         driver.CaretAt(1);
         driver.Press(Key.Enter);
         driver.Press(Key.Down);
+        driver.Press(Key.Up);
         driver.Press(Key.Right, ModifierKeys.Gui);
         driver.Press(Key.Left, ModifierKeys.Alt);
         driver.Press(Key.Escape);
@@ -383,10 +387,21 @@ public sealed class InputEditingTests
         driver.Press(Key.End);
         driver.Type("!");
         driver.Press(Key.Z, Ctrl);
+        driver.Tab();
 
         await Assert
             .That(seen)
-            .IsEquivalentTo([Key.Z, Key.Z, Key.Enter, Key.Down, Key.Right, Key.Left, Key.Escape]);
+            .IsEquivalentTo([
+                Key.Z,
+                Key.Z,
+                Key.Enter,
+                Key.Down,
+                Key.Up,
+                Key.Right,
+                Key.Left,
+                Key.Escape,
+                Key.Tab,
+            ]);
         await Assert.That(shortcuts).IsEquivalentTo(["undo", "redo"]);
         await Assert.That(caret).IsEqualTo((1, 1));
         await Assert.That(entry.Value).IsEqualTo("hello");
@@ -748,9 +763,7 @@ public sealed class InputEditingTests
         driver.Type("x");
         driver.Press(Key.Enter);
 
-        await Assert
-            .That(moved)
-            .IsSameReferenceAs(Nodes.Find(driver.Get<PasswordInput>(), NodeKind.EditableText));
+        await Assert.That(moved).IsSameReferenceAs(driver.TextOf<PasswordInput>());
         await Assert
             .That(log)
             .IsEquivalentTo([("commit", "hunter2"), ("submit", "hunter2"), ("other", "x")]);

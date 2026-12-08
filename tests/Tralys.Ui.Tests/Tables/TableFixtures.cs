@@ -215,27 +215,20 @@ internal static class TableNodes
         return null;
     }
 
-    /// <summary>A colour as the draw list writes it.</summary>
-    public static string Drawn(Color color) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"#{color.R:x2}{color.G:x2}{color.B:x2}{(color.A == 255 ? "" : color.A.ToString("x2", CultureInfo.InvariantCulture))}"
-        );
-
     /// <summary>The box scrolling a table's columns sideways.</summary>
     public static ScrollHandle Sideways(UiDriver driver) =>
         driver.ScrollOf(Kids.Of(UiDriver.RootOf(driver.Get<Table<Member>>()))[0]);
 
     /// <summary>The text of <paramref name="row"/>'s cell showing <paramref name="text"/>.</summary>
     public static Node Cell(Node row, string text) =>
-        Walk(row).First(n => n.Kind == NodeKind.Text && n.Text.SequenceEqual(text));
+        Descendants(row).First(n => n.Kind == NodeKind.Text && n.Text.SequenceEqual(text));
 
-    public static IEnumerable<Node> Walk(Node node)
+    public static IEnumerable<Node> Descendants(Node node)
     {
         foreach (var child in node.Children)
         {
             yield return child;
-            foreach (var below in Walk(child))
+            foreach (var below in Descendants(child))
                 yield return below;
         }
     }

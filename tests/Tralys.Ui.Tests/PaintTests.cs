@@ -61,29 +61,6 @@ public sealed class PaintTests
     }
 
     [Test]
-    public async Task A_changed_fade_is_patched_to_what_a_rebuild_draws()
-    {
-        var model = new Model();
-        using var driver = UiDriver.Render(ui =>
-        {
-            var opacity = model.Count % 2 == 0 ? 0.6f : 0.35f;
-            using (ui.Box(direction: Direction.Column, gap: 4))
-            {
-                using (ui.Box(width: 40, height: 40, opacity: opacity, background: Ink))
-                    ui.Text("layered");
-                using (ui.Box(width: 40, height: 40, opacity: opacity))
-                using (ui.Box(width: 30, height: 30, opacity: 0.7f))
-                using (ui.Box(width: 20, height: 20, background: Ink)) { }
-            }
-        });
-
-        model.Count++;
-        driver.Frame();
-
-        await Assert.That(driver.Stats.DrawListRebuilt).IsFalse();
-    }
-
-    [Test]
     public async Task A_patch_that_throws_leaves_the_next_frame_as_a_rebuild_draws_it()
     {
         var model = new Model();
@@ -428,15 +405,13 @@ public sealed class PaintTests
 
     static string Fade(UiDriver driver, string id)
     {
-        foreach (var line in driver.Draw().Lines)
+        foreach (var command in driver.Draw().Commands)
         {
-            var at = line.IndexOf("#" + id + ": ", StringComparison.Ordinal);
             if (
-                at >= 0
-                && line.AsSpan(at + id.Length + 3) is var rest
-                && (rest.StartsWith("layer") || rest.StartsWith("opacity"))
+                command.Path.EndsWith("#" + id, StringComparison.Ordinal)
+                && command.Name is "layer" or "opacity"
             )
-                return rest.ToString();
+                return $"{command.Name} {command.Operands}";
         }
         return "";
     }

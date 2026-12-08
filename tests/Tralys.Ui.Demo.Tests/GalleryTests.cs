@@ -67,7 +67,7 @@ public sealed class GalleryTests
     {
         var model = new GalleryModel("Input.Default", false, null);
         using var driver = Open(model);
-        var field = await Assert.That(Field(driver.Root, "Hello")).IsNotNull();
+        var field = Field(driver.Root, "Hello");
         driver.Click(field);
 
         driver.KeyDown(Key.OemQuestion);
@@ -104,7 +104,7 @@ public sealed class GalleryTests
         driver.Click(driver.GetText("Toggles"));
         driver.Press(Key.Left);
         var folded = model.Rows.Count;
-        var search = await Assert.That(Field(driver.Root, "switch.")).IsNotNull();
+        var search = Field(driver.Root, "switch.");
         driver.Click(search);
 
         driver.Press(Key.Down);
@@ -139,7 +139,7 @@ public sealed class GalleryTests
 
         var tree = driver.Get<Tree<GalleryEntry>>();
         var shown = tree.Children[0].ViewBounds;
-        var row = await Assert.That(Selected(tree)).IsNotNull();
+        var row = tree.Single(static n => (n.States & InputStates.Selected) != 0);
 
         await Assert.That(row.ViewBounds.Y).IsGreaterThanOrEqualTo(shown.Y);
         await Assert.That(row.ViewBounds.Bottom).IsLessThanOrEqualTo(shown.Bottom);
@@ -227,29 +227,8 @@ public sealed class GalleryTests
     static UiDriver Phone(GalleryModel model) =>
         UiDriver.Render(ui => GalleryShell.Root(ui, model), size: new Size(390, 844));
 
-    static Node? Selected(Node node)
-    {
-        foreach (var child in node.Children)
-        {
-            if ((child.States & InputStates.Selected) != 0)
-                return child;
-            if (Selected(child) is { } found)
-                return found;
-        }
-        return null;
-    }
-
-    static Node? Field(Node node, string text)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.EditableText && child.Text.SequenceEqual(text))
-                return child;
-            if (Field(child, text) is { } found)
-                return found;
-        }
-        return null;
-    }
+    static Node Field(Node root, string text) =>
+        root.Single(n => n.Kind == NodeKind.EditableText && n.Text.SequenceEqual(text));
 
     static GalleryEntry Listed(GalleryModel model, int story)
     {

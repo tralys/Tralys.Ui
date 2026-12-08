@@ -63,10 +63,18 @@ public sealed partial class AnalyzerTests
                         public virtual void Changed() { }
                     }
 
+                    [System.Runtime.CompilerServices.InlineArray(2)]
+                    public struct Pair
+                    {
+                        Action _first;
+                    }
+
                     public sealed class Caller
                     {
                         Action? _done = null;
                         Func<int>? _count = null;
+                        Action[] _handlers = [];
+                        Pair _pair;
 
                         public void Call(IListener listener, Action now)
                         {
@@ -89,6 +97,8 @@ public sealed partial class AnalyzerTests
                                 held.Hold(fault);
                             }
                             UserCode.Run(listener, static l => l.Heard());
+                            _handlers[0]();
+                            _pair[0]();
                         }
 
                         public void Render(Ui ui, IListener listener)
@@ -124,6 +134,8 @@ public sealed partial class AnalyzerTests
                 ("TRL3023", Harness.LineOf(source, "Action later")),
                 ("TRL3023", Harness.LineOf(source, "void Local()")),
                 ("TRL3023", Harness.LineOf(source, "Action caught")),
+                ("TRL3023", Harness.LineOf(source, "_handlers[0]();")),
+                ("TRL3023", Harness.LineOf(source, "_pair[0]();")),
             ]);
         await Assert.That(unpacked).IsEmpty();
     }

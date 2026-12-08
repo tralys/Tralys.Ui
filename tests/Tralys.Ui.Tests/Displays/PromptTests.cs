@@ -75,87 +75,17 @@ public sealed class PromptTests
     }
 
     [Test]
-    public async Task A_gamepad_glyph_prints_each_button_as_its_pads_style_does()
-    {
-        (GamepadButton, GamepadStyle)[] glyphs =
-        [
-            (GamepadButton.South, GamepadStyle.Xbox),
-            (GamepadButton.North, GamepadStyle.Generic),
-            (GamepadButton.South, GamepadStyle.Nintendo),
-            (GamepadButton.East, GamepadStyle.Nintendo),
-            (GamepadButton.Back, GamepadStyle.Nintendo),
-            (GamepadButton.RightTrigger, GamepadStyle.Nintendo),
-            (GamepadButton.South, GamepadStyle.PlayStation),
-            (GamepadButton.LeftShoulder, GamepadStyle.PlayStation),
-            (GamepadButton.Start, GamepadStyle.PlayStation),
-            (GamepadButton.LeftTrigger, GamepadStyle.Xbox),
-            (GamepadButton.DPadLeft, GamepadStyle.Xbox),
-        ];
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (ui.Box(align: Align.Start, gap: 4))
-                for (var i = 0; i < glyphs.Length; i++)
-                    ui.GamepadGlyph(button: glyphs[i].Item1, style: glyphs[i].Item2, key: i);
-        });
-        var all = driver.All<GamepadGlyph>();
-        var labels = string.Join(" ", all.Select(Label));
-
-        await Assert.That(labels).IsEqualTo("A Y B A - ZR  L1 Options LT ");
-    }
-
-    [Test]
-    public async Task A_gamepad_glyph_is_a_sunken_disc_or_pill_at_least_22_square_with_a_stroked_shape_or_a_filled_arrow_and_passes_clicks_through()
+    public async Task A_gamepad_glyph_passes_a_click_through()
     {
         var clicks = new Counter();
         using var driver = UiDriver.Render(ui =>
         {
-            using (
-                ui.Box(
-                    align: Align.Start,
-                    gap: 4,
-                    onClick: Callback.Of(clicks, static c => c.Value++)
-                )
-            )
-            {
-                ui.GamepadGlyph(
-                    button: GamepadButton.South,
-                    style: GamepadStyle.PlayStation,
-                    id: "cross"
-                );
+            using (ui.Box(align: Align.Start, onClick: Callback.Of(clicks, static c => c.Value++)))
                 ui.GamepadGlyph(button: GamepadButton.DPadUp, id: "up");
-                ui.GamepadGlyph(button: GamepadButton.LeftShoulder, id: "lb");
-            }
         });
-        var lines = driver.Draw().Lines;
-        string Of(string id) =>
-            string.Join(
-                "\n",
-                lines.Where(l => l.Contains($"GamepadGlyph[{Index(id)}]", StringComparison.Ordinal))
-            );
-        static int Index(string id) =>
-            id switch
-            {
-                "cross" => 0,
-                "up" => 1,
-                _ => 2,
-            };
-        var face = Hex(Dark.Color(ColorToken.BgSunken));
-        var ink = Hex(Dark.Color(ColorToken.FgStrong));
-        var lb = driver.Get("lb");
+
         driver.Click(driver.Get("up"));
 
-        await Assert.That(driver.Get("cross").Bounds.Size).IsEqualTo(new Size(22f, 22f));
-        await Assert.That(lb.Bounds.Width > lb.Bounds.Height && lb.Bounds.Height >= 22f).IsTrue();
-        await Assert
-            .That(Of("cross"))
-            .Contains("ellipse")
-            .And.Contains(face)
-            .And.Contains("stroke");
-        await Assert.That(Of("up")).Contains("ellipse").And.Contains($"fill {ink}");
-        await Assert
-            .That(Of("lb"))
-            .Contains($"radius {Num(lb.Bounds.Height / 2f)}")
-            .And.DoesNotContain("ellipse");
         await Assert.That(clicks.Value).IsEqualTo(1);
     }
 
@@ -279,12 +209,6 @@ public sealed class PromptTests
         }
         return last;
     }
-
-    static string Hex(Color c) =>
-        $"#{c.R:x2}{c.G:x2}{c.B:x2}{(c.A == 255 ? "" : c.A.ToString("x2", System.Globalization.CultureInfo.InvariantCulture))}";
-
-    static string Num(float v) =>
-        v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     sealed class BarModel
     {

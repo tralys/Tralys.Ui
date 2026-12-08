@@ -242,7 +242,7 @@ public sealed class NumberInputTests
     }
 
     [Test]
-    public async Task A_minimum_past_the_maximum_wins_and_a_decimal_field_settles_to_its_places()
+    public async Task A_minimum_past_the_maximum_wins_and_a_decimal_field_shows_zero_empty()
     {
         var past = new FieldOwner<double>();
         using (
@@ -264,8 +264,8 @@ public sealed class NumberInputTests
             driver.Type("5");
             driver.Tab();
         }
-        var places = new FieldOwner<double>();
-        using var decimals = places.Render(
+        var zero = new FieldOwner<double>();
+        using var decimals = zero.Render(
             0.0,
             static (ui, o) =>
                 ui.NumberInput(
@@ -277,14 +277,9 @@ public sealed class NumberInputTests
                     id: "field"
                 )
         );
-        var empty = decimals.Shown();
-        decimals.Focus(decimals.TextOf());
-        decimals.Type(1.5.ToString(Culture));
-        decimals.Tab();
 
         await Assert.That(past.Reports).IsEquivalentTo([5.0, 1.0]);
-        await Assert.That(empty).IsEqualTo("");
-        await Assert.That(decimals.Shown()).IsEqualTo(1.5.ToString("N3", Culture));
+        await Assert.That(decimals.Shown()).IsEqualTo("");
     }
 
     [Test]

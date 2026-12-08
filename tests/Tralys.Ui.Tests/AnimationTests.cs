@@ -250,39 +250,6 @@ public sealed class AnimationTests
     }
 
     [Test]
-    public async Task A_node_clamps_a_value_out_of_range_and_keeps_its_last_on_one_not_finite()
-    {
-        var opacity = 0.5f;
-        var width = 50f;
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (
-                ui.Box(
-                    id: "box",
-                    width: width,
-                    height: 10,
-                    opacity: opacity,
-                    background: Color.FromRgb(200, 0, 0)
-                )
-            ) { }
-        });
-
-        opacity = 1.4f;
-        width = float.NaN;
-        driver.Rerender();
-        var clamped = driver.Get("box").Visual.Opacity;
-        var kept = driver.Get("box").Bounds.Width;
-        opacity = float.PositiveInfinity;
-        width = -20f;
-        driver.Rerender();
-
-        await Assert.That(clamped).IsEqualTo(1f);
-        await Assert.That(kept).IsEqualTo(50f);
-        await Assert.That(driver.Get("box").Visual.Opacity).IsEqualTo(1f);
-        await Assert.That(driver.Get("box").Bounds.Width).IsEqualTo(0f);
-    }
-
-    [Test]
     public async Task An_alternating_loop_counts_there_and_back_as_one_cycle_then_rests_at_one()
     {
         var model = new Model();

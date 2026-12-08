@@ -33,7 +33,7 @@ public sealed class TabsAllocationTests
                         ui.Text(Contents[i]);
             }
         });
-        var walk = new Walk(driver, Names);
+        var walk = new TabWalk(driver, Names);
         driver.Focus(walk.Tabs[0]);
 
         var bytes = driver.WorstFrameBytes(
@@ -54,7 +54,7 @@ public sealed class TabsAllocationTests
                 if (
                     d.Focused == tab
                     && (tab.States & InputStates.Selected) != 0
-                    && Shows(d.Root, Contents[w.At])
+                    && d.Shows(Contents[w.At])
                 )
                     w.Shown++;
             }
@@ -75,7 +75,7 @@ public sealed class TabsAllocationTests
                 for (var i = 0; i < Names.Length; i++)
                     ui.TabsTab(value: i, text: Names[i], key: i, id: Names[i]);
         });
-        var walk = new Walk(driver, Names);
+        var walk = new TabWalk(driver, Names);
 
         var bytes = driver.WorstFrameBytes(
             walk,
@@ -174,19 +174,7 @@ public sealed class TabsAllocationTests
         await Assert.That(board.Reorders).IsEqualTo(moves.Tick);
     }
 
-    static bool Shows(Node node, string text)
-    {
-        foreach (var child in node.Children)
-        {
-            if (child.Kind == NodeKind.Text && child.Text.SequenceEqual(text))
-                return true;
-            if (Shows(child, text))
-                return true;
-        }
-        return false;
-    }
-
-    sealed class Walk
+    sealed class TabWalk
     {
         public readonly Node[] Tabs;
         public int Tick;
@@ -194,7 +182,7 @@ public sealed class TabsAllocationTests
         public int Switches;
         public int Shown;
 
-        public Walk(UiDriver driver, string[] ids)
+        public TabWalk(UiDriver driver, string[] ids)
         {
             Tabs = new Node[ids.Length];
             for (var i = 0; i < ids.Length; i++)

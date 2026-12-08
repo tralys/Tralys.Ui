@@ -21,12 +21,54 @@ public sealed class InputPointerTests
             }
         });
 
-        driver.Hover(driver.RootOf("on"));
+        driver.Hover(driver.BoxOf("on"));
         var enabled = driver.Cursor;
-        driver.Hover(driver.RootOf("off"));
+        driver.Hover(driver.BoxOf("off"));
 
         await Assert.That(enabled).IsSameReferenceAs(Cursors.IBeam);
         await Assert.That(driver.Cursor).IsNotSameReferenceAs(Cursors.IBeam);
+    }
+
+    [Test]
+    public async Task A_press_on_an_inputs_padding_puts_the_caret_at_the_nearest_end_of_its_text()
+    {
+        var hello = new ObservableText("hello");
+        using var driver = UiDriver.Render(ui => ui.Input(text: hello, width: 200));
+        var box = driver.BoxOf();
+        var root = box.ViewBounds;
+
+        driver.Click(box, new Vector2(3, 3));
+        driver.Type("<");
+        driver.Click(box, new Vector2(root.Width - 3, root.Height - 3));
+        driver.Type(">");
+
+        await Assert.That(driver.Shown()).IsEqualTo("<hello>");
+    }
+
+    [Test]
+    public async Task A_press_above_or_below_a_multiline_inputs_text_lands_on_its_first_or_last_line()
+    {
+        var lines = new ObservableText("abcdefgh\nijklmnop");
+        using var driver = UiDriver.Render(ui =>
+            ui.Input(text: lines, multiline: true, width: 200)
+        );
+        var box = driver.BoxOf();
+        var root = box.ViewBounds;
+        var text = driver.TextOf().ViewBounds;
+        var x = text.X - root.X + 30;
+
+        driver.Click(box, new Vector2(x, text.Y - root.Y + 4));
+        var first = (await Assert.That(driver.TextInput).IsNotNull()).Area;
+        driver.Click(box, new Vector2(x, 3));
+        var above = (await Assert.That(driver.TextInput).IsNotNull()).Area;
+        driver.Click(box, new Vector2(x, text.Bottom - root.Y - 4));
+        var last = (await Assert.That(driver.TextInput).IsNotNull()).Area;
+        driver.Click(box, new Vector2(x, root.Height - 3));
+        var below = (await Assert.That(driver.TextInput).IsNotNull()).Area;
+
+        await Assert.That(above).IsEqualTo(first);
+        await Assert.That(below).IsEqualTo(last);
+        await Assert.That(last.Y).IsGreaterThan(first.Y);
     }
 
     [Test]
@@ -96,12 +138,12 @@ public sealed class InputPointerTests
         var before = (await Assert.That(driver.TextInput).IsNotNull()).Area.X;
         driver.Press(Key.Right);
         var after = (await Assert.That(driver.TextInput).IsNotNull()).Area.X;
-        var root = driver.RootOf().ViewBounds;
+        var root = driver.BoxOf().ViewBounds;
 
         width = 2f * (before + (after - before) * 0.75f - root.X);
         driver.Rerender();
         driver.Unhover();
-        driver.DoubleClick(driver.RootOf());
+        driver.DoubleClick(driver.BoxOf());
 
         await Assert.That(driver.Selection()).IsEqualTo((0, 5));
     }

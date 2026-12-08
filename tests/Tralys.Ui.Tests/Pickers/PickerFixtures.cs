@@ -9,12 +9,32 @@ internal static class Towns
 
     public static readonly TextOf<string> Named = static name => name;
 
-    public static IItemsSource<string> Make(int count, string stem = "Town")
+    public static IItemsSource<string> Make(int count, string stem = "Town") =>
+        ItemsSource.From(Names(count, stem));
+
+    public static string[] Names(int count, string stem = "Town")
     {
         var names = new string[count];
         for (var i = 0; i < count; i++)
             names[i] = $"{stem} {i + 1}";
-        return ItemsSource.From(names);
+        return names;
+    }
+
+    public static string[] Lettered(int count)
+    {
+        string[] stems =
+        [
+            "Ashford",
+            "Brightwater",
+            "Coldharbour",
+            "Dunmere",
+            "Eastwick",
+            "Fairhaven",
+        ];
+        var names = new string[count];
+        for (var i = 0; i < count; i++)
+            names[i] = $"{stems[i % stems.Length]} {i / stems.Length + 1}";
+        return names;
     }
 }
 

@@ -145,35 +145,6 @@ public sealed class ToastTests
     }
 
     [Test]
-    public async Task A_toaster_or_toast_given_no_time_to_show_refuses_it()
-    {
-        var faults = new List<Exception>();
-        float? toaster = 1f;
-        float? toast = null;
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (ui.Toaster(duration: toaster))
-                    ui.Toast(title: "Saved", duration: toast);
-            },
-            onFault: faults.Add
-        );
-
-        toaster = 0f;
-        driver.Rerender();
-        toaster = null;
-        toast = -1f;
-        driver.Rerender();
-
-        await Assert
-            .That(faults.Select(f => (f.GetType(), ((ArgumentException)f).ParamName ?? "")))
-            .IsEquivalentTo([
-                (typeof(ArgumentOutOfRangeException), "Duration"),
-                (typeof(ArgumentOutOfRangeException), "Duration"),
-            ]);
-    }
-
-    [Test]
     public async Task A_toast_given_more_time_than_the_clock_holds_shows_and_never_reports()
     {
         var dismissed = new Counter();

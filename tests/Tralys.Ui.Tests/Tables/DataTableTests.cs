@@ -41,7 +41,7 @@ public sealed partial class DataTableTests
         );
 
     static Node List(UiDriver driver) =>
-        Walk(UiDriver.RootOf(driver.Get<DataTable<Member>>()))
+        Descendants(UiDriver.RootOf(driver.Get<DataTable<Member>>()))
             .First(n => n.Kind == NodeKind.VirtualList);
 
     static ScrollHandle Rows(UiDriver driver) => driver.ScrollOf(List(driver));

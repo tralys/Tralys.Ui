@@ -13,18 +13,24 @@ public sealed class FaultBoxTests
             ui => ui.Thrower(model: model),
             onFault: static _ => { }
         );
-        var drawn = driver.Draw().Lines;
+        var drawn = driver.Draw().Commands;
 
         model.Count = 1;
         driver.Settle();
-        var faulted = driver.Draw().Lines;
+        var faulted = driver.Draw().Commands;
 
-        await Assert.That(drawn.Any(l => l.Contains("Ticker", StringComparison.Ordinal))).IsTrue();
         await Assert
-            .That(faulted.Any(l => l.Contains("Ticker", StringComparison.Ordinal)))
+            .That(drawn.Any(static c => c.Path.Contains("Ticker", StringComparison.Ordinal)))
+            .IsTrue();
+        await Assert
+            .That(faulted.Any(static c => c.Path.Contains("Ticker", StringComparison.Ordinal)))
             .IsFalse();
         await Assert
-            .That(faulted.Count(l => l.Contains("Thrower[0]: line", StringComparison.Ordinal)))
+            .That(
+                faulted.Count(static c =>
+                    c.Path.EndsWith("Thrower[0]", StringComparison.Ordinal) && c.Name == "line"
+                )
+            )
             .IsEqualTo(2);
     }
 
@@ -49,7 +55,9 @@ public sealed class FaultBoxTests
     static string BoxLines(UiDriver driver) =>
         string.Join(
             '\n',
-            driver.Draw().Lines.Where(l => l.Contains("Thrower[0]: ", StringComparison.Ordinal))
+            driver
+                .Draw()
+                .Commands.Where(static c => c.Path.EndsWith("Thrower[0]", StringComparison.Ordinal))
         );
 }
 #endif

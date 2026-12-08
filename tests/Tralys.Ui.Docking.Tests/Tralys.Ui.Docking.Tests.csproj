@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/ThrowingObserver.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="Layouts/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

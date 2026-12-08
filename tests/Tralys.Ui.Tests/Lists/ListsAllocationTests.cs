@@ -26,38 +26,6 @@ public sealed partial class ListsAllocationTests
     }
 
     [Test]
-    public async Task Lighting_a_different_row_every_frame_allocates_nothing()
-    {
-        var items = Ids(600);
-        using var driver = UiDriver.Render(
-            ui => ui.ListBox(items: items, itemKey: ById, itemText: Named, width: 200, height: 500),
-            new Size(400, 600)
-        );
-        var walk = new Walk
-        {
-            Rows =
-            [
-                .. driver
-                    .All<ListBox.Row>()
-                    .Select(UiDriver.RootOf)
-                    .Where(static r => r.ViewBounds.Bottom <= 500f),
-            ],
-        };
-
-        var bytes = driver.WorstFrameBytes(
-            walk,
-            static (d, w) =>
-            {
-                d.Hover(w.Rows[w.Tick++ % w.Rows.Length], settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(walk.Rows.Length).IsGreaterThan(10);
-    }
-
-    [Test]
     public async Task Mounting_an_overflowing_list_box_with_its_bar_again_every_other_frame_allocates_nothing()
     {
         var items = Ids(600);
@@ -172,7 +140,6 @@ public sealed partial class ListsAllocationTests
             new Size(600, 400)
         );
         var list = Rows.List(driver);
-        var walk = new Walk();
         // Recycled cards grow text storage to their longest label; warm until every card has shown each one.
         while (scroll.Offset.Y < scroll.Extent.Height - scroll.Viewport.Height - 0.5f)
         {
@@ -186,10 +153,10 @@ public sealed partial class ListsAllocationTests
         }
 
         var bytes = driver.WorstFrameBytes(
-            (walk, list),
-            static (d, s) =>
+            new Walk(list),
+            static (d, w) =>
             {
-                d.Wheel(s.list, new Vector2(0, s.walk.Tick++ % 40 < 30 ? -1 : 1), settle: false);
+                d.Wheel(w.Target, new Vector2(0, w.Tick++ % 40 < 30 ? -1 : 1), settle: false);
                 d.Frame();
             }
         );
@@ -220,14 +187,12 @@ public sealed partial class ListsAllocationTests
             new Size(600, 400)
         );
         driver.Focus(Rows.List(driver));
-        Key[] keys = [Key.Right, Key.Down, Key.Down, Key.Down, Key.Left];
-        var walk = new Walk { Keys = keys };
 
         var bytes = driver.WorstFrameBytes(
-            walk,
-            static (d, w) =>
+            new Counter(),
+            static (d, steps) =>
             {
-                d.Press(w.Keys[w.Tick++ % w.Keys.Length], settle: false);
+                d.Press(GridKeys[steps.Value++ % GridKeys.Length], settle: false);
                 d.Frame();
             }
         );
@@ -235,6 +200,8 @@ public sealed partial class ListsAllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(pick.Reports).IsGreaterThan(50);
     }
+
+    static readonly Key[] GridKeys = [Key.Right, Key.Down, Key.Down, Key.Down, Key.Left];
 
     [Test]
     public async Task Refiltering_a_card_grid_every_other_frame_as_it_wheels_allocates_nothing()
@@ -349,20 +316,17 @@ public sealed partial class ListsAllocationTests
                 ),
             new Size(400, 400)
         );
-        var list = Rows.List(driver);
-        var walk = new Walk { Rows = [Rows.Of(driver, "g0")] };
-        driver.Focus(walk.Rows[0]);
+        driver.Focus(Rows.Of(driver, "g0"));
 
         var bytes = driver.WorstFrameBytes(
-            (walk, list),
-            static (d, s) =>
+            new Walk(Rows.List(driver)),
+            static (d, w) =>
             {
-                var step = s.walk.Tick % 30;
+                var step = w.Tick++ % 30;
                 if (step == 29)
                     d.Press(Key.Space, settle: false);
                 else
-                    d.Wheel(s.list, new Vector2(0, step < 15 ? -1 : 1), settle: false);
-                s.walk.Tick++;
+                    d.Wheel(w.Target, new Vector2(0, step < 15 ? -1 : 1), settle: false);
                 d.Frame();
             }
         );
@@ -371,7 +335,11 @@ public sealed partial class ListsAllocationTests
     }
 
     [Test]
-    public async Task Ticking_rows_of_an_open_multi_select_by_the_arrows_and_space_every_frame_allocates_nothing()
+    [Arguments(Key.Space)]
+    [Arguments(Key.Enter)]
+    public async Task Ticking_rows_of_an_open_multi_select_by_the_arrows_and_a_key_every_frame_allocates_nothing(
+        Key tick
+    )
     {
         var pick = new ListPick { Items = Words.Of("a", "b", "c", "d", "e", "f", "g") };
         using var driver = UiDriver.Render(
@@ -393,61 +361,17 @@ public sealed partial class ListsAllocationTests
         pick.Toggled.Capacity = 4096;
 
         var bytes = driver.WorstFrameBytes(
-            pick,
-            static (d, p) =>
+            (pick, tick),
+            static (d, s) =>
             {
-                var step = p.Toggled.Count % 10;
-                d.Press(step < 5 ? Key.Down : Key.Up, settle: false);
-                d.Press(Key.Space, settle: false);
+                d.Press(s.pick.Toggled.Count % 10 < 5 ? Key.Down : Key.Up, settle: false);
+                d.Press(s.tick, settle: false);
                 d.Frame();
             }
         );
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(pick.Toggled.Count).IsGreaterThan(50);
-    }
-
-    [Test]
-    public async Task Ticking_rows_of_an_open_multi_select_by_the_arrows_and_enter_every_frame_allocates_nothing()
-    {
-        var pick = new ListPick { Items = Words.Of("a", "b", "c", "d", "e", "f", "g") };
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (ui.Box(direction: Direction.Column, align: Align.Start))
-                    ui.MultiSelect(
-                        items: pick.Items,
-                        itemKey: Words.ByText,
-                        itemText: Words.Text,
-                        value: pick.Selection,
-                        onValueChange: pick.OnSelectionChange,
-                        defaultOpen: true,
-                        width: 200
-                    );
-            },
-            new Size(400, 500)
-        );
-        pick.Toggled.Capacity = 4096;
-
-        var bytes = driver.WorstFrameBytes(
-            pick,
-            static (d, p) =>
-            {
-                d.Press(p.Toggled.Count % 10 < 5 ? Key.Down : Key.Up, settle: false);
-                d.Press(Key.Enter, settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-        await Assert.That(pick.Toggled.Count).IsGreaterThan(50);
-    }
-
-    sealed class Walk
-    {
-        public int Tick;
-        public Node[] Rows = [];
-        public Key[] Keys = [];
     }
 
     sealed class Refilters(Shelf[] shelves, Func<string, bool>?[] filters)

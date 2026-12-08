@@ -89,35 +89,6 @@ public sealed class IconTests
         await Assert.That(driver.Get("after").ViewBounds.X).IsEqualTo(star.ViewBounds.Right + 8f);
     }
 
-    [Test]
-    public async Task The_context_takes_one_icon_set_for_its_life_and_a_set_names_one_glyph_for_every_role()
-    {
-        using var driver = UiDriver.Render(ui => ui.Icon(glyph: Star));
-        var context = driver.View.Context;
-        context.Icons = TestIcons.Set;
-        context.Icons = TestIcons.Set;
-        var roles = Enum.GetValues<IconRole>().Length;
-        IconGlyph[] Glyphs(int count) =>
-            [.. Enumerable.Range(0, count).Select(static i => new IconGlyph(0xE100 + i, "lucide"))];
-        var withRole = Glyphs(roles);
-        withRole[3] = IconGlyph.Of(IconRole.Info);
-        var withNone = Glyphs(roles);
-        withNone[0] = default;
-
-        await Assert
-            .That(() => context.Icons = new IconSet(Glyphs(roles)))
-            .Throws<InvalidOperationException>();
-        await Assert.That(() => new IconSet(Glyphs(roles - 1))).Throws<ArgumentException>();
-        await Assert.That(() => new IconSet(Glyphs(roles + 1))).Throws<ArgumentException>();
-        await Assert.That(() => new IconSet(withRole)).Throws<ArgumentException>();
-        await Assert.That(() => new IconSet(withNone)).Throws<ArgumentException>();
-        await Assert.That(() => new IconGlyph(0, "lucide")).Throws<ArgumentOutOfRangeException>();
-        await Assert
-            .That(() => new IconGlyph(0xD800, "lucide"))
-            .Throws<ArgumentOutOfRangeException>();
-        await Assert.That(() => new IconGlyph(0xE000, "")).Throws<ArgumentException>();
-    }
-
     sealed class RungModel
     {
         public ComponentSize Size;

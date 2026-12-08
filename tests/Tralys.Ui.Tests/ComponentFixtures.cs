@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
@@ -89,6 +90,105 @@ internal static class Paints
     public static Paint Dark(ColorToken token) => Themes.Dark.Color(token);
 
     public static Paint Dark(ComponentColor token) => Themes.Dark.Color(token);
+
+    /// <summary>A colour as a draw trace writes it.</summary>
+    public static string Hex(Color color) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"#{color.R:x2}{color.G:x2}{color.B:x2}{(color.A == 255 ? "" : color.A.ToString("x2", CultureInfo.InvariantCulture))}"
+        );
+}
+
+internal sealed class Walk(Node target)
+{
+    public readonly Node Target = target;
+    public int Tick;
+}
+
+internal sealed class Counter
+{
+    public int Value;
+}
+
+/// <summary>A switch nothing tracks, so setting it re-renders and repaints nothing.</summary>
+public sealed class Tripwire
+{
+    public bool Fails;
+}
+
+internal static class Injection
+{
+    public static bool FaultsFirstCall(Action change)
+    {
+        UserCode.Inject(1, 0);
+        try
+        {
+            change();
+            return false;
+        }
+        catch (InjectedFault)
+        {
+            return true;
+        }
+        finally
+        {
+            UserCode.Inject(0, 0);
+        }
+    }
+}
+
+internal sealed class TestTexture(int width, int height) : RenderTexture
+{
+    public override int Width => width;
+
+    public override int Height => height;
+}
+
+internal sealed class TestTextureArray(int width, int height, int layers) : RenderTextureArray
+{
+    public override int Width => width;
+
+    public override int Height => height;
+
+    public override int LayerCount => layers;
+}
+
+/// <summary>A texture living in a layer of <paramref name="array"/> that a host can move to another.</summary>
+internal sealed class MovingLayer(RenderTextureArray array) : RenderTexture
+{
+    public int Layer;
+
+    public override int Width => array.Width;
+
+    public override int Height => array.Height;
+
+    public override RenderTexture Bind(out int layer)
+    {
+        layer = Layer;
+        return array;
+    }
+}
+
+internal sealed class CountingTextures : ITextureProvider
+{
+    static readonly TestTexture Icon = new(30, 20);
+    static readonly TestTextureArray Icons = new(24, 24, layers: 2);
+    static readonly RenderTextureLayer First = new(Icons, 0);
+    static readonly RenderTextureLayer Second = new(Icons, 1);
+
+    public int Asked;
+
+    public RenderTexture? Resolve(string source)
+    {
+        Asked++;
+        return source switch
+        {
+            "icon" => Icon,
+            "layer 0" => First,
+            "layer 1" => Second,
+            _ => null,
+        };
+    }
 }
 
 internal static class Rects

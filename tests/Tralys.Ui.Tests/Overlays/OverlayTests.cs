@@ -70,67 +70,18 @@ public sealed class OverlayTests
     }
 
     [Test]
-    public async Task A_dialog_takes_focus_into_its_panel_and_a_scrim_press_closes_it_giving_focus_back()
+    public async Task A_press_on_a_bare_spot_of_a_layers_unfocusable_panel_leaves_the_focus_where_it_was()
     {
-        var open = new Switches();
-        var reports = new List<bool>();
-        var beneath = new Counter();
-        using var driver = UiDriver.Render(ui =>
+        using var driver = UiDriver.Render(static ui =>
         {
-            using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 10, padding: 10))
-            {
-                using (
-                    ui.Box(
-                        width: 80,
-                        height: 30,
-                        onClick: Callback.Of(open, static s => s.A = true),
-                        id: "open"
-                    )
-                ) { }
-                using (
-                    ui.Box(
-                        width: 80,
-                        height: 30,
-                        onClick: Callback.Of(beneath, static c => c.Value++),
-                        id: "beneath"
-                    )
-                ) { }
-            }
-            using (
-                ui.SpecDialog(
-                    open: open.A,
-                    onOpenChange: Callback<bool>.Of(
-                        open,
-                        reports,
-                        static (s, r, value) =>
-                        {
-                            r.Add(value);
-                            s.A = value;
-                        }
-                    )
-                )
-            )
-            {
-                ui.SpecDialogTitle(text: "Delete 3 files?");
-                using (ui.SpecDialogFooter())
-                    ui.SpecDialogClose(text: "Cancel", id: "cancel");
-            }
+            using (ui.SpecDialog(open: true))
+                ui.SpecDialogClose(text: "Cancel", id: "cancel");
         });
-        var under = driver.CentreOf(driver.Get("beneath"));
-
-        driver.Click(driver.Get("open"));
-        await Assert.That(driver.View.Layers.Length).IsEqualTo(1);
-        await Assert.That(driver.Focused).IsEqualTo(driver.Get("cancel"));
+        var cancel = driver.Get("cancel");
 
         driver.Click(driver.Get("dialog-panel"), new Vector2(4, 4));
-        await Assert.That(driver.Focused).IsEqualTo(driver.Get("cancel"));
-        await Assert.That(reports).IsEmpty();
 
-        driver.Click(under);
-        await Assert.That(reports).IsEquivalentTo([false]);
-        await Assert.That(beneath.Value).IsEqualTo(0);
-        await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
-        await Assert.That(driver.Focused).IsEqualTo(driver.Get("open"));
+        await Assert.That(driver.Focused).IsSameReferenceAs(cancel);
     }
 
     [Test]
@@ -415,8 +366,8 @@ public sealed class OverlayTests
 
         open.A = true;
         driver.Frame();
-        var field = Nodes.Find(driver.Get<Combobox<string>>(), NodeKind.Box).ViewBounds;
-        var list = Nodes.Find(driver.Get<ComboboxPopup<string>>(), NodeKind.Box).ViewBounds;
+        var field = driver.BoxOf<Combobox<string>>().ViewBounds;
+        var list = driver.BoxOf<ComboboxPopup<string>>().ViewBounds;
 
         await Assert.That(driver.Get("popover").ViewBounds).IsEqualTo(new Rect(100, 214, 80, 50));
         await Assert.That(driver.Get("hint").ViewBounds).IsEqualTo(new Rect(360, 24, 40, 20));
@@ -463,37 +414,6 @@ public sealed class OverlayTests
         );
 
         await Assert.That(driver.Get("list").ViewBounds).IsEqualTo(new Rect(10, 0, 40, 120));
-    }
-
-    [Test]
-    public async Task A_positioner_at_the_pointer_opens_below_right_of_where_the_press_landed()
-    {
-        var open = new Switches();
-        using var driver = UiDriver.Render(ui =>
-        {
-            using (
-                ui.Box(
-                    width: 300,
-                    height: 300,
-                    onPointerDown: Handler<PointerEvent>.Of(
-                        open,
-                        static (Switches s, ref PointerEvent e) => s.A = true
-                    ),
-                    id: "surface"
-                )
-            ) { }
-            if (open.A)
-            {
-                using (ui.Positioner(anchor: Anchor.Pointer, id: "menu"))
-                {
-                    using (ui.Box(width: 40, height: 40)) { }
-                }
-            }
-        });
-
-        driver.Click(driver.Get("surface"), new Vector2(120, 80));
-
-        await Assert.That(driver.Get("menu").ViewBounds).IsEqualTo(new Rect(120, 80, 40, 40));
     }
 
     [Test]
@@ -994,6 +914,24 @@ public sealed class OverlayTests
         await Assert
             .That(LayerTexts(driver))
             .IsEquivalentTo(["line 0", "line 1", "line 2"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task A_layer_fills_the_view_inside_its_safe_insets()
+    {
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Layer(id: "layer"))
+                    ui.Text("over");
+            },
+            new Size(400, 300)
+        );
+
+        driver.View.SafeInsets = new Thickness(20f, 40f, 30f, 10f);
+        driver.Settle();
+
+        await Assert.That(driver.Get("layer").ViewBounds).IsEqualTo(new Rect(20, 40, 350, 250));
     }
 
     static List<string> LayerTexts(UiDriver driver)

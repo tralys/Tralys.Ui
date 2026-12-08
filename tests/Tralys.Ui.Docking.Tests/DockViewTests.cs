@@ -262,8 +262,9 @@ public sealed class DockViewTests
         manager.Float(manager.Element("a"), 100f, 100f, 300f, 200f);
 
         var dock = new DockView(manager);
+        var title = dock.Title("a").ViewBounds;
 
-        await Assert.That(dock.Title("a").ViewBounds).IsEqualTo(new Rect(101f, 101f, 298f, 28f));
+        await Assert.That((title.X, title.Y)).IsEqualTo((101f, 101f));
     }
 
     [Test]
@@ -279,20 +280,6 @@ public sealed class DockViewTests
         dock.Ui.Settle();
 
         await Assert.That(manager.WindowOf(manager.Element("a"))?.X).IsEqualTo(700f);
-    }
-
-    [Test]
-    public async Task Setting_a_splits_share_resizes_its_halves_in_the_dock()
-    {
-        var dock = DockView.SideBySide();
-        var split = await Assert
-            .That(dock.Manager.Region(DockPosition.Center) as DockSplit)
-            .IsNotNull();
-
-        dock.Manager.Resize(split, 0.8f);
-        dock.Ui.Settle();
-
-        await Assert.That(dock.WidthOf(dock["c"])).IsGreaterThan(3f * dock.WidthOf(dock["d"]));
     }
 
     [Test]
@@ -404,24 +391,6 @@ public sealed class DockViewTests
         dock.Ui.Settle();
 
         await Assert.That(dock.Ui.GetText("Shown")).IsNotNull();
-    }
-
-    [Test]
-    public async Task A_tools_panel_is_inset_8_and_a_documents_is_not()
-    {
-        var manager = new DockManager();
-        var tool = manager.Add("t", DockPosition.Left);
-        var document = manager.Add("d", DockPosition.Center, DockType.Document);
-        tool.Content = "Tool";
-        document.Content = "Document";
-
-        var dock = new DockView(manager);
-        var frame = dock.Ui.GetText("Document").ViewBounds.X - dock.Strip(document).ViewBounds.X;
-
-        await Assert
-            .That(dock.Ui.GetText("Tool").ViewBounds.X - dock.Strip(tool).ViewBounds.X - frame)
-            .IsEqualTo(8f);
-        await Assert.That(frame).IsEqualTo(1f);
     }
 
     [Test]

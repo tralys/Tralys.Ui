@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 
@@ -7,6 +8,8 @@ namespace Tralys.Ui.Tests;
 
 public sealed class AllocationTests
 {
+    static readonly TestTexture Art = new(48, 24);
+
     [Test]
     public async Task A_rerender_laid_out_and_drawn_allocates_nothing()
     {
@@ -74,10 +77,11 @@ public sealed class AllocationTests
     public async Task Hiding_and_showing_a_component_that_reads_whether_it_shows_allocates_nothing()
     {
         var model = new Model();
+        var shown = new Seen<bool>();
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(hidden: (model.Count & 1) == 1))
-                ui.ShownProbe(name: "allocation");
+                ui.ShownProbe(seen: shown);
         });
 
         var bytes = driver.WorstFrameBytes(model, Frames.Bump);
@@ -88,7 +92,8 @@ public sealed class AllocationTests
     [Test]
     public async Task Focus_moving_between_nodes_inside_a_component_that_reads_it_allocates_nothing()
     {
-        using var driver = UiDriver.Render(ui => ui.FocusedProbe(name: "allocation"));
+        var focused = new Seen<string?>();
+        using var driver = UiDriver.Render(ui => ui.FocusedProbe(seen: focused));
 
         var bytes = driver.WorstFrameBytes(
             driver,
@@ -128,7 +133,7 @@ public sealed class AllocationTests
     }
 
     [Test]
-    public async Task Fading_a_layer_and_a_single_primitive_allocates_nothing()
+    public async Task Fading_a_layer_and_a_fade_over_a_fade_over_a_single_primitive_patches_the_frame_and_allocates_nothing()
     {
         var model = new Model();
         using var driver = UiDriver.Render(ui =>
@@ -139,13 +144,24 @@ public sealed class AllocationTests
                 using (ui.Box(opacity: opacity, background: Color.FromRgb(90, 90, 90)))
                     ui.Text("layered");
                 using (ui.Box(width: 20, height: 20, opacity: opacity))
+                using (ui.Box(width: 15, height: 15, opacity: 0.7f))
                 using (ui.Box(width: 10, height: 10, background: Color.FromRgb(90, 90, 90))) { }
             }
         });
+        var rebuilt = new Counter();
 
-        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+        var bytes = driver.WorstFrameBytes(
+            (model, rebuilt),
+            static (d, f) =>
+            {
+                f.model.Count++;
+                d.Frame();
+                f.rebuilt.Value += d.Stats.DrawListRebuilt ? 1 : 0;
+            }
+        );
 
         await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(rebuilt.Value).IsEqualTo(0);
     }
 
     [Test]
@@ -260,24 +276,6 @@ public sealed class AllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(ticks.Wrong).IsEqualTo(0);
-    }
-
-    [Test]
-    public async Task A_click_that_sets_state_allocates_nothing()
-    {
-        using var driver = UiDriver.Render(ui => ui.Ticker(id: "ticker"));
-        var ticker = driver.Get("ticker");
-
-        var bytes = driver.WorstFrameBytes(
-            ticker,
-            static (d, t) =>
-            {
-                d.Click(t, settle: false);
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
     }
 
     [Test]
@@ -517,27 +515,6 @@ public sealed class AllocationTests
     }
 
     [Test]
-    public async Task A_canvas_recorded_again_from_a_tracked_read_allocates_nothing()
-    {
-        var model = new Model();
-        var draws = new Counter();
-        using var driver = UiDriver.Render(ui =>
-            ui.Canvas(state: new Gauge(model, draws, 0), draw: Gauge.Draw, width: 40, height: 10)
-        );
-
-        var bytes = driver.WorstFrameBytes(
-            model,
-            static (d, m) =>
-            {
-                m.Count = (m.Count + 1) % 40;
-                d.Frame();
-            }
-        );
-
-        await Assert.That(bytes).IsEqualTo(0L);
-    }
-
-    [Test]
     public async Task A_canvas_stroking_dashing_clipping_shadowing_and_painting_images_every_frame_allocates_nothing()
     {
         var model = new Model();
@@ -666,10 +643,156 @@ public sealed class AllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
     }
 
+    [Test]
+    public async Task A_depth_provided_anew_every_frame_through_nested_readers_that_provide_it_again_allocates_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            ui.Provide(Nest.Depth, model.Count % 4);
+            using (ui.Nest())
+            using (ui.Nest())
+                ui.Text(ui.Format($"{ui.Use(Nest.Depth)}"));
+        });
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
+    public async Task Images_changing_source_and_a_skin_swapped_every_frame_allocate_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(gap: 4))
+                {
+                    ui.Image(
+                        model.Count % 2 == 0 ? "icon" : "missing",
+                        fit: ObjectFit.Contain,
+                        width: 40,
+                        height: 40
+                    );
+                    ui.Image(
+                        (model.Count % 3) switch
+                        {
+                            0 => "layer 0",
+                            1 => "layer 1",
+                            _ => "icon",
+                        }
+                    );
+                    ui.Image(Art, slice: new NineSlice(new Thickness(8)), width: 60, height: 30);
+                    ui.Switch(value: true);
+                }
+            },
+            textures: new CountingTextures()
+        );
+        var swap = new SkinSwap(
+            model,
+            new Skin([new(SkinPart.ToggleTrackOn, new SkinPartImage(Art, new Thickness(8)))])
+        );
+
+        var bytes = driver.WorstFrameBytes(
+            swap,
+            static (d, s) =>
+            {
+                d.View.Context.Skin = d.View.Context.Skin is null ? s.Skin : null;
+                s.Model.Count++;
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
+    public async Task A_sliced_image_resized_and_a_sprite_stepping_its_frames_every_frame_allocate_nothing()
+    {
+        var model = new Model();
+        var textures = new Sheets();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var n = model.Count;
+                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 4))
+                {
+                    ui.Image(
+                        "panel",
+                        slice: new NineSlice(new Thickness(48), 0.5f, SliceFill.Tile, 0.5f),
+                        width: 200 + n % 40,
+                        height: 120 + n % 24,
+                        id: "panel"
+                    );
+                    ui.Image(
+                        "sheet",
+                        fit: ObjectFit.Fill,
+                        sourceRect: new Rect(n % 8 * 64, 0, 64, 64),
+                        width: 96,
+                        height: 96
+                    );
+                }
+            },
+            scale: 1.25f,
+            textures: textures
+        );
+        var asked = textures.Asked;
+
+        var bytes = driver.WorstFrameBytes(model, Frames.Bump);
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(textures.Asked).IsEqualTo(asked);
+        var panel = driver.Get("panel").Bounds;
+        await Assert.That(panel.Width).IsEqualTo(200f + model.Count % 40).Within(0.5f);
+        await Assert.That(panel.Height).IsEqualTo(120f + model.Count % 24).Within(0.5f);
+    }
+
+    [Test]
+    public async Task A_faulted_component_under_a_theme_swapped_every_10_frames_allocates_nothing()
+    {
+        var model = new Model();
+        using var driver = UiDriver.Render(
+            ui => ui.Thrower(model: model),
+            onFault: static _ => { }
+        );
+        model.Count = 1;
+        driver.Settle();
+
+        var bytes = driver.WorstFrameBytes(
+            new Counter(),
+            static (d, frames) =>
+            {
+                if (++frames.Value % 10 == 0)
+                    d.View.Context.Theme =
+                        d.View.Context.Theme == Themes.Dark ? Themes.Light : Themes.Dark;
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
     sealed class Ticks
     {
         public int Ran;
         public int Wrong;
+    }
+
+    sealed record SkinSwap(Model Model, Skin Skin);
+
+    sealed class Sheets : ITextureProvider
+    {
+        static readonly TestTexture Panel = new(128, 128);
+        static readonly TestTexture Sheet = new(512, 320);
+
+        public int Asked;
+
+        public RenderTexture? Resolve(string source)
+        {
+            Asked++;
+            return source == "sheet" ? Sheet : Panel;
+        }
     }
 
     sealed class Posts(Dispatcher dispatcher) : IDisposable

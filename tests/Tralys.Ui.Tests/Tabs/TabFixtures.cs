@@ -32,16 +32,6 @@ internal static class TabLog
 
     public static Paint Label(UiDriver driver, string id) => driver.Get(id).Inherit.Color;
 
-    public static Paint Underline(UiDriver driver, string id)
-    {
-        foreach (var child in driver.Get(id).Children)
-        {
-            if (child.Kind == NodeKind.Box && child.Bounds.Height == 2f)
-                return child.Visual.Background;
-        }
-        return default;
-    }
-
     public static bool Ringed(Node tab) => ButtonLooks.HasRing(tab);
 
     [FramePath]
@@ -125,17 +115,26 @@ internal sealed class TabBoard
 
     public static string Seams(UiDriver driver)
     {
+        var commands = driver.Draw().Commands;
         var seams = new List<string>();
-        foreach (var line in driver.Draw().Lines)
+        foreach (var tabs in driver.All<Tabs>())
         {
-            var at = line.IndexOf("/Canvas", StringComparison.Ordinal);
-            var draw = line.IndexOf(": line ", StringComparison.Ordinal);
-            if (at < 0 || draw < 0)
-                continue;
-            var strip = line[..at];
-            strip = strip[(strip.LastIndexOf('#') + 1)..];
-            var ends = line[(draw + ": line ".Length)..];
-            seams.Add($"{strip} {ends[..ends.IndexOf(" width", StringComparison.Ordinal)]}");
+            var strip = UiDriver.RootOf(tabs);
+            foreach (var marker in strip.Children)
+            {
+                if (marker.Kind != NodeKind.Canvas)
+                    continue;
+                var path = NodePath.Of(marker);
+                foreach (var command in commands)
+                {
+                    if (command.Path != path || command.Name != "line")
+                        continue;
+                    var ends = command.Operands;
+                    seams.Add(
+                        $"{strip.Id} {ends[..ends.IndexOf(" width", StringComparison.Ordinal)]}"
+                    );
+                }
+            }
         }
         return string.Join(" ; ", seams);
     }

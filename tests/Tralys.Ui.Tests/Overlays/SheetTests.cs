@@ -53,4 +53,44 @@ public sealed class SheetTests
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
         await Assert.That(driver.Focused).IsEqualTo(driver.Get("opener"));
     }
+
+    [Test]
+    public async Task A_sheet_given_a_transition_slides_in_from_its_edge_and_back_out_to_it_staying_drawn_until_out()
+    {
+        var left = Slide(SheetEdge.Left);
+        var right = Slide(SheetEdge.Right);
+
+        await Assert.That(left).IsEqualTo((-1, 0, 1, -1, 0));
+        await Assert.That(right).IsEqualTo((1, 0, 1, 1, 0));
+    }
+
+    static (int Opening, int Open, int Drawn, int Closing, int Out) Slide(SheetEdge edge)
+    {
+        var open = new Switches();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Sheet(open: open.A, edge: edge, transition: new Transition(0.2f)))
+                    ui.Text("Settings");
+            },
+            size: new Size(640, 480)
+        );
+        int Shift() =>
+            Math.Sign(Kids.Of(driver.BoxOf<Sheet.Scrim>())[0].Visual.Transform.Matrix.M31);
+
+        open.A = true;
+        driver.Frame();
+        driver.Frame(0.1f);
+        var opening = Shift();
+        driver.Settle();
+        var rest = Shift();
+        open.A = false;
+        driver.Frame();
+        driver.Frame(0.1f);
+        var drawn = driver.View.Layers.Length;
+        var closing = Shift();
+        driver.Settle();
+
+        return (opening, rest, drawn, closing, driver.View.Layers.Length);
+    }
 }

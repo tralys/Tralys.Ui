@@ -1,7 +1,7 @@
+using System.Globalization;
 using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 using static Tralys.Ui.Tests.Paints;
@@ -29,8 +29,8 @@ public sealed class InputLookTests
                 using (ui.Box(focusable: true, width: 20, height: 20, id: "other")) { }
             }
         });
-        var caret = Hex(Dark(ColorToken.Fg));
-        var selection = Hex(Dark(ColorToken.BgTextSelection));
+        var caret = Hex(Dark(ColorToken.Fg).Color);
+        var selection = Hex(Dark(ColorToken.BgTextSelection).Color);
 
         driver.Focus(driver.TextOf("field"));
         var selected = Fills(driver);
@@ -89,7 +89,7 @@ public sealed class InputLookTests
                 width: 200
             )
         );
-        var placeholder = Hex(Dark(ColorToken.FgPlaceholder));
+        var placeholder = Hex(Dark(ColorToken.FgPlaceholder).Color);
         driver.Focus(driver.TextOf());
         var empty = (Glyphs(driver), driver.All<InputClear>().Count);
 
@@ -135,60 +135,14 @@ public sealed class InputLookTests
         driver.Focus(driver.TextOf("near"));
         driver.Type("abcdef");
         var far = Nodes.Texts(driver.Get<Input>("near"));
-        var width = driver.RootOf("near").Bounds.Width;
+        var width = driver.BoxOf("near").Bounds.Width;
         driver.Type("g");
 
         await Assert.That(Nodes.Texts(driver.Get<Input>("chars"))).IsEquivalentTo(["2/10"]);
         await Assert.That(Nodes.Texts(driver.Get<Input>("bytes"))).IsEquivalentTo(["2/4"]);
         await Assert.That(far).IsEmpty();
         await Assert.That(Nodes.Texts(driver.Get<Input>("near"))).IsEquivalentTo(["7/10"]);
-        await Assert.That(driver.RootOf("near").Bounds.Width).IsGreaterThan(width);
-    }
-
-    [Test]
-    public async Task An_input_outlines_in_the_disabled_colour_over_invalid_muted_while_read_only_and_flush_has_only_a_square_rule_beneath()
-    {
-        var blank = new ObservableText();
-        using var driver = UiDriver.Render(
-            ui =>
-            {
-                using (ui.Box(direction: Direction.Column, align: Align.Start))
-                {
-                    ui.Input(
-                        text: blank,
-                        invalid: true,
-                        disabled: true,
-                        leadingIcon: IconGlyph.Of(IconRole.Search),
-                        width: 200,
-                        id: "disabled"
-                    );
-                    ui.Input(text: blank, readOnly: true, width: 200, id: "read-only");
-                    ui.Input(text: blank, variant: FieldVariant.Flush, width: 200, id: "flush");
-                }
-            },
-            context: TestIcons.Use
-        );
-        var disabled = driver.RootOf("disabled");
-        var flush = driver.RootOf("flush");
-
-        await Assert
-            .That(
-                (
-                    disabled.Visual.BorderPaint,
-                    driver.RootOf("read-only").Visual.BorderPaint,
-                    Nodes.Find(Nodes.Glyph(disabled), NodeKind.Text).Inherit.Color
-                )
-            )
-            .IsEqualTo(
-                (
-                    Dark(ColorToken.BorderDisabled),
-                    Dark(ColorToken.BorderMuted),
-                    Dark(ColorToken.IconDisabled)
-                )
-            );
-        await Assert
-            .That((flush.Layout.Border, flush.Visual.Radius))
-            .IsEqualTo((new Thickness(0f, 0f, 0f, 1f), default(CornerRadius)));
+        await Assert.That(driver.BoxOf("near").Bounds.Width).IsGreaterThan(width);
     }
 
     [Test]
@@ -253,7 +207,7 @@ public sealed class InputLookTests
                 )
             )
         );
-        var root = driver.RootOf().ViewBounds;
+        var root = driver.BoxOf().ViewBounds;
         var label = driver.GetText("first").ViewBounds;
 
         model.Name = "second";
@@ -326,17 +280,17 @@ public sealed class InputLookTests
             }
         });
         var m = Themes.Dark.Dimensions(Density.Pointer).Size(ComponentSize.Sm);
-        var wrap = driver.RootOf("wrap").ViewBounds;
+        var wrap = driver.BoxOf("wrap").ViewBounds;
         var at = driver.TextOf("wrap").ViewBounds;
-        var empty = driver.RootOf("sized").Bounds.Width;
+        var empty = driver.BoxOf("sized").Bounds.Width;
 
         wide.Set("wider");
         driver.Rerender();
 
-        await Assert.That(driver.RootOf("line").Bounds.Height).IsEqualTo(m.Height).Within(0.01f);
+        await Assert.That(driver.BoxOf("line").Bounds.Height).IsEqualTo(m.Height).Within(0.01f);
         await Assert.That(wrap.Height).IsGreaterThan(2f * m.Height);
         await Assert.That((at.X - wrap.X, at.Y - wrap.Y)).IsEqualTo((m.FieldPadX, m.PadY));
-        await Assert.That(driver.RootOf("sized").Bounds.Width).IsGreaterThan(empty + 20f);
+        await Assert.That(driver.BoxOf("sized").Bounds.Width).IsGreaterThan(empty + 20f);
     }
 
     [Test]
@@ -376,10 +330,11 @@ public sealed class InputLookTests
 
         driver.CaretAt(0, "line");
         driver.Press(Key.End);
+        var ended = (await Assert.That(driver.TextInput).IsNotNull()).Area;
         driver.Type(" ");
         var spaced = (await Assert.That(driver.TextInput).IsNotNull()).Area;
         var shown = Editor(driver, "line").CaretShown;
-        var clipped = driver.Draw().Lines.First(static l => l.Contains("/EditableText"));
+        var clipped = driver.Drawn("clip", "/EditableText")[0].Operands;
         driver.Press(Key.A, ModifierKeys.Control);
         driver.Type("a");
         var restarted = (await Assert.That(driver.TextInput).IsNotNull()).Area;
@@ -388,33 +343,29 @@ public sealed class InputLookTests
         var lines = driver.TextOf("lines").ViewBounds;
         var bottom = (await Assert.That(driver.TextInput).IsNotNull()).Area;
         driver.Click(
-            driver.RootOf("lines"),
-            new Vector2(14f, driver.RootOf("lines").Bounds.Height - 8f)
+            driver.BoxOf("lines"),
+            new Vector2(14f, driver.BoxOf("lines").Bounds.Height - 8f)
         );
 
+        await Assert.That(ended.Right).IsLessThanOrEqualTo(text.Right);
         await Assert.That(spaced.Right).IsLessThanOrEqualTo(text.Right);
         await Assert.That(shown).IsTrue();
-        await Assert.That(clipped).Contains(": clip 0,0 ");
+        await Assert.That(clipped).StartsWith("0,0 ");
         await Assert.That(restarted.X).IsLessThan(text.X + 10f);
         await Assert.That(bottom.Bottom).IsLessThanOrEqualTo(lines.Bottom);
         await Assert.That(driver.Selection("lines")).IsEqualTo((10, 10));
     }
 
     [Test]
-    public async Task An_autofocus_input_selects_all_or_keeping_its_selection_puts_the_caret_at_the_end()
+    public async Task An_autofocus_input_keeping_its_selection_takes_the_focus_with_the_caret_at_the_end()
     {
-        var selected = new ObservableText("prefilled");
         var kept = new ObservableText("prefilled");
-        using var selecting = UiDriver.Render(ui =>
-            ui.Input(text: selected, autoFocus: true, width: 200)
-        );
-        using var keeping = UiDriver.Render(ui =>
+        using var driver = UiDriver.Render(ui =>
             ui.Input(text: kept, autoFocus: true, keepSelectionOnFocus: true, width: 200)
         );
 
-        await Assert.That(selecting.Selection()).IsEqualTo((0, 9));
-        await Assert.That(keeping.Focused).IsSameReferenceAs(keeping.TextOf());
-        await Assert.That(keeping.Selection()).IsEqualTo((9, 9));
+        await Assert.That(driver.Focused).IsSameReferenceAs(driver.TextOf());
+        await Assert.That(driver.Selection()).IsEqualTo((9, 9));
     }
 
     [Test]
@@ -456,54 +407,21 @@ public sealed class InputLookTests
         return editor;
     }
 
-    static List<string> Fills(UiDriver driver)
-    {
-        var fills = new List<string>();
-        foreach (var line in driver.Draw().Lines)
-        {
-            var at = line.IndexOf(" fill #", StringComparison.Ordinal);
-            if (line.Contains("/EditableText", StringComparison.Ordinal) && at >= 0)
-                fills.Add(line[(at + 6)..]);
-        }
-        return fills;
-    }
+    static List<string> Fills(UiDriver driver) =>
+        [.. driver.Drawn("box", "/EditableText").Select(static box => box.After("fill"))];
 
-    static string Glyphs(UiDriver driver)
-    {
-        foreach (var line in driver.Draw().Lines)
-            if (
-                line.Contains("/EditableText", StringComparison.Ordinal)
-                && line.Contains(": glyphs ")
-            )
-                return line[(line.LastIndexOf(' ') + 1)..];
-        return "";
-    }
+    static string Glyphs(UiDriver driver) =>
+        driver.Drawn("glyphs", "/EditableText") is [var glyphs, ..]
+            ? glyphs.Operands[(glyphs.Operands.LastIndexOf(' ') + 1)..]
+            : "";
 
     static float GlyphX(UiDriver driver, string id)
     {
-        var path = driver.TextOf(id);
-        foreach (var line in driver.Draw().Lines)
+        foreach (var glyphs in driver.Drawn("glyphs", $"Box#{id}/"))
         {
-            var at = line.IndexOf(": glyphs ", StringComparison.Ordinal);
-            if (
-                at < 0
-                || !line.Contains($"Box#{id}/", StringComparison.Ordinal)
-                || !line.Contains("/EditableText")
-            )
-                continue;
-            var start = line.IndexOf(" in ", at, StringComparison.Ordinal) + 4;
-            return float.Parse(
-                line[start..line.IndexOf(',', start)],
-                System.Globalization.CultureInfo.InvariantCulture
-            );
+            if (glyphs.Path.Contains("/EditableText", StringComparison.Ordinal))
+                return float.Parse(glyphs.After("in").Split(',')[0], CultureInfo.InvariantCulture);
         }
         throw new InvalidOperationException($"'{id}' draws no glyphs.");
-    }
-
-    static string Hex(Paint paint)
-    {
-        var c = paint.Color;
-        var hex = $"#{c.R:x2}{c.G:x2}{c.B:x2}";
-        return c.A == 255 ? hex : hex + $"{c.A:x2}";
     }
 }

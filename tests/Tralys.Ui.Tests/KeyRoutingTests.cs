@@ -36,22 +36,15 @@ public sealed class KeyRoutingTests
             using (ui.Box(width: 10, height: 10)) { }
         });
 
-        var taken = (
-            Taken(driver, Key.S, ModifierKeys.None),
-            Taken(driver, Key.S, ModifierKeys.Control | ModifierKeys.Shift),
-            Taken(driver, Key.S, ModifierKeys.Control)
-        );
+        var bare = driver.KeyDown(Key.S);
+        driver.KeyUp(Key.S);
+        var extra = driver.KeyDown(Key.S, ModifierKeys.Control | ModifierKeys.Shift);
+        driver.KeyUp(Key.S, ModifierKeys.Control | ModifierKeys.Shift);
+        var exact = driver.KeyDown(Key.S, ModifierKeys.Control);
+        driver.KeyUp(Key.S, ModifierKeys.Control);
 
-        await Assert.That(taken).IsEqualTo((false, false, true));
+        await Assert.That((bare, extra, exact)).IsEqualTo((false, false, true));
         await Assert.That(log.ToString()).IsEqualTo("save");
-    }
-
-    static bool Taken(UiDriver driver, Key key, ModifierKeys modifiers)
-    {
-        var taken = driver.View.KeyDown(key, modifiers, false);
-        driver.View.KeyUp(key, modifiers);
-        driver.Settle();
-        return taken;
     }
 
     [Test]
@@ -175,11 +168,11 @@ public sealed class KeyRoutingTests
         });
         driver.Focus(driver.Get("pad"));
 
-        driver.View.Gamepad(GamepadButton.West, true);
+        driver.GamepadDown(GamepadButton.West);
         driver.WindowFocus(false);
         var away = log.ToString();
         driver.WindowFocus(true);
-        driver.View.Gamepad(GamepadButton.West, false);
+        driver.GamepadUp(GamepadButton.West);
 
         await Assert.That(away).IsEqualTo("down up");
         await Assert.That(log.ToString()).IsEqualTo("down up");
@@ -368,30 +361,13 @@ public sealed class KeyRoutingTests
         });
         driver.Tab();
 
-        driver.View.Gamepad(GamepadButton.DPadDown, true);
+        driver.GamepadDown(GamepadButton.DPadDown, settle: false);
         driver.Frame(0.41f);
         driver.Frame(0.08f);
-        driver.View.Gamepad(GamepadButton.DPadDown, false);
+        driver.GamepadUp(GamepadButton.DPadDown, settle: false);
         driver.Frame(1f);
 
         await Assert.That(driver.Focused?.Id).IsEqualTo("row3");
-    }
-
-    [Test]
-    public async Task The_input_device_follows_the_last_key_button_or_touch()
-    {
-        var seen = new Seen<InputDevice>();
-        using var driver = UiDriver.Render(ui => ui.DeviceProbe(seen: seen, id: "probe"));
-
-        driver.Press(GamepadButton.North);
-        var pad = seen.Value;
-        driver.Tap(driver.Get("probe"));
-        var touch = seen.Value;
-        driver.Press(Key.A);
-
-        await Assert.That(pad).IsEqualTo(InputDevice.Gamepad);
-        await Assert.That(touch).IsEqualTo(InputDevice.Touch);
-        await Assert.That(seen.Value).IsEqualTo(InputDevice.KeyboardMouse);
     }
 
     [FramePath]
@@ -429,7 +405,7 @@ public sealed class KeyRoutingTests
         driver.KeyUp(Key.Space);
         var up = driver.View.IsKeyDown(Key.Space);
         driver.KeyDown(Key.Space);
-        driver.View.WindowFocus(false);
+        driver.WindowFocus(false);
 
         await Assert
             .That((held, up, driver.View.IsKeyDown(Key.Space)))

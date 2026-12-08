@@ -1,16 +1,7 @@
-using System.Globalization;
-
 namespace Tralys.Ui.Tests;
 
 internal static class AnimatedLooks
 {
-    /// <summary>A colour as a draw trace writes it.</summary>
-    public static string Hex(Color color) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"#{color.R:x2}{color.G:x2}{color.B:x2}{(color.A == 255 ? "" : color.A.ToString("x2", CultureInfo.InvariantCulture))}"
-        );
-
     /// <summary>A draw trace line without the path of the node drawing it.</summary>
     public static string Primitive(string line) =>
         line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..];

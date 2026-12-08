@@ -49,13 +49,60 @@ public sealed class CommandTests
             }
 
             sealed class Slot;
+
+            static class Bound
+            {
+                static (Command, Command<Slot>, Command, Command<Slot?>) Of(Inventory inventory) =>
+                    (
+                        inventory.SortCommand,
+                        inventory.OpenCommand,
+                        inventory.SaveCommand,
+                        inventory.DropCommand
+                    );
+            }
             """;
 
         var errors = Harness
             .Diagnostics(new DelegateCommandGenerator(), source)
-            .Where(d => d.Severity == DiagnosticSeverity.Error);
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString());
 
         await Assert.That(errors).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_command_or_observable_property_owner_inside_a_file_local_type_is_an_error_at_that_type()
+    {
+        const string source = """
+            using Tralys.Ui.Mvvm;
+
+            namespace Sample;
+
+            file static partial class Outer
+            {
+                public sealed partial class Inventory : ObservableObject
+                {
+                    [ObservableProperty]
+                    public partial int Count { get; set; }
+
+                    [DelegateCommand]
+                    void Sort() { }
+                }
+            }
+            """;
+
+        Harness.Run(
+            [new DelegateCommandGenerator(), new ObservablePropertyGenerator()],
+            Harness.Compile(source),
+            out var reported
+        );
+
+        await Assert
+            .That(reported.Select(Harness.Located))
+            .IsEquivalentTo([
+                ("TRL3107", Harness.LineOf(source, "class Outer")),
+                ("TRL3207", Harness.LineOf(source, "class Outer")),
+            ]);
     }
 
     [Test]

@@ -198,3 +198,29 @@ internal sealed class FloatBoard
         }
     }
 }
+
+internal static class TouchScenes
+{
+    [FramePath]
+    public static void StickAndButton(
+        Ui ui,
+        Steps steps,
+        Counter clicks,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Box(gap: 32, align: Align.End, file: file, line: line))
+        {
+            ui.TouchStick(onStepChange: steps.Report, id: "stick");
+            using (
+                ui.TouchButton(
+                    onClick: Callback.Of(clicks, static c => c.Value++),
+                    width: 76,
+                    height: 76,
+                    id: "button"
+                )
+            ) { }
+        }
+    }
+}

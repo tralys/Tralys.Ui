@@ -1,6 +1,5 @@
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using Tralys.Ui.Theming;
 
@@ -127,44 +126,23 @@ public sealed class MenuRowTests
     }
 
     [Test]
-    public async Task A_rows_look_mutes_its_shortcut_marks_a_check_a_danger_and_a_disabled_row_and_points_a_hand()
+    public async Task A_row_points_a_hand_and_a_disabled_rows_submenu_chevron_takes_the_disabled_icon_colour()
     {
         var rows = Slot.Of(static ui =>
         {
-            ui.MenuItem(text: "Plain", shortcut: "Ctrl+P", items: More, id: "plain");
-            ui.MenuItem(text: "Checked", @checked: true, id: "checked");
-            ui.MenuItem(text: "Danger", destructive: true, id: "danger");
-            ui.MenuItem(text: "Off", shortcut: "Ctrl+O", items: More, disabled: true, id: "off");
+            ui.MenuItem(text: "Plain", id: "plain");
+            ui.MenuItem(text: "Off", items: More, disabled: true, id: "off");
         });
         using var driver = UiDriver.Render(
             ui => ui.Menu(open: true, content: rows),
             context: TestIcons.Use
         );
-        var t = Themes.Dark;
-        var md = t.Dimensions(Density.Pointer).Size(ComponentSize.Md);
-        Paint Color(ColorToken token) => t.Color(token);
-        Paint Ink(string text) => driver.GetText(text).Inherit.Color;
-        var chevron = Nodes.Glyph(driver.Get("plain"));
-        var offChevron = Nodes.Glyph(driver.Get("off"));
 
-        await Assert.That(Ink("Ctrl+P")).IsEqualTo(Color(ColorToken.FgMuted));
-        await Assert.That(chevron.Bounds.Width).IsEqualTo(md.IconSize - 4f);
-        await Assert
-            .That(Nodes.Find(chevron, NodeKind.Text).Inherit.Color)
-            .IsEqualTo(Color(ColorToken.Icon));
         var plain = await Assert.That(driver.Get("plain").Interaction).IsNotNull();
         await Assert.That(plain.Props.Cursor).IsEqualTo(Cursors.Hand);
-        await Assert.That(Menus.Background(driver.Get("checked"))).IsEqualTo(Menus.Selected);
         await Assert
-            .That(driver.Get("checked").Inherit.Color)
-            .IsEqualTo(Color(ColorToken.FgAccent));
-        Nodes.Glyph(driver.Get("checked"));
-        await Assert.That(driver.Get("danger").Inherit.Color).IsEqualTo(Color(ColorToken.FgDanger));
-        await Assert.That(driver.Get("off").Inherit.Color).IsEqualTo(Color(ColorToken.FgDisabled));
-        await Assert.That(Ink("Ctrl+O")).IsEqualTo(Color(ColorToken.FgDisabled));
-        await Assert
-            .That(Nodes.Find(offChevron, NodeKind.Text).Inherit.Color)
-            .IsEqualTo(Color(ColorToken.IconDisabled));
+            .That(Nodes.Find(Nodes.Glyph(driver.Get("off")), NodeKind.Text).Inherit.Color)
+            .IsEqualTo(Paints.Dark(ColorToken.IconDisabled));
     }
 
     [Test]

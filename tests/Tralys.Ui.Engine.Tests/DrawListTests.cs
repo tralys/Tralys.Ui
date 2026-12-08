@@ -126,6 +126,160 @@ public sealed class DrawListTests
     }
 
     [Test]
+    public async Task NestedFiguresWoundAlike_LeaveAHoleOnlyUnderEvenOdd()
+    {
+        var evenOdd = new PathBuilder { FillRule = FillRule.EvenOdd };
+        evenOdd.AddRectangle(new Rect(0, 0, 32, 32));
+        evenOdd.AddRectangle(new Rect(8, 8, 16, 16));
+        var nonzero = new PathBuilder { FillRule = FillRule.Nonzero };
+        nonzero.AddRectangle(new Rect(32, 0, 32, 32));
+        nonzero.AddRectangle(new Rect(40, 8, 16, 16));
+
+        var list = Flatten(dc =>
+        {
+            dc.DrawPath(evenOdd, White, default);
+            dc.DrawPath(nonzero, White, default);
+        });
+
+        await Assert.That(PixelCoverage(list, 16, 16)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 48, 16)).IsEqualTo(1f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task AStroke_IsItsThicknessWide_AndAFlatCapEndsAtTheEndPoint()
+    {
+        var list = Flatten(dc => dc.DrawPath(Segment(32), default, new Pen(White, 4)));
+
+        await Assert.That(PixelCoverage(list, 32, 29)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 32, 30)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 32, 33)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 32, 34)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 55, 32)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 56, 32)).IsEqualTo(0f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task AMiterJoin_FillsTheOuterCorner_WhereABevelCutsIt()
+    {
+        var list = Flatten(dc =>
+        {
+            dc.DrawPath(Corner(new Vector2(8, 8)), default, new Pen(White, 8, PenLineJoin.Miter));
+            dc.DrawPath(Corner(new Vector2(72, 8)), default, new Pen(White, 8, PenLineJoin.Bevel));
+        });
+
+        await Assert.That(PixelCoverage(list, 42, 5)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 107, 5)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 105, 7)).IsEqualTo(1f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task ARoundJoinTurningStraightBack_RoundsPastTheTurn()
+    {
+        var path = new PathBuilder();
+        path.MoveTo(new Vector2(56, 32));
+        path.LineTo(new Vector2(16, 32));
+        path.LineTo(new Vector2(56, 32));
+
+        var list = Flatten(dc => dc.DrawPath(path, default, new Pen(White, 8, PenLineJoin.Round)));
+
+        await Assert.That(PixelCoverage(list, 13, 32)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 11, 32)).IsEqualTo(0f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task Dashes_AreMeasuredInThicknesses_FromTheirOffsetIntoThePattern()
+    {
+        var dashes = new DashArray(2, 1);
+
+        var list = Flatten(dc =>
+        {
+            dc.DrawPath(Segment(16), default, new Pen(White, 4) { DashArray = dashes });
+            dc.DrawPath(
+                Segment(48),
+                default,
+                new Pen(White, 4) { DashArray = dashes, DashOffset = 1 }
+            );
+        });
+
+        await Assert.That(PixelCoverage(list, 12, 16)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 18, 16)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 22, 16)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 14, 48)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 18, 48)).IsEqualTo(1f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task ADashThroughAClosedFiguresStart_JoinsAcrossIt()
+    {
+        var square = new PathBuilder();
+        square.AddRectangle(Rect.FromEdges(8, 8, 56, 56));
+
+        var list = Flatten(dc =>
+            dc.DrawPath(
+                square,
+                default,
+                new Pen(White, 4) { DashArray = new DashArray(4, 2), DashOffset = 2 }
+            )
+        );
+
+        await Assert
+            .That(PixelCoverage(list, 7, 7))
+            .IsEqualTo(1f)
+            .Within(0.01f)
+            .Because("the corner is mitred");
+        await Assert.That(PixelCoverage(list, 20, 8)).IsEqualTo(0f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task AnExcludedPath_KeepsOnlyTheFirstOperandOutsideTheSecond()
+    {
+        var list = Flatten(dc =>
+            dc.DrawPath(
+                Combined(
+                    GeometryCombineMode.Exclude,
+                    Rect.FromEdges(8, 8, 40, 56),
+                    Rect.FromEdges(24, 8, 56, 56)
+                ),
+                White,
+                default
+            )
+        );
+
+        await Assert.That(PixelCoverage(list, 16, 32)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 32, 32)).IsEqualTo(0f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 48, 32)).IsEqualTo(0f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task ACombinedStroke_OutlinesOnlyWhereTheCombinationMeetsItsOutside()
+    {
+        var list = Flatten(dc =>
+            dc.DrawPath(
+                Combined(
+                    GeometryCombineMode.Union,
+                    Rect.FromEdges(8, 8, 40, 40),
+                    Rect.FromEdges(24, 24, 56, 56)
+                ),
+                default,
+                new Pen(White, 2)
+            )
+        );
+
+        await Assert.That(PixelCoverage(list, 39, 16)).IsEqualTo(1f).Within(0.01f);
+        await Assert.That(PixelCoverage(list, 16, 39)).IsEqualTo(1f).Within(0.01f);
+        await Assert
+            .That(PixelCoverage(list, 39, 32))
+            .IsEqualTo(0f)
+            .Within(0.01f)
+            .Because("it lies inside the second");
+        await Assert
+            .That(PixelCoverage(list, 24, 32))
+            .IsEqualTo(0f)
+            .Within(0.01f)
+            .Because("it lies inside the first");
+    }
+
+    [Test]
     public async Task AFillThinnerThanAPixel_CoversOnlyItsThickness()
     {
         var bar = new PathBuilder();
@@ -743,6 +897,37 @@ public sealed class DrawListTests
             }
         }
         return sum;
+    }
+
+    // Just off the pixel's centre: an edge two triangles share through the centre would count it twice.
+    static float PixelCoverage(DrawList list, int x, int y) =>
+        CoverageAt(list, new Vector2(x + 0.503f, y + 0.502f));
+
+    static PathBuilder Segment(float y)
+    {
+        var path = new PathBuilder();
+        path.MoveTo(new Vector2(8, y));
+        path.LineTo(new Vector2(56, y));
+        return path;
+    }
+
+    static PathBuilder Corner(Vector2 origin)
+    {
+        var path = new PathBuilder();
+        path.MoveTo(origin);
+        path.LineTo(origin + new Vector2(32, 0));
+        path.LineTo(origin + new Vector2(32, 32));
+        return path;
+    }
+
+    static PathBuilder Combined(GeometryCombineMode mode, Rect first, Rect second)
+    {
+        var a = new PathBuilder();
+        a.AddRectangle(first);
+        var b = new PathBuilder();
+        b.AddRectangle(second);
+        a.Combine(b, mode);
+        return a;
     }
 
     static void AddSquare(PathBuilder path, Vector2 corner, float side, bool close = true)

@@ -86,6 +86,19 @@ public sealed class DockCloseHandlerTests
     }
 
     [Test]
+    public async Task Close_NamingEachElementTwice_HandsOverOrClosesEachOnce()
+    {
+        var (m, owner) = WithOwner();
+        var scene = Docked(m, "scene", DockType.Document);
+        var tool = Docked(m, "tool", DockType.Tool);
+
+        m.Close([scene.Element, tool.Element, scene.Element, tool.Element]);
+
+        await Assert.That(owner.Requests).IsEquivalentTo(["scene"]);
+        await Assert.That(tool.ClosedCalls).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Close_WithoutAHandler_ClosesEveryElementHere()
     {
         var m = new DockManager();

@@ -26,7 +26,7 @@ public sealed class PixelGoldenTests
     public static IEnumerable<string> Stories() => Rendered;
 
     [Test]
-    [NotInParallel(nameof(StoryPixels))]
+    [NotInParallel(nameof(BgfxDevice))]
     [MethodDataSource(nameof(Stories))]
     public async Task The_story_renders_on_the_reference_device_as_its_goldens_say(string key)
     {

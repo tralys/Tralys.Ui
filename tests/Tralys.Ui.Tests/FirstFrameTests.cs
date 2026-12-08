@@ -39,7 +39,7 @@ public sealed class FirstFrameTests
             .That(Nodes.Find(driver.Get("editable"), NodeKind.Box).Visual.Background)
             .IsEqualTo(Dark(ColorToken.StateHover));
         await Assert
-            .That(driver.RootOf().Visual.BorderPaint)
+            .That(driver.BoxOf().Visual.BorderPaint)
             .IsEqualTo(Dark(ColorToken.BorderFocus));
     }
 }

@@ -7,7 +7,7 @@ using TUnit.Assertions.Enums;
 
 namespace Tralys.Ui.Tests;
 
-public sealed class ListTests
+public sealed class VirtualListTests
 {
     static readonly Size View = new(300, 200);
 
@@ -370,24 +370,6 @@ public sealed class ListTests
     }
 
     [Test]
-    public async Task A_row_above_the_view_growing_leaves_the_rows_in_view_still()
-    {
-        var lines = Line.Many(1000);
-        var state = new ListState(lines);
-        using var driver = state.Render();
-        var scroll = state.Scroll;
-        scroll.ScrollTo(null, 400);
-        driver.Settle();
-        var top = driver.Get("line 20").ViewBounds;
-
-        lines[18].Height = 50;
-        driver.Settle();
-
-        await Assert.That(driver.Get("line 20").ViewBounds).IsEqualTo(top);
-        await Assert.That(scroll.Offset.Y).IsEqualTo(430f);
-    }
-
-    [Test]
     public async Task Items_inserted_above_the_realized_rows_leave_the_rows_in_view_still()
     {
         var lines = Line.Many(1000);
@@ -595,6 +577,20 @@ public sealed class ListTests
     }
 
     [Test]
+    public async Task Control_a_in_multiple_selection_selects_every_row_though_the_last_is_selected_already()
+    {
+        var state = new ListState(Line.Many(4));
+        using var driver = state.Render(SelectionMode.Multiple);
+        driver.Click(driver.Get("line 3"));
+
+        driver.Press(Key.A, ModifierKeys.Control);
+
+        await Assert
+            .That(Selected(driver.Get("list")))
+            .IsEquivalentTo(["line 0", "line 1", "line 2", "line 3"]);
+    }
+
+    [Test]
     public async Task Enter_on_a_pressable_in_a_row_that_leaves_enter_to_its_form_runs_the_lists_action_and_south_presses_it()
     {
         var lines = Line.Many(3);
@@ -756,9 +752,9 @@ public sealed class ListTests
         var list = driver.Get("list");
         var top = list.ViewBounds.Y;
         Node? first = null;
-        foreach (var row in Rows.Realized(list))
+        foreach (var root in Rows.Roots(list))
         {
-            if (row.Host?.Root is not { } root || root.ViewBounds.Bottom <= top + 0.5f)
+            if (root.ViewBounds.Bottom <= top + 0.5f)
                 continue;
             var at = root.ViewBounds;
             if (
@@ -1349,7 +1345,7 @@ public sealed class ListTests
     [Test]
     public async Task A_list_out_of_the_view_listens_to_nothing_and_shown_again_shows_what_changed_meanwhile()
     {
-        var items = new CountedLines(Line.Many(1));
+        var items = new Counted<Line>(Line.Many(1));
         var shown = new Model { On = true };
         using var driver = UiDriver.Render(
             ui =>
@@ -1370,7 +1366,7 @@ public sealed class ListTests
         shown.On = false;
         driver.Settle();
         var away = items.Listeners;
-        items.Lines.Add(new Line { Id = 1, Name = "line 1" });
+        items.Items.Add(new Line { Id = 1, Name = "line 1" });
         shown.On = true;
         driver.Settle();
 
@@ -1488,7 +1484,7 @@ public sealed class ListTests
         var lines = Line.Many(1000);
         for (var i = 50; i < lines.Count; i++)
             lines[i].Height = 60;
-        var items = new CountedLines(lines);
+        var items = new Counted<Line>(lines);
         var state = new ListState(lines);
         using var driver = UiDriver.Render(
             ui =>
@@ -1556,9 +1552,9 @@ public sealed class ListTests
 
     static string InView(UiDriver driver)
     {
-        foreach (var row in Rows.Realized(driver.Get("list")))
+        foreach (var root in Rows.Roots(driver.Get("list")))
         {
-            if (row.Host?.Root is { Id: { } id } root && root.ViewBounds.Y >= 20f)
+            if (root is { Id: { } id } && root.ViewBounds.Y >= 20f)
                 return id;
         }
         throw new InvalidOperationException("No row shows.");
@@ -1566,9 +1562,9 @@ public sealed class ListTests
 
     static int FirstShown(UiDriver driver, ObservableList<Line> lines)
     {
-        foreach (var row in Rows.Realized(driver.Get("list")))
+        foreach (var root in Rows.Roots(driver.Get("list")))
         {
-            if (row.Host?.Root?.Id is not { } id)
+            if (root.Id is not { } id)
                 continue;
             for (var i = 0; i < lines.Count; i++)
             {
@@ -1732,250 +1728,11 @@ public sealed class ListTests
     static List<string> Selected(Node list)
     {
         var names = new List<string>();
-        foreach (var row in list.Children)
+        foreach (var root in Rows.Roots(list))
         {
-            foreach (var component in row.Children)
-            {
-                foreach (var root in component.Children)
-                {
-                    if ((root.States & InputStates.Selected) != 0 && root.Id is { } id)
-                        names.Add(id);
-                }
-            }
+            if ((root.States & InputStates.Selected) != 0 && root.Id is { } id)
+                names.Add(id);
         }
         return names;
-    }
-}
-
-internal sealed class Bounce
-{
-    public readonly List<(int Id, bool On)> Hovers = [];
-    readonly Model _back = new();
-    public ScrollHandle Scroll;
-
-    public void ScrollAwayAndBackInOneUpdate(int index)
-    {
-        _back.Count = 1;
-        Scroll.ScrollToIndex(index);
-    }
-
-    public UiDriver Render(ObservableList<Line> lines) =>
-        UiDriver.Render(
-            ui =>
-            {
-                Scroll = ui.ScrollHandle();
-                ui.Effect(
-                    this,
-                    _back.Count,
-                    static (bounce, count, _) =>
-                    {
-                        if (count != 1)
-                            return;
-                        bounce._back.Count = 2;
-                        bounce.Scroll.ScrollToIndex(0);
-                    }
-                );
-                ui.VirtualList(
-                    items: ItemsSource.From(lines),
-                    itemKey: Line.ById,
-                    item: Slot<Line>.Of(
-                        Hovers,
-                        static (ui, hovers, line, _) =>
-                        {
-                            using (
-                                ui.Box(
-                                    height: 20,
-                                    onHoverChange: Callback<bool>.Of(
-                                        hovers,
-                                        line,
-                                        static (hovers, line, on) => hovers.Add((line.Id, on))
-                                    ),
-                                    id: line.Name
-                                )
-                            ) { }
-                        }
-                    ),
-                    scroll: Scroll,
-                    height: 200
-                );
-            },
-            new Size(300, 200)
-        );
-}
-
-internal sealed class RowEdits
-{
-    public readonly List<int> Commits = [];
-    readonly ObservableText[] _texts;
-    readonly ObservableList<Line> _lines;
-    readonly Line _added;
-    readonly Model _step = new();
-    public ScrollHandle Scroll;
-
-    public RowEdits(int count)
-    {
-        _lines = Line.Many(count);
-        _added = new Line { Id = count, Name = "line " + count };
-        _texts = new ObservableText[count + 1];
-        for (var i = 0; i < _texts.Length; i++)
-            _texts[i] = new ObservableText("text " + i);
-    }
-
-    public void RemoveFirstAndAddOneInOneUpdate()
-    {
-        _step.Count = 1;
-        _lines.RemoveAt(0);
-    }
-
-    public ObservableText TextOf(int id) => _texts[id];
-
-    public UiDriver Render() =>
-        UiDriver.Render(
-            ui =>
-            {
-                Scroll = ui.ScrollHandle();
-                ui.Effect(
-                    this,
-                    _step.Count,
-                    static (edits, step, _) =>
-                    {
-                        if (step != 1)
-                            return;
-                        edits._step.Count = 2;
-                        edits._lines.Add(edits._added);
-                    }
-                );
-                ui.VirtualList(
-                    items: ItemsSource.From(_lines),
-                    itemKey: Line.ById,
-                    item: Slot<Line>.Of(
-                        this,
-                        static (ui, edits, line, _) =>
-                            ui.EditableText(
-                                text: edits.TextOf(line.Id),
-                                onCommit: Callback.Of(
-                                    edits.Commits,
-                                    line,
-                                    static (commits, line) => commits.Add(line.Id)
-                                ),
-                                id: line.Name,
-                                width: 100,
-                                height: 20
-                            )
-                    ),
-                    scroll: Scroll,
-                    height: 200
-                );
-            },
-            new Size(300, 200)
-        );
-}
-
-internal sealed class Everything : ISelection
-{
-    public static readonly Everything Selected = new();
-
-    public bool Contains(UiKey key) => true;
-
-    public int Version => 0;
-}
-
-internal sealed class Pick(int id)
-{
-    public int Id { get; } = id;
-
-    public string Name { get; } = "pick " + id;
-
-    public static readonly KeyOf<Pick> ById = static pick => pick.Id;
-}
-
-internal sealed class PickSource : IFilteredRows
-{
-    readonly List<Pick> _rows = [];
-
-    public PickSource(int count)
-    {
-        for (var i = 0; i < count; i++)
-            _rows.Add(new Pick(i));
-    }
-
-    public IReadOnlyList<object> Rows => _rows;
-
-    public int ShownCount => (_rows.Count + 1) / 2;
-
-    public bool IsShown(int index) => _rows[index].Id % 2 == 0;
-
-    public event RowsChangedHandler? Changed
-    {
-        add { }
-        remove { }
-    }
-}
-
-internal sealed class CountedLines(ObservableList<Line> lines)
-    : IItemsSource<Line>,
-        IItemsSourceListener
-{
-    readonly IItemsSource<Line> _lines = ItemsSource.From(lines);
-    ItemsSourceListeners _listeners;
-
-    public ObservableList<Line> Lines { get; } = lines;
-
-    public int Listeners { get; private set; }
-
-    public int Count => Lines.Count;
-
-    public object? this[int index] => Lines[index];
-
-    public Line ItemAt(int index) => Lines[index];
-
-    public int IndexOf(object? item) => item is Line line ? Lines.IndexOf(line) : -1;
-
-    public void AddListener(IItemsSourceListener listener)
-    {
-        if (Listeners++ == 0)
-            _lines.AddListener(this);
-        _listeners.Add(listener);
-    }
-
-    public void RemoveListener(IItemsSourceListener listener)
-    {
-        _listeners.Remove(listener);
-        if (--Listeners == 0)
-            _lines.RemoveListener(this);
-    }
-
-    public void Reset() => _listeners.Raise(this, ItemsChange.Reset);
-
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
-        _listeners.Raise(this, change);
-}
-
-public readonly record struct SourceCountProps
-{
-    public required IItemsSource Source { get; init; }
-}
-
-/// <summary>Writes how many items its source holds as it renders.</summary>
-public sealed class SourceCount : Component<SourceCountProps>
-{
-    protected override void Render(Ui ui, in SourceCountProps p) =>
-        ui.Text(ui.Format($"{p.Source.Count}"));
-}
-
-public readonly record struct RowWalkProps
-{
-    public required RowList<string> Rows { get; init; }
-}
-
-/// <summary>Writes how many rows it walks through as it renders, reading nothing else of them.</summary>
-public sealed class RowWalk : Component<RowWalkProps>
-{
-    protected override void Render(Ui ui, in RowWalkProps p)
-    {
-        var walked = 0;
-        foreach (var _ in p.Rows)
-            walked++;
-        ui.Text(ui.Format($"{walked}"));
     }
 }

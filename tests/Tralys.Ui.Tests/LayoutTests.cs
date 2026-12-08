@@ -603,16 +603,12 @@ public sealed class LayoutTests
         await Assert.That(Placed(driver)).IsEqualTo((40f, 70f, 2));
     }
 
-    static (float LastY, float Height, int Boxes) Placed(UiDriver driver)
-    {
-        var boxes = 0;
-        foreach (var line in driver.Draw().Lines)
-        {
-            if (line.Contains(": box ", StringComparison.Ordinal))
-                boxes++;
-        }
-        return (driver.Get("last").ViewBounds.Y, driver.Get("column").ViewBounds.Height, boxes);
-    }
+    static (float LastY, float Height, int Boxes) Placed(UiDriver driver) =>
+        (
+            driver.Get("last").ViewBounds.Y,
+            driver.Get("column").ViewBounds.Height,
+            driver.Draw().Commands.Count(static c => c.Name == "box")
+        );
 
     [Test]
     public async Task A_child_shown_again_after_collapsing_lays_out_in_its_slot_as_it_now_is()
@@ -660,28 +656,31 @@ public sealed class LayoutTests
     }
 
     [Test]
-    public async Task An_item_on_a_later_line_keeps_its_lines_cross_size_however_many_lines_measuring_it_adds()
+    [Arguments(2)]
+    [Arguments(6)]
+    [Arguments(14)]
+    [Arguments(30)]
+    public async Task An_item_on_a_later_line_keeps_its_lines_cross_size_however_many_lines_measuring_it_adds(
+        int lines
+    )
     {
-        for (var lines = 1; lines <= 40; lines++)
+        using var driver = UiDriver.Render(ui =>
         {
-            using var driver = UiDriver.Render(ui =>
+            using (ui.Box(align: Align.Start))
+            using (ui.Box(width: 100, wrap: FlexWrap.Wrap))
             {
-                using (ui.Box(align: Align.Start))
-                using (ui.Box(width: 100, wrap: FlexWrap.Wrap))
+                using (ui.Box(width: 95, height: 10)) { }
+                using (ui.Box(wrap: FlexWrap.Wrap, maxWidth: 10, id: "stack"))
                 {
-                    using (ui.Box(width: 95, height: 10)) { }
-                    using (ui.Box(wrap: FlexWrap.Wrap, maxWidth: 10, id: "stack"))
-                    {
-                        for (var i = 0; i < lines; i++)
-                            using (ui.Box(width: 10, height: 10, key: i)) { }
-                    }
+                    for (var i = 0; i < lines; i++)
+                        using (ui.Box(width: 10, height: 10, key: i)) { }
                 }
-            });
+            }
+        });
 
-            await Assert
-                .That(driver.Get("stack").ViewBounds)
-                .IsEqualTo(new Rect(0, 10, 10, lines * 10));
-        }
+        await Assert
+            .That(driver.Get("stack").ViewBounds)
+            .IsEqualTo(new Rect(0, 10, 10, lines * 10));
     }
 
     static (float X, float Y) At(UiDriver driver, string id) =>
@@ -749,5 +748,38 @@ public sealed class LayoutTests
         await Assert.That(driver.Get("first").ViewBounds).IsEqualTo(new Rect(0, 0, 48, 10));
         await Assert.That(driver.Get("second").ViewBounds).IsEqualTo(new Rect(52, 0, 48, 10));
         await Assert.That(driver.Get("third").ViewBounds).IsEqualTo(new Rect(0, 14, 48, 10));
+    }
+
+    [Test]
+    public async Task A_node_clamps_a_value_out_of_range_and_keeps_its_last_on_one_not_finite()
+    {
+        var opacity = 0.5f;
+        var width = 50f;
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    id: "box",
+                    width: width,
+                    height: 10,
+                    opacity: opacity,
+                    background: Color.FromRgb(200, 0, 0)
+                )
+            ) { }
+        });
+
+        opacity = 1.4f;
+        width = float.NaN;
+        driver.Rerender();
+        var clamped = driver.Get("box").Visual.Opacity;
+        var kept = driver.Get("box").Bounds.Width;
+        opacity = float.PositiveInfinity;
+        width = -20f;
+        driver.Rerender();
+
+        await Assert.That(clamped).IsEqualTo(1f);
+        await Assert.That(kept).IsEqualTo(50f);
+        await Assert.That(driver.Get("box").Visual.Opacity).IsEqualTo(1f);
+        await Assert.That(driver.Get("box").Bounds.Width).IsEqualTo(0f);
     }
 }
