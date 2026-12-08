@@ -27,9 +27,9 @@ public static class ObservableListView
 }
 
 /// <summary>The rows of an <see cref="ObservableList{T}"/>, kept in step with its items, which a filter shows or hides
-/// in place. The filter's reads are tracked: a change to what it read of one item checks that row again, and any
-/// other checks every row, so a filter reading a query re-runs as the query changes. Each change names only the rows
-/// it touched, and reading which rows it shows is tracked too.</summary>
+/// in place. The filter's reads are tracked: a change to what it read of one item checks that item's row again, and
+/// every row whose filter read that item, and any other checks every row, so a filter reading a query re-runs as the
+/// query changes. Each change names only the rows it touched, and reading which rows it shows is tracked too.</summary>
 public sealed class ObservableListView<TItem, TRow>
     : IFilteredRows,
         IChangeObserver,
@@ -37,6 +37,16 @@ public sealed class ObservableListView<TItem, TRow>
         IDisposable
     where TRow : class
 {
+    const int Claimed = -2;
+
+    static readonly IEqualityComparer<object> SameItem = typeof(TItem).IsValueType
+        ? EqualityComparer<object>.Default
+        : ReferenceEqualityComparer.Instance;
+
+    static readonly bool ItemsObservable =
+        !typeof(TItem).IsValueType
+        && (!typeof(TItem).IsSealed || typeof(IObservable).IsAssignableFrom(typeof(TItem)));
+
     readonly ObservableList<TItem> _items;
     readonly Func<TItem, TRow>? _transform;
     readonly ObservableList<TRow> _rows;
@@ -51,6 +61,12 @@ public sealed class ObservableListView<TItem, TRow>
     ObserverSet _observers;
     Dictionary<object, int>? _indexes;
     bool _indexesStale = true;
+    Reading[] _readings = [];
+    int _readingCount;
+    HashSet<object?>? _rechecking;
+    Dictionary<object, int>? _departedRows;
+    int[] _sameDeparted = [];
+    int[] _kept = [];
     bool _readsItems;
     int _departed;
     bool _disposed;
@@ -71,7 +87,7 @@ public sealed class ObservableListView<TItem, TRow>
         _rowsView = new RowsView(_rows);
         _subscription = items.Mirror(OnItemsChanged);
         var held = default(HeldFault);
-        Rebuild(ref held);
+        Rebuild([], ref held);
         held.Rethrow();
     }
 
@@ -145,6 +161,7 @@ public sealed class ObservableListView<TItem, TRow>
     {
         var items = _items.Items;
         Grow(ref _matches, items.Length);
+        var readings = _readingCount;
         var scope = Observation.Track(this);
         try
         {
@@ -157,6 +174,7 @@ public sealed class ObservableListView<TItem, TRow>
             throw;
         }
         scope.Dispose();
+        DropReadingsBefore(readings);
     }
 
     void ShowMatched()
@@ -203,7 +221,75 @@ public sealed class ObservableListView<TItem, TRow>
             return;
         }
 
-        Refresh(index);
+        if (IsReadByOtherRows(source))
+            RefreshReaders(source);
+        else
+            Refresh(index);
+    }
+
+    bool IsReadByOtherRows(object item)
+    {
+        for (var i = 0; i < _readingCount; i++)
+        {
+            if (ReferenceEquals(_readings[i].Source, item))
+                return true;
+        }
+        return false;
+    }
+
+    void RefreshReaders(object item)
+    {
+        var rechecking = Rechecking;
+        rechecking.Add(item);
+        var readings = _readingCount;
+        for (var i = 0; i < readings; i++)
+        {
+            var reading = _readings[i];
+            if (!ReferenceEquals(reading.Source, item))
+                continue;
+            if (IndexOfItem(reading.Reader) < 0)
+            {
+                rechecking.Clear();
+                Refresh();
+                return;
+            }
+            rechecking.Add(reading.Reader);
+        }
+
+        var items = _items.Items;
+        Grow(ref _matches, items.Length);
+        var scope = Observation.Track(this);
+        try
+        {
+            foreach (var reader in rechecking)
+            {
+                var row = IndexOfItem(reader);
+                _matches[row] = Matches(_filter, items[row]);
+            }
+        }
+        catch
+        {
+            scope.Complete(keepDropped: true);
+            rechecking.Clear();
+            throw;
+        }
+        scope.Complete(keepDropped: true);
+
+        var first = items.Length;
+        var last = -1;
+        foreach (var reader in rechecking)
+        {
+            var row = IndexOfItem(reader);
+            if (!SetShown(row, _matches[row]))
+                continue;
+            first = Math.Min(first, row);
+            last = Math.Max(last, row);
+        }
+        DropReadingsBefore(readings, rechecking);
+        rechecking.Clear();
+
+        if (last >= 0)
+            Raise(RowChange.Matched(first, last - first + 1));
     }
 
     /// <summary>Stops following the items and empties the view, telling its readers once, before the rows it made
@@ -222,6 +308,7 @@ public sealed class ObservableListView<TItem, TRow>
         _disposed = true;
         _subscription.Dispose();
         _dependencies.Clear();
+        DropReadingsBefore(_readingCount);
         _rowsView.Detach();
         _shown = [];
         _shownCount = 0;
@@ -258,7 +345,7 @@ public sealed class ObservableListView<TItem, TRow>
                 rows = RowChange.Moved(change.OldIndex, change.NewIndex, 1);
                 break;
             default:
-                Rebuild(ref held);
+                Rebuild(change.OldItems, ref held);
                 rows = RowChange.Reset;
                 break;
         }
@@ -383,44 +470,73 @@ public sealed class ObservableListView<TItem, TRow>
         }
     }
 
-    void Rebuild(ref HeldFault held)
+    void Rebuild(ReadOnlySpan<TItem> departed, ref HeldFault held)
     {
         var items = _items.Items;
-        if (_transform is { } transform)
-        {
-            var old = _rows.Items.Length;
-            Grow(ref _made, old);
-            _rows.Items.CopyTo(_made);
-            try
-            {
-                _rows.Clear();
-            }
-            catch (Exception fault)
-            {
-                held.Hold(fault);
-            }
-            DisposeRows(_made.AsSpan(0, old), ref held);
-            Array.Clear(_made, 0, old);
-
-            if (!MakeRows(transform, items, ref held))
-                return;
-            try
-            {
-                _rows.AddRange(_made.AsSpan(0, items.Length));
-            }
-            catch (Exception fault)
-            {
-                held.Hold(fault);
-            }
-            Array.Clear(_made, 0, items.Length);
-        }
-
         _shown = new bool[items.Length];
         _shownCount = 0;
         _dependencies.Clear();
+        DropReadingsBefore(_readingCount);
         _readsItems = false;
         _departed = 0;
         MatchRange(0, items, ref held);
+
+        if (_transform is not { } transform)
+            return;
+        var rows = _rows.Items;
+        KeepRows(departed, items);
+        if (!MakeRows(transform, items, ref held, _kept.AsSpan(0, items.Length)))
+            return;
+
+        var leaving = items.Length;
+        Grow(ref _made, leaving + rows.Length);
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (_kept[i] >= 0)
+                _made[i] = rows[_kept[i]];
+        }
+        for (var i = 0; i < rows.Length; i++)
+        {
+            if (_sameDeparted[i] != Claimed)
+                _made[leaving++] = rows[i];
+        }
+        try
+        {
+            _rows.ReplaceAll(_made.AsSpan(0, items.Length));
+        }
+        catch (Exception fault)
+        {
+            held.Hold(fault);
+        }
+        DisposeRows(_made.AsSpan(items.Length, leaving - items.Length), ref held);
+        Array.Clear(_made, 0, leaving);
+    }
+
+    void KeepRows(ReadOnlySpan<TItem> departed, ReadOnlySpan<TItem> items)
+    {
+        var rows = _departedRows ??= new Dictionary<object, int>(SameItem);
+        Grow(ref _sameDeparted, departed.Length);
+        for (var i = departed.Length - 1; i >= 0; i--)
+        {
+            _sameDeparted[i] = -1;
+            if (departed[i] is not { } item)
+                continue;
+            if (rows.TryGetValue(item, out var next))
+                _sameDeparted[i] = next;
+            rows[item] = i;
+        }
+
+        Grow(ref _kept, items.Length);
+        for (var i = 0; i < items.Length; i++)
+        {
+            _kept[i] = -1;
+            if (items[i] is not { } item || !rows.TryGetValue(item, out var row) || row < 0)
+                continue;
+            _kept[i] = row;
+            rows[item] = _sameDeparted[row];
+            _sameDeparted[row] = Claimed;
+        }
+        rows.Clear();
     }
 
     void MatchRange(int index, ReadOnlySpan<TItem> items, ref HeldFault held)
@@ -452,15 +568,26 @@ public sealed class ObservableListView<TItem, TRow>
 
     bool MatchTracked(TItem item)
     {
+        var readings = _readingCount;
         var scope = Observation.Track(this);
+        bool matched;
         try
         {
-            return Matches(_filter, item);
+            matched = Matches(_filter, item);
         }
         finally
         {
             scope.Complete(keepDropped: true);
         }
+
+        if (readings > 0)
+        {
+            var rechecking = Rechecking;
+            rechecking.Add(item);
+            DropReadingsBefore(readings, rechecking);
+            rechecking.Clear();
+        }
+        return matched;
     }
 
     bool Matches(TItem item, ref HeldFault held)
@@ -476,13 +603,57 @@ public sealed class ObservableListView<TItem, TRow>
         }
     }
 
-    static bool Matches(Func<TItem, bool>? filter, TItem item) =>
-        filter is null
-        || UserCode.Run((Filter: filter, Item: item), static m => m.Filter(m.Item), false);
+    bool Matches(Func<TItem, bool>? filter, TItem item)
+    {
+        if (filter is null)
+            return true;
+        var from = ItemsObservable ? _dependencies.Split() : -1;
+        try
+        {
+            return UserCode.Run((Filter: filter, Item: item), static m => m.Filter(m.Item), false);
+        }
+        finally
+        {
+            if (from >= 0)
+                NoteReadings(item, from);
+        }
+    }
+
+    void NoteReadings(TItem item, int from)
+    {
+        foreach (var entry in _dependencies.Recorded(from))
+        {
+            if (entry.Source is not TItem || ReferenceEquals(entry.Source, item))
+                continue;
+            Grow(ref _readings, _readingCount + 1);
+            _readings[_readingCount++] = new Reading(entry.Source, item);
+        }
+    }
+
+    void DropReadingsBefore(int before, HashSet<object?>? readers = null)
+    {
+        var kept = 0;
+        for (var i = 0; i < _readingCount; i++)
+        {
+            var reading = _readings[i];
+            if (i < before && (readers is null || readers.Contains(reading.Reader)))
+                continue;
+            _readings[kept++] = reading;
+        }
+        Array.Clear(_readings, kept, _readingCount - kept);
+        _readingCount = kept;
+    }
+
+    HashSet<object?> Rechecking => _rechecking ??= new(ReferenceEqualityComparer.Instance);
 
     // A transform that throws leaves its item with no row, so the view stops following its list rather than show rows
     // out of step with the items.
-    bool MakeRows(Func<TItem, TRow> transform, ReadOnlySpan<TItem> items, ref HeldFault held)
+    bool MakeRows(
+        Func<TItem, TRow> transform,
+        ReadOnlySpan<TItem> items,
+        ref HeldFault held,
+        ReadOnlySpan<int> kept = default
+    )
     {
         Grow(ref _made, items.Length);
         var made = 0;
@@ -490,7 +661,10 @@ public sealed class ObservableListView<TItem, TRow>
         {
             UserCode.Count();
             for (; made < items.Length; made++)
-                _made[made] = transform(items[made]);
+            {
+                if (kept.IsEmpty || kept[made] < 0)
+                    _made[made] = transform(items[made]);
+            }
             return true;
         }
         catch (Exception fault)
@@ -514,7 +688,7 @@ public sealed class ObservableListView<TItem, TRow>
     }
 
     // Built again only after the items change, so a run of item changes looks each one up at once.
-    int IndexOfItem(object source)
+    int IndexOfItem(object? source)
     {
         if (source is not TItem)
             return -1;
@@ -559,6 +733,8 @@ public sealed class ObservableListView<TItem, TRow>
             static (handler, rows, change) => handler(rows, in change)
         );
     }
+
+    readonly record struct Reading(object Source, object? Reader);
 
     sealed class RowsView(ObservableList<TRow> rows) : IReadOnlyList<object>
     {

@@ -83,6 +83,25 @@ public sealed class ObservableListTests
     }
 
     [Test]
+    public async Task A_row_whose_filter_read_another_item_is_checked_again_as_that_item_changes()
+    {
+        var parent = new Flag();
+        var child = new Flag { On = true };
+        var flags = new ObservableList<Flag> { parent, child };
+        using var rows = flags
+            .ToView()
+            .Filter(flag => ReferenceEquals(flag, parent) || (parent.On && flag.On));
+
+        parent.On = true;
+        var expanded = rows.IsShown(child);
+        child.On = false;
+        child.On = true;
+        parent.On = false;
+
+        await Assert.That((expanded, rows.IsShown(child))).IsEqualTo((true, false));
+    }
+
+    [Test]
     public async Task A_filter_reading_its_own_list_follows_an_insert()
     {
         var first = new Flag();
@@ -206,6 +225,23 @@ public sealed class ObservableListTests
         list.ReplaceAll(["c", "d", "e"]);
 
         await Assert.That(heard).IsEquivalentTo([(ListChangeKind.Reset, "a,b", "c,d,e")]);
+    }
+
+    [Test]
+    public async Task Replacing_every_item_keeps_the_rows_of_the_items_that_stay()
+    {
+        var items = new ObservableList<string> { "a", "b" };
+        using var view = items.ToView(static item => new Row(item));
+        var (a, b) = (view.Rows[0], view.Rows[1]);
+
+        items.ReplaceAll(["c", "a"]);
+
+        await Assert
+            .That(view.Rows.Select(static row => row.Item))
+            .IsEquivalentTo(["c", "a"], CollectionOrdering.Matching);
+        await Assert
+            .That((ReferenceEquals(view.Rows[1], a), a.Disposed, b.Disposed))
+            .IsEqualTo((true, false, true));
     }
 
     [Test]

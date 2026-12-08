@@ -236,6 +236,15 @@ public struct Dependencies
         _nextCount++;
     }
 
+    internal int Split()
+    {
+        _epoch++;
+        return _nextCount;
+    }
+
+    internal readonly ReadOnlySpan<Entry> Recorded(int from) =>
+        from < _nextCount ? Next.AsSpan(from, _nextCount - from) : [];
+
     internal void Commit(IChangeObserver self, bool keepDropped)
     {
         _epoch++;

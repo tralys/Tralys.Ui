@@ -12,6 +12,7 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
     readonly Action<Exception>? _onFault;
     Dependencies _dependencies;
     T? _value;
+    bool _hasValue;
     bool _disposed;
 
     public Watcher(
@@ -31,6 +32,7 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
             if (!TrySelect(out var first))
                 return;
             _value = first;
+            _hasValue = true;
             if (now)
                 RunReact(first);
         }
@@ -48,10 +50,14 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         if (_disposed)
             return;
 
-        if (!TrySelect(out var next) || EqualityComparer<T>.Default.Equals(_value, next))
+        if (
+            !TrySelect(out var next)
+            || (_hasValue && EqualityComparer<T>.Default.Equals(_value, next))
+        )
             return;
 
         _value = next;
+        _hasValue = true;
         RunReact(next);
     }
 
