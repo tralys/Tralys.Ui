@@ -11,12 +11,305 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `Tralys.Ui.Testing`: `UiDriver.Hover(Vector2)` moves the mouse to a point, `UiDriver.GamepadDown` and `GamepadUp`
   hold a pad button as `KeyDown` and `KeyUp` hold a key, and `HeldPointer.Taken` tells whether the UI took the press.
+- `itemDisabled:` on `VirtualList`: its arrows, Page Up and Down, Home, End and typing pass over an item it holds
+  disabled, whether or not that item's row is built. `ListBox`, `Select` and `MultiSelect` hand it their disabled
+  items.
+- `disabled:` on `ActionPrompt`, which dims it and runs nothing, and `fillRule:` on `PathIcon`, the `FillRule` its
+  figures fill by.
+- Docking: `IDockWindow.Density`, a torn-out window's view pixels per desktop unit where its screen's density differs
+  from `IDockWindowHost.MainWindowDensity`, and `IDockWindow.Resized`, raised as the user resizes the window. Both have
+  default implementations; a host that gives them keeps a torn-out window's title under the pointer on a screen of
+  another density, and the dock's record of the window's size.
+- Design tokens: a group's `$root` token reads as its `default` member, and a colour's `alpha` may be a `$ref` to
+  another colour's alpha.
+- Correctness rules TRL3107 and TRL3207: the owner of a `[DelegateCommand]` or `[ObservableProperty]` is file-local, so
+  the members generated for it, in a file of their own, can't reach it.
+- TRL4004, a note for a token of a kind no token group holds, such as a dimension or a duration, that no slot reads.
+- Design tokens: `rem` dimensions, at the px the resolver gives a rem as `$extensions["io.github.tralys"].rem`;
+  weight 1000 and DTCG's named font weights, such as `"semi-bold"`; and `$extends`, by which a group takes the tokens
+  and type of another that it leaves out.
+- TRL4005, a warning for a design token whose `hex` disagrees with its `srgb` components.
+- Design tokens: `<TralysTokenContexts>platform=web</TralysTokenContexts>` picks the context a resolver modifier other
+  than `theme` and `density` compiles in, where each took its default; name several as `modifier=context` pairs
+  separated by commas or semicolons. Naming `theme`, `density`, or a modifier or context the resolver lacks is
+  TRL4001.
+- `NumberPad` has a ± key, `NumberPadKeyKind.Negate`, shown above its tick with `NumberPadProps.HasSign`: a
+  `MoneyInput` or whole-number `NumberInput` whose range holds values either side of zero shows it, so touch can enter
+  a negative value. It flips the value's sign within the field's range, and digits typed after it lengthen the
+  negative value; on an empty field it shows a minus, as typing one does, that the next digit types negative and a
+  second ± or the back key drops.
+- `LayoutEntry.Transform` and `LayoutEntry.Visible`: a `LayoutDump` holds where each node draws, under the transforms
+  it and the nodes above it draw with, and the part of that the boxes clipping above it and its layer's area leave,
+  written as `transform` and `visible` where they differ from its box. `LayoutDump.Parse` reads a dump written
+  without them as one whose nodes draw whole where layout placed them.
 
 ### Changed
 
 - Forcing `InputStates.Focused`, through `forceStates` or `UiView.ForceStates`, holds the focus a press gives, with no
   focus ring; forcing `InputStates.FocusVisible` holds the focus a key gives, ring and all. Forcing `Focused` used to
   show the ring too. The inspector's Focused hold forces `FocusVisible`.
+- **Breaking:** `ui.VirtualList`, `ui.ActionPrompt` and `ui.PathIcon` take the new `itemDisabled:`, `disabled:` and
+  `fillRule:`, which changes their signatures, so code compiled against an earlier Tralys.Ui has to be rebuilt.
+- **Breaking:** scroll positions are doubles. `ScrollHandle.Offset`, `ScrollChange.Offset` and `ScrollChange.OffsetDelta`
+  are a `ScrollOffset`, a new record struct of two doubles, `ScrollHandle.ScrollBy` takes one and
+  `ScrollHandle.ScrollTo` takes doubles. `ScrollHandle.Extent` and `ScrollHandle.Viewport`, and `ScrollChange.Extent`,
+  `ExtentDelta`, `Viewport` and `ViewportDelta`, are a `ScrollSize`, a new record struct of a double width and height.
+  A `Vector2` converts to a `ScrollOffset`, and a `Size` to a `ScrollSize`, as it is, and back by a cast. A
+  `Scrollbar`'s `Value`, `Min`, `Max`, `ViewportSize`, `LineStep` and `PageStep`, and the `ScrollbarChange.Value` it
+  reports, are doubles. Past 16,777,216 pixels, as a million rows down a `VirtualList`, a float offset moved by two
+  pixels at a time, the extent read rounded, and a `Scrollbar` over the list stepped and dragged from a rounded value;
+  a scroll by one pixel there moves the list by one, and the offset at the end is the extent less the viewport.
+- A pointer inside a modal layer, such as a `Dialog`, `Sheet` or `Overlay`, reaches nothing outside it: no click,
+  double click, press, focus, hover, cursor, pan, drag, drop, wheel, edge scroll, context menu or pointer handler of
+  the box it is written in or of those around that, and a press on a part of it that can't take the focus no longer
+  focuses something behind it. While a modal stacks above a layer it doesn't hold, no press dismisses that layer. Such
+  input used to bubble on past the modal, so a click on a dialog's body also ran a click of the card it was written
+  in, and an `Overlay` over one card of a scrolling feed passed the wheel to the feed.
+- `PathIcon` fills its figures by the nonzero rule, as SVG does, unless `fillRule:` says otherwise. It filled them
+  even-odd, so a figure inside another drawn the same way round showed as a hole.
+- `DrawingContext.DrawLine` lays a `GradientSpace.RelativeToBounds` or `GradientSpace.Angle` gradient over the line's
+  box, as a path's stroke does. It laid it along the line's own turned frame, so a vertical line's top-to-bottom
+  gradient ran across it.
+- Past 65,536 pixels down a `VirtualList`, a row's `Node.Bounds` is measured from the last multiple of 65,536 the
+  list's scroll offset has passed, where it was measured from the top of the content, which a float that far down
+  can't hold to the pixel. A million rows down, each row now sits its whole height from the next, the list's extent
+  and end offset are exact, and a row revealed there lands where it was asked to; `ViewBounds` reads as before.
+- An arrow key or the D-pad moving the focus into a group Tab stops in once (`Navigation.Once`), such as a
+  `RadioGroup`, lands on its selected stop, else the one last focused there, as Tab does; it landed on the nearest
+  stop. A radio the focus reaches from outside its group isn't picked: only an arrow within the group picks. At the
+  edges of a `Navigation.Cycle` arrow group that Tab stops in once, the D-pad passes on to the control beyond, where the
+  arrow keys still wrap.
+- A `VirtualList` given two items with one key reports it through `UiContext.OnFault`, once per list, and keeps one row
+  for them. It used to leave a row behind as it scrolled among them.
+- A transforming `ObservableListView` keeps the rows of the items a reset leaves in its list, making rows only for items
+  new to it and disposing only those of items gone. It disposed every row and made them all again.
+- `Node.VisibleBounds` is the box around what paint shows of a node, where it draws: its box under its own transforms
+  and those above it, a custom layout's included, cut by every clip it draws under, each in its own space, so a clip
+  cuts a turned node exactly: a clipping box's padding box, short of its scrollbar gutters, and a bounded layer's
+  area. It was the node's layout box cut by the boxes above it, gutters included, so `UiDriver.Click`, `Hover` and
+  `Drag`, `UiView.TryAim` and an MCP click aimed by node pressed where a scaled, turned or `ScaleToFit` node would lie
+  untransformed, and could press a scroller's gutter in place of a node partly under it. `UiDriver.Click(node,
+  offset)` carries its offset through the node's transforms too. `UiView.TryAim` and `UiDriver.CentreOf`, which the
+  driver's input aimed by node goes through, aim at the centroid of what shows, inside it, where the centre of
+  `VisibleBounds` can fall on the edge a clip leaves of a turned node and press what lies under it; a sliver thinner
+  than float error, as a clip's edge leaves of a turned node, shows nothing.
+- `UiContext.ReducedMotion` must be set on the context's thread, and setting it renders again what reads it, so a loop
+  held at rest runs again as it turns off. Any thread could set it, and the change reached a loop only once it
+  rendered again for another reason.
+- On macOS a host reports Command as `ModifierKeys.Control`, the modifier shortcuts take, and `ModifierKeys.Gui` is the
+  Windows or Super key. `Gui` was documented as Command too, and a host that reported Command so left Cmd shortcuts
+  dead.
+- `FrameStats.RendersOf` throws once the view has updated since the frame the stats are of, where it read the newest
+  frame's count, and two `FrameStats` are equal when their counts are.
+- TRL4001 also rejects a resolver set or modifier that `resolutionOrder` leaves out, which compiled with the tokens it
+  held never read.
+- TRL4001 also rejects an `$extensions["io.github.tralys"]` that is not an object, in a token file or the resolver,
+  and an `$extensions` in a token file that is not one, each of which compiled as though it were absent. It names the
+  file and the token or group.
+- A density that sets a token other than a dimension, such as `size.x` typed as a colour, is a TRL4001 naming that
+  density and the token's kind, where it could be reported as a dimension Tralys.Ui has no slot for.
+- The token compiler reads a colour from its `colorSpace` and `components`, as DTCG defines it, rather than from its
+  `hex`, which is an optional `#RRGGBB` fallback and the colour only for a space other than `srgb`. A colour may leave
+  its `hex` out, or compose its `components` alone by `$ref`. An 8-digit `hex` is an error, its alpha belonging in
+  `alpha`, and an `alpha` outside 0 to 1 or neither a number nor a `$ref` is an error rather than clamped or opaque.
+- The token compiler types tokens once a theme's files have merged: a token's type is its own `$type`, else its
+  nearest group's in any file, else that of the token it aliases. An app's file may leave `$type` out where the
+  group it overrides has one. An alias to no token or to a token of another kind, an untyped alias to a type the
+  compiler does not read, and an alias cycle are errors even when nothing reads the token; an alias chain is no
+  longer cut off at 16 links, and the error for an alias to a group points to the group's `$root`.
+- Under touch density a whole-number `NumberInput` whose `Min` is below zero opens its `NumberPad` in place of the
+  signed soft keyboard it used to raise; where its range holds nothing above zero, the pad's digits type a negative
+  value.
+- TRL3017 also reports a pooled type that keeps a callback over itself through `??=` or another compound assignment,
+  or in an auto-property.
+- The frame-path rules catch allocations they passed: TRL2003 a `params` collection that isn't a span, unless it is
+  empty and of a type that shares its empty instance; TRL2005 a delegate to an extension method over its receiver; and
+  TRL2006 a pattern that holds or deconstructs a value as a type that boxes it, and a `foreach` whose variable boxes
+  each element. What a frame path reaches through an index or a range, a deconstruction, a positional pattern, a
+  `with` or a collection expression is held to them too, as is a lambda handed to a frame-path parameter through `??`,
+  `?:` or a `switch` expression. TRL3023 also reports a call to a delegate an app handed in that an array, an inline
+  array or a captured primary-constructor parameter holds, that `Unsafe.As` casts, or that any operand of `??`, `?:` or
+  a `switch` expression yields, and the call that hands such a delegate, or one read through `?.`, as an argument or
+  the receiver of an extension block member, to a method of the same assembly that calls it outside the seam, directly
+  or through the methods it passes it on to, naming those methods.
+- `UiView.PointerUp` reports a release as taken exactly when `UiView.PointerDown` took its press, wherever it lifts
+  and whatever it runs, so a host that sends what the UI leaves to its scene gets each press and its release together.
+  It reported a release taken only when a handler stopped it, something ran, or it lifted over a disabled control: a
+  held touch lifting with no long press or context menu, or a press dragged off a button and released over the
+  background, reached the scene without its press, and a press on the background released over a disabled control
+  came back taken.
+
+### Fixed
+
+- A layer anchored to a turned or skewed box, or held by one through `containsLayers`, was placed against a box larger
+  than where that box draws once a clip or another turn lay above it, each taken over the box around the last: it is
+  placed against where the box draws and what the clips above it leave. A positioner with `Dismiss.AnchorHidden`
+  dismisses once nothing of its anchor shows, its anchor's bounded layer and the clips above the box holding that
+  layer included.
+- The inspector's selection, gap, hover and repaint boxes outlined a node's layout box: they outline where it draws,
+  under its transforms and those above it, and the hover and repaint boxes fill what the clips above it leave, with
+  the rest of the node outlined faintly.
+- A press ended without a click when the node it landed on was replaced under it, such as a label a pressed look
+  swaps; it stays pressed and clicks as it lifts.
+- A tap that stopped a coasting list clicked the row under it as it lifted, and a tap in a popover opened from a
+  coasting list stopped the list instead of clicking there.
+- A canvas took presses and hover where a clip had cut away what it drew.
+- With `UiContext.PressKeepsFocus` off, lifting a press took the focus off whatever pressable held it by then, such as
+  a button in a dialog the press opened; it lets go only of the focus the pressed node took.
+- A layer at `Anchor.Pointer` opened where another finger was dragging, not where the pressing one lifted; it follows
+  the pointer that last pressed, lifted or moved without pressing.
+- A component holding two captures, as two fingers on its parts do, read `ui.IsCapturing` false once either let go.
+- A drag held at a scroll edge after frames with nothing to do jumped by all the time since the last one; it scrolls
+  steadily from the frame it reaches the edge.
+- `NodeRef.ScrollIntoView` with `animate:` through nested scrollers moved the outer ones to where the node sat before
+  the inner ones glided, leaving it out of view.
+- A right click inside an open menu opened the context menu of what lay around it.
+- A `ContextMenu` a held touch or pen opened sat at a hovering mouse or pen that moved in the frame it lifted; it opens
+  where the right-click released or the held press lifted, and at `Anchor.Pointer` only when `Open` opens it with no
+  such request.
+- A touch or pen held on a menu's row and lifted played `HapticFeedback.LongPress`, though nothing ran.
+- Escape on the trigger of a popover open in an `Overlay` closed the overlay; it closes the popover. A press on a
+  `Select` option hanging past an `Overlay`'s panel counted as a press on its scrim, closing an overlay that closes on
+  one. The panel could sit under a display cutout; where its scrim meets the view's edge, it keeps clear of
+  `UiView.SafeInsets`.
+- Actions a modal layer hid stayed out of `ui.ScopeActions` and the `ActionBar` after it closed, until something else
+  changed them, and an action registered twice in a scope showed twice, the `ActionBar` faulting on the repeated key.
+  `ui.ScopeActions` lists each action once, with the label of its first registration whose command can run, and
+  enabled while `UiView.RunAction` would run something: a registration of it whose command can run, hidden or not,
+  else an enabled, shown box carrying it, such as a `Button` given `action:`. An `ActionBar` showed the prompt of an
+  action that couldn't run as live; it dims a prompt exactly while its key and its click would run nothing, following
+  such a box from the next frame.
+- A press on a `Tooltip`'s trigger released off it kept the tip from showing as the pointer came back; and as the
+  pointer left a tipped trigger inside another, the outer tip showed at once, where it waits its delay now.
+- A `RepeatButton` held by Space didn't look pressed, and lifting a second pointer, or releasing a mouse button other
+  than the left, stopped its repeat while the first press held.
+- A `TouchStick` or an aiming `TouchButton` unmounted while held never reported the end: the stick reports
+  `StickStep.None` and the button its aim's release, as a cancel does.
+- A `VirtualList` or `ListBox` whose `columns` changed while scrolled jumped to another item; it keeps the item its
+  first line starts with. Page Down onto a disabled row stopped there; it goes on to the next enabled one. An item
+  inserted among rows of mixed heights and scrolled to in the same update showed elsewhere as the list jumped.
+- A `VirtualList` among rows unlike those it had shown placed the rows of a far offset, such as one its scrollbar's
+  thumb was dragged to, by its estimate counted from the top, while its extent counted on from the rows it had shown,
+  so the thumb jumped away from the pointer. An animated `ScrollHandle.ScrollToIndex` to an item far off started its
+  glide from rows other than those shown, and a focused row scrolled far out of the list and revealed showed elsewhere
+  than where it was revealed. Each now places the rows it hasn't built on from those it has.
+- An animated `ScrollHandle.ScrollToIndex` to an item far off, past rows unlike those it had shown, ended away from the
+  item, or with it out of view. The glide heads for the item as the rows it passes place it, and lands on it, aligned
+  as asked.
+- An open `Select` lit its disabled last item, never built, on End, and Enter then picked nothing; it passes over to
+  the last enabled item. Over an `ItemsSource.Matching` source it opened away from a value far down its items.
+- A `Combobox` with no items, opened by its chevron, lit a row that wasn't there instead of showing no results.
+- A `LocalSuggestions` whose `fillNames` threw kept showing the rows of the text before; it shows the rows of the
+  names filled before the throw.
+- A double click on an open `MultiSelect`'s row left it ticked; it ticks and unticks it, as two clicks do.
+- A `GroupedList` whose value went out of its rows, as its group folded, and came back didn't scroll to it again.
+- Left on a `Tree` row under a disabled row selected that row; it goes on to the nearest ancestor that isn't disabled.
+- A tab released over a box lying over another strip's tab row joined that strip; it tears off. `TabDragGroup.HitTest`
+  with `exclude` passes over it in hit testing too, not only among the strips.
+- A corner `ResizeHandle` with a `band` in a variant other than `Edge` took drags over its whole box; it takes them on
+  its two bands, drawn as its edges.
+- An owner's rewrite of an edit, from `ObservableText.Changed` or `onEdit`, such as a `NumberInput` or `MoneyInput`
+  regrouping digits, made an undo step of its own; it joins the edit's. A keystroke the owner refuses left an empty
+  step; it leaves none, and ends the typing run it broke into. Redo, once texts the app set had outgrown the history,
+  gave back a step the history had dropped, and typing or pasting a C1 control character kept it in the text.
+- An editable text given another `text` kept the old one's undo history, so an undo wrote the old text into the new,
+  and never committed the old one's edit; it commits it, starts a history of the new text's own, and reports the
+  selection at the caret that text asks for.
+- A `NumberInput` stepped by a fractional `step` showed float noise such as `0.30000000000000004`; a step lands on as
+  many places as the step or the value it starts from has. One whose `format` scales by thousands with commas before
+  its point, such as `#,##0,K`, read what was typed a thousand times too small.
+- A `MoneyInput` whose `min` is below zero dropped a typed minus sign; a lone one stays as typed, and the amount reads
+  and settles negative.
+- A `MoneyInput` whose `max` is zero or below took no digit from its `NumberPad`; its digits type a negative amount.
+- A `NumberPad`'s − and + could step a `NumberInput` past a `min` above zero or a `max` below it, and committed
+  nothing; they step, settle and commit as Up and Down do. After an edit from a keyboard, the pad's digits built on what
+  the pad had typed before it; they build on the field's text, a lone minus typing a negative value.
+- A `ColorPicker`'s hex box kept a code being typed after the square, a bar, a swatch or the previous colour picked
+  another colour, showing a stale hex.
+- A `Cooldown` in its last second rounded its tenths to the nearest, showing 0.0 with time left; it rounds them up, as
+  it does whole seconds.
+- An `Orb` `CircularProgress` in a box that isn't square stretched to fill it; it draws a circle centred in it.
+- A focused `Tile` or `Card` radio showed its focus only by recolouring its frame, which a picked one already wore, so
+  a picked option showed no focus; it draws a focus ring clear of its frame.
+- Layout: a `Grid`'s auto track grew into room an `fr` track's content needed; a box whose content is wider than its
+  `maxWidth`, measured at its max content, was as tall as its text unwrapped; in an `Align.Baseline` row, a box that
+  centres its text, or otherwise places it below its own top, aligned as if the text sat at its top; and a span
+  dropped from sized rich text in such a row kept drawing.
+- A component whose size follows `ui.IsShown`, under a custom layout that shows or hides it by its size, threw as it
+  flipped.
+- A box holding a layer and faded through its `opacity` could draw the layer unfaded, or stale after it changed.
+- A component that places its caller's children at its top level, in no node of its own, kept its caller's placement,
+  such as `margin:`, on a child that had gone; it passes to whichever child comes first.
+- `ui.Remember` called for two types from one line, as a generic helper does, handed one type's value back as the
+  other.
+- A faulted component, and one whose root it holds, didn't learn through `ui.IsShown` that the fault hid it, or that
+  it showed again once it rendered clean. Content under `ui.Presence` whose first render faulted showed at once when
+  it rendered clean; it fades in from nothing. An enter that faulted before it was ever drawn no longer renders, and
+  reports its fault, again every frame.
+- `UiView.PixelWidth` and `PixelHeight` came out a pixel more than the canvas at some fractional scales.
+- `SystemFonts` listed a variable font once, at its default instance's weight; it lists each named instance at the
+  weight its weight axis gives, and `IFontBackend.LoadFace` opens one from a face index's upper 16 bits, as FreeType
+  does.
+- A font whose kerning names a `latn` script beside `DFLT` was kerned by `DFLT`'s pairs alone; text takes `latn`'s,
+  and `DFLT`'s for a pair `latn` leaves alone.
+- A line couldn't break before an opening bracket anywhere after its text's first letter or digit; only a bracket
+  right after a letter or digit, or their marks, stays joined to it, as Unicode's rule LB30 has it.
+- An underline sat half its thickness low: `FaceMetrics.UnderlinePosition` is the middle of its stroke.
+- `SvgPath` read a number after an exponent, as in `1e2.5`, as one number, drew nothing for an arc whose ends nearly
+  meet or that sweeps no angle, and measured `Bounds` from the wrong point after a close.
+- A path contour thinner than its anti-aliased fringe that fills nothing, such as a hairline hole, drew as a faint
+  line.
+- A retained `DrawList` kept drawing a gradient flat once it had found no free row in its ramp atlas; `RetainRamps`
+  returns false then, so the list is built again.
+- A `Theme` from `ThemeBuilder.Build` changed with its builder when the builder was changed after.
+- The theme compiler: an `invariant` gradient group, or a theme context whose member would share a name with an
+  `invariant` group's values, generated code that didn't compile, where the second is TRL4001 now; a token description
+  with a line break broke its doc comment; a gradient that aliases another lost that one's angle; and TRL4003 reported
+  a colour or gradient a slot reads through an alias.
+- Generated calls and stories: a component whose base list is written on a later part of a partial class got no
+  `ui.<Name>` call; a component whose props take a nullable type argument got one that warned; a file-local component
+  got one that didn't compile, which TRL3006 reports now; and a story over a component no generated code can reach
+  didn't compile, where it is left out now.
+- The `[FramePath]` code fix, applied to a document or more at once, marked both parts of a partial method, which
+  doesn't compile, and wrote a name another `FramePath` in scope could take. TRL3022 named a captured
+  primary-constructor parameter by the compiler's field for it, and reported a partial property at its
+  implementation.
+- An `ObservableListView` whose filter reads other items didn't check a row again as an item its filter read changed.
+- An `Observation.Watch` whose first select threw ran no reaction when a later one gave the type's default, such as 0
+  or null.
+- Docking: a floating window dragged by its title onto a tab strip didn't join it while the window lay under the
+  pointer, and a drag over a group's compass could lose the group to a float beneath; a float a loaded layout placed
+  past the dock's edge stayed there; and a split drag cancelled by Escape held its share over a later `Resize`.
+- Docking: a side of a split resized to no share came back splitting evenly from a save and load; `Resize` clamps a
+  share to just inside 0 to 1, so each side keeps a sliver. A split loaded with a side whose element registers later
+  gave the sides after it the wrong share; `DockManager.Close` given an element twice closed it twice; `Unregister` of
+  a hidden element a saved layout records raised no `LayoutChanged`; and an element's `Manager` change was raised
+  mid-operation, not after it.
+- The inspector allocated each frame for an optional text prop that changed, faulted on a value whose `ToString`
+  throws, which it shows as such now, and could cut a node's text preview inside a surrogate pair.
+- `McpServerHost` took Ctrl+C and SIGTERM from the app, and stopping it left a call that waits on frames waiting
+  forever; it leaves the process's signals to the app, and fails such a call as it stops. `UiMcpClient` never
+  disposed its HTTP transport.
+- `ui_snapshot` wrote a label's line breaks as they were, breaking its line per node, and `UiSnapshotTree` read neither
+  them nor a view name holding a space; it escapes them as `\n` and `\r` and reads them back.
+- `tralys-ui-compare`: a capture whose image or layout can't be decoded is reported as unreadable, and an option given
+  no value is refused, where each ended the run; a capture is paired with one of its file name in another folder only
+  when that name is unique on both sides; an element past the narrower frame's edge is reported missing, and a
+  difference in a frame's last rows or columns is found, where both were dropped; text on a gradient reads its ink and
+  background the right way round; and a `--noise` file that measured one scope takes the other from the built-in
+  measures.
+- `tralys-ui-compare`'s report: with no `--known`, compare reads the file the page tells you to save to, so
+  acceptances saved there apply; accepting an element only the second capture has no longer accepts a first-capture
+  element at the same path; a save the page could only offer as a download no longer clears its record of unsaved
+  acceptances; a reload no longer restores the search and filters; and a screen only one capture has, or one with no
+  image, draws.
+- `tralys-ui-compare` places an element where it draws, its transforms applied, so a scaled, rotated or moved
+  element's box is compared where it lands and its text masked where it shows; and it looks for an element's pixels
+  only where its clips leave it showing, so a row a list clipped out of sight is no longer compared, nor is a change
+  painted over its box laid to it. The report's Boxes view outlines the part of each element that shows, its whole
+  drawn box faint around it where a clip cuts it, and names the element on hover. `calibrate` tints an element by
+  twice the driver noise bound in OKLab, where a fixed step of red could stay inside the bound, and moves only an
+  element that draws something over what is behind it.
 
 ## [0.5.1] - 2026-12-04
 
