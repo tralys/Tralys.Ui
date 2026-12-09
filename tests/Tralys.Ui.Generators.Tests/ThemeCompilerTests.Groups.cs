@@ -161,11 +161,31 @@ public sealed partial class ThemeCompilerTests
     }
 
     [Test]
-    public async Task A_group_that_extends_another_is_an_error_naming_it()
+    public async Task A_group_that_extends_one_in_another_file_takes_its_type_and_the_tokens_it_leaves_out()
     {
-        var tokens = GroupTokens.Replace("\"glow\":", "\"$extends\": \"{data}\", \"glow\":");
+        var read = await Probe(
+            TwoFiles(
+                """
+                {"base": {
+                  "$type": "color",
+                  "glow": {"$value": {"colorSpace": "srgb", "components": [1, 0, 0], "hex": "#FF0000"}},
+                  "rim": {"$value": {"colorSpace": "srgb", "components": [0, 1, 0], "hex": "#00FF00"}}
+                }}
+                """,
+                """
+                {"hud": {
+                  "$extends": "{base}",
+                  "glow": {"$value": {"colorSpace": "srgb", "components": [0, 0, 1], "hex": "#0000FF"}}
+                }}
+                """
+            ),
+            "Glow => global::Themes.Dark.Color(global::HudColor.Glow)",
+            "Rim => global::Themes.Dark.Color(global::HudColor.Rim)"
+        );
 
-        await Assert.That(Errors(GroupFiles(tokens))).Contains(m => m.Contains("'hud'"));
+        await Assert
+            .That((read("Glow"), read("Rim")))
+            .IsEqualTo((Color.FromRgb(0, 0, 255), Color.FromRgb(0, 255, 0)));
     }
 
     [Test]

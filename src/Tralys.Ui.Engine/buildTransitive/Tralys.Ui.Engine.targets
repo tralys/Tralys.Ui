@@ -1,0 +1,16 @@
+<Project>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="TralysTokenContexts" />
+  </ItemGroup>
+
+  <!-- The analyzer config the compiler reads this from starts a comment at a semicolon. -->
+  <Target
+    Name="_TralysTokenContextsCommaSeparated"
+    BeforeTargets="GenerateMSBuildEditorConfigFileCore"
+    Condition="'$(TralysTokenContexts)' != ''"
+  >
+    <PropertyGroup>
+      <TralysTokenContexts>$(TralysTokenContexts.Replace(';', ','))</TralysTokenContexts>
+    </PropertyGroup>
+  </Target>
+</Project>

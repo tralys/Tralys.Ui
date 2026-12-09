@@ -2,5 +2,9 @@
   "version": "2025.10",
   "$extensions": {"io.github.tralys": {"groups": {"smoke": {"type": "SmokeGradient"}}}},
   "sets": {"app": {"sources": [{"$ref": "smoke.tokens.json"}]}},
-  "resolutionOrder": [{"$ref": "#/sets/app"}]
+  "modifiers": {
+    "contrast": {"contexts": {"normal": [], "high": []}, "default": "normal"},
+    "platform": {"contexts": {"client": [], "web": [{"$ref": "smoke.web.tokens.json"}]}, "default": "client"}
+  },
+  "resolutionOrder": [{"$ref": "#/sets/app"}, {"$ref": "#/modifiers/contrast"}, {"$ref": "#/modifiers/platform"}]
 }

@@ -12,9 +12,8 @@ public readonly record struct Color(byte A, byte R, byte G, byte B)
     /// <summary>A colour from its alpha and colour channels.</summary>
     public static Color FromArgb(byte a, byte r, byte g, byte b) => new(a, r, g, b);
 
-    /// <summary>The colour <paramref name="hex"/> writes as markup and design tokens do: a <c>#</c> then
-    /// <c>RGB</c>, <c>ARGB</c>, <c>RRGGBB</c> or <c>AARRGGBB</c> hex digits, alpha first and opaque when left
-    /// out.</summary>
+    /// <summary>The colour <paramref name="hex"/> writes as markup does: a <c>#</c> then <c>RGB</c>, <c>ARGB</c>,
+    /// <c>RRGGBB</c> or <c>AARRGGBB</c> hex digits, alpha first and opaque when left out.</summary>
     /// <exception cref="FormatException"><paramref name="hex"/> is no such colour.</exception>
     public static Color Parse(ReadOnlySpan<char> hex) =>
         TryParse(hex, out var color)

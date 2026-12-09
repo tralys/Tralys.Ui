@@ -8,9 +8,11 @@ namespace Tralys.Ui.Generators.Theming;
 
 /// <summary>The token compiler: reads the app's W3C design tokens, the <c>*.tokens.json</c> files its one
 /// <c>*.resolver.json</c> names by their paths from its folder, <c>../</c> reaching the files outside it, and emits a
-/// static <c>Themes</c> class holding one <c>Tralys.Ui.Theming.Theme</c> per theme context. The app's tokens lay over
-/// Tralys.Ui's own, so a slot of Tralys.Ui's vocabulary they leave out keeps Tralys.Ui's value: from the theme of the same
-/// context, or Tralys.Ui's default theme for a context Tralys.Ui has not. A slot neither fills is a warning.</summary>
+/// static <c>Themes</c> class holding one <c>Tralys.Ui.Theming.Theme</c> per theme context. Every other modifier but
+/// the density compiles in one context: the one the <c>TralysTokenContexts</c> build property names, else its default.
+/// The app's tokens lay over Tralys.Ui's own, so a slot of Tralys.Ui's vocabulary they leave out keeps Tralys.Ui's
+/// value: from the theme of the same context, or Tralys.Ui's default theme for a context Tralys.Ui has not. A slot
+/// neither fills is a warning.</summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class ThemeTokenGenerator : IIncrementalGenerator
 {
@@ -59,6 +61,12 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         "Design tokens: {0}"
     );
 
+    static readonly DiagnosticDescriptor StaleHex = Descriptors.Hint(
+        "TRL4005",
+        "A design token's hex disagrees with its colour components",
+        "Design tokens: {0}"
+    );
+
     const string EmbeddedTokens = "Tralys.Ui.Tokens/";
 
     // Embedded beside the compiler, so the tokens under the app's always fill the vocabulary it compiles against.
@@ -93,11 +101,16 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         );
 
         context.RegisterSourceOutput(
-            files.Combine(vocabulary).Combine(Output.RootNamespace(context)).Combine(hasUiTheme),
+            files
+                .Combine(vocabulary)
+                .Combine(Output.RootNamespace(context))
+                .Combine(hasUiTheme)
+                .Combine(Output.BuildProperty(context, ThemeModel.ContextsProperty)),
             static (spc, input) =>
                 Emit(
                     spc,
-                    input.Left.Left.Left,
+                    input.Left.Left.Left.Left,
+                    input.Left.Left.Left.Right,
                     input.Left.Left.Right,
                     input.Left.Right,
                     input.Right
@@ -126,7 +139,8 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         EquatableArray<TokenFile> files,
         EquatableArray<VocabularyEnum> vocabulary,
         string ns,
-        bool hasUiTheme
+        bool hasUiTheme,
+        string contexts
     )
     {
         if (files.Items.Length == 0)
@@ -168,20 +182,27 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
 
         var errors = new List<string>();
         var warnings = new List<string>();
+        var stale = new List<string>();
         var model = ThemeModel.Build(
             new TokenSet(resolver.Content, sources),
             TralysTokens.Value,
+            contexts,
             vocabulary.Items.ToDictionary(
                 v => v.Name,
                 v => v.Members.Items.ToList(),
                 StringComparer.Ordinal
             ),
             errors,
-            warnings
+            warnings,
+            stale
         );
         foreach (var warning in warnings.Distinct(StringComparer.Ordinal))
             context.ReportDiagnostic(
                 Diagnostic.Create(UnsetSlot, Output.AtFile(resolver.Path), warning)
+            );
+        foreach (var hex in stale.Distinct(StringComparer.Ordinal))
+            context.ReportDiagnostic(
+                Diagnostic.Create(StaleHex, Output.AtFile(resolver.Path), hex)
             );
         if (model is not null)
         {

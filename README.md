@@ -123,6 +123,16 @@ test driver.
 - `Themes.Dark` and `Themes.Light` ship with the engine.
 - For your own themes, add W3C design tokens as `AdditionalFiles`: `*.tokens.json` files and one `*.resolver.json`.
   The build emits a `Themes` class. Your tokens lay over the built-in ones, so they set only what they change.
+- Tokens are read as DTCG 2025.10 defines them once every file is merged: a token may take its `$type` from a group
+  in another file or from the token it aliases, and a group may `$extends` another.
+- Each context of the resolver's `theme` modifier compiles to a theme, and each of its `density` modifier to that
+  theme's metrics at a `Density`; a density sets dimensions alone. Every other modifier compiles in its default
+  context unless `<TralysTokenContexts>platform=web</TralysTokenContexts>` picks one; name several as `modifier=context`
+  pairs separated by commas or semicolons. Naming `theme`, `density`, or a modifier or context the resolver lacks is
+  error TRL4001.
+- A colour is its `colorSpace` and `components`. Its optional `hex` must be `#RRGGBB`; it is the colour only for a
+  space other than `srgb`, and one that disagrees with `srgb` components is warning TRL4005.
+- A `rem` dimension needs the resolver to give the px of a rem, as `$extensions["io.github.tralys"].rem`.
 - Colours and gradients the built-in vocabulary has no slot for go in groups your resolver declares under
   `$extensions["io.github.tralys"].groups`, each `{ "type": "HudColor" }` naming the enum the build emits for it. A
   render reads one as `ui.Theme.Color(HudColor.Health)` or `.Gradient(...)`; an `invariant` group's values must

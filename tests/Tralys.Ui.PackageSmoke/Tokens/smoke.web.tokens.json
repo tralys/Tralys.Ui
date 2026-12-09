@@ -1,0 +1,11 @@
+{
+  "smoke": {
+    "bar": {
+      "$value": [
+        {"color": "{color.bg.default}", "position": 0},
+        {"color": {"colorSpace": "srgb", "components": [1, 0, 0], "hex": "#FF0000"}, "position": 1}
+      ],
+      "$extensions": {"io.github.tralys": {"angle": 90}}
+    }
+  }
+}

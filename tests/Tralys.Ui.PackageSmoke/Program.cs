@@ -70,11 +70,11 @@ static class Program
         if (
             Themes.Dark.Gradient(SmokeGradient.Bar)
                 is not { Space: Tralys.Ui.Rendering.GradientSpace.Angle } bar
-            || bar.Start.X != 45f
+            || bar.Start.X != 90f
         )
         {
             Console.Error.WriteLine(
-                "The packed token compiler did not compile the app's gradient group."
+                "The packed token compiler did not compile the app's gradient group in the platform TralysTokenContexts picks."
             );
             return 1;
         }

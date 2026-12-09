@@ -77,15 +77,17 @@ public sealed partial class ThemeCompilerTests
     }
 
     [Test]
-    public async Task AWeightOver999_IsAnErrorNamingThatToken()
+    public async Task AWeightOutside1To1000_OrNotADtcgNameInItsCase_IsAnErrorNamingThatToken()
     {
         var files = await TokenFiles(static semantic =>
             semantic["heft"] = JsonNode.Parse(
                 """
                 {
                   "$type": "fontWeight",
-                  "fits": {"$value": 999},
-                  "over": {"$value": 1000}
+                  "top": {"$value": 1000},
+                  "named": {"$value": "extra-black"},
+                  "shouted": {"$value": "Bold"},
+                  "over": {"$value": 1001}
                 }
                 """
             )
@@ -97,7 +99,9 @@ public sealed partial class ThemeCompilerTests
             .Select(d => d.GetMessage())
             .ToList();
 
-        await Assert.That(errors.Any(m => m.Contains("'heft.fits'"))).IsFalse();
+        await Assert.That(errors.Any(m => m.Contains("'heft.top'"))).IsFalse();
+        await Assert.That(errors.Any(m => m.Contains("'heft.named'"))).IsFalse();
+        await Assert.That(errors.Any(m => m.Contains("'heft.shouted'"))).IsTrue();
         await Assert.That(errors.Any(m => m.Contains("'heft.over'"))).IsTrue();
     }
 
@@ -189,6 +193,86 @@ public sealed partial class ThemeCompilerTests
             .That(errors.Any(m => m.Contains("pointer") && m.Contains("'data.pointer-only'")))
             .IsTrue();
         await Assert.That(errors.Any(m => m.Contains("touch"))).IsFalse();
+    }
+
+    [Test]
+    public async Task ADensityThatSetsAColourWhereDimensionsGo_IsAnErrorNamingThatDensityAndKind()
+    {
+        ImmutableArray<AdditionalText> files =
+        [
+            new Harness.Text(
+                "/app/theme/app.resolver.json",
+                """
+                {
+                  "version": "2025.10",
+                  "modifiers": {"density": {"contexts": {"pointer": [], "touch": [{"$ref": "touch.tokens.json"}]}, "default": "pointer"}},
+                  "resolutionOrder": [{"$ref": "#/modifiers/density"}]
+                }
+                """
+            ),
+            new Harness.Text(
+                "/app/theme/touch.tokens.json",
+                """{"size": {"x": {"$type": "color", "$value": "{color.bg.default}"}}}"""
+            ),
+        ];
+
+        var errors = TokenErrors(files);
+
+        await Assert
+            .That(errors)
+            .Contains(m => m.Contains("the touch density sets 'size.x' as a colour"));
+    }
+
+    [Test]
+    public async Task TralysTokenContexts_PicksAModifiersContext_AndNamingOneTheCompilerCannotPickIsAnError()
+    {
+        ImmutableArray<AdditionalText> files =
+        [
+            new Harness.Text(
+                "/app/theme/app.resolver.json",
+                """
+                {
+                  "version": "2025.10",
+                  "modifiers": {"platform": {"contexts": {"client": [], "web": [{"$ref": "web.tokens.json"}]}, "default": "client"}},
+                  "resolutionOrder": [{"$ref": "#/modifiers/platform"}]
+                }
+                """
+            ),
+            new Harness.Text(
+                "/app/theme/web.tokens.json",
+                """
+                {"color": {"$type": "color", "bg": {"default": {"$value": {"colorSpace": "srgb", "components": [1, 0, 0]}}}}}
+                """
+            ),
+        ];
+        Dictionary<string, string> Picks(string contexts) =>
+            new() { ["TralysTokenContexts"] = contexts };
+
+        var web = await ThemeOf(
+            await Assert
+                .That(
+                    Harness
+                        .Load(new ThemeTokenGenerator(), Source, files, Picks("platform=web"))
+                        .GetType("Themes")
+                )
+                .IsNotNull(),
+            "Dark"
+        );
+        var errors = Harness
+            .Diagnostics(
+                new ThemeTokenGenerator(),
+                Source,
+                files,
+                Picks("platform=mobile, theme=light, contrast=high")
+            )
+            .Where(static d => d.Id == "TRL4001")
+            .Select(static d => d.GetMessage())
+            .ToList();
+
+        await Assert.That(web.Color(ColorToken.Bg)).IsEqualTo(Color.FromRgb(255, 0, 0));
+        await Assert.That(errors).Contains(m => m.Contains("'mobile'"));
+        await Assert.That(errors).Contains(m => m.Contains("'theme'"));
+        await Assert.That(errors).Contains(m => m.Contains("'contrast'"));
     }
 
     [Test]

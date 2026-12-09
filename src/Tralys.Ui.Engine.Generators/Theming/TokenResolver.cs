@@ -33,6 +33,8 @@ sealed class TokenResolver
 
     public List<GroupDeclaration> Groups { get; } = [];
 
+    public double? Rem { get; private set; }
+
     public static TokenResolver? Read(string content, out string? error)
     {
         var resolver = new TokenResolver();
@@ -48,17 +50,37 @@ sealed class TokenResolver
             return null;
         }
 
-        if (TokenReader.Vendor(root) is { } ours)
+        var ours = TokenReader.Vendor(root, out var malformed);
+        if (malformed is not null)
         {
+            error = $"its {malformed} is not an object";
+            return null;
+        }
+        if (ours is not null)
+        {
+            if (ours.TryGetValue("rem", out var rem))
+            {
+                if (rem is not double px || px <= 0)
+                {
+                    error =
+                        $"its $extensions.{TokenReader.VendorKey}.rem is not a positive number of px";
+                    return null;
+                }
+                resolver.Rem = px;
+            }
+
             if (
-                !ours.TryGetValue("groups", out var groups)
-                || groups is not Dictionary<string, object?> groupMap
+                ours.TryGetValue("groups", out var groups)
+                && groups is not Dictionary<string, object?>
             )
             {
-                error = $"its $extensions.{TokenReader.VendorKey} declares no groups object";
+                error = $"its $extensions.{TokenReader.VendorKey}.groups is not an object";
                 return null;
             }
-            foreach (var pair in groupMap)
+            foreach (
+                var pair in groups as Dictionary<string, object?>
+                    ?? new Dictionary<string, object?>()
+            )
             {
                 if (
                     pair.Value is not Dictionary<string, object?> body
@@ -77,14 +99,6 @@ sealed class TokenResolver
                 }
                 resolver.Groups.Add(new GroupDeclaration(pair.Key, name, invariant is true));
             }
-        }
-        else if (
-            root.TryGetValue("$extensions", out var other)
-            && other is not Dictionary<string, object?>
-        )
-        {
-            error = "its $extensions is not an object";
-            return null;
         }
 
         if (root.TryGetValue("sets", out var sets) && sets is Dictionary<string, object?> setMap)

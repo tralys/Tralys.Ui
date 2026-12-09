@@ -1,6 +1,6 @@
 namespace Tralys.Ui.Fonts;
 
-/// <summary>How heavy a face is, on the OS/2 weight scale; any value from 1 to 999 picks the nearest face the CSS
+/// <summary>How heavy a face is, on the OS/2 weight scale; any value from 1 to 1000 picks the nearest face the CSS
 /// way.</summary>
 public enum FontWeight : short
 {

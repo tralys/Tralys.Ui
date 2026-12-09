@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefaultItemExcludes>$(DefaultItemExcludes);ViewModels/**</DefaultItemExcludes>
+    <!-- Two pairs, so a semicolon reaching the compiler as is would cut off the platform. -->
+    <TralysTokenContexts>contrast=high;platform=web</TralysTokenContexts>
   </PropertyGroup>
 
   <ItemGroup>

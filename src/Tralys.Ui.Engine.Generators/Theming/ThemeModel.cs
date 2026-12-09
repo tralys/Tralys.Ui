@@ -16,14 +16,8 @@ sealed class TokenSet(string resolver, Dictionary<string, string> sources)
 
 readonly record struct Argb(byte A, byte R, byte G, byte B)
 {
-    // The hex's own alpha and the token's alpha both apply.
-    public static Argb From(uint argb, double alpha) =>
-        new(
-            (byte)Math.Round(Math.Max(0, Math.Min(1, alpha)) * (argb >> 24)),
-            (byte)(argb >> 16),
-            (byte)(argb >> 8),
-            (byte)argb
-        );
+    public static Argb From(uint rgb, double alpha) =>
+        new((byte)Math.Round(alpha * 255), (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     // Opaque whatever this colour's alpha: a state layer composes over an opaque fill.
     public Argb Under(Argb above)
@@ -122,7 +116,7 @@ sealed class TokenLayer(string label, TokenResolver resolver, Dictionary<string,
 
     public Dictionary<string, string> Sources { get; } = sources;
 
-    public Dictionary<string, List<Token>> Parsed { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, TokenDocument> Parsed { get; } = new(StringComparer.Ordinal);
 
     public string? Context(string modifier, string context) =>
         Resolver.Modifiers.TryGetValue(modifier, out var declared)
@@ -133,10 +127,11 @@ sealed class TokenLayer(string label, TokenResolver resolver, Dictionary<string,
 
 sealed class ThemeModel
 {
+    public const string ContextsProperty = "TralysTokenContexts";
+
     const string ThemeModifier = "theme";
     const string DensityModifier = "density";
     const string PaletteFolder = "palettes/";
-    const int MaxAliasDepth = 16;
     const double NormalWeight = 400;
 
     static readonly string[] SizeLeaves =
@@ -169,18 +164,26 @@ sealed class ThemeModel
 
     readonly Dictionary<string, List<string>> _vocabulary;
     readonly HashSet<string> _read = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (TokenKind Kind, string Where)> _kinds = new(
+        StringComparer.Ordinal
+    );
+    readonly Dictionary<string, string> _chosen = new(StringComparer.Ordinal);
     readonly List<string> _errors;
     readonly List<string> _warnings;
+    readonly List<string> _stale;
+    double? _rem;
 
     ThemeModel(
         Dictionary<string, List<string>> vocabulary,
         List<string> errors,
-        List<string> warnings
+        List<string> warnings,
+        List<string> stale
     )
     {
         _vocabulary = vocabulary;
         _errors = errors;
         _warnings = warnings;
+        _stale = stale;
     }
 
     public List<ThemeData> Themes { get; } = [];
@@ -197,19 +200,21 @@ sealed class ThemeModel
     public static ThemeModel? Build(
         TokenSet app,
         TokenSet tralys,
+        string contexts,
         Dictionary<string, List<string>> vocabulary,
         List<string> errors,
-        List<string> warnings
+        List<string> warnings,
+        List<string> stale
     )
     {
-        var model = new ThemeModel(vocabulary, errors, warnings);
+        var model = new ThemeModel(vocabulary, errors, warnings, stale);
         if (
             model.Layer(tralys, "Tralys.Ui's tokens: ") is not { } under
             || model.Layer(app, "") is not { } over
         )
             return null;
 
-        model.Build([under, over]);
+        model.Build([under, over], contexts);
         return errors.Count == 0 ? model : null;
     }
 
@@ -222,7 +227,7 @@ sealed class ThemeModel
         return null;
     }
 
-    void Build(TokenLayer[] layers)
+    void Build(TokenLayer[] layers, string contexts)
     {
         if (
             Modifier(layers, ThemeModifier) is not { Default: { } defaultTheme } themes
@@ -248,11 +253,13 @@ sealed class ThemeModel
                     $"the density modifier's '{context}' context is no member of Tralys.Ui's Density"
                 );
         }
+        Choose(layers, contexts);
         if (_errors.Count > 0)
             return;
 
         foreach (var layer in layers)
             CheckDensitySetsDimensions(layer);
+        _rem = layers.Select(l => l.Resolver.Rem).LastOrDefault(r => r is not null);
 
         DefaultTheme = defaultTheme;
         var flats = new List<(ThemeData Theme, Dictionary<string, Token> Flat)>();
@@ -319,6 +326,39 @@ sealed class ThemeModel
         return null;
     }
 
+    void Choose(TokenLayer[] layers, string contexts)
+    {
+        foreach (var entry in contexts.Split([','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pair = entry.Trim();
+            if (pair.Length == 0)
+                continue;
+
+            var equals = pair.IndexOf('=');
+            var name = equals < 0 ? "" : pair.Substring(0, equals).Trim();
+            var context = equals < 0 ? "" : pair.Substring(equals + 1).Trim();
+            var declaring = layers.LastOrDefault(l => l.Resolver.Modifiers.ContainsKey(name));
+            if (name.Length == 0 || context.Length == 0)
+                _errors.Add($"{ContextsProperty} entry '{pair}' is not modifier=context");
+            else if (name is ThemeModifier or DensityModifier)
+                _errors.Add(
+                    $"{ContextsProperty} names the '{name}' modifier, whose every context the compiler compiles"
+                );
+            else if (_chosen.ContainsKey(name))
+                _errors.Add($"{ContextsProperty} names the '{name}' modifier twice");
+            else if (declaring is null)
+                _errors.Add(
+                    $"{ContextsProperty} names the '{name}' modifier, which the resolver does not declare"
+                );
+            else if (!declaring.Resolver.Modifiers[name].Contexts.ContainsKey(context))
+                _errors.Add(
+                    $"{declaring.Label}the '{name}' modifier has no '{context}' context, which {ContextsProperty} names"
+                );
+            else
+                _chosen[name] = context;
+        }
+    }
+
     Dictionary<string, Token>? Flatten(
         TokenLayer[] layers,
         string theme,
@@ -326,8 +366,8 @@ sealed class ThemeModel
         out HashSet<string> palettePaths
     )
     {
-        palettePaths = new HashSet<string>(StringComparer.Ordinal);
-        var flat = new Dictionary<string, Token>(StringComparer.Ordinal);
+        var merged = new MergedTokens(_errors);
+        palettePaths = merged.PalettePaths;
         foreach (var layer in layers)
         {
             var inputs = new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -335,6 +375,8 @@ sealed class ThemeModel
                 [ThemeModifier] = layer.Context(ThemeModifier, theme),
                 [DensityModifier] = layer.Context(DensityModifier, density),
             };
+            foreach (var chosen in _chosen)
+                inputs[chosen.Key] = layer.Context(chosen.Key, chosen.Value);
             if (layer.Resolver.Order(inputs, out var error) is not { } order)
             {
                 _errors.Add($"{layer.Label}the resolver: {error}");
@@ -343,7 +385,7 @@ sealed class ThemeModel
 
             foreach (var source in order)
             {
-                if (Parse(layer, source) is not { } tokens)
+                if (Parse(layer, source) is not { } document)
                 {
                     _errors.Add(
                         $"{layer.Label}the resolver names '{source}', which is no token file beside it"
@@ -351,26 +393,33 @@ sealed class ThemeModel
                     return null;
                 }
 
-                var fromPalette =
+                merged.Add(
+                    document,
                     source.StartsWith(PaletteFolder, StringComparison.Ordinal)
-                    || source.IndexOf("/" + PaletteFolder, StringComparison.Ordinal) >= 0;
-                foreach (var token in tokens)
-                {
-                    flat[token.Path] = token;
-                    if (fromPalette)
-                        palettePaths.Add(token.Path);
-                    else
-                        palettePaths.Remove(token.Path);
-                }
+                        || source.IndexOf("/" + PaletteFolder, StringComparison.Ordinal) >= 0
+                );
             }
+        }
+
+        var flat = merged.Type(_rem, _stale);
+        CheckDensitySetsDimensionKinds(layers, density, merged, flat);
+        var where = $"in the {theme} theme at {density} density";
+        foreach (var token in flat.Values)
+        {
+            if (!_kinds.TryGetValue(token.Path, out var first))
+                _kinds[token.Path] = (token.Kind, where);
+            else if (first.Kind != token.Kind)
+                _errors.Add(
+                    $"'{token.Path}' is a {TokenReader.Lower(first.Kind)} {first.Where} and a {TokenReader.Lower(token.Kind)} {where}"
+                );
         }
         return flat;
     }
 
-    List<Token>? Parse(TokenLayer layer, string source)
+    TokenDocument? Parse(TokenLayer layer, string source)
     {
-        if (layer.Parsed.TryGetValue(source, out var tokens))
-            return tokens;
+        if (layer.Parsed.TryGetValue(source, out var document))
+            return document;
         if (!layer.Sources.TryGetValue(source, out var content))
             return null;
         return layer.Parsed[source] = TokenReader.Read(content, _errors, layer.Label + source);
@@ -385,11 +434,46 @@ sealed class ThemeModel
         {
             foreach (var source in context.Value)
             {
-                foreach (var token in Parse(layer, source) ?? [])
+                foreach (var token in Parse(layer, source)?.Tokens ?? [])
                 {
                     if (!IsDimension(token.Path))
                         _errors.Add(
                             $"{layer.Label}the {context.Key} density sets '{token.Path}'; a density sets dimensions alone"
+                        );
+                }
+            }
+        }
+    }
+
+    // Only the merge types a density's tokens: a kind may come from another file's group or from an alias.
+    void CheckDensitySetsDimensionKinds(
+        TokenLayer[] layers,
+        string density,
+        MergedTokens merged,
+        Dictionary<string, Token> flat
+    )
+    {
+        foreach (var layer in layers)
+        {
+            if (
+                !layer.Resolver.Modifiers.TryGetValue(DensityModifier, out var densities)
+                || layer.Context(DensityModifier, density) is not { } context
+                || !densities.Contexts.TryGetValue(context, out var sources)
+            )
+                continue;
+
+            foreach (var source in sources)
+            {
+                foreach (var declared in Parse(layer, source)?.Tokens ?? [])
+                {
+                    if (
+                        IsDimension(declared.Path)
+                        && merged.Holds(declared)
+                        && flat.TryGetValue(declared.Path, out var token)
+                        && token.Kind != TokenKind.Dimension
+                    )
+                        _errors.Add(
+                            $"{layer.Label}the {context} density sets '{declared.Path}' as a {TokenReader.Lower(token.Kind)}; a density sets dimensions alone"
                         );
                 }
             }
@@ -618,8 +702,8 @@ sealed class ThemeModel
             );
             return default;
         }
-        return Resolve(flat, path, TokenKind.Color, out var alpha) is { Argb: { } argb }
-            ? Argb.From(argb, alpha ?? 1)
+        return Resolve(flat, path, TokenKind.Color, out var alpha) is { Rgb: { } rgb }
+            ? Argb.From(rgb, alpha ?? 1)
             : default;
     }
 
@@ -639,7 +723,7 @@ sealed class ThemeModel
             return new GradientData(180, []);
         }
         if (
-            Resolve(flat, path, TokenKind.Gradient, out _, out var angle, 0)
+            Resolve(flat, path, TokenKind.Gradient, out _, out var angle)
             is not { Stops: { } stops }
         )
             return new GradientData(180, []);
@@ -647,12 +731,12 @@ sealed class ThemeModel
         var colors = new List<(double Position, Argb Color)>(stops.Count);
         foreach (var stop in stops)
         {
-            var own = stop.AlphaOf is { } of ? AlphaOf(flat, path, of, 0) : stop.Alpha;
+            var own = stop.AlphaOf is { } of ? AlphaOf(flat, of) : stop.Alpha;
             var color = stop.Alias is { } alias
-                ? Resolve(flat, alias, TokenKind.Color, out var alpha) is { Argb: { } argb }
-                    ? Argb.From(argb, own ?? alpha ?? 1)
+                ? Resolve(flat, alias, TokenKind.Color, out var alpha) is { Rgb: { } rgb }
+                    ? Argb.From(rgb, own ?? alpha ?? 1)
                     : default
-                : Argb.From(stop.Argb ?? 0, own ?? 1);
+                : Argb.From(stop.Rgb ?? 0, own ?? 1);
             colors.Add((stop.Position, color));
         }
         return new GradientData(angle ?? 180, colors);
@@ -722,8 +806,8 @@ sealed class ThemeModel
             );
             return default;
         }
-        return Resolve(flat, path, TokenKind.Color, out var alpha) is { Argb: { } argb }
-            ? Argb.From(argb, alpha ?? 1)
+        return Resolve(flat, path, TokenKind.Color, out var alpha) is { Rgb: { } rgb }
+            ? Argb.From(rgb, alpha ?? 1)
             : default;
     }
 
@@ -732,22 +816,21 @@ sealed class ThemeModel
         string path,
         TokenKind kind,
         out double? alpha
-    ) => Resolve(flat, path, kind, out alpha, out _, 0);
+    ) => Resolve(flat, path, kind, out alpha, out _);
 
-    // The alias nearest the path that gives an alpha, or an angle, wins.
+    // The alias nearest the path that gives an alpha, or an angle, wins. Walking past a broken token could loop.
     Token? Resolve(
         Dictionary<string, Token> flat,
         string path,
         TokenKind kind,
         out double? alpha,
-        out double? angle,
-        int nesting
+        out double? angle
     )
     {
         alpha = null;
         angle = null;
         var at = path;
-        for (var depth = 0; depth < MaxAliasDepth; depth++)
+        while (true)
         {
             if (!flat.TryGetValue(at, out var token))
             {
@@ -756,31 +839,22 @@ sealed class ThemeModel
             }
             if (token.Kind != kind)
             {
-                _errors.Add($"'{path}' resolves to '{at}', which is no {Lower(kind)}");
+                _errors.Add($"'{path}' resolves to '{at}', which is no {TokenReader.Lower(kind)}");
                 return null;
             }
+            if (token.Broken)
+                return null;
             _read.Add(at);
-            alpha ??= token.AlphaOf is { } of ? AlphaOf(flat, at, of, nesting) : token.Alpha;
+            alpha ??= token.AlphaOf is { } of ? AlphaOf(flat, of) : token.Alpha;
             angle ??= token.Angle;
             if (token.Alias is null)
                 return token;
             at = token.Alias;
         }
-        _errors.Add($"'{path}' aliases in a cycle");
-        return null;
     }
 
-    double? AlphaOf(Dictionary<string, Token> flat, string path, string of, int nesting)
-    {
-        if (nesting == MaxAliasDepth)
-        {
-            _errors.Add($"'{path}' takes its alpha from '{of}' in a cycle");
-            return null;
-        }
-        return Resolve(flat, of, TokenKind.Color, out var alpha, out _, nesting + 1) is null
-            ? null
-            : alpha;
-    }
+    double? AlphaOf(Dictionary<string, Token> flat, string of) =>
+        Resolve(flat, of, TokenKind.Color, out var alpha, out _) is null ? null : alpha;
 
     void ReadPalettes(ThemeData theme)
     {
@@ -980,7 +1054,12 @@ sealed class ThemeModel
     {
         var data = new DensityData(density);
         var where = $" under {density} in the {theme} theme";
-        double Number(string path) => Resolve(flat, path, TokenKind.Dimension, out _)?.Number ?? 0;
+        double Number(string path) =>
+            Resolve(flat, path, TokenKind.Dimension, out _) is { } token
+                ? token.Unit == "rem" && _rem is { } rem
+                    ? token.Number * rem
+                    : token.Number
+                : 0;
 
         double Required(string path, string slot)
         {
@@ -1006,7 +1085,7 @@ sealed class ThemeModel
                 _ => true,
             };
             if (!known)
-                _errors.Add($"'{path}' is a dimension Tralys.Ui has no slot for{where}");
+                _errors.Add($"'{path}' names no dimension slot of Tralys.Ui{where}");
         }
 
         foreach (var size in sizes)
@@ -1107,16 +1186,6 @@ sealed class ThemeModel
         }
         return text.ToString();
     }
-
-    static string Lower(TokenKind kind) =>
-        kind switch
-        {
-            TokenKind.Color => "colour",
-            TokenKind.CubicBezier => "cubic bezier",
-            TokenKind.FontFamily => "font family",
-            TokenKind.FontWeight => "font weight",
-            _ => kind.ToString().ToLowerInvariant(),
-        };
 
     // A null hover or pressed fill lays the neutral state layer over the resting fill instead.
     static readonly SchemeRule[] Schemes =

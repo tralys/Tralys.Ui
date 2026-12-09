@@ -42,6 +42,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="buildTransitive/**" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="../Shared/HexColor.cs" LinkBase="Shared" />
   </ItemGroup>
 
