@@ -625,6 +625,23 @@ public sealed class VirtualListTests
     }
 
     [Test]
+    public async Task An_animated_scroll_to_an_index_with_smooth_scrolling_off_lands_at_once_and_stops_a_running_glide()
+    {
+        var state = new ListState(Line.Many(1000));
+        using var driver = state.Render();
+        state.Scroll.ScrollToIndex(500, animate: true);
+        driver.Frame();
+        driver.View.Context.SmoothScrolling = false;
+
+        state.Scroll.ScrollToIndex(20, ScrollAlign.Start, animate: true);
+        driver.Settle();
+
+        await Assert
+            .That(driver.Has("line 20") ? driver.Get("line 20").ViewBounds.Y : float.NaN)
+            .IsEqualTo(0f);
+    }
+
+    [Test]
     public async Task An_arrow_stops_a_running_glide_and_shows_the_row_it_moves_to()
     {
         var lines = Line.Many(1000);

@@ -946,6 +946,8 @@ internal sealed class ListPayload<TItem>
         cell.ToIndexShown = false;
         if ((uint)index >= (uint)g.Count)
             return false;
+        if (!animate)
+            cell.StopMotion();
 
         var line = index / g.Columns;
         if (!Holds(line, g.Columns) && (_window.HeldLine >= 0 || Spans(line)))

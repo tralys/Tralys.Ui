@@ -16,6 +16,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   assembly, as an argument, an operand, the value set or the receiver, is reported as one handed to a method is, and a
   `[UserCode]` accessor or operator is reported however the code calls it.
 
+### Fixed
+
+- With `UiContext.SmoothScrolling` off, an animated `ScrollHandle.ScrollToIndex` showed the item at once but left a
+  glide already running, which carried the list away from it; it stops the glide, as any scroll that moves at once
+  does.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added
