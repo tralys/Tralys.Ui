@@ -16,6 +16,10 @@ internal sealed partial class TextEditor
     // Whether the open run of changes from outside has its step on top of the history.
     bool _outsideStep;
 
+    // Redo steps the top step was recorded over, given back if it goes as a no-op; their history lies before its own.
+    Step _displaced;
+    int _keptRedo;
+
     // A masked text has no words, and keeps no history that would give it back.
     public void SetMasked(bool masked)
     {
@@ -40,6 +44,7 @@ internal sealed partial class TextEditor
         _stepCount = 0;
         _done = 0;
         _historyLength = 0;
+        _keptRedo = 0;
         _run = Run.None;
         SharedArrays<Step>.Release(ref _steps);
         SharedArrays<char>.Release(ref _history);
@@ -52,6 +57,7 @@ internal sealed partial class TextEditor
         if (_done == 0)
             return false;
 
+        Settle();
         ref readonly var step = ref _steps[--_done];
         Splice(
             step.Position,
@@ -92,10 +98,19 @@ internal sealed partial class TextEditor
         if (!_undoEnabled)
             return;
 
-        _historyLength = _done == 0 ? 0 : _steps[_done - 1].End;
+        Settle();
         var chars = removed.Length + inserted.Length;
-        while (_done > 0 && (_done >= MaxSteps || _historyLength + chars > MaxHistoryChars))
-            Forget(Math.Max(1, _done / 4));
+        if (_done < _stepCount && _historyLength + chars <= MaxHistoryChars)
+        {
+            _displaced = _steps[_done];
+            _keptRedo = _stepCount;
+        }
+        else
+        {
+            _historyLength = _done == 0 ? 0 : _steps[_done - 1].End;
+            while (_done > 0 && (_done >= MaxSteps || _historyLength + chars > MaxHistoryChars))
+                Forget(Math.Max(1, _done / 4));
+        }
 
         if (_steps.Length == 0)
             _steps = SharedArrays<Step>.Rent(MaxSteps);
@@ -186,7 +201,10 @@ internal sealed partial class TextEditor
             && _steps[_done - 1].Start + _steps[_done - 1].RemovedLength + text.Length
                 > MaxHistoryChars
         )
-            Forget(Math.Min(Math.Max(1, _done / 4), _done - 1));
+        {
+            if (!Settle())
+                Forget(Math.Min(Math.Max(1, _done / 4), _done - 1));
+        }
         _stepCount = _done;
 
         ref var step = ref _steps[_done - 1];
@@ -216,7 +234,10 @@ internal sealed partial class TextEditor
         var inserted = to - from + text.Length - _length;
         _historyLength = top.End;
         while (_done > 1 && _steps[_done - 1].Start + removed + inserted > MaxHistoryChars)
-            Forget(Math.Min(Math.Max(1, _done / 4), _done - 1));
+        {
+            if (!Settle())
+                Forget(Math.Min(Math.Max(1, _done / 4), _done - 1));
+        }
         _stepCount = _done;
 
         ref var step = ref _steps[_done - 1];
@@ -242,8 +263,29 @@ internal sealed partial class TextEditor
     void Unrecord()
     {
         _historyLength = _steps[--_done].Start;
-        _stepCount = _done;
         _outsideStep = false;
+        if (_keptRedo == 0)
+        {
+            _stepCount = _done;
+            return;
+        }
+        _steps[_done] = _displaced;
+        _stepCount = _keptRedo;
+        _keptRedo = 0;
+    }
+
+    [FramePath]
+    bool Settle()
+    {
+        if (_keptRedo == 0)
+            return false;
+        _keptRedo = 0;
+        ref var top = ref _steps[_done - 1];
+        var at = _done == 1 ? 0 : _steps[_done - 2].End;
+        Array.Copy(_history, top.Start, _history, at, top.End - top.Start);
+        top.Start = at;
+        _historyLength = top.End;
+        return true;
     }
 
     [FramePath]

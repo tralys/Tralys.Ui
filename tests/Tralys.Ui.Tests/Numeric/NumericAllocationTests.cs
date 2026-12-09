@@ -40,7 +40,7 @@ public sealed class NumericAllocationTests
     }
 
     [Test]
-    public async Task Typing_a_digit_or_a_letter_it_refuses_a_frame_into_a_money_input_reporting_and_regrouping_each_allocates_nothing()
+    public async Task Typing_a_digit_or_a_letter_it_refuses_alone_or_between_an_undo_and_its_redo_a_frame_into_a_money_input_reporting_and_regrouping_each_allocates_nothing()
     {
         var owner = new FieldOwner<long>();
         using var driver = owner.Render(
@@ -134,8 +134,12 @@ public sealed class NumericAllocationTests
             TypeDigit(d, c);
             return;
         }
-        c.Value++;
+        var redone = c.Value++ % 2 == 0;
+        if (redone)
+            d.Press(Key.Z, ModifierKeys.Control, settle: false);
         d.Type("x", settle: false);
+        if (redone)
+            d.Press(Key.Z, ModifierKeys.Control | ModifierKeys.Shift, settle: false);
         d.Frame();
     }
 

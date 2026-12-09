@@ -684,6 +684,33 @@ public sealed class InputEditingTests
     }
 
     [Test]
+    public async Task A_keystroke_the_owner_refuses_keeps_what_an_undo_left_to_redo_and_one_it_takes_ends_it()
+    {
+        var text = new ObservableText();
+        text.Changed += () => text.Set(text.ToString().Replace("x", "", StringComparison.Ordinal));
+        using var driver = UiDriver.Render(ui => ui.Input(text: text, width: 200));
+        driver.Focus(driver.TextOf());
+
+        driver.Type("1");
+        driver.Press(Key.Left);
+        driver.Press(Key.Right);
+        driver.Type("2");
+        driver.Press(Key.Z, Ctrl);
+        driver.Type("x");
+        driver.Press(Key.Z, Ctrl | Shift);
+        var redone = text.ToString();
+        driver.Press(Key.Z, Ctrl);
+        driver.Press(Key.Z, Ctrl);
+        driver.Type("a");
+        driver.Press(Key.Left);
+        driver.Press(Key.Right);
+        driver.Type("x");
+        driver.Press(Key.Z, Ctrl | Shift);
+
+        await Assert.That((redone, text.ToString())).IsEqualTo(("12", "a"));
+    }
+
+    [Test]
     public async Task An_input_given_another_text_commits_the_old_one_and_undoes_nothing_into_the_new()
     {
         var alpha = new Entry("alpha");
