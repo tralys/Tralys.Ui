@@ -40,7 +40,7 @@ public sealed class NumericAllocationTests
     }
 
     [Test]
-    public async Task Typing_a_digit_a_frame_into_a_money_input_reporting_and_regrouping_each_allocates_nothing()
+    public async Task Typing_a_digit_or_a_letter_it_refuses_a_frame_into_a_money_input_reporting_and_regrouping_each_allocates_nothing()
     {
         var owner = new FieldOwner<long>();
         using var driver = owner.Render(
@@ -56,9 +56,9 @@ public sealed class NumericAllocationTests
         driver.Focus(driver.TextOf());
         var typing = new Counter();
         for (var i = 0; i < 1000; i++)
-            TypeDigit(driver, typing);
+            TypeDigitOrLetter(driver, typing);
 
-        var bytes = driver.WorstFrameBytes(typing, TypeDigit);
+        var bytes = driver.WorstFrameBytes(typing, TypeDigitOrLetter);
         driver.Press(Key.A, ModifierKeys.Control);
         driver.Type("1234");
 
@@ -77,6 +77,18 @@ public sealed class NumericAllocationTests
         }
         else
             d.Type(Digits[c.Value % Digits.Length], settle: false);
+        d.Frame();
+    }
+
+    static void TypeDigitOrLetter(UiDriver d, Counter c)
+    {
+        if (c.Value % 3 != 0)
+        {
+            TypeDigit(d, c);
+            return;
+        }
+        c.Value++;
+        d.Type("x", settle: false);
         d.Frame();
     }
 

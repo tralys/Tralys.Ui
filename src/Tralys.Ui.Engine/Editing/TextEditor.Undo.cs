@@ -177,9 +177,7 @@ internal sealed partial class TextEditor
     {
         if (Removed(_done - 1).SequenceEqual(text))
         {
-            _historyLength = _steps[--_done].Start;
-            _stepCount = _done;
-            _outsideStep = false;
+            Unrecord();
             return;
         }
 
@@ -233,6 +231,19 @@ internal sealed partial class TextEditor
         step.RemovedLength = removed;
         step.InsertedLength = inserted;
         _historyLength = at + removed + inserted;
+        if (Removed(_done - 1).SequenceEqual(_history.AsSpan(at + removed, inserted)))
+        {
+            Unrecord();
+            _run = Run.None;
+        }
+    }
+
+    [FramePath]
+    void Unrecord()
+    {
+        _historyLength = _steps[--_done].Start;
+        _stepCount = _done;
+        _outsideStep = false;
     }
 
     [FramePath]

@@ -660,6 +660,30 @@ public sealed class InputEditingTests
     }
 
     [Test]
+    public async Task A_keystroke_the_owner_refuses_leaves_no_step_and_ends_the_run_it_broke_into()
+    {
+        var text = new ObservableText();
+        text.Changed += () => text.Set(text.ToString().Replace("x", "", StringComparison.Ordinal));
+        using var driver = UiDriver.Render(ui => ui.Input(text: text, width: 200));
+        driver.Focus(driver.TextOf());
+
+        driver.Type("12");
+        driver.Press(Key.Left);
+        driver.Press(Key.Right);
+        driver.Type("x");
+        driver.Press(Key.Z, Ctrl);
+        var refused = text.ToString();
+        driver.Type("12");
+        driver.Press(Key.Left);
+        driver.Press(Key.Right);
+        driver.Type("x");
+        driver.Type("3");
+        driver.Press(Key.Z, Ctrl);
+
+        await Assert.That((refused, text.ToString())).IsEqualTo(("", "12"));
+    }
+
+    [Test]
     public async Task An_input_given_another_text_commits_the_old_one_and_undoes_nothing_into_the_new()
     {
         var alpha = new Entry("alpha");
