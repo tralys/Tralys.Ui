@@ -3,6 +3,7 @@ using Bgfx.Net;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Docking;
 using Tralys.Ui.Mcp;
+using Tralys.Ui.Theming;
 using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Demo;
@@ -114,6 +115,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         readonly FrameBufferHandle _target;
         readonly UiView _view;
         readonly ViewInput _input = new();
+        Theme? _cleared;
         bool _closed;
 
         public Window(DockWindows host, SdlWindow sdl, ushort firstView, Slot content)
@@ -124,7 +126,6 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             Input = new WindowInput(sdl);
             FirstView = firstView;
             _target = host._device.CreateWindowTarget(sdl);
-            BgfxDevice.ClearView(ViewId);
             _view = new UiView(host._context, new SdlViewHost(sdl));
             ApplySize();
             _view.Mount(content);
@@ -188,7 +189,18 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         {
             // Resetting the main window points every view back at its back buffer.
             Bx.SetViewFrameBuffer(ViewId, _target);
+            Clear();
             _renderer.Render(_view, ViewId, FirstView, BgfxDevice.LayerViews);
+        }
+
+        [FramePath]
+        void Clear()
+        {
+            if (ReferenceEquals(_cleared, _host._context.Theme))
+                return;
+
+            _cleared = _host._context.Theme;
+            BgfxDevice.ClearView(ViewId, _cleared.Color(ColorToken.Bg));
         }
 
         [FramePath]

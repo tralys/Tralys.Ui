@@ -45,6 +45,37 @@ public sealed class PixelScoreTests
         await Assert.That(acrossFill.Any(static c => c.FaintOnEdges)).IsFalse();
     }
 
+    [Test]
+    public async Task TextOnAGradient_WhoseInkOutnumbersEachShade_ReadsAnInkChangeAsInk()
+    {
+        var text = new Box(8, 4, 24, 24);
+        Frame Drawn(byte red, byte green, byte blue)
+        {
+            var frame = Filled(0, 0, 0);
+            for (var row = 0; row < Height; row++)
+                Paint(
+                    frame,
+                    0,
+                    row,
+                    Width,
+                    1,
+                    (byte)(30 + row),
+                    (byte)(36 + row),
+                    (byte)(45 + row)
+                );
+            Paint(frame, 12, 8, 2, 16, red, green, blue);
+            Paint(frame, 26, 8, 2, 16, red, green, blue);
+            return frame;
+        }
+
+        var score =
+            TextScore.Run(Drawn(220, 220, 220), text, Drawn(220, 120, 60), text)
+            ?? throw new InvalidOperationException("The text box lies outside the frame.");
+
+        await Assert.That(score.BackgroundDeltaE).IsEqualTo(0);
+        await Assert.That(score.InkDeltaE).IsGreaterThan(0.1);
+    }
+
     static Frame Filled(byte red, byte green, byte blue)
     {
         var frame = new Frame(Width, Height, new byte[Width * Height * 3]);

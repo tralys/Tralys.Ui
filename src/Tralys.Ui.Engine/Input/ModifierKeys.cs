@@ -9,6 +9,7 @@ public enum ModifierKeys
     Control = 2,
     Shift = 4,
 
-    /// <summary>The Windows, Command or Super key.</summary>
+    /// <summary>The Windows or Super key. On macOS a host reports Command as <see cref="Control"/>, the modifier
+    /// shortcuts take.</summary>
     Gui = 8,
 }

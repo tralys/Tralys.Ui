@@ -573,6 +573,20 @@ public sealed class LayoutTests
     }
 
     [Test]
+    public async Task A_view_sized_as_its_pixels_over_a_fractional_scale_spans_those_pixels()
+    {
+        using var driver = UiDriver.Render(
+            static _ => { },
+            size: new Size(1803 / 1.75f, 1155 / 1.75f),
+            scale: 1.75f
+        );
+
+        await Assert
+            .That((driver.View.PixelWidth, driver.View.PixelHeight))
+            .IsEqualTo((1803, 1155));
+    }
+
+    [Test]
     public async Task A_collapsed_child_takes_no_space_or_gap_and_a_hidden_one_keeps_its_space_and_draws_nothing()
     {
         var model = new Model();

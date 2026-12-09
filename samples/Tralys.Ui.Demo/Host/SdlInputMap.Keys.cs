@@ -16,7 +16,7 @@ static partial class SdlInputMap
         if ((mod & SDL_Keymod.SDL_KMOD_ALT) != 0)
             modifiers |= ModifierKeys.Alt;
         if ((mod & SDL_Keymod.SDL_KMOD_GUI) != 0)
-            modifiers |= ModifierKeys.Gui;
+            modifiers |= OperatingSystem.IsMacOS() ? ModifierKeys.Control : ModifierKeys.Gui;
         return modifiers;
     }
 

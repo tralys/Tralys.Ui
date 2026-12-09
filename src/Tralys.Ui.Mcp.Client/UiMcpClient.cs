@@ -10,8 +10,10 @@ namespace Tralys.Ui.Mcp;
 public sealed class UiMcpClient : IAsyncDisposable
 {
     readonly McpClient _client;
+    readonly HttpClientTransport _transport;
 
-    UiMcpClient(McpClient client) => _client = client;
+    UiMcpClient(McpClient client, HttpClientTransport transport) =>
+        (_client, _transport) = (client, transport);
 
     /// <summary>Connects to the server at <paramref name="endpoint"/>, such as the address its host's start
     /// returned.</summary>
@@ -27,9 +29,18 @@ public sealed class UiMcpClient : IAsyncDisposable
                 TransportMode = HttpTransportMode.StreamableHttp,
             }
         );
-        return new UiMcpClient(
-            await McpClient.CreateAsync(transport, cancellationToken: cancellation)
-        );
+        try
+        {
+            return new UiMcpClient(
+                await McpClient.CreateAsync(transport, cancellationToken: cancellation),
+                transport
+            );
+        }
+        catch
+        {
+            await transport.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>Calls <paramref name="tool"/> and returns the text it answered with.</summary>
@@ -112,5 +123,15 @@ public sealed class UiMcpClient : IAsyncDisposable
             cancellation
         );
 
-    public ValueTask DisposeAsync() => _client.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await _client.DisposeAsync();
+        }
+        finally
+        {
+            await _transport.DisposeAsync();
+        }
+    }
 }

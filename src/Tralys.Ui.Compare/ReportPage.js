@@ -802,7 +802,8 @@ async function save() {
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name });
   link.click();
   URL.revokeObjectURL(link.href);
-  saved(`Downloaded ${name}. Move it to ${uiCompare.knownPath}, then compare again.`);
+  // A page never learns whether its download landed, so the changes stay unsaved.
+  setStatus(`Downloaded ${name}. Move it to ${uiCompare.knownPath}, then compare again.`);
 }
 
 function nextOpenCauseAfter(cause) {

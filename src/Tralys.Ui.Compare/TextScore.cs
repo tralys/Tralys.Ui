@@ -74,15 +74,7 @@ internal static class TextScore
     public static Ink ReadInk(Frame crop)
     {
         var count = crop.Width * crop.Height;
-        var tally = new Dictionary<int, int>();
-        for (var i = 0; i < count; i++)
-        {
-            var key = crop.Rgb[i * 3] << 16 | crop.Rgb[i * 3 + 1] << 8 | crop.Rgb[i * 3 + 2];
-            tally[key] = tally.GetValueOrDefault(key) + 1;
-        }
-
-        var mode = tally.MaxBy(static pair => pair.Value).Key;
-        var background = OkLab.From((byte)(mode >> 16), (byte)(mode >> 8), (byte)mode);
+        var background = Edge(crop);
         var distance = new float[count];
         float strongest = 0;
         for (var i = 0; i < count; i++)
@@ -126,6 +118,26 @@ internal static class TextScore
             new Lab(sumL / core, sumA / core, sumB / core),
             new Box(minX, minY, maxX - minX + 1, maxY - minY + 1)
         );
+    }
+
+    // From the edge alone: inside, a glyph's solid ink can outnumber each shade of a gradient behind it.
+    static Lab Edge(Frame crop)
+    {
+        var (width, height) = (crop.Width, crop.Height);
+        var tally = new Dictionary<int, int>();
+        for (var y = 0; y < height; y++)
+        {
+            var step = y == 0 || y == height - 1 ? 1 : Math.Max(1, width - 1);
+            for (var x = 0; x < width; x += step)
+            {
+                var at = (y * width + x) * 3;
+                var key = crop.Rgb[at] << 16 | crop.Rgb[at + 1] << 8 | crop.Rgb[at + 2];
+                tally[key] = tally.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        var mode = tally.MaxBy(static pair => pair.Value).Key;
+        return OkLab.From((byte)(mode >> 16), (byte)(mode >> 8), (byte)mode);
     }
 
     static float[] Blur(Frame crop)

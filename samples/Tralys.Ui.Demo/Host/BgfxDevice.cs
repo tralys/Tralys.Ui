@@ -9,8 +9,6 @@ sealed unsafe class BgfxDevice : IDisposable
     // A shadow blurred at a coarser resolution takes three passes, and each clip, mask or fade around it one more.
     public const ushort LayerViews = 8;
 
-    const uint ClearColor = 0x1b2029ff;
-
     SwapChain _swapChain;
     readonly uint _resetFlags;
     readonly bool _headless;
@@ -125,10 +123,6 @@ sealed unsafe class BgfxDevice : IDisposable
         Fill(ref swapChain, window);
         Bx.UpdateSwapChain(target, &swapChain);
     }
-
-    /// <summary>Clears <paramref name="view"/> to the demo's backdrop at the start of each frame.</summary>
-    public static void ClearView(ushort view) =>
-        Bx.SetViewClear(view, (ushort)ClearFlags.Color, ClearColor, 1f, 0);
 
     /// <summary>Clears <paramref name="view"/> to <paramref name="color"/> at the start of each frame.</summary>
     public static void ClearView(ushort view, Color color) =>

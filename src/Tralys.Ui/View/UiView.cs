@@ -122,9 +122,9 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
     /// <summary>The view's root: a view-sized box the mounted component fills.</summary>
     public Node Root => _root;
 
-    public int PixelWidth => (int)MathF.Ceiling(_size.Width * _scale);
+    public int PixelWidth => (int)MathF.Ceiling(_size.Width * _scale - Epsilon);
 
-    public int PixelHeight => (int)MathF.Ceiling(_size.Height * _scale);
+    public int PixelHeight => (int)MathF.Ceiling(_size.Height * _scale - Epsilon);
 
     /// <summary>Whether nothing is left to render, lay out or animate to an end; forever loops and sprites don't
     /// count.</summary>
