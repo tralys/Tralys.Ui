@@ -21,6 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `UiContext.SmoothScrolling` off, an animated `ScrollHandle.ScrollToIndex` showed the item at once but left a
   glide already running, which carried the list away from it; it stops the glide, as any scroll that moves at once
   does.
+- Under a turned clip, the inspector's hover and repaint boxes filled the box around what the clip left of a node,
+  past what shows; they fill what shows.
 
 ## [0.6.0] - 2026-12-09
 

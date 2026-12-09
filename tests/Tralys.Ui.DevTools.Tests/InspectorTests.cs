@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Tralys.Ui.Testing;
 
@@ -473,10 +474,64 @@ public sealed class InspectorTests
         var entry = LayoutDump.Of(turned).Nodes[0];
         var whole = entry.Bounds.TransformedBy(entry.Transform);
 
+        var (outline, mark) = Hovered(driver, inspector, turned);
+
+        await Assert.That(whole.Right).IsGreaterThan(entry.Visible.Right + 1f);
+        var drawn = outline.Box.TransformedBy(outline.Drawn);
+        await Assert.That(drawn.X).IsEqualTo(whole.X).Within(0.5f);
+        await Assert.That(drawn.Y).IsEqualTo(whole.Y).Within(0.5f);
+        await Assert.That(drawn.Right).IsEqualTo(whole.Right).Within(0.5f);
+        await Assert.That(drawn.Bottom).IsEqualTo(whole.Bottom).Within(0.5f);
+        await Assert.That(mark.Name).IsEqualTo("clip");
+        await AssertCovers(BoxOf(mark), entry.Visible);
+    }
+
+    [Test]
+    public async Task Under_a_turned_clip_the_hover_box_marks_the_shape_the_clip_leaves_not_the_box_around_it()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start, padding: new Thickness(60)))
+            using (
+                ui.Box(
+                    width: 100,
+                    height: 100,
+                    overflow: Overflow.Clip,
+                    transform: Transform.Rotate(45)
+                )
+            )
+            using (
+                ui.Box(
+                    position: Position.Absolute,
+                    left: 50,
+                    top: 50,
+                    width: 100,
+                    height: 100,
+                    background: Color.FromRgb(30, 30, 30),
+                    id: "cut"
+                )
+            ) { }
+        });
+        using var inspector = Beside(driver);
+        var cut = driver.Get("cut");
+        var entry = LayoutDump.Of(cut).Nodes[0];
+
+        var (_, mark) = Hovered(driver, inspector, cut);
+
+        await Assert.That(mark.Name).IsEqualTo("clip path");
+        await AssertCovers(BoxOf(mark), entry.Visible);
+    }
+
+    static (Outline Outline, DrawCommand Mark) Hovered(
+        UiDriver driver,
+        Inspector inspector,
+        Node node
+    )
+    {
         TogglePicking(inspector);
         inspector.PointerMove(
             Pointer.Mouse,
-            driver.CentreOf(turned),
+            driver.CentreOf(node),
             default,
             false,
             default,
@@ -484,21 +539,37 @@ public sealed class InspectorTests
         );
         driver.Settle();
         inspector.Update();
-        var boxes = inspector.View.Root.All(n => n.ViewBounds == turned.ViewBounds);
+        var outline =
+            inspector.Model.HoverBox ?? throw new InvalidOperationException("Nothing is hovered.");
+        var mark = DrawCommandStream
+            .Of(inspector.View)
+            .Commands.Single(static c =>
+                c.Path.Contains(nameof(InspectorOverlay), StringComparison.Ordinal)
+                && c.Name.StartsWith("clip", StringComparison.Ordinal)
+            );
         TogglePicking(inspector);
+        return (outline, mark);
+    }
 
-        await Assert.That(whole.Right).IsGreaterThan(entry.Visible.Right + 1f);
-        await Assert.That(boxes.Count).IsEqualTo(2);
-        var outline = boxes[0].VisibleBounds;
-        var shown = boxes[1].VisibleBounds;
-        await Assert.That(outline.X).IsEqualTo(whole.X).Within(0.5f);
-        await Assert.That(outline.Y).IsEqualTo(whole.Y).Within(0.5f);
-        await Assert.That(outline.Right).IsEqualTo(whole.Right).Within(0.5f);
-        await Assert.That(outline.Bottom).IsEqualTo(whole.Bottom).Within(0.5f);
-        await Assert.That(shown.X).IsEqualTo(entry.Visible.X).Within(0.5f);
-        await Assert.That(shown.Y).IsEqualTo(entry.Visible.Y).Within(0.5f);
-        await Assert.That(shown.Right).IsEqualTo(entry.Visible.Right).Within(0.5f);
-        await Assert.That(shown.Bottom).IsEqualTo(entry.Visible.Bottom).Within(0.5f);
+    static Rect BoxOf(DrawCommand command)
+    {
+        var operands = command.Operands.Split(' ');
+        var at = operands[0].Split(',');
+        var size = operands[1].Split('x');
+        return new Rect(
+            float.Parse(at[0], CultureInfo.InvariantCulture),
+            float.Parse(at[1], CultureInfo.InvariantCulture),
+            float.Parse(size[0], CultureInfo.InvariantCulture),
+            float.Parse(size[1], CultureInfo.InvariantCulture)
+        );
+    }
+
+    static async Task AssertCovers(Rect box, Rect expected)
+    {
+        await Assert.That(box.X).IsEqualTo(expected.X).Within(0.5f);
+        await Assert.That(box.Y).IsEqualTo(expected.Y).Within(0.5f);
+        await Assert.That(box.Right).IsEqualTo(expected.Right).Within(0.5f);
+        await Assert.That(box.Bottom).IsEqualTo(expected.Bottom).Within(0.5f);
     }
 
     [Test]

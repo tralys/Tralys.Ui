@@ -4,7 +4,7 @@ namespace Tralys.Ui;
 
 public sealed partial class UiView
 {
-    const int CornerRoom = 64;
+    internal const int CornerRoom = 64;
 
     // Thinner than this, in layout units, a shape is what float error leaves of an edge, and shows nothing.
     const float Sliver = 1e-3f;
@@ -21,12 +21,18 @@ public sealed partial class UiView
     internal static Rect VisibleOf(Node node)
     {
         Span<Vector2> corners = stackalloc Vector2[CornerRoom];
+        var count = VisibleShape(node, corners);
+        if (count == 0)
+            return default;
+        Extent(corners[..count], out var min, out var max);
+        return Rect.FromEdges(min.X, min.Y, max.X, max.Y);
+    }
+
+    internal static int VisibleShape(Node node, Span<Vector2> corners)
+    {
         var frame = FrameOf(node, out var local);
         var shown = Shown(frame, local, corners);
-        if (!Centroid(shown, out _))
-            return default;
-        Extent(shown, out var min, out var max);
-        return Rect.FromEdges(min.X, min.Y, max.X, max.Y);
+        return Centroid(shown, out _) ? shown.Length : 0;
     }
 
     internal static bool VisibleCentre(Node node, out Vector2 centre)
@@ -172,7 +178,7 @@ public sealed partial class UiView
         return 4;
     }
 
-    static void Extent(ReadOnlySpan<Vector2> corners, out Vector2 min, out Vector2 max)
+    internal static void Extent(ReadOnlySpan<Vector2> corners, out Vector2 min, out Vector2 max)
     {
         min = max = corners[0];
         for (var i = 1; i < corners.Length; i++)

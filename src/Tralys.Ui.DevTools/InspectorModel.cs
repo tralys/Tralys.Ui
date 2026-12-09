@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Tralys.Ui.Mvvm;
@@ -34,7 +36,51 @@ internal readonly record struct ResolvedEnvironment(
     public Theme Theme => Style.Theme;
 }
 
-internal readonly record struct Outline(Rect Box, Matrix3x2 Drawn, Rect Visible);
+internal readonly record struct Outline(Rect Box, Matrix3x2 Drawn, ShownShape Visible);
+
+internal readonly struct ShownShape : IEquatable<ShownShape>
+{
+    readonly Room _corners;
+    readonly int _count;
+
+    public ShownShape(Node node, Vector2 origin)
+    {
+        Span<Vector2> corners = _corners;
+        _count = UiView.VisibleShape(node, corners);
+        for (var i = 0; i < _count; i++)
+            corners[i] -= origin;
+    }
+
+    [UnscopedRef]
+    public ReadOnlySpan<Vector2> Corners => ((ReadOnlySpan<Vector2>)_corners)[.._count];
+
+    public Rect Bounds
+    {
+        get
+        {
+            if (_count == 0)
+                return default;
+            UiView.Extent(Corners, out var min, out var max);
+            return Rect.FromEdges(min.X, min.Y, max.X, max.Y);
+        }
+    }
+
+    public bool Equals(ShownShape other) => Corners.SequenceEqual(other.Corners);
+
+    public override bool Equals(object? obj) => obj is ShownShape other && Equals(other);
+
+    public override int GetHashCode() => _count;
+
+    public static bool operator ==(ShownShape left, ShownShape right) => left.Equals(right);
+
+    public static bool operator !=(ShownShape left, ShownShape right) => !left.Equals(right);
+
+    [InlineArray(UiView.CornerRoom)]
+    struct Room
+    {
+        Vector2 _first;
+    }
+}
 
 internal readonly record struct Flash(Node Node, Outline Box, int Age);
 
@@ -520,8 +566,15 @@ internal sealed partial class InspectorModel : ObservableObject
         return bounds with { X = bounds.X - origin.X, Y = bounds.Y - origin.Y };
     }
 
-    Outline OutlineOf(Node node) =>
-        new(Relative(node.ViewBounds), DrawnOf(node), Relative(node.VisibleBounds));
+    Outline OutlineOf(Node node)
+    {
+        var origin = Root.ViewBounds;
+        return new(
+            Relative(node.ViewBounds),
+            DrawnOf(node),
+            new ShownShape(node, new Vector2(origin.X, origin.Y))
+        );
+    }
 
     Matrix3x2 DrawnOf(Node node)
     {

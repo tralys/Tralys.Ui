@@ -103,6 +103,62 @@ public sealed class InspectorAllocationTests
         await Assert.That(sweep.Taken).IsGreaterThan(0);
     }
 
+    [Test]
+    public async Task Marking_a_node_a_turned_clip_cuts_as_it_repaints_every_frame_allocates_nothing()
+    {
+        var gauge = new Gauge();
+        using var app = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start, padding: new Thickness(60)))
+            using (
+                ui.Box(
+                    width: 100,
+                    height: 100,
+                    overflow: Overflow.Clip,
+                    transform: Transform.Rotate(45)
+                )
+            )
+                ui.Meter(
+                    level: gauge.Level,
+                    position: Position.Absolute,
+                    left: 80,
+                    top: 50,
+                    id: "meter"
+                );
+        });
+        using var host = Host.Over(app, gauge);
+        var inspector = host.Inspector;
+        inspector.KeyDown(Key.C, ModifierKeys.Control | ModifierKeys.Shift, repeat: false);
+        inspector.KeyUp(Key.C, ModifierKeys.Control | ModifierKeys.Shift);
+        inspector.PointerMove(
+            Pointer.Mouse,
+            app.CentreOf(app.Get("meter")),
+            MouseButtons.None,
+            false,
+            default,
+            default
+        );
+
+        var bytes = app.WorstFrameBytes(
+            host,
+            static (d, h) =>
+            {
+                h.Gauge.Level = (h.Gauge.Level + 1f) % 40f;
+                h.Frame(d);
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(inspector.Model.Flashes.Length).IsGreaterThan(0);
+        await Assert
+            .That(
+                DrawCommandStream
+                    .Of(inspector.View)
+                    .Commands.Count(static c => c.Name == "clip path")
+            )
+            .IsGreaterThan(0);
+    }
+
     sealed class Sweep
     {
         readonly Host _host;

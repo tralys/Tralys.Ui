@@ -17,6 +17,8 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
     internal static readonly Color Content = Color.FromArgb(90, 111, 168, 220);
     internal static readonly Color Gap = Color.FromArgb(110, 147, 112, 219);
 
+    const float Slack = 0.01f;
+
     protected override void Render(Ui ui, in InspectorProps p)
     {
         var model = p.Model;
@@ -93,42 +95,89 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
-    )
+    ) =>
+        ui.Canvas(
+            state: new Mark(outline, stroke, fill),
+            draw: DrawMark,
+            pointerEvents: PointerEvents.None,
+            position: Position.Absolute,
+            left: 0f,
+            top: 0f,
+            right: 0f,
+            bottom: 0f,
+            key: key,
+            file: file,
+            line: line
+        );
+
+    static readonly CanvasDraw<Mark> DrawMark = static (dc, mark, info) =>
     {
-        using (ui.Fragment(key: key, file: file, line: line))
+        var outline = mark.Outline;
+        dc.PushTransform(outline.Drawn);
+        dc.DrawBox(outline.Box, default, new Thickness(1f), default, mark.Stroke.WithOpacity(0.4f));
+        dc.Pop();
+        var visible = outline.Visible;
+        var shown = visible.Corners;
+        if (shown.IsEmpty)
+            return;
+        if (Boxed(shown, outline))
+            dc.PushClip(visible.Bounds);
+        else
         {
-            var visible = outline.Visible;
-            At(
-                ui,
-                outline.Box,
-                new Border(1f, stroke.WithOpacity(0.4f)),
-                default(Paint),
-                outline.Drawn
-            );
-            if (visible.IsEmpty)
-                return;
-            using (
-                ui.Box(
-                    position: Position.Absolute,
-                    left: visible.X,
-                    top: visible.Y,
-                    width: visible.Width,
-                    height: visible.Height,
-                    overflow: Overflow.Clip
-                )
-            )
-                At(
-                    ui,
-                    outline.Box,
-                    new Border(1f, stroke),
-                    fill,
-                    outline.Drawn,
-                    new Vector2(visible.X, visible.Y)
-                );
+            var path = info.Path();
+            path.MoveTo(shown[0]);
+            for (var i = 1; i < shown.Length; i++)
+                path.LineTo(shown[i]);
+            path.Close();
+            dc.PushClip(path);
         }
+        dc.PushTransform(outline.Drawn);
+        dc.DrawBox(outline.Box, default, new Thickness(1f), mark.Fill, mark.Stroke);
+        dc.Pop();
+        dc.Pop();
+    };
+
+    // Exact only while every edge runs along an axis or along an edge of the drawn quad.
+    static bool Boxed(ReadOnlySpan<Vector2> shape, in Outline outline)
+    {
+        var box = outline.Box;
+        Span<Vector2> drawn = stackalloc Vector2[4];
+        drawn[0] = Vector2.Transform(new Vector2(box.X, box.Y), outline.Drawn);
+        drawn[1] = Vector2.Transform(new Vector2(box.Right, box.Y), outline.Drawn);
+        drawn[2] = Vector2.Transform(new Vector2(box.Right, box.Bottom), outline.Drawn);
+        drawn[3] = Vector2.Transform(new Vector2(box.X, box.Bottom), outline.Drawn);
+        var last = shape[^1];
+        foreach (var corner in shape)
+        {
+            if (!Along(last, corner, drawn))
+                return false;
+            last = corner;
+        }
+        return true;
     }
 
-    // box and drawn are in overlay space even when nested; within is where the enclosing box stands in it.
+    static bool Along(Vector2 a, Vector2 b, ReadOnlySpan<Vector2> drawn)
+    {
+        if (MathF.Abs(a.X - b.X) <= Slack || MathF.Abs(a.Y - b.Y) <= Slack)
+            return true;
+        var from = drawn[^1];
+        foreach (var to in drawn)
+        {
+            if (Off(a, from, to) <= Slack && Off(b, from, to) <= Slack)
+                return true;
+            from = to;
+        }
+        return false;
+    }
+
+    static float Off(Vector2 point, Vector2 from, Vector2 to)
+    {
+        var edge = to - from;
+        var length = edge.Length();
+        var at = point - from;
+        return length > 0f ? MathF.Abs(edge.X * at.Y - edge.Y * at.X) / length : at.Length();
+    }
+
     [FramePath]
     internal static void At(
         Ui ui,
@@ -136,7 +185,6 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
         Border border,
         Paint fill,
         in Matrix3x2 drawn,
-        Vector2 within = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -145,8 +193,8 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
         using (
             ui.Box(
                 position: Position.Absolute,
-                left: box.X - within.X,
-                top: box.Y - within.Y,
+                left: box.X,
+                top: box.Y,
                 width: MathF.Max(0f, box.Width),
                 height: MathF.Max(0f, box.Height),
                 border: border,
@@ -166,6 +214,8 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
         ) { }
     }
 }
+
+internal readonly record struct Mark(Outline Outline, Color Stroke, Paint Fill);
 
 internal sealed class RepaintFlashes : Component<InspectorProps>
 {
