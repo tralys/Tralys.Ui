@@ -303,7 +303,7 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
     {
         ref var d = ref Data;
         d.Echoing = true;
-        d.Shown = blank ? 0 : Format(value, NumberText.Grouped);
+        d.Shown = blank ? 0 : Format(value, 0);
         var grouped = _buffer.AsSpan(0, d.Shown);
         if (!typed.SequenceEqual(grouped))
             Draft.Set(grouped, ^trailing);
@@ -315,12 +315,26 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
         return "";
     }
 
+    protected TextValue Write(Ui ui, T value, int places)
+    {
+        var shown = Data.Shown = Format(value, places);
+        return ui.Format($"{_buffer.AsSpan(0, shown)}");
+    }
+
     /// <summary>The field's text for <paramref name="value"/> in <paramref name="format"/>, through a buffer that grows
     /// to hold it.</summary>
     protected TextValue Write(Ui ui, T value, scoped ReadOnlySpan<char> format)
     {
         var shown = Data.Shown = Format(value, format);
         return ui.Format($"{_buffer.AsSpan(0, shown)}");
+    }
+
+    int Format(T value, int places)
+    {
+        var info = Culture.NumberFormat;
+        return typeof(T) == typeof(long)
+            ? NumberText.Write(ref _buffer, long.CreateTruncating(value), places, info)
+            : NumberText.Write(ref _buffer, double.CreateTruncating(value), places, info);
     }
 
     int Format(T value, scoped ReadOnlySpan<char> format)
@@ -489,7 +503,264 @@ internal sealed class NumberStepper : Component<NumberStepperProps>
 [FramePath]
 internal static class NumberText
 {
-    internal const string Grouped = "N0";
+    const int WholeRoom = 9 * 35;
+    const int MaxPlaces = 99;
+    const int Limbs = 34;
+    const uint Billion = 1_000_000_000;
+
+    [ThreadStatic]
+    static NumberFormatInfo? t_sizesOf;
+
+    [ThreadStatic]
+    static int[]? t_sizes;
+
+    internal static int Write(ref char[]? buffer, double value, int places, NumberFormatInfo info)
+    {
+        if (double.IsNaN(value))
+            return Copy(ref buffer, info.NaNSymbol);
+        if (double.IsInfinity(value))
+            return Copy(
+                ref buffer,
+                value > 0.0 ? info.PositiveInfinitySymbol : info.NegativeInfinitySymbol
+            );
+        var bits = BitConverter.DoubleToUInt64Bits(value);
+        var biased = (int)(bits >> 52) & 0x7FF;
+        var mantissa = bits & 0xF_FFFF_FFFF_FFFF;
+        if (biased == 0)
+            biased = 1;
+        else
+            mantissa |= 1UL << 52;
+        return Write(ref buffer, double.IsNegative(value), mantissa, biased - 1075, places, info);
+    }
+
+    internal static int Write(ref char[]? buffer, long value, int places, NumberFormatInfo info) =>
+        Write(
+            ref buffer,
+            value < 0,
+            value < 0 ? (ulong)-(value + 1) + 1 : (ulong)value,
+            0,
+            places,
+            info
+        );
+
+    static int Write(
+        ref char[]? buffer,
+        bool negative,
+        ulong mantissa,
+        int exponent,
+        int places,
+        NumberFormatInfo info
+    )
+    {
+        if (mantissa != 0)
+        {
+            var zeros = BitOperations.TrailingZeroCount(mantissa);
+            mantissa >>= zeros;
+            exponent += zeros;
+        }
+        var fraction = 0UL;
+        var bits = 0;
+        if (exponent < 0)
+        {
+            bits = -exponent;
+            fraction = bits >= 64 ? mantissa : mantissa & ((1UL << bits) - 1);
+            mantissa = bits >= 64 ? 0 : mantissa >> bits;
+            exponent = 0;
+        }
+        Span<byte> digits = stackalloc byte[1 + WholeRoom + MaxPlaces];
+        Span<uint> limbs = stackalloc uint[Limbs];
+        var whole = Whole(mantissa, exponent, limbs, digits.Slice(1, WholeRoom));
+        var end = 1 + whole + places;
+        var fractionDigits = digits[(1 + whole)..end];
+        fractionDigits.Clear();
+        if (fraction != 0)
+        {
+            var half = Fraction(fraction, bits, limbs, fractionDigits);
+            if (half > 0 || (half == 0 && (digits[end - 1] & 1) != 0))
+            {
+                var i = end - 1;
+                while (digits[i] == 9)
+                    digits[i--] = 0;
+                digits[i]++;
+            }
+        }
+        var first = digits[0] == 0 ? 1 : 0;
+        return Layout(ref buffer, negative, digits[first..end], end - places - first, places, info);
+    }
+
+    static int Whole(ulong value, int exponent, Span<uint> limbs, Span<byte> digits)
+    {
+        var length = (exponent >> 5) + 3;
+        var shifted = (UInt128)value << (exponent & 31);
+        limbs[..length].Clear();
+        limbs[length - 3] = (uint)shifted;
+        limbs[length - 2] = (uint)(shifted >> 32);
+        limbs[length - 1] = (uint)(shifted >> 64);
+        var at = digits.Length;
+        while (true)
+        {
+            while (length > 0 && limbs[length - 1] == 0)
+                length--;
+            if (length == 0)
+                break;
+            var rest = 0UL;
+            for (var i = length - 1; i >= 0; i--)
+            {
+                var current = (rest << 32) | limbs[i];
+                var quotient = current / Billion;
+                limbs[i] = (uint)quotient;
+                rest = current - quotient * Billion;
+            }
+            for (var i = 0; i < 9; i++)
+            {
+                digits[--at] = (byte)(rest % 10);
+                rest /= 10;
+            }
+        }
+        while (at < digits.Length - 1 && digits[at] == 0)
+            at++;
+        if (at == digits.Length)
+            digits[--at] = 0;
+        digits[at..].CopyTo(digits);
+        return digits.Length - at;
+    }
+
+    static int Fraction(ulong fraction, int bits, Span<uint> limbs, Span<byte> digits)
+    {
+        var count = (bits + 31) >> 5;
+        var top = limbs[..count];
+        var shifted = (UInt128)fraction << (32 * count - bits);
+        for (var i = 0; i < count; i++)
+        {
+            top[i] = (uint)shifted;
+            shifted >>= 32;
+        }
+        foreach (ref var digit in digits)
+        {
+            var carry = 0UL;
+            for (var i = 0; i < count; i++)
+            {
+                var product = top[i] * 10UL + carry;
+                top[i] = (uint)product;
+                carry = product >> 32;
+            }
+            digit = (byte)carry;
+        }
+        var high = top[^1];
+        if (high != 0x8000_0000)
+            return high > 0x8000_0000 ? 1 : -1;
+        return top[..^1].ContainsAnyExcept(0u) ? 1 : 0;
+    }
+
+    static int Layout(
+        ref char[]? buffer,
+        bool negative,
+        ReadOnlySpan<byte> digits,
+        int whole,
+        int places,
+        NumberFormatInfo info
+    )
+    {
+        var sizes = GroupSizes(info);
+        var group = info.NumberGroupSeparator;
+        var point = info.NumberDecimalSeparator;
+        var minus = info.NegativeSign;
+        var pattern = negative ? info.NumberNegativePattern : -1;
+        var before = pattern switch
+        {
+            0 => 1,
+            1 => minus.Length,
+            2 => minus.Length + 1,
+            _ => 0,
+        };
+        var after = pattern switch
+        {
+            0 => 1,
+            3 => minus.Length,
+            4 => minus.Length + 1,
+            _ => 0,
+        };
+        var grouped = whole + Separators(whole, sizes) * group.Length;
+        var length = before + grouped + (places > 0 ? point.Length + places : 0) + after;
+        SharedArrays<char>.Grow(ref buffer, length, 0);
+        var text = buffer.AsSpan(0, length);
+        switch (pattern)
+        {
+            case 0:
+                text[0] = '(';
+                text[^1] = ')';
+                break;
+            case 1:
+                minus.CopyTo(text);
+                break;
+            case 2:
+                minus.CopyTo(text);
+                text[minus.Length] = ' ';
+                break;
+            case 3:
+                minus.CopyTo(text[^minus.Length..]);
+                break;
+            case 4:
+                text[^(minus.Length + 1)] = ' ';
+                minus.CopyTo(text[^minus.Length..]);
+                break;
+        }
+        var at = before + grouped;
+        var size = sizes.Length == 0 ? 0 : sizes[0];
+        var index = 0;
+        var run = 0;
+        for (var i = whole - 1; i >= 0; i--)
+        {
+            text[--at] = (char)('0' + digits[i]);
+            if (size == 0 || ++run < size || i == 0)
+                continue;
+            at -= group.Length;
+            group.CopyTo(text[at..]);
+            if (index < sizes.Length - 1)
+                size = sizes[++index];
+            run = 0;
+        }
+        if (places == 0)
+            return length;
+        at = before + grouped;
+        point.CopyTo(text[at..]);
+        at += point.Length;
+        foreach (var digit in digits[whole..])
+            text[at++] = (char)('0' + digit);
+        return length;
+    }
+
+    static int Separators(int whole, int[] sizes)
+    {
+        var count = 0;
+        var index = 0;
+        var size = sizes.Length == 0 ? 0 : sizes[0];
+        for (var left = whole - size; size > 0 && left > 0; left -= size)
+        {
+            count++;
+            if (index < sizes.Length - 1)
+                size = sizes[++index];
+        }
+        return count;
+    }
+
+    static int[] GroupSizes(NumberFormatInfo info)
+    {
+        if (t_sizes is not { } sizes || !ReferenceEquals(t_sizesOf, info))
+        {
+            // NumberGroupSizes clones its array on every read.
+            sizes = t_sizes = info.NumberGroupSizes;
+            t_sizesOf = info;
+        }
+        return sizes;
+    }
+
+    static int Copy(ref char[]? buffer, string text)
+    {
+        SharedArrays<char>.Grow(ref buffer, text.Length, 0);
+        text.CopyTo(buffer);
+        return text.Length;
+    }
 
     internal static bool TryParse(
         ReadOnlySpan<char> text,

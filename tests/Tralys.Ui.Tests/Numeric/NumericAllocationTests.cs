@@ -1,3 +1,4 @@
+using System.Diagnostics.Tracing;
 using System.Globalization;
 using System.Numerics;
 using Tralys.Ui.Components;
@@ -163,6 +164,47 @@ public sealed class NumericAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That(driver.Shown().Length).IsGreaterThan(128);
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task A_number_input_shown_again_with_a_value_whose_text_runs_past_net_s_stack_buffer_rents_nothing_from_the_array_pool()
+    {
+        var value = 1e120;
+        using var driver = UiDriver.Render(ui =>
+            ui.NumberInput(value: value, width: 200, id: "field")
+        );
+        using var rents = new PoolRents();
+
+        for (var i = 0; i < 4; i++)
+        {
+            value = value == 1e120 ? 2e120 : 1e120;
+            driver.Rerender();
+            driver.Frame();
+        }
+
+        await Assert.That(rents.Count).IsEqualTo(0);
+        await Assert.That(driver.Shown().Length).IsGreaterThan(128);
+    }
+
+    sealed class PoolRents : EventListener
+    {
+        readonly int _thread = Environment.CurrentManagedThreadId;
+        int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name == "System.Buffers.ArrayPoolEventSource")
+                EnableEvents(source, EventLevel.Verbose);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs e)
+        {
+            if (e.EventName == "BufferRented" && Environment.CurrentManagedThreadId == _thread)
+                Interlocked.Increment(ref _count);
+        }
     }
 
     [Test]

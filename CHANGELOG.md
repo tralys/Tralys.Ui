@@ -148,6 +148,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A `NumberInput` or `MoneyInput` showing a value whose text ran past 32 characters, such as `1e120` grouped,
+  allocated as it showed it again once a full garbage collection under memory pressure had emptied the shared array
+  pool .NET's `N` format grows its text through. The fields write the text themselves, exactly as the `N` format does
+  in the current culture, and allocate nothing; a `NumberInputProps.Format` still formats through .NET.
 - `Tralys.Ui.Mcp`: a tool taking a `long[]`, or answering a `List<long>` through `McpArgs.Json`, stopped
   `McpServerHost.Start` with no JSON metadata for the type; both are registered.
 - A layer anchored to a turned or skewed box, or held by one through `containsLayers`, was placed against a box larger

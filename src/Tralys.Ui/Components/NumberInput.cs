@@ -196,18 +196,11 @@ internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputPro
             return Empty();
         if (p.Format is { } format)
             return Write(ui, value, format);
-        if (p.Mode == NumberMode.Integer)
-            return Write(ui, value, NumberText.Grouped);
-        Span<char> spec = stackalloc char[3];
-        spec[0] = 'N';
-        Math.Clamp(p.DecimalPlaces ?? 2, 0, 99)
-            .TryFormat(
-                spec[1..],
-                out var digits,
-                default,
-                System.Globalization.CultureInfo.InvariantCulture
-            );
-        return Write(ui, value, spec[..(digits + 1)]);
+        return Write(
+            ui,
+            value,
+            p.Mode == NumberMode.Integer ? 0 : Math.Clamp(p.DecimalPlaces ?? 2, 0, 99)
+        );
     }
 
     protected override void ReportPad(long value)

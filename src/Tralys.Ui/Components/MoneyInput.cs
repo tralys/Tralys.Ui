@@ -113,7 +113,7 @@ internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
     protected override TextValue Show(Ui ui)
     {
         var value = Props.Value;
-        return value == 0 ? Empty() : Write(ui, value, NumberText.Grouped);
+        return value == 0 ? Empty() : Write(ui, value, 0);
     }
 
     protected override void Read(ReadOnlySpan<char> text, int trailing)
