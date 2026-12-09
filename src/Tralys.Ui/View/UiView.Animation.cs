@@ -59,7 +59,9 @@ public sealed partial class UiView
             var step = motion.Advance(time, reduced);
             if (step == Step.Unchanged)
                 continue;
-            motion.Host?.Invalidate();
+            // A faulted host tries again once its motion settles, not on every frame between.
+            if (step == Step.Ended || motion.Host is not { Faulted: true })
+                motion.Host?.Invalidate();
             if (step != Step.Ended)
                 continue;
             StopMotion(motion);
@@ -94,7 +96,7 @@ public sealed partial class UiView
                 hook.Born == _updatesDone
                 || curve.IsInstant
                 || Context.ReducedMotion
-                || !Shown(builder.OpenNode)
+                || !ShownAt(builder)
             )
             {
                 StopMotion(hook);
@@ -196,7 +198,24 @@ public sealed partial class UiView
         WakeSprites();
     }
 
-    static bool Seen(ComponentHost host) => Shown(host.Root ?? host.Node);
+    // Before its first render ends, a host's caller placement sits on no node yet.
+    static bool Seen(ComponentHost host)
+    {
+        if (host.Root is { } root)
+            return Shown(root);
+        for (var n = host.Node; n is not null; n = n._parent)
+        {
+            if (n.Host is { Placement: { Hidden: true } or { Collapsed: true } } || n.Unshown)
+                return false;
+        }
+        return true;
+    }
+
+    // A host's own node sits above the root its caller's placement lands on.
+    static bool ShownAt(Builder builder) =>
+        builder.CurrentHost is { } host && builder.OpenNode == host.Node
+            ? Seen(host)
+            : Shown(builder.OpenNode);
 
     internal void ReducedMotionChanged() => InvalidateEnv(_root, EnvReads.ReducedMotion);
 
@@ -218,7 +237,7 @@ public sealed partial class UiView
                 hook.Tween.Rest(1f);
             else if (UnderFault(host.Node))
                 Wait(hook);
-            else if (!Shown(host.Node))
+            else if (!Seen(host))
                 hook.Tween.Rest(1f);
             else
             {
@@ -275,7 +294,7 @@ public sealed partial class UiView
         for (var i = _waitingEnters.Count - 1; i >= 0; i--)
         {
             var presence = _waitingEnters[i];
-            if (presence.Host is not { Node: { } node } host || !Shown(node))
+            if (presence.Host is not { Node: { } node } host || !Seen(host))
                 continue;
             _waitingEnters.RemoveAtSwap(i);
             presence.Waiting = false;
@@ -298,15 +317,7 @@ public sealed partial class UiView
         if (builder.CurrentHost is not { } host)
             return Shown(builder.OpenNode);
         host.EnvReads |= EnvReads.Shown;
-        if (host.Root is { } root)
-            return Shown(root);
-        // Before its first render ends, a host's caller placement sits on no node yet.
-        for (var n = host.Node; n is not null; n = n._parent)
-        {
-            if (n.Host is { Placement: { Hidden: true } or { Collapsed: true } } || n.Unshown)
-                return false;
-        }
-        return true;
+        return Seen(host);
     }
 
     // The hosts whose root a node is sit on the transparent nodes above it, so a flip is told from the topmost.
@@ -336,7 +347,12 @@ public sealed partial class UiView
         if (PresenceOf(node) is not { } presence)
             return false;
         var curve = Curve(presence.Exit, node);
-        if (curve.IsInstant || Context.ReducedMotion || !Shown(node))
+        if (
+            curve.IsInstant
+            || Context.ReducedMotion
+            || presence.Host is not { } host
+            || !Seen(host)
+        )
             return false;
 
         var time = Context.AnimationTime;

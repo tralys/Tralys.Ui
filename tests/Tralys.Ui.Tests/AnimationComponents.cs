@@ -40,6 +40,28 @@ public sealed class Mover : Component<MoverProps>
     }
 }
 
+public readonly record struct BrittleMoverProps
+{
+    public float Target { get; init; }
+
+    public Transition Transition { get; init; }
+
+    public required Probe Probe { get; init; }
+}
+
+/// <summary>Animates from nothing to its target, throwing while the value shown lies between the two.</summary>
+public sealed class BrittleMover : Component<BrittleMoverProps>
+{
+    protected override void Render(Ui ui, in BrittleMoverProps p)
+    {
+        var value = ui.Animate(p.Target, p.Transition);
+        if (value > 0f && value < p.Target)
+            throw new InvalidOperationException("The render failed.");
+        p.Probe.Value = value;
+        using (ui.Box(width: 20, height: 20)) { }
+    }
+}
+
 public readonly record struct LooperProps
 {
     public float Period { get; init; }

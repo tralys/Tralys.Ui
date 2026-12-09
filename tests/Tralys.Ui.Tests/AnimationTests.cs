@@ -482,4 +482,73 @@ public sealed class AnimationTests
         await Assert.That(first.Value).IsEqualTo(0.5f).Within(1e-3f);
         await Assert.That(after.Value).IsEqualTo(0.5f).Within(1e-3f);
     }
+
+    [Test]
+    public async Task A_component_faulting_mid_animation_renders_again_only_once_the_animation_ends()
+    {
+        var model = new Model();
+        var probe = new Probe();
+        var faults = new Counter();
+        using var driver = UiDriver.Render(
+            ui => ui.BrittleMover(target: model.Count, transition: new(1f, Linear), probe: probe),
+            onFault: _ => faults.Value++
+        );
+
+        model.Count = 1;
+        driver.Frame(0.25f);
+        driver.Frame(0.25f);
+        driver.Frame(0.25f);
+        driver.Frame(0.25f);
+        var running = faults.Value;
+        driver.Frame(0.5f);
+
+        await Assert.That(running).IsEqualTo(1);
+        await Assert.That(faults.Value).IsEqualTo(1);
+        await Assert.That(probe.Value).IsEqualTo(1f);
+    }
+
+    [Test]
+    public async Task A_component_its_caller_hides_neither_enters_as_it_mounts_nor_exits_as_it_goes()
+    {
+        var model = new Model();
+        var probe = new Probe();
+        using var driver = UiDriver.Render(ui =>
+        {
+            if (model.On)
+                ui.Notice(number: 1, exit: new(1f, Linear), probe: probe, hidden: true);
+        });
+
+        model.On = true;
+        driver.Frame();
+        var entering = driver.View.NeedsFrame;
+        model.On = false;
+        driver.Frame();
+
+        await Assert.That(entering).IsFalse();
+        await Assert.That(probe.First).IsEqualTo(1f);
+        await Assert.That(driver.All<Notice>().Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task A_value_its_component_is_hidden_by_its_caller_jumps_to_a_new_target()
+    {
+        var model = new Model();
+        var probe = new Probe();
+        using var driver = UiDriver.Render(ui =>
+            ui.Mover(
+                target: model.Count,
+                transition: new(1f, Linear),
+                probe: probe,
+                hidden: model.On
+            )
+        );
+
+        model.On = true;
+        driver.Frame();
+        model.Count = 100;
+        driver.Frame(0.25f);
+
+        await Assert.That(probe.Value).IsEqualTo(100f);
+        await Assert.That(driver.View.NeedsFrame).IsFalse();
+    }
 }
