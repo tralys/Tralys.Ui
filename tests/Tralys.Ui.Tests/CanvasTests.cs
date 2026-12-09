@@ -111,6 +111,36 @@ public sealed class CanvasTests
         await Assert.That(draws.Value).IsEqualTo(before + 1);
     }
 
+    [Test]
+    public async Task A_canvas_is_not_hit_where_a_clip_cut_away_what_it_drew()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start))
+                ui.Canvas(state: 0, draw: Clipped, width: 200, height: 100, id: "canvas");
+        });
+
+        await Assert.That(HitAt(driver, 20, 20)).IsNull();
+        await Assert.That(HitAt(driver, 80, 20)).IsEqualTo("canvas");
+        await Assert.That(HitAt(driver, 20, 80)).IsEqualTo("canvas");
+        await Assert.That(HitAt(driver, 104, 4)).IsNull();
+        await Assert.That(HitAt(driver, 150, 50)).IsEqualTo("canvas");
+    }
+
+    static readonly CanvasDraw<int> Clipped = static (dc, _, info) =>
+    {
+        var ink = Color.FromRgb(9, 9, 9);
+        dc.PushClip(new Rect(50, 0, 50, 50));
+        dc.DrawRectangle(ink, new Rect(0, 0, 100, 50));
+        dc.Pop();
+        dc.DrawRectangle(ink, new Rect(0, 50, 100, 50));
+        var disc = info.Path();
+        disc.AddEllipse(new Rect(100, 0, 100, 100));
+        dc.PushClip(disc);
+        dc.DrawRectangle(ink, new Rect(100, 0, 100, 100));
+        dc.Pop();
+    };
+
     static readonly CanvasDraw<int> RingAndDisc = static (dc, _, _) =>
     {
         var ink = Color.FromRgb(9, 9, 9);

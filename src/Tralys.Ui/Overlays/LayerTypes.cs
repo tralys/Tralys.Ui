@@ -83,7 +83,8 @@ public readonly struct Anchor : IEquatable<Anchor>
     /// <summary>A rectangle in view space.</summary>
     public static Anchor Rect(Rect viewRect) => new(AnchorKind.View, default, viewRect);
 
-    /// <summary>Where the pointer was when the layer mounted.</summary>
+    /// <summary>Where the pointer was when the layer mounted: the last to press, lift or move without pressing,
+    /// followed as it drags, so another pointer's drag doesn't move it.</summary>
     public static Anchor Pointer => new(AnchorKind.Pointer, default, default);
 
     public bool Equals(Anchor other) =>

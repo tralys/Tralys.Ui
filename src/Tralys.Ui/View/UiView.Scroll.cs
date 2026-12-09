@@ -52,9 +52,9 @@ public sealed partial class UiView
     internal void DropScroller(Node node)
     {
         ReleaseScroller(node);
-        if (node.ScrollApplied != default)
+        if (node.ScrollApplied != default || node.ScrollOrigin != default)
         {
-            node.ScrollApplied = default;
+            node.ScrollApplied = node.ScrollOrigin = default;
             InvalidateArrange(node);
         }
     }
@@ -414,7 +414,7 @@ public sealed partial class UiView
                 if (velocity != default)
                     return node;
             }
-            if (node.Kind == NodeKind.Layer)
+            if (KeepsPans(node))
                 break;
         }
         return null;
@@ -494,7 +494,7 @@ public sealed partial class UiView
                 e.Position = LocalPosition(node, position);
                 handler.Invoke(ref e);
             }
-            if (node.Kind == NodeKind.Layer)
+            if (KeepsPans(node))
                 break;
         }
 
@@ -552,7 +552,7 @@ public sealed partial class UiView
                     return node;
                 }
             }
-            if (node.Kind == NodeKind.Layer)
+            if (KeepsPans(node))
                 break;
         }
         to = default;
@@ -652,8 +652,10 @@ public sealed partial class UiView
             if (node.IsTransparent)
                 continue;
             matrix *= LocalTransform(node);
-            if (node.LayoutParent is { Scroller: { } parentScroll })
-                matrix *= Matrix3x2.CreateTranslation(-SnapOffset(Heading(parentScroll)));
+            if (node.LayoutParent is { Scroller: { } parentScroll } parent)
+                matrix *= Matrix3x2.CreateTranslation(
+                    parent.ScrollOrigin - SnapOffset(Heading(parentScroll))
+                );
         }
         return new Rect(FrameSize(target)).TransformedBy(matrix);
     }

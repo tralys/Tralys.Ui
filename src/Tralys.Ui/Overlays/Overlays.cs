@@ -17,7 +17,8 @@ public static class Overlays
     /// <c>dismissExempt</c>, and while a modal it doesn't hold stacks above it no press dismisses it. With
     /// <c>restoreFocus</c>, closing with focus inside gives focus back to what had it when it opened; with
     /// <c>autoFocus</c>, its content's first stop takes focus once it shows. A <c>modal</c> root hits over its whole
-    /// bounds, keeps Tab inside and takes focus off what is outside, and a press inside it clicks nothing outside it.
+    /// bounds, keeps Tab inside and takes focus off what is outside, and a pointer inside it reaches nothing outside
+    /// it: no click, focus, drag, drop, hover, cursor, scroll or handler.
     /// While it draws nothing, its own box unpainted and all it holds hidden or collapsed, it is not shown: it takes no
     /// keys, presses or Escape, and dismisses on none.</summary>
     public static Scope Layer(

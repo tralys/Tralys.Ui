@@ -788,6 +788,41 @@ public sealed class OverlayTests
     }
 
     [Test]
+    public async Task A_right_press_on_a_modal_asks_it_for_a_context_menu_but_nothing_outside_it()
+    {
+        var heard = new List<string>();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (
+                ui.Box(
+                    onContextMenu: Handler<PointerEvent>.Of(
+                        heard,
+                        static (List<string> h, ref PointerEvent e) => h.Add("page")
+                    )
+                )
+            )
+            {
+                using (
+                    ui.Box(
+                        modal: true,
+                        width: 50,
+                        height: 50,
+                        onContextMenu: Handler<PointerEvent>.Of(
+                            heard,
+                            static (List<string> h, ref PointerEvent e) => h.Add("modal")
+                        ),
+                        id: "modal"
+                    )
+                ) { }
+            }
+        });
+
+        driver.Click(driver.Get("modal"), MouseButton.Right);
+
+        await Assert.That(heard).IsEquivalentTo(["modal"]);
+    }
+
+    [Test]
     public async Task Keys_with_nothing_focused_pass_by_a_layer_whose_content_is_collapsed_to_its_owner()
     {
         var shown = new Switches();

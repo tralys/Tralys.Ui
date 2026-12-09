@@ -366,14 +366,16 @@ public sealed partial class UiView
         for (var node = from; node is not null && !e.Stopped; node = node._parent)
         {
             if (
-                node.Interaction is not { } interaction
-                || interaction.Props.OnContextMenu.IsEmpty
-                || (node._states & InputStates.Disabled) != 0
+                node.Interaction is { Props.OnContextMenu.IsEmpty: false } interaction
+                && (node._states & InputStates.Disabled) == 0
             )
-                continue;
-            AimAt(ref e, node);
-            ran = true;
-            interaction.Props.OnContextMenu.Invoke(ref e);
+            {
+                AimAt(ref e, node);
+                ran = true;
+                interaction.Props.OnContextMenu.Invoke(ref e);
+            }
+            if (KeepsPointer(node))
+                break;
         }
         return ran;
     }

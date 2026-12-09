@@ -126,21 +126,26 @@ public sealed class Floating : Component<FloatingProps>
         protected override void Render(Ui ui, in FloatingHandleProps p)
         {
             var model = ui.Use(Context).Model;
+            HandleLease? lease = null;
             if (model is not null)
-                ui.Model<Floater, HandleLease>(model).Data.Model = model;
+            {
+                lease = ui.Model<Floater, HandleLease>(model);
+                lease.Data.Model = model;
+            }
             using (
                 ui.Box(
                     direction: Direction.Column,
                     onDrag: Handler<DragEvent>.Of(
                         ui.Self(p),
-                        static (h, ref e) => Dragged(h, ref e)
+                        lease,
+                        static (h, lease, ref e) => Dragged(h, lease, ref e)
                     )
                 )
             )
                 ui.Children();
         }
 
-        static void Dragged(Host<FloatingHandleProps> host, ref DragEvent e)
+        static void Dragged(Host<FloatingHandleProps> host, HandleLease? lease, ref DragEvent e)
         {
             if (host.Props.Pinned)
             {
@@ -148,9 +153,9 @@ public sealed class Floating : Component<FloatingProps>
                     e.PreventDefault();
                 return;
             }
-            if (host.Use(Context).Model is { } model)
+            if (lease?.Data.Model is { } model)
             {
-                model.Move(ref e);
+                model.Move(lease, ref e);
                 if (e.Phase == DragPhase.Start && e.Prevented)
                     return;
             }
@@ -215,7 +220,7 @@ internal readonly record struct FloatingContext(Floater? Model);
 [FramePath]
 internal sealed class HandleLease : UiModel<HandleLease.Values>
 {
-    protected override void Reset() => Data.Model?.HandleLeft();
+    protected override void Reset() => Data.Model?.HandleLeft(this);
 
     internal struct Values
     {
@@ -250,7 +255,7 @@ internal sealed class Floater : UiModel<Floater.Values>
         d.Surface = surface;
     }
 
-    internal void Move(ref DragEvent e)
+    internal void Move(HandleLease by, ref DragEvent e)
     {
         ref readonly var p = ref Props;
         switch (e.Phase)
@@ -262,23 +267,23 @@ internal sealed class Floater : UiModel<Floater.Values>
                     return;
                 }
                 Begin(in p);
-                Data.Moving = true;
+                Data.MovedBy = by;
                 break;
-            case DragPhase.Move when Data.Moving:
+            case DragPhase.Move when Data.MovedBy == by:
                 Place(in p, e.Offset);
                 break;
-            case DragPhase.End or DragPhase.Cancel when Data.Moving:
-                Data.Moving = false;
+            case DragPhase.End or DragPhase.Cancel when Data.MovedBy == by:
+                Data.MovedBy = null;
                 Commit(in p);
                 break;
         }
     }
 
-    internal void HandleLeft()
+    internal void HandleLeft(HandleLease lease)
     {
-        if (!Data.Moving)
+        if (Data.MovedBy != lease)
             return;
-        Data.Moving = false;
+        Data.MovedBy = null;
         Commit(in Props);
     }
 
@@ -288,7 +293,7 @@ internal sealed class Floater : UiModel<Floater.Values>
         switch (e.Phase)
         {
             case DragPhase.Start:
-                if (Data.Moving)
+                if (Data.MovedBy is not null)
                 {
                     e.PreventDefault();
                     return;
@@ -464,7 +469,7 @@ internal sealed class Floater : UiModel<Floater.Values>
         public Vector2 Extent;
         public Rect At;
         public ResizeEdge Edge;
-        public bool Moving;
+        public HandleLease? MovedBy;
         public bool Resizing;
         public bool Changed;
     }

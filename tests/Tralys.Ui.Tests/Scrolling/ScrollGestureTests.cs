@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Components;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -93,7 +94,112 @@ public sealed class ScrollGestureTests
     }
 
     [Test]
-    public async Task A_drag_near_a_scroll_edge_scrolls_until_it_moves_away()
+    public async Task A_tap_in_a_popover_opened_from_a_coasting_list_clicks_there_and_leaves_the_list_coasting()
+    {
+        var state = new ScrollState();
+        var open = new Switches();
+        var ok = new Counter();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var scroll = ui.ScrollHandle();
+                state.Handle = scroll;
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        overflow: Overflow.ScrollY,
+                        scroll: scroll,
+                        height: 200
+                    )
+                )
+                {
+                    using (
+                        ui.Popover(
+                            open: open.A,
+                            content: Slot.Of(
+                                ok,
+                                static (ui, c) =>
+                                    ui.Button(
+                                        text: "OK",
+                                        onClick: Callback.Of(c, static c => c.Value++),
+                                        id: "ok"
+                                    )
+                            )
+                        )
+                    )
+                        ui.Text("More");
+                    ScrollScenes.ClickRows(ui, state, Rows);
+                }
+            },
+            View
+        );
+
+        driver.Fling(driver.Get("row2"), new Vector2(0, -60), settle: false);
+        open.A = true;
+        driver.Frame();
+        var coasting = state.Handle.Offset.Y;
+        driver.Tap(driver.Get("ok"));
+
+        await Assert.That(ok.Value).IsEqualTo(1);
+        await Assert.That(state.Handle.Offset.Y).IsGreaterThan(coasting);
+    }
+
+    [Test]
+    public async Task A_wheel_turn_or_a_drag_at_the_edge_over_an_overlay_in_a_list_neither_scrolls_the_list_nor_reaches_its_wheel_handler()
+    {
+        var state = new ScrollState();
+        var wheels = new Counter();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var scroll = ui.ScrollHandle();
+                state.Handle = scroll;
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        overflow: Overflow.ScrollY,
+                        scroll: scroll,
+                        height: 200,
+                        onWheel: Handler<WheelEvent>.Of(
+                            wheels,
+                            static (Counter c, ref WheelEvent e) => c.Value++
+                        )
+                    )
+                )
+                {
+                    using (ui.Box(height: 200, shrink: 0))
+                    using (
+                        ui.Overlay(
+                            open: true,
+                            position: Position.Absolute,
+                            left: 0,
+                            top: 0,
+                            right: 0,
+                            bottom: 0
+                        )
+                    )
+                    using (ui.Box(width: 40, height: 20, dragData: "chip", id: "chip")) { }
+                    using (ui.Box(height: 800, shrink: 0)) { }
+                }
+            },
+            View
+        );
+        var chip = driver.CentreOf(driver.Get("chip"));
+
+        driver.Wheel(driver.Get("chip"), new Vector2(0f, -3f));
+        var wheeled = state.Handle.Offset.Y;
+        var held = driver.Hold(chip);
+        held.MoveTo(new Vector2(chip.X, 196f), settle: false);
+        driver.Frame(0.1f);
+        driver.Frame(0.1f);
+        held.Release();
+
+        await Assert.That((wheels.Value, wheeled)).IsEqualTo((0, 0f));
+        await Assert.That(state.Handle.Offset.Y).IsEqualTo(0f);
+    }
+
+    [Test]
+    public async Task A_drag_near_a_scroll_edge_scrolls_steadily_from_the_frame_it_gets_there_until_it_moves_away()
     {
         var state = new ScrollState();
         using var driver = UiDriver.Render(
@@ -119,13 +225,17 @@ public sealed class ScrollGestureTests
 
         var mouse = driver.Hold(driver.Get("source"));
         mouse.MoveBy(new Vector2(0, 176), settle: false);
+        driver.Frame(5f);
+        driver.Frame(0.1f);
+        var first = state.Handle.Offset.Y;
         driver.Frame(0.1f);
         var scrolled = state.Handle.Offset.Y;
         mouse.MoveBy(new Vector2(0, -96), settle: false);
         driver.Frame(0.1f);
         driver.Frame(0.1f);
 
-        await Assert.That(scrolled).IsGreaterThan(0f);
+        await Assert.That(first).IsGreaterThan(0f);
+        await Assert.That(scrolled).IsEqualTo(first * 2f).Within(0.01f);
         await Assert.That(state.Handle.Offset.Y).IsEqualTo(scrolled);
     }
 }

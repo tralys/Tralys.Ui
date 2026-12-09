@@ -244,16 +244,34 @@ public sealed partial class DialogTests
     }
 
     [Test]
-    public async Task A_click_on_a_dialogs_body_runs_no_click_of_the_card_it_is_written_in()
+    public async Task Pointer_input_on_a_dialogs_body_reaches_no_handler_state_or_cursor_of_the_card_it_is_written_in()
     {
-        var card = new Counter();
+        var log = new Log();
         using var driver = UiDriver.Render(ui =>
         {
             using (
                 ui.Box(
                     width: 300,
                     height: 100,
-                    onClick: Callback.Of(card, static c => c.Value++),
+                    cursor: Cursors.Hand,
+                    onClick: Callback.Of(log, static l => l.Add("click")),
+                    onPreviewPointerDown: Handler<PointerEvent>.Of(
+                        log,
+                        static (Log l, ref PointerEvent e) => l.Add("preview")
+                    ),
+                    onPointerDown: Handler<PointerEvent>.Of(
+                        log,
+                        static (Log l, ref PointerEvent e) => l.Add("down")
+                    ),
+                    onHoverChange: Callback<bool>.Of(log, static (l, _) => l.Add("hover")),
+                    onDrag: Handler<DragEvent>.Of(
+                        log,
+                        static (Log l, ref DragEvent e) => l.Add("drag")
+                    ),
+                    onDrop: Handler<DropEvent>.Of(
+                        log,
+                        static (Log l, ref DropEvent e) => l.Add("drop")
+                    ),
                     id: "card"
                 )
             )
@@ -262,14 +280,25 @@ public sealed partial class DialogTests
                 using (ui.Dialog(open: true))
                 {
                     ui.DialogTitle(text: "Details");
+                    using (ui.Box(width: 40, height: 20, dragData: "chip", id: "chip")) { }
                     using (ui.Box(width: 120, height: 30, id: "body")) { }
                 }
             }
         });
+        var card = driver.Get("card");
 
         driver.Click(driver.Get("body"));
+        driver.Drag(driver.Get("body"), new Vector2(40f, 0f));
+        var held = driver.Hold(driver.Get("body"));
+        var pressed = (card.States & InputStates.Pressed) != 0;
+        held.Release();
+        var chip = driver.Hold(driver.Get("chip"));
+        chip.MoveTo(driver.Get("body"));
+        chip.Release();
 
-        await Assert.That(card.Value).IsEqualTo(0);
+        await Assert.That(log.ToString()).IsEqualTo("");
+        await Assert.That(pressed).IsFalse();
+        await Assert.That(driver.Cursor).IsNull();
     }
 
     [Test]

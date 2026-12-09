@@ -7,6 +7,7 @@ public sealed partial class UiView
 {
     ValueList<Node> _layers;
     Vector2 _pointerAt;
+    Pointer _pointerAtBy;
 
     /// <summary>The open layers, in tree order, the order they stack in within a tier.</summary>
     public ReadOnlySpan<Node> Layers => _layers.AsSpan();

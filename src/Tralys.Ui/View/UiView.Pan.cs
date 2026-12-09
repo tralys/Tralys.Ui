@@ -19,6 +19,8 @@ public sealed partial class UiView
                 cell.StopMotion();
                 stopped = true;
             }
+            if (KeepsPans(node))
+                break;
         }
         return stopped;
     }
@@ -253,8 +255,7 @@ public sealed partial class UiView
         return null;
     }
 
-    static bool KeepsPans(Node node) =>
-        node.Kind == NodeKind.Layer || node.Interaction?.Props.Modal == true;
+    static bool KeepsPans(Node node) => node.Kind == NodeKind.Layer || KeepsPointer(node);
 
     static Vector2 Axes(Panning panning) =>
         panning switch

@@ -72,6 +72,35 @@ public sealed class ContextMenuTests
     }
 
     [Test]
+    public async Task A_held_finger_opens_the_menu_where_it_lifts_whatever_another_finger_drags_meanwhile()
+    {
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 40))
+                {
+                    using (ui.ContextMenu(menu: Rows))
+                    using (ui.Box(width: 200, height: 100, id: "area")) { }
+                    using (ui.Box(width: 200, height: 100, id: "other")) { }
+                }
+            },
+            context: TestIcons.Use
+        );
+        var area = driver.Get("area").ViewBounds;
+
+        var held = driver.Hold(driver.Get("area"), PointerKind.Touch, settle: false);
+        var other = driver.Hold(driver.Get("other"), PointerKind.Touch, settle: false);
+        driver.Frame((float)UiView.HoldTime.TotalSeconds);
+        other.MoveBy(new Vector2(10f, 10f), settle: false);
+        held.Release();
+        var panel = Menus.Panel(driver).ViewBounds;
+
+        await Assert
+            .That((panel.X, panel.Y))
+            .IsEqualTo((area.X + area.Width / 2f, area.Y + area.Height / 2f));
+    }
+
+    [Test]
     public async Task A_context_menu_with_no_rows_leaves_the_request_to_the_one_around_it()
     {
         var log = new Log();

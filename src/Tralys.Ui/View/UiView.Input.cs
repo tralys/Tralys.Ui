@@ -38,7 +38,7 @@ public sealed partial class UiView
         var state = StateOf(p);
         var first = (state.Buttons & ~state.DismissedButtons) == 0;
         state.Position = at / _scale;
-        _pointerAt = state.Position;
+        AnchorPointer(state);
         state.Inside = true;
         state.Modifiers = m;
         if (p.Kind != PointerKind.Mouse)
@@ -145,7 +145,8 @@ public sealed partial class UiView
             UseDevice(InputDevice.KeyboardMouse);
         }
         state.Position = at / _scale;
-        _pointerAt = state.Position;
+        if (p == _pointerAtBy || !InContact(state))
+            AnchorPointer(state);
         state.Inside = true;
         state.Modifiers = m;
 
@@ -199,6 +200,7 @@ public sealed partial class UiView
         if (state is null || (state.Buttons & bit) == 0)
             return false;
         state.Position = at / _scale;
+        AnchorPointer(state);
         state.Buttons &= ~bit;
         state.Modifiers = m;
 
@@ -284,6 +286,12 @@ public sealed partial class UiView
             return;
         state.Inside = false;
         UpdateHover(state);
+    }
+
+    void AnchorPointer(PointerState state)
+    {
+        _pointerAt = state.Position;
+        _pointerAtBy = state.Pointer;
     }
 
     /// <summary>A key going down, sent to the focused node and its ancestors.</summary>
@@ -576,6 +584,8 @@ public sealed partial class UiView
         {
             if (!node.IsTransparent)
                 _landed.Add(node);
+            if (KeepsPointer(node))
+                break;
         }
     }
 
@@ -625,6 +635,8 @@ public sealed partial class UiView
                 continue;
             press.Chain.Add(new Held<Node>(n));
             press.Pressed.Add(false);
+            if (KeepsPointer(n))
+                break;
         }
         UpdatePressed(state);
 
@@ -654,15 +666,15 @@ public sealed partial class UiView
     {
         for (var n = target; n is not null; n = n._parent)
         {
-            if (n.Interaction is not { } interaction)
-                continue;
-            if (interaction.Props.IsPressable)
+            if (n.Interaction?.Props.IsPressable == true)
                 return n;
-            if (interaction.Props.Modal)
+            if (KeepsPointer(n))
                 return null;
         }
         return null;
     }
+
+    static bool KeepsPointer(Node node) => node.Interaction?.Props.Modal == true;
 
     void UpdatePressed(PointerState state)
     {
@@ -706,6 +718,27 @@ public sealed partial class UiView
         press.Pressed.Clear();
         press.Owner = press.Target = default;
         state.Pressing = false;
+    }
+
+    void PressDeparted(PointerState state, Node departing)
+    {
+        var press = state.Press;
+        var gone = 0;
+        while (gone < press.Chain.Count && departing.IsAncestorOrSelfOf(press.Chain[gone].Item))
+            gone++;
+        if (gone == press.Chain.Count || departing.IsAncestorOrSelfOf(press.Owner.Item))
+        {
+            EndPress(state);
+            return;
+        }
+        for (var i = 0; i < gone; i++)
+        {
+            if (press.Pressed[i] && press.Chain[i].Item is { } node)
+                SetPressed(node, -1);
+        }
+        press.Chain.RemoveFirst(gone);
+        press.Pressed.RemoveFirst(gone);
+        press.Target = press.Chain[0];
     }
 
     bool Release(PointerState state, MouseButton button, Node? hit, bool overClicks)
@@ -778,6 +811,8 @@ public sealed partial class UiView
             };
             if (!handler.IsEmpty)
                 Handle(state, node, handler, ref e);
+            if (KeepsPointer(node))
+                break;
         }
     }
 
@@ -789,6 +824,8 @@ public sealed partial class UiView
         {
             if (node.Interaction is { Props.OnPreviewPointerDown.IsEmpty: false })
                 _previewChain.Add(node);
+            if (KeepsPointer(node))
+                break;
         }
         for (var i = _previewChain.Count - 1; i >= start && !e.Stopped; i--)
         {
@@ -920,6 +957,8 @@ public sealed partial class UiView
                 break;
             if (!n.IsTransparent && (n._states & InputStates.Disabled) == 0)
                 chain.Add(n);
+            if (KeepsPointer(n))
+                break;
         }
 
         var old = state.Hover;
@@ -989,7 +1028,11 @@ public sealed partial class UiView
         {
             var from = Live(state.Captor) ?? (state.Hover.Count > 0 ? state.Hover[0].Item : null);
             for (var n = from; n is not null && cursor is null; n = n._parent)
+            {
                 cursor = n.Interaction?.Props.Cursor;
+                if (KeepsPointer(n))
+                    break;
+            }
             if (MousePanning())
                 cursor = Cursors.ScrollAll;
         }
@@ -1022,7 +1065,7 @@ public sealed partial class UiView
                 && state.Press.Target.Item is { } target
                 && node.IsAncestorOrSelfOf(target)
             )
-                EndPress(state);
+                PressDeparted(state, node);
             for (var i = state.Hover.Count - 1; i >= 0; i--)
             {
                 var hovered = state.Hover[i].Item;

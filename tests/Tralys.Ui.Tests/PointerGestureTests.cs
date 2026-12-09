@@ -508,6 +508,40 @@ public sealed class PointerGestureTests
     }
 
     [Test]
+    public async Task A_press_outlives_the_label_it_landed_on_being_swapped_staying_pressed_and_clicking_as_it_lifts()
+    {
+        var log = new Log();
+        var swapped = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start))
+            using (
+                ui.Box(
+                    width: 100,
+                    height: 40,
+                    onClick: Callback.Of(log, static l => l.Add("click")),
+                    id: "button"
+                )
+            )
+            {
+                if (swapped.On)
+                    ui.Text("Pressed", id: "pressed");
+                else
+                    ui.Text("Press", id: "press");
+            }
+        });
+
+        var held = driver.Hold(driver.Get("press"));
+        swapped.On = true;
+        driver.Settle();
+        var pressed = driver.Get("button").States & InputStates.Pressed;
+        held.Release();
+
+        await Assert.That(pressed).IsEqualTo(InputStates.Pressed);
+        await Assert.That(log.ToString()).IsEqualTo("click");
+    }
+
+    [Test]
     public async Task A_still_pointer_hovers_what_layout_moved_under_it_telling_one_leave_and_one_enter()
     {
         var log = new Log();

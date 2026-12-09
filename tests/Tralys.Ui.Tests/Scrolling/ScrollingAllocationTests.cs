@@ -403,6 +403,56 @@ public sealed class ScrollingAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
     }
+
+    [Test]
+    public async Task A_drag_held_at_either_scroll_edge_in_turn_scrolls_and_allocates_nothing()
+    {
+        var state = new ScrollState();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var scroll = ui.ScrollHandle();
+                state.Handle = scroll;
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        overflow: Overflow.ScrollY,
+                        scroll: scroll,
+                        height: 200
+                    )
+                )
+                {
+                    using (ui.Box(height: 40, shrink: 0, dragData: "payload", id: "source")) { }
+                    using (ui.Box(height: 800, shrink: 0)) { }
+                }
+            },
+            new Size(200, 200)
+        );
+        var mouse = driver.Hold(driver.Get("source"));
+        mouse.MoveBy(new Vector2(0, 60));
+        var frames = new Counter();
+        var scrolled = new Counter();
+
+        var bytes = driver.WorstFrameBytes(
+            (mouse, state, frames, scrolled),
+            static (d, s) =>
+            {
+                var tick = s.frames.Value++;
+                if (tick % 120 == 0)
+                    s.mouse.MoveTo(new Vector2(100, 196), settle: false);
+                else if (tick % 120 == 60)
+                    s.mouse.MoveTo(new Vector2(100, 4), settle: false);
+                var before = s.state.Handle.Offset.Y;
+                d.Frame();
+                if (s.state.Handle.Offset.Y != before)
+                    s.scrolled.Value++;
+            }
+        );
+        mouse.Release();
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(scrolled.Value).IsGreaterThan(frames.Value / 2);
+    }
 }
 
 /// <summary>A scroll area 100 high over content 50 or 1000 high.</summary>

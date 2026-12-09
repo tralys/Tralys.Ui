@@ -539,6 +539,29 @@ public sealed class AllocationTests
     }
 
     [Test]
+    public async Task A_pointer_moving_over_a_canvas_its_clips_cut_every_frame_allocates_nothing()
+    {
+        var sketch = new Sketch(new Model());
+        using var driver = UiDriver.Render(ui =>
+            ui.Canvas(state: sketch, draw: Sketch.Draw, width: 300, height: 200)
+        );
+
+        var bytes = driver.WorstFrameBytes(
+            new Counter(),
+            static (d, moves) =>
+            {
+                d.Hover(
+                    moves.Value++ % 2 == 0 ? new Vector2(12, 82) : new Vector2(40, 100),
+                    settle: false
+                );
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task A_size_class_flipping_every_frame_renders_its_reader_and_tells_its_listener_each_time_and_allocates_nothing()
     {
         using var driver = SizeClassTests.Mount(null, 1000, 560);

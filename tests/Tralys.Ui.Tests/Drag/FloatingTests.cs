@@ -205,6 +205,23 @@ public sealed class FloatingTests
     }
 
     [Test]
+    public async Task Another_handle_leaving_mid_drag_leaves_the_drag_moving_the_surface()
+    {
+        var board = new FloatBoard { Bounds = new Rect(0f, 0f, 200f, 100f), InnerHandle = true };
+        using var driver = UiDriver.Render(ui => board.Render(ui));
+
+        var bar = driver.Hold(new Vector2(190f, 15f));
+        bar.MoveBy(new Vector2(20f, 0f));
+        board.InnerHandle = false;
+        driver.Rerender();
+        bar.MoveBy(new Vector2(20f, 0f));
+        bar.Release();
+
+        await Assert.That(board.Bounds.X).IsEqualTo(40f);
+        await Assert.That(board.Commits).IsEquivalentTo([new Rect(40f, 0f, 200f, 100f)]);
+    }
+
+    [Test]
     public async Task An_edge_stops_at_the_area_the_left_one_moving_the_origin_so_the_right_edge_stays()
     {
         var right = new FloatBoard

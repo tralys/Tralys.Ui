@@ -210,6 +210,7 @@ public sealed partial class UiView
         var commands = buffer.Commands;
         _hitTransforms.Clear();
         var toLocal = Matrix3x2.Identity;
+        var clippedAt = 0;
         foreach (ref readonly var command in commands)
         {
             var local = Vector2.Transform(point, toLocal);
@@ -225,9 +226,15 @@ public sealed partial class UiView
                 or RenderOp.PushPathClip
                 or RenderOp.PushOpacity:
                     _hitTransforms.Add(toLocal);
+                    if (clippedAt == 0 && !InClip(buffer, command, local))
+                        clippedAt = _hitTransforms.Count;
                     break;
                 case RenderOp.Pop when _hitTransforms.Count > 0:
+                    if (_hitTransforms.Count == clippedAt)
+                        clippedAt = 0;
                     toLocal = _hitTransforms.Pop();
+                    break;
+                case var _ when clippedAt > 0:
                     break;
                 case RenderOp.Box
                     when command.Rect.Contains(local)
@@ -279,6 +286,28 @@ public sealed partial class UiView
             }
         }
         return false;
+    }
+
+    static bool InClip(RenderCommandBuffer buffer, in RenderCommand command, Vector2 point)
+    {
+        switch (command.Op)
+        {
+            case RenderOp.PushClip:
+                return command.Rect.Contains(point);
+            case RenderOp.PushRoundedClip:
+                return command.Rect.Contains(point)
+                    && InRounded(command.Rect, command.Radius, point);
+            case RenderOp.PushPathClip:
+                var path = buffer.Paths[command.Start];
+                return PathMath.FillContains(
+                    buffer.VerbsOf(path),
+                    buffer.PointsOf(path),
+                    path.FillRule,
+                    point
+                );
+            default:
+                return true;
+        }
     }
 
     static bool InEllipse(Rect rect, Vector2 point)

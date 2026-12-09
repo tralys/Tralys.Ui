@@ -89,13 +89,15 @@ public sealed partial class UiView
 
     Node? DropTargetAt(Vector2 point)
     {
-        var node = HitAt(point);
-        while (node is not null && (node._states & InputStates.Disabled) != 0)
-            node = node._parent;
-        for (; node is not null; node = node._parent)
+        for (var node = HitAt(point); node is not null; node = node._parent)
         {
-            if (node.Interaction?.Props.OnDrop.IsEmpty == false)
+            if (
+                (node._states & InputStates.Disabled) == 0
+                && node.Interaction?.Props.OnDrop.IsEmpty == false
+            )
                 return node;
+            if (KeepsPointer(node))
+                break;
         }
         return null;
     }
