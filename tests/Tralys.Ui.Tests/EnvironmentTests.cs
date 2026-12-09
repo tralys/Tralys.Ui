@@ -143,6 +143,22 @@ public sealed class EnvironmentTests
     }
 
     [Test]
+    public async Task A_component_whose_root_a_faulted_component_holds_learns_it_is_hidden()
+    {
+        var model = new Model { Count = 200 };
+        var seen = new Seen<bool>();
+        using var driver = UiDriver.Render(
+            ui => ui.ShownAround(model: model, seen: seen),
+            onFault: static _ => { }
+        );
+
+        model.On = true;
+        driver.Settle();
+
+        await Assert.That(seen.Value).IsFalse();
+    }
+
+    [Test]
     public async Task A_component_learns_which_node_inside_it_holds_the_focus_as_focus_moves_between_them()
     {
         var focused = new Seen<string?>();
@@ -308,14 +324,21 @@ public sealed class ShownProbe : Component<ShownProbeProps>
 public readonly record struct ShownAroundProps
 {
     public required Model Model { get; init; }
+
+    public Seen<bool>? Seen { get; init; }
 }
 
 /// <summary>A <see cref="BrittleWidth"/> as wide as its model's count while this is shown and half as wide while it is
-/// not, so its root is the brittle one's.</summary>
+/// not, so its root is the brittle one's; records whether each render saw itself shown.</summary>
 public sealed class ShownAround : Component<ShownAroundProps>
 {
-    protected override void Render(Ui ui, in ShownAroundProps p) =>
-        ui.BrittleWidth(model: p.Model, wide: ui.IsShown ? p.Model.Count : p.Model.Count / 2f);
+    protected override void Render(Ui ui, in ShownAroundProps p)
+    {
+        var shown = ui.IsShown;
+        if (p.Seen is { } seen)
+            seen.Value = shown;
+        ui.BrittleWidth(model: p.Model, wide: shown ? p.Model.Count : p.Model.Count / 2f);
+    }
 }
 
 public readonly record struct BrittleWidthProps

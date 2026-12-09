@@ -84,6 +84,36 @@ public sealed class BrittleLooper : Component<BrittleLooperProps>
     }
 }
 
+public readonly record struct BrittleEntrantProps
+{
+    public required Model Model { get; init; }
+
+    public required Probe Probe { get; init; }
+
+    public Transition Enter { get; init; }
+
+    public bool ThrowsFirst { get; init; }
+}
+
+/// <summary>Enters through its presence and throws while its model is on: before taking its presence when it throws
+/// first, after it otherwise.</summary>
+public sealed class BrittleEntrant : Component<BrittleEntrantProps>
+{
+    protected override void Render(Ui ui, in BrittleEntrantProps p)
+    {
+        if (p.ThrowsFirst && p.Model.On)
+            throw new InvalidOperationException("The render failed.");
+        var shown = ui.Presence(enter: p.Enter);
+        if (p.Model.On)
+            throw new InvalidOperationException("The render failed.");
+        var probe = p.Probe;
+        if (float.IsNaN(probe.First))
+            probe.First = shown;
+        probe.Value = shown;
+        using (ui.Box(width: 20, height: 20, opacity: shown)) { }
+    }
+}
+
 public readonly record struct WiperProps;
 
 /// <summary>A bar masked by a three-stop gradient whose middle stop fades out and back forever.</summary>

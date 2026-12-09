@@ -9,6 +9,7 @@ public sealed partial class UiView
     ValueList<Node> _exiting;
     ValueList<Node> _exitsDone;
     ValueList<LoopHook> _resting;
+    ValueList<PresenceHook> _waitingEnters;
     int _updatesDone;
 
     internal bool MotionsIdle => _finiteMotions == 0 && _exitsDone.Count == 0;
@@ -191,6 +192,7 @@ public sealed partial class UiView
             loop.Resting = false;
             host.Invalidate();
         }
+        WakeEnters();
         WakeSprites();
     }
 
@@ -210,8 +212,13 @@ public sealed partial class UiView
         if (created)
         {
             hook.Host = host;
+            hook.Born = _updatesDone;
             var curve = Curve(enter, host.Node);
-            if (curve.IsInstant || Context.ReducedMotion || !Shown(host.Node))
+            if (curve.IsInstant || Context.ReducedMotion)
+                hook.Tween.Rest(1f);
+            else if (UnderFault(host.Node))
+                Wait(hook);
+            else if (!Shown(host.Node))
                 hook.Tween.Rest(1f);
             else
             {
@@ -220,6 +227,70 @@ public sealed partial class UiView
             }
         }
         return hook.Tween.Value(time, hook.IsRunning);
+    }
+
+    static bool UnderFault(Node? node)
+    {
+        for (var n = node; n is not null; n = n._parent)
+        {
+            if (n.FaultHidden)
+                return true;
+        }
+        return false;
+    }
+
+    void Wait(PresenceHook presence)
+    {
+        presence.Tween.Rest(0f);
+        presence.Waiting = true;
+        _waitingEnters.Add(presence);
+    }
+
+    internal void StopWaiting(PresenceHook presence)
+    {
+        var index = _waitingEnters.IndexOf(presence);
+        if (index >= 0)
+            _waitingEnters.RemoveAtSwap(index);
+        presence.Waiting = false;
+    }
+
+    // An enter begun in this update has never been drawn.
+    void HoldEnters(Node node)
+    {
+        if (
+            node.Host?.Presence is { IsRunning: true } presence
+            && presence.Born == _updatesDone
+            && presence.Tween.Target == 1f
+        )
+        {
+            StopMotion(presence);
+            Wait(presence);
+        }
+        for (var child = node._first; child is not null; child = child._next)
+            HoldEnters(child);
+    }
+
+    void WakeEnters()
+    {
+        for (var i = _waitingEnters.Count - 1; i >= 0; i--)
+        {
+            var presence = _waitingEnters[i];
+            if (presence.Host is not { Node: { } node } host || !Shown(node))
+                continue;
+            _waitingEnters.RemoveAtSwap(i);
+            presence.Waiting = false;
+            var curve = Curve(presence.Enter, node);
+            if (curve.IsInstant || Context.ReducedMotion)
+            {
+                presence.Tween.Rest(1f);
+                host.Invalidate();
+            }
+            else
+            {
+                presence.Tween.Begin(0f, 1f, Context.AnimationTime, curve);
+                Run(presence, finite: true);
+            }
+        }
     }
 
     internal bool ReadShown(Builder builder)

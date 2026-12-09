@@ -448,4 +448,38 @@ public sealed class AnimationTests
         await Assert.That(arriving.Value).IsEqualTo(1f);
         await Assert.That(leaving.Value).IsEqualTo(1f);
     }
+
+    [Test]
+    public async Task A_component_whose_first_render_faulted_enters_from_nothing_once_it_renders_clean()
+    {
+        var model = new Model { On = true };
+        var first = new Probe();
+        var after = new Probe();
+        var faults = new Counter();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column))
+                {
+                    ui.BrittleEntrant(
+                        model: model,
+                        probe: first,
+                        enter: new(1f, Linear),
+                        throwsFirst: true
+                    );
+                    ui.BrittleEntrant(model: model, probe: after, enter: new(1f, Linear));
+                }
+            },
+            onFault: _ => faults.Value++
+        );
+
+        model.On = false;
+        driver.Frame(0.1f);
+        driver.Frame(0.5f);
+
+        await Assert.That(faults.Value).IsEqualTo(2);
+        await Assert.That((first.First, after.First)).IsEqualTo((0f, 0f));
+        await Assert.That(first.Value).IsEqualTo(0.5f).Within(1e-3f);
+        await Assert.That(after.Value).IsEqualTo(0.5f).Within(1e-3f);
+    }
 }

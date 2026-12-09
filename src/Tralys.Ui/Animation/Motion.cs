@@ -200,6 +200,8 @@ internal sealed class PresenceHook : Motion
     internal Tween<float, FloatBlend> Tween;
     internal Transition Enter;
     internal Transition Exit;
+    internal int Born;
+    internal bool Waiting;
 
     internal override Step Advance(double time, bool reduced) => Tween.Advance(time, reduced);
 
@@ -211,6 +213,8 @@ internal sealed class PresenceHook : Motion
 
     protected override void Detach(ComponentHost host)
     {
+        if (Waiting)
+            host.View?.StopWaiting(this);
         if (host.Presence != this)
             return;
         var node = UiView.ExitingWith(host);

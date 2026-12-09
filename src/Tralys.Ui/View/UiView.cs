@@ -504,7 +504,8 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
             return;
         node.FaultHidden = true;
         _compositeDirty = true;
-        ShownBelowChanged(node);
+        HoldEnters(node);
+        ShownAroundChanged(node);
     }
 
     internal void Unfaulted(ComponentHost host)
@@ -519,9 +520,14 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
         WakeResting();
     }
 
-    // The faulted host's own render is what threw, so only what it holds is told.
-    static void ShownBelowChanged(Node node)
+    // The faulted host's own render is what threw, so it alone goes untold.
+    static void ShownAroundChanged(Node node)
     {
+        for (var p = node._parent; p is { IsTransparent: true }; p = p._parent)
+        {
+            if (p.Host is { } owner && (owner.EnvReads & EnvReads.Shown) != 0)
+                owner.Invalidate();
+        }
         for (var child = node._first; child is not null; child = child._next)
             InvalidateEnv(child, EnvReads.Shown);
     }
