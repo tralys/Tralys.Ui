@@ -130,8 +130,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'schedule' || inputs.full) && '["ubuntu-24.04", "windows-2025", "macos-15"]' || '["ubuntu-24.04"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || inputs.full) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04"]') }}
         shard: [1/3, 2/3, 3/3]
+        # Queued macOS jobs get cancelled before a runner frees up, so macOS sweeps in one job.
+        include: ${{ fromJSON((github.event_name == 'schedule' || inputs.full) && '[{"os":"macos-15","shard":"1/1"}]' || '[]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -172,7 +174,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      - run: dotnet build Tralys.Ui.slnx -c Release
+      - id: build
+        run: dotnet build Tralys.Ui.slnx -c Release
 
       - name: Test
         run: |
@@ -189,18 +192,17 @@ jobs:
           path: artifacts/goldens/
           retention-days: 7
 
+      - name: AOT smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot
+          artifacts/aot/Tralys.Ui.AotSmoke
+
   aot:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       DOTNET_NOLOGO: true
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
 
