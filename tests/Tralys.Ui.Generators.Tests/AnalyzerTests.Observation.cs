@@ -140,6 +140,11 @@ public sealed partial class AnalyzerTests
                     public static void Badge(Ui ui, Counter vm) => Console.Write(vm.Hand);
 
                     public static int Plain(Counter vm) => vm.Hand;
+
+                    extension(Ui ui)
+                    {
+                        public void Tally(Counter vm) => Console.Write(vm.Hand + 1);
+                    }
                 }
                 """;
 
@@ -150,6 +155,7 @@ public sealed partial class AnalyzerTests
             .IsEquivalentTo([
                 ("TRL3027", Harness.LineOf(source, "Show(vm.Hand)")),
                 ("TRL3027", Harness.LineOf(source, "Console.Write(vm.Hand)")),
+                ("TRL3027", Harness.LineOf(source, "vm.Hand + 1")),
             ]);
     }
 }

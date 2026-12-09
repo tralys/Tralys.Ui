@@ -163,6 +163,48 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
+    public async Task A_frame_path_reaches_an_extension_block_member_by_either_call_form_and_stops_at_a_cold_one()
+    {
+        const string source = """
+            using System.Linq;
+            using Tralys.Ui;
+
+            namespace Sample
+            {
+                static class Extending
+                {
+                    static readonly int[] Prices = new int[4];
+
+                    extension(Ui ui)
+                    {
+                        public int Total() => Prices.Sum();
+
+                        public int Tally() => Prices.Count();
+
+                        [ColdPath]
+                        public string Label => "$" + Prices.Length;
+                    }
+                }
+
+                static class View
+                {
+                    [FramePath]
+                    static int Frame(Ui ui) => ui.Total() + Extending.Tally(ui) + ui.Label.Length;
+                }
+            }
+            """;
+
+        var reported = await Harness.Reported(new FramePathReachAnalyzer(), source);
+
+        await Assert
+            .That(reported.Select(d => d.Located()))
+            .IsEquivalentTo([
+                ("TRL2001", Harness.LineOf(source, "Prices.Sum()")),
+                ("TRL2001", Harness.LineOf(source, "Prices.Count()")),
+            ]);
+    }
+
+    [Test]
     public async Task What_a_frame_path_member_reaches_through_an_index_a_deconstruction_a_pattern_a_with_or_a_collection_expression_is_held_to_its_bans()
     {
         const string source = """

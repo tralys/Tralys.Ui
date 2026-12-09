@@ -73,7 +73,7 @@ public sealed partial class UserCodeAnalyzer
             ISymbol container
         )
         {
-            var callee = Implemented(method, out var receives);
+            var callee = UiCore.Implemented(method, out var receives);
             if (!SymbolEqualityComparer.Default.Equals(callee.ContainingAssembly, assembly))
                 return;
             if (callee.MethodKind == MethodKind.LocalFunction)
@@ -120,7 +120,9 @@ public sealed partial class UserCodeAnalyzer
                         return UiCore.Definition(local.Symbol);
                 }
             }
-            return container is IMethodSymbol method ? Implemented(method, out _) : container;
+            return container is IMethodSymbol method
+                ? UiCore.Implemented(method, out _)
+                : container;
         }
 
         static IParameterSymbol? Normalize(IParameterSymbol? parameter, ISymbol container)
@@ -130,38 +132,16 @@ public sealed partial class UserCodeAnalyzer
             switch (parameter.ContainingSymbol)
             {
                 case IMethodSymbol method:
-                    var callee = Implemented(method, out var receives);
+                    var callee = UiCore.Implemented(method, out var receives);
                     var at = parameter.Ordinal + (receives ? 1 : 0);
                     return at < callee.Parameters.Length ? callee.Parameters[at] : null;
                 case INamedTypeSymbol { TypeKind: TypeKind.Extension }
                     when container is IMethodSymbol member:
-                    var implementation = Implemented(member, out var received);
+                    var implementation = UiCore.Implemented(member, out var received);
                     return received ? implementation.Parameters[0] : null;
                 default:
                     return null;
             }
-        }
-
-        // An extension member's static implementation shares its declaration; its name alone matches overloads too.
-        static IMethodSymbol Implemented(IMethodSymbol method, out bool receives)
-        {
-            method = UiCore.Definition(method);
-            receives = false;
-            if (
-                method.ContainingType
-                    is not { TypeKind: TypeKind.Extension, ContainingType: { } owner }
-                || method.Locations.FirstOrDefault() is not { } at
-            )
-                return method;
-            foreach (var member in owner.GetMembers(method.Name))
-            {
-                if (member is IMethodSymbol implementation && implementation.Locations.Contains(at))
-                {
-                    receives = !method.IsStatic && implementation.Parameters.Length > 0;
-                    return implementation;
-                }
-            }
-            return method;
         }
 
         public void Report(CompilationAnalysisContext context)

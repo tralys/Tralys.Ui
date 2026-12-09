@@ -35,10 +35,9 @@ public sealed class UntrackedReadAnalyzer : DiagnosticAnalyzer
                     is not { } observable
                 || compilation.GetTypeByMetadataName(MetadataNames.ObservablePropertyAttribute)
                     is not { } observableProperty
-                || compilation.GetTypeByMetadataName(MetadataNames.Ui) is not { } ui
+                || UiCore.From(compilation) is not { } core
             )
                 return;
-            var component = compilation.GetTypeByMetadataName(MetadataNames.Component);
             var byHand = compilation.GetTypeByMetadataName(MetadataNames.ObservedByHandAttribute);
 
             start.RegisterOperationAction(
@@ -48,9 +47,8 @@ public sealed class UntrackedReadAnalyzer : DiagnosticAnalyzer
                         (IPropertyReferenceOperation)operation.Operation,
                         observable,
                         observableProperty,
-                        component,
                         byHand,
-                        ui
+                        core
                     ),
                 OperationKind.PropertyReference
             );
@@ -62,9 +60,8 @@ public sealed class UntrackedReadAnalyzer : DiagnosticAnalyzer
         IPropertyReferenceOperation reference,
         INamedTypeSymbol observable,
         INamedTypeSymbol observableProperty,
-        INamedTypeSymbol? component,
         INamedTypeSymbol? byHand,
-        INamedTypeSymbol ui
+        UiCore core
     )
     {
         var property = reference.Property;
@@ -76,7 +73,7 @@ public sealed class UntrackedReadAnalyzer : DiagnosticAnalyzer
             || HasAttribute(property.ContainingType, byHand)
             || HasAttribute(property, observableProperty)
             || IsWrite(reference)
-            || !InRender(reference, context.ContainingSymbol, component, ui)
+            || !InRender(reference, context.ContainingSymbol, core)
         )
             return;
 
@@ -110,27 +107,19 @@ public sealed class UntrackedReadAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    static bool InRender(
-        IOperation operation,
-        ISymbol containing,
-        INamedTypeSymbol? component,
-        INamedTypeSymbol ui
-    )
+    static bool InRender(IOperation operation, ISymbol containing, UiCore core)
     {
         for (var parent = operation.Parent; parent is not null; parent = parent.Parent)
         {
             if (parent is IAnonymousFunctionOperation lambda)
-                return TakesUi(lambda.Symbol, ui);
-            if (parent is ILocalFunctionOperation local && TakesUi(local.Symbol, ui))
+                return core.TakesUi(lambda.Symbol);
+            if (parent is ILocalFunctionOperation local && core.TakesUi(local.Symbol))
                 return true;
         }
 
-        return containing is IMethodSymbol method && TakesUi(method, ui)
-            || component is not null && IsComponent(containing.ContainingType, component);
+        return containing is IMethodSymbol method && core.TakesUi(method)
+            || IsComponent(containing.ContainingType, core.Component);
     }
-
-    static bool TakesUi(IMethodSymbol method, INamedTypeSymbol ui) =>
-        method.Parameters.Any(p => SymbolEqualityComparer.Default.Equals(p.Type, ui));
 
     static bool IsComponent(INamedTypeSymbol? type, INamedTypeSymbol component)
     {

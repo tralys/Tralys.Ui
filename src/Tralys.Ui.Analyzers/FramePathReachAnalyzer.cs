@@ -48,11 +48,14 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
         });
     }
 
-    sealed class Member(ISymbol symbol, bool root)
+    sealed class Member(ISymbol symbol, bool root, bool cold)
     {
         public ISymbol Symbol => symbol;
 
         public bool Root { get; set; } = root;
+
+        // An extension property's accessor implementation has no property to carry its [ColdPath].
+        public bool Cold { get; set; } = cold;
 
         public List<ISymbol> Calls { get; } = [];
 
@@ -78,7 +81,11 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                 || Normalize(context.OwningSymbol) is not { } owner
             )
                 return;
-            var member = new Member(owner, FramePaths.OnFramePath(context.OwningSymbol));
+            var member = new Member(
+                owner,
+                FramePaths.OnFramePath(context.OwningSymbol),
+                FramePaths.IsCold(context.OwningSymbol)
+            );
             _members.Add(member);
             var bans = !member.Root && !context.IsGeneratedCode;
             foreach (var block in context.OperationBlocks)
@@ -108,7 +115,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                         FramePathAnalyzer.Check(lambda, member.Bans.Add);
                     if (FramePaths.IsCarrier(lambda))
                     {
-                        member = new Member(lambda.Symbol, root: true);
+                        member = new Member(lambda.Symbol, root: true, cold: false);
                         _members.Add(member);
                         bans = false;
                         follows = true;
@@ -120,7 +127,11 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                     var marked = FramePaths.Marked(local.Symbol);
                     if (member is not null || marked)
                     {
-                        member = new Member(UiCore.Definition(local.Symbol), marked);
+                        member = new Member(
+                            UiCore.Definition(local.Symbol),
+                            marked,
+                            FramePaths.IsCold(local.Symbol)
+                        );
                         _members.Add(member);
                         bans &= !marked;
                         follows = true;
@@ -319,7 +330,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
             switch (symbol)
             {
                 case IMethodSymbol method:
-                    symbol = UiCore.Definition(method);
+                    symbol = UiCore.Implemented(method, out _);
                     break;
                 case IPropertySymbol property:
                     symbol =
@@ -373,6 +384,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                     continue;
                 }
                 known.Root |= member.Root;
+                known.Cold |= member.Cold;
                 known.Calls.AddRange(member.Calls);
                 known.Bans.AddRange(member.Bans);
             }
@@ -397,7 +409,6 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
             roots.Sort(static (a, b) => UiCore.Order(a.Symbol, b.Symbol));
 
             var reachedFrom = new Dictionary<ISymbol, ISymbol?>(SymbolEqualityComparer.Default);
-            var cold = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             var queue = new Queue<ISymbol>();
             foreach (var root in roots)
             {
@@ -462,13 +473,15 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
 
             void Reach(ISymbol callee, ISymbol caller)
             {
-                if (reachedFrom.ContainsKey(callee) || cold.Contains(callee))
+                if (
+                    reachedFrom.ContainsKey(callee)
+                    || (
+                        members.TryGetValue(callee, out var known)
+                            ? known.Cold
+                            : FramePaths.IsCold(callee)
+                    )
+                )
                     return;
-                if (FramePaths.IsCold(callee))
-                {
-                    cold.Add(callee);
-                    return;
-                }
                 reachedFrom.Add(callee, caller);
                 queue.Enqueue(callee);
             }

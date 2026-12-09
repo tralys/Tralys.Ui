@@ -122,6 +122,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   value.
 - TRL3017 also reports a pooled type that keeps a callback over itself through `??=` or another compound assignment,
   or in an auto-property.
+- A member of an `extension(Ui ui)` block takes a `Ui` as a method with a `Ui` parameter does: TRL3005 has it marked
+  `[FramePath]`, and TRL3003, TRL3023 and TRL3027 read its body as render code. The frame-path rules follow a call to
+  an extension block member into its body whether it reads `ui.Member()` or `Extensions.Member(ui)`; the static form
+  went unfollowed.
 - The frame-path rules catch allocations they passed: TRL2003 a `params` collection that isn't a span, unless it is
   empty and of a type that shares its empty instance; TRL2005 a delegate to an extension method over its receiver; and
   TRL2006 a pattern that holds or deconstructs a value as a type that boxes it, and a `foreach` whose variable boxes

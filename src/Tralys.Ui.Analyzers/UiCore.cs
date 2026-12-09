@@ -130,7 +130,8 @@ sealed class UiCore
 
     public bool IsUi(ITypeSymbol? type) => SymbolEqualityComparer.Default.Equals(type, Ui);
 
-    public bool TakesUi(IMethodSymbol method) => method.Parameters.Any(p => IsUi(p.Type));
+    public bool TakesUi(IMethodSymbol method) =>
+        Implemented(method, out _).Parameters.Any(p => IsUi(p.Type));
 
     public bool OnUi(IInvocationOperation invocation) =>
         invocation.TargetMethod.IsExtensionMethod
@@ -275,6 +276,27 @@ sealed class UiCore
     {
         method = (method.ReducedFrom ?? method).OriginalDefinition;
         return method.PartialImplementationPart ?? method;
+    }
+
+    // An extension member's static implementation shares its declaration; its name alone matches overloads too.
+    public static IMethodSymbol Implemented(IMethodSymbol method, out bool receives)
+    {
+        method = Definition(method);
+        receives = false;
+        if (
+            method.ContainingType is not { TypeKind: TypeKind.Extension, ContainingType: { } owner }
+            || method.Locations.FirstOrDefault() is not { IsInSource: true } at
+        )
+            return method;
+        foreach (var member in owner.GetMembers(method.Name))
+        {
+            if (member is IMethodSymbol implementation && implementation.Locations.Contains(at))
+            {
+                receives = !method.IsStatic && implementation.Parameters.Length > 0;
+                return implementation;
+            }
+        }
+        return method;
     }
 
     static readonly SymbolDisplayFormat PathFormat = new(

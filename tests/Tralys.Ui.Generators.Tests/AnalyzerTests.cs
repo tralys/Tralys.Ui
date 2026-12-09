@@ -581,6 +581,19 @@ public sealed partial class AnalyzerTests
                     static void Inside(Ui ui) { }
                 }
 
+                static class Extending
+                {
+                    extension(Ui ui)
+                    {
+                        public void Receiving() { }
+
+                        [FramePath]
+                        public void Kept() { }
+
+                        public static void Detached() { }
+                    }
+                }
+
                 [Stories<Card>("Cards")]
                 static class CardStories
                 {
@@ -594,6 +607,7 @@ public sealed partial class AnalyzerTests
             .That(reported)
             .IsEquivalentTo([
                 ("TRL3005", Harness.LineOf(source, "void Unmarked")),
+                ("TRL3005", Harness.LineOf(source, "void Receiving")),
                 ("TRL3005", Harness.LineOf(source, "void Plain")),
             ]);
     }
