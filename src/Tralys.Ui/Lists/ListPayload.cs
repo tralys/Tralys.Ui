@@ -174,8 +174,9 @@ internal sealed class ListPayload<TItem>
 
     float MainOffset() => Horizontal ? Cell.Current.X : Cell.Current.Y;
 
-    float ViewStart =>
-        MainOffset() - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
+    double ViewStart =>
+        (double)MainOffset()
+        - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
 
     float InsetU
     {
@@ -210,10 +211,11 @@ internal sealed class ListPayload<TItem>
         }
     }
 
-    void SetMainOffset(float value)
+    void SetMainOffset(double value)
     {
         var current = Cell.Current;
-        Cell.Current = Horizontal ? new Vector2(value, current.Y) : new Vector2(current.X, value);
+        var main = (float)value;
+        Cell.Current = Horizontal ? new Vector2(main, current.Y) : new Vector2(current.X, main);
     }
 
     void ShiftOffset(float by)
@@ -292,8 +294,8 @@ internal sealed class ListPayload<TItem>
             _window.NextWidest = 0f;
             if (g.Count > 0)
             {
-                Realize(ref g, anchor: 0, anchorU: 0f);
-                mainSize += RunEnd(g.Gap);
+                Realize(ref g, anchor: 0, anchorU: 0d);
+                mainSize += (float)RunEnd(g.Gap);
             }
             crossSize = Cross(cross, pbV, _window.NextWidest);
         }
@@ -388,13 +390,13 @@ internal sealed class ListPayload<TItem>
         else
         {
             HideEmpty();
-            var estimatedMax = MathF.Max(0f, ExtentU(g) - g.ViewportU);
+            var estimatedMax = (float)Math.Max(0d, ExtentU(g) - g.ViewportU);
             View.ResolveRequests(ListNode, cell, MainVector(estimatedMax));
             if (!ScrollToIndex(ref g))
                 Realize(ref g);
             for (var round = 0; round < 3; round++)
             {
-                var max = MathF.Max(0f, ExtentU(g) - g.ViewportU);
+                var max = (float)Math.Max(0d, ExtentU(g) - g.ViewportU);
                 var offset = MainOffset();
                 var wanted = cell.ToEnd ? max : Math.Clamp(offset, 0f, max);
                 if (wanted == offset)
@@ -409,15 +411,16 @@ internal sealed class ListPayload<TItem>
         overflows =
             g.Count > 0
             && ScrollGutter.Overflows(
-                ExtentWithout(g, horizontal ? room.Height : room.Width),
+                (float)ExtentWithout(g, horizontal ? room.Height : room.Width),
                 g.ViewportU
             );
         var extentU = g.Count == 0 ? g.ViewportU : ExtentU(g);
+        var extent = (float)extentU;
         cell.ViewportSize = viewport;
         cell.ExtentSize = horizontal
-            ? new Size(extentU, viewport.Height)
-            : new Size(viewport.Width, extentU);
-        View.SettleOffset(ListNode, cell, MainVector(MathF.Max(0f, extentU - g.ViewportU)));
+            ? new Size(extent, viewport.Height)
+            : new Size(viewport.Width, extent);
+        View.SettleOffset(ListNode, cell, MainVector((float)Math.Max(0d, extentU - g.ViewportU)));
         ArrangeRows(ref g, viewport);
         if (g.Count > 0)
         {
@@ -434,7 +437,7 @@ internal sealed class ListPayload<TItem>
     Vector2 MainVector(float value) => Horizontal ? new Vector2(value, 0f) : new Vector2(0f, value);
 
     // The rows in view measured across the whole room, whether or not the room is kept, so both ways decide alike.
-    float ExtentWithout(in Geometry g, float roomV)
+    double ExtentWithout(in Geometry g, float roomV)
     {
         if (_props.FixedRowHeight || _window.First < 0 || _sizes.Count == 0)
             return ExtentU(g);
@@ -452,7 +455,7 @@ internal sealed class ListPayload<TItem>
             shown += size;
         }
         var stride = shown / _sizes.Count + whole.Gap;
-        return whole.PadU + MathF.Max(0f, whole.Lines * stride - whole.Gap) + whole.PadEndU;
+        return whole.PadU + Math.Max(0d, whole.Lines * (double)stride - whole.Gap) + whole.PadEndU;
     }
 
     float Estimate()
@@ -474,26 +477,26 @@ internal sealed class ListPayload<TItem>
         return _window.Estimate;
     }
 
-    float RunEnd(float gap)
+    double RunEnd(float gap)
     {
         if (_window.First < 0 || _sizes.Count == 0)
-            return 0f;
+            return 0d;
         var u = _window.StartU;
         for (var i = 0; i < _sizes.Count; i++)
             u += _sizes[i] + gap;
         return u - gap;
     }
 
-    float ExtentU(in Geometry g)
+    double ExtentU(in Geometry g)
     {
-        var stride = Estimate() + g.Gap;
+        double stride = Estimate() + g.Gap;
         if (_window.First < 0 || _sizes.Count == 0)
-            return g.PadU + MathF.Max(0f, g.Lines * stride - g.Gap) + g.PadEndU;
+            return g.PadU + Math.Max(0d, g.Lines * stride - g.Gap) + g.PadEndU;
         var last = _window.First + _sizes.Count - 1;
         return g.PadU + RunEnd(g.Gap) + (g.Lines - 1 - last) * stride + g.PadEndU;
     }
 
-    float LineStart(int line, float gap)
+    double LineStart(int line, float gap)
     {
         var u = _window.StartU;
         for (var i = 0; i < line - _window.First; i++)
@@ -501,7 +504,7 @@ internal sealed class ListPayload<TItem>
         return u;
     }
 
-    int LinePast(float u, float gap, out float lineU)
+    int LinePast(double u, float gap, out double lineU)
     {
         lineU = _window.StartU;
         for (var i = 0; i < _sizes.Count; i++)
@@ -514,7 +517,7 @@ internal sealed class ListPayload<TItem>
         return _window.First + _sizes.Count;
     }
 
-    bool AnchorFor(in Geometry g, float start, float viewStart, out int line, out float u)
+    bool AnchorFor(in Geometry g, double start, double viewStart, out int line, out double u)
     {
         var offset = MainOffset();
         if (offset > 0f && _window.First >= 0 && _sizes.Count > 0)
@@ -533,25 +536,25 @@ internal sealed class ListPayload<TItem>
                 return false;
         }
 
-        if (start <= 0f)
+        if (start <= 0d)
         {
             line = 0;
-            u = 0f;
+            u = 0d;
             return false;
         }
 
-        var stride = Estimate() + g.Gap;
-        line = stride > 0f ? Math.Min((int)(start / stride), g.Lines - 1) : 0;
+        double stride = Estimate() + g.Gap;
+        line = stride > 0d ? (int)Math.Min(start / stride, g.Lines - 1) : 0;
         u = line * stride;
         return false;
     }
 
-    void Realize(ref Geometry g, int anchor = -1, float anchorU = 0f)
+    void Realize(ref Geometry g, int anchor = -1, double anchorU = 0d)
     {
         var settles = anchor < 0;
-        var viewStart = MainOffset() - g.PadU;
-        var start = g.Bounded ? viewStart - g.Cache : float.NegativeInfinity;
-        var end = g.Bounded ? viewStart + g.ViewportU + g.Cache : float.PositiveInfinity;
+        var viewStart = (double)MainOffset() - g.PadU;
+        var start = g.Bounded ? viewStart - g.Cache : double.NegativeInfinity;
+        var end = g.Bounded ? viewStart + g.ViewportU + g.Cache : double.PositiveInfinity;
         var holds = settles && AnchorFor(g, start, viewStart, out anchor, out anchorU);
         anchor = Math.Clamp(anchor, 0, Math.Max(0, g.Lines - 1));
 
@@ -588,7 +591,7 @@ internal sealed class ListPayload<TItem>
         }
         var nextFirst = line + 1;
 
-        var startMoved = 0f;
+        var startMoved = 0d;
         var grown = 0f;
         var oldLast = _window.First + _sizes.Count - 1;
         var firstKept = Math.Max(nextFirst, _window.First);
@@ -613,13 +616,13 @@ internal sealed class ListPayload<TItem>
 
         if (!settles)
             return;
-        var slide = 0f;
+        var slide = 0d;
         if (_window.First == 0)
             slide = -_window.StartU;
-        else if (holds && _window.StartU <= 0f)
-            slide = _window.First * (Estimate() + g.Gap) - _window.StartU;
+        else if (holds && _window.StartU <= 0d)
+            slide = _window.First * (double)(Estimate() + g.Gap) - _window.StartU;
         _window.StartU += slide;
-        ShiftOffset(grown + slide);
+        ShiftOffset((float)(grown + slide));
     }
 
     void Collect(Dictionary<UiKey, Node> byKey, Node row)
@@ -818,14 +821,16 @@ internal sealed class ListPayload<TItem>
         }
 
         var columns = g.Columns;
+        var origin = Horizontal ? ListNode.ScrollOrigin.X : ListNode.ScrollOrigin.Y;
         var u = _window.StartU;
         for (var line = 0; line < _sizes.Count; line++)
         {
             var size = _sizes[line];
+            var at = (float)(u - origin);
             for (var c = 0; c < columns; c++)
             {
                 if (_cells[line * columns + c] is { } row)
-                    ArrangeRow(ref g, row, u, c, size, toView, snapped);
+                    ArrangeRow(ref g, row, at, c, size, toView, snapped);
             }
             u += size + g.Gap;
         }
@@ -835,12 +840,12 @@ internal sealed class ListPayload<TItem>
             var at = HostOf(kept).At;
             var keptLine = at / columns;
             var size = MeasureRow(ref g, kept);
-            var estimated = keptLine * (Estimate() + g.Gap);
+            var estimated = keptLine * (double)(Estimate() + g.Gap);
             var keptU =
                 keptLine < _window.First
-                    ? MathF.Min(estimated, _window.StartU - size - g.Gap)
-                    : MathF.Max(estimated, RunEnd(g.Gap) + g.Gap);
-            ArrangeRow(ref g, kept, keptU, at % columns, size, toView, snapped);
+                    ? Math.Min(estimated, _window.StartU - size - g.Gap)
+                    : Math.Max(estimated, RunEnd(g.Gap) + g.Gap);
+            ArrangeRow(ref g, kept, (float)(keptU - origin), at % columns, size, toView, snapped);
         }
     }
 
@@ -895,9 +900,11 @@ internal sealed class ListPayload<TItem>
         if ((uint)index >= (uint)g.Count)
             return false;
 
-        var from = MainOffset();
         var line = index / g.Columns;
-        float u;
+        if (!Holds(line, g.Columns) && (_window.HeldLine >= 0 || Spans(line)))
+            Realize(ref g);
+        var from = MainOffset();
+        double u;
         float size;
         if (Holds(line, g.Columns))
         {
@@ -907,7 +914,7 @@ internal sealed class ListPayload<TItem>
         else
         {
             var estimate = Estimate();
-            u = line * (estimate + g.Gap);
+            u = line * (double)(estimate + g.Gap);
             size = estimate;
             SetMainOffset(MathF.Max(0f, from + Reach(g, u, size, from, align)));
             Realize(ref g, line, u);
@@ -944,15 +951,15 @@ internal sealed class ListPayload<TItem>
     }
 
     bool Holds(int line, int columns) =>
-        _window.First >= 0
-        && line >= _window.First
-        && line < _window.First + _sizes.Count
-        && _cells[(line - _window.First) * columns] is not null;
+        Spans(line) && _cells[(line - _window.First) * columns] is not null;
 
-    float Reach(in Geometry g, float u, float size, float offset, ScrollAlign align)
+    bool Spans(int line) =>
+        _window.First >= 0 && line >= _window.First && line < _window.First + _sizes.Count;
+
+    static float Reach(in Geometry g, double u, float size, float offset, ScrollAlign align)
     {
-        var start = g.PadU + u;
-        return UiView.Reach(start, start + size, offset, offset + g.ViewportU, align);
+        var start = (float)(g.PadU + u - offset);
+        return UiView.Reach(start, start + size, 0f, g.ViewportU, align);
     }
 
     void ShowEmpty(Size viewport)
@@ -1361,9 +1368,9 @@ internal sealed class ListPayload<TItem>
             _window.First -= before;
             var startU =
                 _window.First == 0
-                    ? 0f
-                    : MathF.Max(0f, _window.StartU - before * (Estimate() + gap));
-            moved += startU - _window.StartU;
+                    ? 0d
+                    : Math.Max(0d, _window.StartU - before * (double)(Estimate() + gap));
+            moved += (float)(startU - _window.StartU);
             _window.StartU = startU;
         }
         if (_sizes.Count == 0)
@@ -1721,7 +1728,7 @@ internal sealed class ListPayload<TItem>
     struct WindowState()
     {
         public int First = -1;
-        public float StartU;
+        public double StartU;
         public float Estimate = FirstEstimate;
         public float Widest;
         public float NextWidest;
@@ -1732,7 +1739,7 @@ internal sealed class ListPayload<TItem>
         public int PoolKeeps;
         public float PoolWindow;
         public int HeldLine = -1;
-        public float HeldU;
+        public double HeldU;
     }
 
     struct FocusState

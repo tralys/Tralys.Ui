@@ -1421,6 +1421,62 @@ public sealed class VirtualListTests
     }
 
     [Test]
+    public async Task A_million_rows_down_each_row_sits_its_whole_height_from_the_next_and_one_revealed_lands_at_the_top()
+    {
+        var items = ItemsSource.From<int>(Enumerable.Range(0, 1_000_000).ToArray());
+        var scroll = default(ScrollHandle);
+        var revealed = new Seen<NodeRef>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: items,
+                    itemKey: static i => i,
+                    item: Slot<int>.Of(
+                        revealed,
+                        static (ui, revealed, i, _) =>
+                        {
+                            var at = ui.Ref();
+                            if (i == 999_990)
+                                revealed.Value = at;
+                            using (
+                                ui.Box(
+                                    height: 25,
+                                    nodeRef: at,
+                                    id: i.ToString(CultureInfo.InvariantCulture)
+                                )
+                            ) { }
+                        }
+                    ),
+                    scroll: scroll,
+                    height: 200,
+                    id: "list"
+                );
+            },
+            View
+        );
+        scroll.ScrollToEnd();
+        driver.Settle();
+
+        var misplaced = new List<string?>();
+        foreach (var root in Rows.Roots(driver.Get("list")))
+        {
+            if (
+                root.Id is not { } id
+                || root.ViewBounds.Bottom
+                    != 200f - 25f * (999_999 - int.Parse(id, CultureInfo.InvariantCulture))
+            )
+                misplaced.Add(root.Id);
+        }
+        revealed.Value.ScrollIntoView();
+        driver.Settle();
+
+        await Assert.That(misplaced).IsEmpty();
+        await Assert.That(driver.Get("999990").ViewBounds.Y).IsEqualTo(0f);
+    }
+
+    [Test]
     public async Task A_horizontal_list_lays_its_items_in_a_row_and_realizes_only_those_in_reach()
     {
         var lines = Line.Many(100);

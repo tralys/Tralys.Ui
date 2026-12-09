@@ -8,6 +8,7 @@ public sealed partial class Node
     internal ScrollProps ScrollProps;
     internal bool PansFromPressables;
     internal Vector2 ScrollApplied;
+    internal Vector2 ScrollOrigin;
     internal bool RowFocusable;
     internal bool RowSelected;
     internal bool OwnSelected;
@@ -70,6 +71,7 @@ public sealed partial class Node
         ScrollProps = default;
         PansFromPressables = false;
         ScrollApplied = default;
+        ScrollOrigin = default;
         RowFocusable = false;
         RowSelected = false;
         OwnSelected = false;

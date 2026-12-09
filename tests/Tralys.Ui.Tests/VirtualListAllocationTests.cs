@@ -381,6 +381,66 @@ public sealed class VirtualListAllocationTests
     }
 
     [Test]
+    public async Task An_item_inserted_in_view_among_rows_of_mixed_heights_and_scrolled_to_every_frame_shows_where_it_went_in_and_allocates_nothing()
+    {
+        var one = new Insertion(new LinePool(64, 5000, 60));
+        var two = new Insertion(new LinePool(64, 6000, 60));
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Row))
+                {
+                    one.Scroll = ui.ScrollHandle();
+                    ui.VirtualList(
+                        items: one.Items,
+                        itemKey: Line.ById,
+                        item: LineSlots.Rows,
+                        scroll: one.Scroll,
+                        width: 200,
+                        height: 200,
+                        id: "one"
+                    );
+                    two.Scroll = ui.ScrollHandle();
+                    ui.VirtualList(
+                        items: two.Items,
+                        itemKey: Line.ById,
+                        item: LineSlots.Rows,
+                        columns: 2,
+                        scroll: two.Scroll,
+                        width: 200,
+                        height: 200,
+                        id: "two"
+                    );
+                }
+            },
+            new Size(400, 200)
+        );
+        one.Scroll.ScrollTo(null, 3000);
+        two.Scroll.ScrollTo(null, 3000);
+        driver.Settle();
+        one.Aim(driver.Get("one"));
+        two.Aim(driver.Get("two"));
+
+        var bytes = driver.WorstFrameBytes(
+            (one, two),
+            static (d, s) =>
+            {
+                s.one.Insert();
+                s.two.Insert();
+                d.Frame();
+                s.one.Check();
+                s.two.Check();
+                s.one.Remove();
+                s.two.Remove();
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That((one.Missed, two.Missed)).IsEqualTo((0, 0));
+    }
+
+    [Test]
     public async Task A_ring_kept_at_its_end_appending_a_line_and_dropping_its_oldest_every_frame_stays_at_the_bottom_and_allocates_nothing()
     {
         var pool = new LinePool(128, 0, 16, 30, 44);
@@ -533,6 +593,68 @@ public sealed class VirtualListAllocationTests
         public int Moved;
 
         public void Step() => grows.Height = grows.Height == 20 ? 40 : 20;
+    }
+
+    sealed class Insertion
+    {
+        readonly ObservableList<Line> _lines = Line.Many(1000);
+        readonly LinePool _pool;
+        Node? _list;
+        int _at;
+        float _y;
+        string _name = "";
+        public readonly IItemsSource<Line> Items;
+        public ScrollHandle Scroll;
+        public int Missed;
+
+        public Insertion(LinePool pool)
+        {
+            for (var i = 50; i < _lines.Count; i++)
+                _lines[i].Height = 60;
+            Items = ItemsSource.From(_lines);
+            _pool = pool;
+        }
+
+        public void Aim(Node list)
+        {
+            _list = list;
+            foreach (var root in Rows.Roots(list))
+            {
+                if (root.ViewBounds.Y < 20f)
+                    continue;
+                _y = root.ViewBounds.Y;
+                while (_lines[_at].Name != root.Id)
+                    _at++;
+                return;
+            }
+        }
+
+        public void Insert()
+        {
+            var line = _pool.Next();
+            _name = line.Name;
+            _lines.Insert(_at, line);
+            Scroll.ScrollToIndex(_at);
+        }
+
+        public void Check()
+        {
+            if (_list is { } list)
+            {
+                foreach (var row in list.Children)
+                {
+                    if (!row.IsSpareRow && row.Host?.Root is { } root && root.Id == _name)
+                    {
+                        if (root.ViewBounds.Y != _y)
+                            Missed++;
+                        return;
+                    }
+                }
+            }
+            Missed++;
+        }
+
+        public void Remove() => _lines.RemoveAt(_at);
     }
 
     sealed class Ring(ObservableList<Line> lines, LinePool pool, Node list, ScrollHandle scroll)

@@ -9,13 +9,14 @@ public sealed partial class UiView
     const float CoastSlowing = 1000f;
     const float EdgeZone = 32f;
     const float EdgeSpeed = 600f;
+    const float OriginStep = 65536f;
 
     ValueList<ScrollCell> _scrollMotions;
     ValueList<Held<ScrollCell>> _scrollNotices;
     ValueList<Reveal> _reveals;
     ValueList<Node> _followers;
 
-    TimeSpan _scrollAdvanced;
+    TimeSpan? _edgeScrolled;
 
     internal bool ScrollSettled =>
         _scrollMotions.Count == 0 && _reveals.Count == 0 && EdgeScroller(out _) is null;
@@ -78,9 +79,9 @@ public sealed partial class UiView
             return;
         node.Scroller = null;
         cell.Node = null;
-        if (node.ScrollApplied != default)
+        if (node.ScrollApplied != default || node.ScrollOrigin != default)
         {
-            node.ScrollApplied = default;
+            node.ScrollApplied = node.ScrollOrigin = default;
             InvalidateArrange(node);
         }
     }
@@ -210,11 +211,14 @@ public sealed partial class UiView
         cell.Current = Clamp(cell.Current, max);
         if (cell.Motion == ScrollMotion.Glide)
             cell.GlideTo = Clamp(cell.GlideTo, max);
-        var applied = SnapOffset(cell.Current);
-        if (applied != node.ScrollApplied)
+        var snapped = SnapOffset(cell.Current);
+        var origin = node.Kind == NodeKind.VirtualList ? OriginOf(snapped) : default;
+        var applied = snapped - origin;
+        if (applied != node.ScrollApplied || origin != node.ScrollOrigin)
         {
-            var movedX = applied.X != node.ScrollApplied.X;
+            var movedX = snapped.X != node.ScrollOrigin.X + node.ScrollApplied.X;
             node.ScrollApplied = applied;
+            node.ScrollOrigin = origin;
             if (node.Kind != NodeKind.VirtualList)
                 ShiftChildren(node);
             _compositeDirty = true;
@@ -223,6 +227,13 @@ public sealed partial class UiView
         }
         QueueScrollNotice(cell);
     }
+
+    // A list lays its rows out from here, so a row far down a long list keeps the fractions a float that large drops.
+    static Vector2 OriginOf(Vector2 offset) =>
+        new(
+            MathF.Floor(offset.X / OriginStep) * OriginStep,
+            MathF.Floor(offset.Y / OriginStep) * OriginStep
+        );
 
     void LeadMoved(ScrollCell lead)
     {
@@ -335,15 +346,20 @@ public sealed partial class UiView
 
     internal void AdvanceScroll(TimeSpan now)
     {
-        var seconds = (float)(now - _scrollAdvanced).TotalSeconds;
-        _scrollAdvanced = now;
-        if (seconds > 0f && EdgeScroller(out var velocity) is { Scroller: { } edged } edging)
+        if (EdgeScroller(out var velocity) is { Scroller: { } edged } edging)
         {
-            edged.StopMotion();
-            edged.ToEnd = false;
-            edged.Current = Clamp(edged.Current + velocity * seconds, MaxOffset(edging, edged));
-            Scrolled(edging, edged);
+            var seconds = _edgeScrolled is { } since ? (float)(now - since).TotalSeconds : 0f;
+            _edgeScrolled = now;
+            if (seconds > 0f)
+            {
+                edged.StopMotion();
+                edged.ToEnd = false;
+                edged.Current = Clamp(edged.Current + velocity * seconds, MaxOffset(edging, edged));
+                Scrolled(edging, edged);
+            }
         }
+        else
+            _edgeScrolled = null;
         for (var i = _scrollMotions.Count - 1; i >= 0; i--)
         {
             var cell = _scrollMotions[i];
