@@ -15,6 +15,7 @@ public interface IFilteredRows
     bool IsShown(int index);
 
     /// <summary>After each change to the rows or to which of them the filter shows.</summary>
+    [Trusted]
     event RowsChangedHandler? Changed;
 }
 

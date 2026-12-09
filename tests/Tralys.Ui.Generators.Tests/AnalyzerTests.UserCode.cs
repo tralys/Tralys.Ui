@@ -483,6 +483,53 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
+    public async Task An_accessor_an_app_can_implement_or_override_is_marked_and_a_field_like_event_once_on_the_event()
+    {
+        const string source =
+            Seam
+            + """
+                namespace Sample
+                {
+                    public interface IListener
+                    {
+                        int Value { get; set; }
+
+                        event Action Changed;
+
+                        [Tralys.Ui.UserCode]
+                        event Action Marked;
+
+                        sealed void Settled() { }
+                    }
+
+                    public abstract class Base
+                    {
+                        public virtual event Action Explicit
+                        {
+                            add { }
+                            remove { }
+                        }
+                    }
+                }
+                """;
+
+        var reported = await Harness.Analyze(
+            new UserCodeAnalyzer(),
+            source,
+            buildProperties: Packable
+        );
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL3024", Harness.LineOf(source, "int Value { get; set; }")),
+                ("TRL3024", Harness.LineOf(source, "event Action Changed;")),
+                ("TRL3024", Harness.LineOf(source, "add { }")),
+                ("TRL3024", Harness.LineOf(source, "remove { }")),
+            ]);
+    }
+
+    [Test]
     public async Task A_packable_assembly_the_seam_is_internal_to_is_held_to_neither_rule()
     {
         const string source = """

@@ -19,9 +19,10 @@ namespace Tralys.Ui.Analyzers;
 /// of an extension block member, to a method, accessor, operator or conversion of the same compilation that calls that
 /// parameter outside the seam, directly or through the members it hands it on to, is reported where it is handed over,
 /// naming those members: a call is what the frame path counts as one, and only calls reach, so a lambda or a delegate
-/// carries none, and a call through an interface or a virtual member reaches only that member's own body. Every method
-/// returning nothing that an app can implement or override carries <c>[UserCode]</c>, or
-/// <c>[Trusted]</c> on it or its type (TRL3024). A query, which returns a value, is trusted.</summary>
+/// carries none, and a call through an interface or a virtual member reaches only that member's own body. Every method,
+/// accessor or operator, of whatever kind, returning nothing that an app can implement or override carries
+/// <c>[UserCode]</c> on it or its event, or <c>[Trusted]</c> on it, its event or its type (TRL3024), as TRL3023 holds a
+/// call to any of them to the seam. A query, which returns a value, is trusted.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
 {
@@ -80,7 +81,11 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
             var calls = new Calls(compilation);
             var reach = new Reach(compilation.Assembly, types);
             start.RegisterOperationBlockAction(c => Analyze(c, calls, reach, types));
-            start.RegisterSymbolAction(c => Declared(c, types), SymbolKind.Method);
+            start.RegisterSymbolAction(
+                c => Declared(c, types),
+                SymbolKind.Method,
+                SymbolKind.Event
+            );
             start.RegisterCompilationEndAction(reach.Report);
         });
     }
@@ -357,29 +362,38 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
 
     static void Declared(SymbolAnalysisContext context, Types types)
     {
+        // A field-like event's accessors are implicit and share one mark, so the event stands for both.
+        var method = context.Symbol switch
+        {
+            IMethodSymbol { IsImplicitlyDeclared: false } declared => declared,
+            IEventSymbol { AddMethod: { IsImplicitlyDeclared: true } add } => add,
+            _ => null,
+        };
         if (
-            context.Symbol is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method
-            || method.IsImplicitlyDeclared
+            method is null
             || !method.ReturnsVoid
             || !Visible(method)
             || !Overridable(method)
             || IsUserCode(method, types)
             || Trusts(method, types)
-            || method.Locations.FirstOrDefault(l => l.IsInSource) is not { } location
+            || context.Symbol.Locations.FirstOrDefault(l => l.IsInSource) is not { } location
         )
             return;
         context.ReportDiagnostic(
             Diagnostic.Create(
                 Unmarked,
                 location,
-                method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
+                context.Symbol.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
             )
         );
     }
 
     static bool Trusts(IMethodSymbol method, Types types)
     {
-        if (Has(method, types.Trusted))
+        if (
+            Has(method, types.Trusted)
+            || method.AssociatedSymbol is { } owner && Has(owner, types.Trusted)
+        )
             return true;
         for (var at = method.ContainingType; at is not null; at = at.BaseType)
             if (Has(at, types.Trusted))
@@ -388,9 +402,7 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
     }
 
     static bool Overridable(IMethodSymbol method) =>
-        method.ContainingType.TypeKind == TypeKind.Interface && !method.IsStatic
-        || method.IsAbstract
-        || method.IsVirtual && !method.IsSealed;
+        method.IsAbstract || method.IsVirtual && !method.IsSealed;
 
     static bool Visible(ISymbol symbol)
     {

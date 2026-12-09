@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a property or indexer accessor, an extension property, an event accessor, an operator or a conversion of the same
   assembly, as an argument, an operand, the value set or the receiver, is reported as one handed to a method is, and a
   `[UserCode]` accessor or operator is reported however the code calls it.
+- TRL3024 asks `[UserCode]` of every member returning nothing that an app can implement or override, as TRL3023
+  honours it on every one: a property or indexer `set` or `init`, an event's `add` and `remove`, and an instance
+  compound-assignment or increment operator as well as a method. A field-like event takes the mark, or `[Trusted]`, on
+  the event for both its accessors, and a `sealed` interface member, which no app implements, needs neither.
 
 ### Fixed
 
