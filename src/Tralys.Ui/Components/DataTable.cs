@@ -234,7 +234,7 @@ internal sealed class DataTableModel<TItem>
             p.OnPageChange.Invoke(want);
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Data.Listening.Switch(null, this);
         Rows.Release();

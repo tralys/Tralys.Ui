@@ -168,7 +168,7 @@ internal sealed class CheckListModel<TItem>
 
     public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Data.Changes.Value++;
 
-    protected override void Reset() => Data.Items.Switch(null, this);
+    internal override void LetGo() => Data.Items.Switch(null, this);
 
     internal struct Values
     {

@@ -276,7 +276,7 @@ internal sealed class GroupedListModel<TGroup, TItem>
         e.Take();
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Rows.Unbind();
         OwnFolds.Release();

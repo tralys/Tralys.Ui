@@ -681,6 +681,55 @@ public sealed partial class TooltipTests
     });
 
     [Test]
+    public async Task A_tip_unmounted_while_it_shows_with_every_call_of_user_code_after_the_render_faulting_still_lets_the_next_tip_wait_out_its_delay()
+    {
+        var saving = new Switches { A = true };
+        var faultAfterRender = false;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Column, align: Align.Start, gap: 8, padding: 60))
+                {
+                    using (ui.Tooltip(text: "Opens a file"))
+                        ui.Button(text: "Load", id: "load");
+                    if (saving.A)
+                    {
+                        using (ui.Tooltip(text: "Saves the file"))
+                            ui.Button(text: "Save", id: "save");
+                    }
+                }
+                if (faultAfterRender)
+                {
+                    faultAfterRender = false;
+                    UserCode.Inject(1, 1);
+                }
+            },
+            onFault: static _ => { }
+        );
+        driver.Hover(driver.Get("save"), settle: false);
+        driver.Frame(Wait);
+        var shown = OverlayProbes.ShownTip(driver);
+
+        saving.A = false;
+        faultAfterRender = true;
+        try
+        {
+            driver.Frame();
+        }
+        finally
+        {
+            UserCode.Inject(0, 0);
+        }
+        driver.Frame(0.6f);
+        driver.Hover(driver.Get("load"), settle: false);
+        driver.Frame(1f / 60f);
+
+        await Assert
+            .That((shown, OverlayProbes.ShownTip(driver)))
+            .IsEqualTo(((string?)"Saves the file", (string?)null));
+    }
+
+    [Test]
     public async Task A_trigger_whose_rich_tip_showed_its_data_can_be_collected_once_it_hides_and_leaves()
     {
         var model = new TipModel { Shown = true };

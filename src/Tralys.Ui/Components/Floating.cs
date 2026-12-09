@@ -220,7 +220,7 @@ internal readonly record struct FloatingContext(Floater? Model);
 [FramePath]
 internal sealed class HandleLease : UiModel<HandleLease.Values>
 {
-    protected override void Reset() => Data.Model?.HandleLeft(this);
+    internal override void LetGo() => Data.Model?.HandleLeft(this);
 
     internal struct Values
     {

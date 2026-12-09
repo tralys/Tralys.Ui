@@ -367,7 +367,7 @@ internal sealed class TabsModel : UiModel<TabsModel.Values>
         return -1;
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         if (Data.Dragged is { } dragged)
             DragEnded(dragged);
@@ -475,7 +475,7 @@ internal sealed class TabEntry : UiModel<TabEntry.Values>, IRoving
             model.Select(Data.Value);
     }
 
-    protected override void Reset() => Data.Model?.Unregister(this);
+    internal override void LetGo() => Data.Model?.Unregister(this);
 
     internal struct Values
     {

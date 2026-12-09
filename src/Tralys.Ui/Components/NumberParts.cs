@@ -406,7 +406,7 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
         Take(Index.End);
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         SharedArrays<char>.Release(ref _buffer);
         SharedArrays<char>.Release(ref _synced);

@@ -492,7 +492,7 @@ internal abstract class TreeModel : UiModel<TreeModel.Values>
             Data.PendingFocus = key;
     }
 
-    protected sealed override void Reset()
+    internal sealed override void LetGo()
     {
         _shown.Release();
         Unbound();
@@ -640,7 +640,7 @@ internal sealed class TreeItemEntry : UiModel<TreeItemEntry.Values>
 
     internal void Shown() => Data.Model?.Shown(this);
 
-    protected override void Reset() => Data.Model?.Forget(this);
+    internal override void LetGo() => Data.Model?.Forget(this);
 
     void Flipped()
     {

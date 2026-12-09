@@ -132,7 +132,7 @@ internal sealed class ToastTimer : UiModel<ToastTimer.Values>
             Schedule(view, next);
     }
 
-    protected override void Reset() => _entries.Release();
+    internal override void LetGo() => _entries.Release();
 
     internal struct Values
     {
@@ -177,7 +177,7 @@ internal sealed class ToastEntry : UiModel<ToastEntry.Values>
         return null;
     }
 
-    protected override void Reset() => Data.Timer?.Leave(this);
+    internal override void LetGo() => Data.Timer?.Leave(this);
 
     internal struct Values
     {

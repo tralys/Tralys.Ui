@@ -187,7 +187,7 @@ internal sealed class DockModel : UiModel<DockModel.Values>, IDockDragSink
         Data.Attached = manager;
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         EndDrag();
         CloseTornOut();

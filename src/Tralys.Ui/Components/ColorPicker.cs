@@ -746,7 +746,7 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
             Props.OnValueChange.Invoke(color);
     }
 
-    protected override void Reset() => HexDraft.Release();
+    internal override void LetGo() => HexDraft.Release();
 
     internal struct Values
     {

@@ -464,7 +464,7 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
 
     void SetOpen(bool open) => Data.Open?.Set(open);
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Shown.Release();
         Search.Release();

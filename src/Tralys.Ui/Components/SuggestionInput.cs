@@ -260,7 +260,7 @@ internal sealed class SuggestionsShown : UiModel<SuggestionsShown.Values>
         d.Rows = rows;
     }
 
-    protected override void Reset() => Data.Rows?.Hide();
+    internal override void LetGo() => Data.Rows?.Hide();
 
     internal struct Values
     {
@@ -488,7 +488,7 @@ internal sealed class SuggestionInputModel : UiModel<SuggestionInputModel.Values
         _own.Resize(max);
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Dismiss();
         _own.Close();

@@ -340,7 +340,7 @@ internal sealed class TabGroupEntry : UiModel<TabGroupEntry.Values>
     }
 
     // A drop can unmount this group, and then the strip's end of the drag reaches no one.
-    protected override void Reset()
+    internal override void LetGo()
     {
         EndDrag();
         Data.Dock?.Leave(this);

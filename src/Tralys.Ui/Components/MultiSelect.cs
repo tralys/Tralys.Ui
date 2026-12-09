@@ -346,7 +346,7 @@ internal sealed class MultiSelectModel<TItem>
 
     public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Data.Changes.Value++;
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Data.Items.Switch(null, this);
         Ticks.Clear();

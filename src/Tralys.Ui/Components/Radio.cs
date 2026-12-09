@@ -242,7 +242,7 @@ internal sealed class RadioModel : UiModel<RadioModel.Values>
             d.Group.Select.Invoke(d.Value);
     }
 
-    protected override void Reset() => Data.Joined.Item?.Leave();
+    internal override void LetGo() => Data.Joined.Item?.Leave();
 
     internal struct Values
     {

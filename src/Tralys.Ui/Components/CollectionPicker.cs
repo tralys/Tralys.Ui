@@ -407,7 +407,7 @@ internal sealed class CollectionPickerModel<TItem>
     public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
         Data.Changes.Value = Data.Changes.Peek + 1;
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Data.Items.Switch(null, this);
         Shown.Release();

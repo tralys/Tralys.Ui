@@ -243,7 +243,7 @@ internal sealed class EditableModel : UiModel<EditableModel.Values>
         Props.OnEditingChange.Invoke(editing);
     }
 
-    protected override void Reset() => Draft.Release();
+    internal override void LetGo() => Draft.Release();
 
     internal struct Values
     {

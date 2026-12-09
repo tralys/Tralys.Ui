@@ -165,7 +165,7 @@ internal sealed class TooltipModel : UiModel<TooltipModel.Values>, IHoverDelayed
 
     internal void FocusMoved(bool focused) => Data.Coordinator?.Focused(this, focused);
 
-    protected override void Reset() => Data.Coordinator?.Leave(this);
+    internal override void LetGo() => Data.Coordinator?.Leave(this);
 
     void Hovered(bool on)
     {

@@ -657,7 +657,7 @@ internal sealed class SelectModel<TItem>
 
     void SetOpen(bool open) => Data.Open?.Set(open);
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Data.Items.Switch(null, this);
         Shown.Release();

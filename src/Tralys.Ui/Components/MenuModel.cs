@@ -333,7 +333,7 @@ internal sealed class MenuLevel : UiModel<MenuLevel.Values>
     MenuEntry? Step(int from, int step) =>
         _rows.Step(from, step, wraps: true, Data.Panel.Node) is >= 0 and var at ? _rows[at] : null;
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         if (Data.Header is { } header && ReferenceEquals(header.Child, this))
             header.Child = null;
@@ -492,7 +492,7 @@ internal sealed class MenuEntry : UiModel<MenuEntry.Values>, IRoving, IHoverDela
         Level?.HeaderPressed(this);
     }
 
-    protected override void Reset() => Level?.Unregister(this);
+    internal override void LetGo() => Level?.Unregister(this);
 
     internal struct Values
     {

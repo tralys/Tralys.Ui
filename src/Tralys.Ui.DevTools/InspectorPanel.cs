@@ -234,7 +234,7 @@ internal sealed class ShownRow : UiModel<ShownRow.Values>
         model.ShownRows.Add(row);
     }
 
-    protected override void Reset() => Leave();
+    internal override void LetGo() => Leave();
 
     void Leave()
     {

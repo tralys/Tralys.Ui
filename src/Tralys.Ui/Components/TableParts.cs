@@ -485,7 +485,7 @@ internal sealed class TableLayout : UiModel<TableLayout.Values>
         e.PreventDefault();
     }
 
-    protected override void Reset()
+    internal override void LetGo()
     {
         Renew(ref _order, 0);
         Renew(ref _widths, 0);

@@ -593,7 +593,7 @@ internal sealed class TableModel<TItem> : UiModel<TableModel<TItem>.Values>, IIt
         p.OnSortChange.Invoke(new TableSort(key, direction));
     }
 
-    protected override void Reset() => Data.Items.Switch(null, this);
+    internal override void LetGo() => Data.Items.Switch(null, this);
 
     internal struct Values
     {

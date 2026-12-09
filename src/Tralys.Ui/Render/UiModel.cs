@@ -25,6 +25,9 @@ public abstract class UiModel : Pooled
 
     internal virtual void ClearModelData() { }
 
+    // Runs outside the user-code seam, so a fault injected in Reset never skips it.
+    internal virtual void LetGo() { }
+
     internal bool MountModel() => UserCode.RunRetried(this, static m => m.Mounted());
 
     internal bool RecycleModel(bool mounted)
@@ -32,6 +35,7 @@ public abstract class UiModel : Pooled
         var reset = ResetModel();
         if (!reset && mounted)
             UserCode.Run(this, static m => m.Unmounted());
+        LetGo();
         Expire();
         ClearModelData();
         return reset;
@@ -42,6 +46,7 @@ public abstract class UiModel : Pooled
         if (mounted)
             UserCode.Run(this, static m => m.Unmounted());
         var reset = ResetModel();
+        LetGo();
         ClearModelData();
         return reset;
     }

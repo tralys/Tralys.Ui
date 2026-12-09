@@ -206,7 +206,7 @@ internal sealed class FloatEntry : UiModel<FloatEntry.Values>
     }
 
     // A drop can close this window, and nothing reports the drag's end after this.
-    protected override void Reset() => EndDrag();
+    internal override void LetGo() => EndDrag();
 
     void EndDrag()
     {
