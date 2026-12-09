@@ -102,25 +102,23 @@ public sealed partial class UiView
         EndPress(state);
     }
 
-    bool EndPan(Pointer pointer, TimeSpan time, bool fling)
+    void EndPan(Pointer pointer, TimeSpan time)
     {
         var at = PanOf(pointer);
         if (at < 0)
-            return false;
+            return;
         var pan = _pans[at];
         _pans.RemoveAtSwap(at);
         if (pan.Claimed.IsEmpty)
-            return false;
+            return;
         var velocity = -pan.Velocity * pan.Axes;
         if (
-            fling
-            && pointer.Kind != PointerKind.Mouse
+            pointer.Kind != PointerKind.Mouse
             && time - pan.SampledAt <= StillAfter
             && velocity.LengthSquared() >= CoastFrom * CoastFrom
             && pan.Moved.Item is { IsMounted: true, Scroller: { } cell }
         )
             Coast(cell, velocity);
-        return true;
     }
 
     internal void EndPans() => _pans.Clear();

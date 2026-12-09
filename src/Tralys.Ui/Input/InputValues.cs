@@ -102,6 +102,12 @@ public readonly record struct UiAction(string? Name)
 public readonly record struct ActionBinding(Chord Key, GamepadButton? Button);
 
 /// <summary>An action a scope shows, as an action bar lists it.</summary>
+/// <param name="Action">The action.</param>
+/// <param name="Label">What its prompt says.</param>
+/// <param name="Binding">The key and the gamepad button it runs on.</param>
+/// <param name="Enabled">Whether <see cref="UiView.RunAction"/> would run something now: a registration of it in the
+/// scope whose command can run, hidden or not, else an enabled, shown box there that it presses, which it follows a
+/// frame behind.</param>
 [FramePath]
 public readonly record struct ActionInfo(
     UiAction Action,

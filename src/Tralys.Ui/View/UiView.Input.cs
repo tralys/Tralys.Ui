@@ -22,7 +22,7 @@ public sealed partial class UiView
     public Node? Focused => _focus.Item;
 
     /// <summary>A press landing at <paramref name="at"/>, in view pixels.</summary>
-    /// <returns>Whether the UI took it.</returns>
+    /// <returns>Whether the UI took it; <see cref="PointerUp"/> reports its release the same way.</returns>
     public bool PointerDown(
         Pointer p,
         Vector2 at,
@@ -36,6 +36,24 @@ public sealed partial class UiView
         if (p.Kind != PointerKind.Mouse)
             b = MouseButton.Left;
         var state = StateOf(p);
+        var bit = 1 << (int)b;
+        state.TakenButtons &= ~bit;
+        if (!Down(p, state, at, b, m, t, clicks))
+            return false;
+        state.TakenButtons |= bit;
+        return true;
+    }
+
+    bool Down(
+        Pointer p,
+        PointerState state,
+        Vector2 at,
+        MouseButton b,
+        ModifierKeys m,
+        TimeSpan t,
+        int clicks
+    )
+    {
         var first = (state.Buttons & ~state.DismissedButtons) == 0;
         state.Position = at / _scale;
         AnchorPointer(state);
@@ -189,7 +207,8 @@ public sealed partial class UiView
     }
 
     /// <summary>A press lifting at <paramref name="at"/>, in view pixels.</summary>
-    /// <returns>Whether the UI took it.</returns>
+    /// <returns>Whether the UI took its press, as <see cref="PointerDown"/> reported it, wherever it lifts and whatever
+    /// it runs; a release of a press the view never heard is the host's.</returns>
     public bool PointerUp(Pointer p, Vector2 at, MouseButton b, ModifierKeys m, TimeSpan t)
     {
         using var entered = BeginInput();
@@ -199,22 +218,19 @@ public sealed partial class UiView
         var bit = 1 << (int)b;
         if (state is null || (state.Buttons & bit) == 0)
             return false;
+        var taken = (state.TakenButtons & bit) != 0;
         state.Position = at / _scale;
         AnchorPointer(state);
         state.Buttons &= ~bit;
         state.Modifiers = m;
 
-        var taken = false;
         var dismissed = ReleaseDismissed(state, b);
         if (DragDropDrives(state))
         {
             if (state.Buttons == 0)
                 DragDropDrop();
-            taken = true;
         }
-        else if (dismissed)
-            taken = true;
-        else
+        else if (!dismissed)
         {
             var gestured =
                 b == MouseButton.Left && PanClaimed(p)
@@ -230,22 +246,17 @@ public sealed partial class UiView
                     IsInContact = p.Kind == PointerKind.Mouse && state.Buttons != 0,
                 };
                 Bubble(state, target, ref e, PointerPhase.Up);
-                taken = e.Stopped || e.Prevented;
                 if (!e.Prevented)
                 {
-                    if (HeldLift(state, b, hit, out var ran))
-                        taken |= ran;
-                    else
-                        taken |= Release(state, b, hit, overClicks: !gestured);
+                    if (!HeldLift(state, b, hit))
+                        Release(state, b, hit, overClicks: !gestured);
                     if (b == MouseButton.Right && !e.Stopped)
-                        taken |= BubbleContextMenu(state, target, MouseButton.Right);
+                        BubbleContextMenu(state, target, MouseButton.Right);
                 }
             }
-            else if (target is not null)
-                taken = !IsViewRoot(target);
         }
-        if (b == MouseButton.Left && EndPan(p, t, fling: true))
-            taken = true;
+        if (b == MouseButton.Left)
+            EndPan(p, t);
 
         if (LetGo(state, bit, lifted: true) is { } owner)
             LetGoOfPressFocus(owner);
@@ -741,9 +752,8 @@ public sealed partial class UiView
         press.Target = press.Chain[0];
     }
 
-    bool Release(PointerState state, MouseButton button, Node? hit, bool overClicks)
+    void Release(PointerState state, MouseButton button, Node? hit, bool overClicks)
     {
-        var clicked = false;
         if (
             state.Pressing
             && state.Press is { Owner.Item: { Interaction: { } interaction } owner } press
@@ -758,10 +768,7 @@ public sealed partial class UiView
                 && owner.IsMounted
                 && owner.IsAncestorOrSelfOf(hit)
             )
-            {
                 Click(owner);
-                clicked = true;
-            }
         }
         if (overClicks && button == MouseButton.Left)
         {
@@ -770,12 +777,8 @@ public sealed partial class UiView
                 over is { Interaction.Props.PressMode: PressMode.ReleaseOver }
                 && (over._states & InputStates.Disabled) == 0
             )
-            {
                 Click(over);
-                clicked = true;
-            }
         }
-        return clicked;
     }
 
     void Click(Node node)
@@ -1241,6 +1244,7 @@ public sealed partial class UiView
         public bool Inside;
         public bool InContact;
         public int Buttons;
+        public int TakenButtons;
         public int DismissedButtons;
         public Held<Node> Captor;
         public bool Pressing;

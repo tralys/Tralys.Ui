@@ -275,6 +275,13 @@ public static partial class Primitives
             b.OpenNode.PansFromPressables = true;
     }
 
+    internal static void StopContextMenu(this Ui ui)
+    {
+        var b = ui.Builder;
+        if (!b.Discarding)
+            b.OpenNode.StopsContextMenu = true;
+    }
+
     /// <summary>A grid of tracks; children place by <c>column</c>/<c>row</c> (from 1, 0 placing automatically) and
     /// span by <c>columnSpan</c>/<c>rowSpan</c>. With no tracks it is one cell its children overlay.</summary>
     [Primitive]

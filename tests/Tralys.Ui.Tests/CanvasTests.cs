@@ -1,4 +1,5 @@
 using System.Numerics;
+using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -146,6 +147,37 @@ public sealed class CanvasTests
         var ink = Color.FromRgb(9, 9, 9);
         dc.DrawEllipse(new Rect(0, 0, 40, 40), ink, 0, default);
         dc.DrawBox(new Rect(50, 0, 40, 40), new CornerRadius(20), new Thickness(10), default, ink);
+    };
+
+    [Test]
+    public async Task A_drawn_path_is_hit_on_its_fill_and_its_stroke_and_not_across_the_rest_of_its_bounds()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start))
+                ui.Canvas(state: 0, draw: WedgeAndHook, width: 220, height: 100, id: "canvas");
+        });
+
+        await Assert.That(HitAt(driver, 20, 20)).IsEqualTo("canvas");
+        await Assert.That(HitAt(driver, 80, 80)).IsNull();
+        await Assert.That(HitAt(driver, 121, 50)).IsEqualTo("canvas");
+        await Assert.That(HitAt(driver, 140, 70)).IsNull();
+    }
+
+    static readonly CanvasDraw<int> WedgeAndHook = static (dc, _, info) =>
+    {
+        var ink = Color.FromRgb(9, 9, 9);
+        var wedge = info.Path();
+        wedge.MoveTo(new Vector2(0, 0));
+        wedge.LineTo(new Vector2(100, 0));
+        wedge.LineTo(new Vector2(0, 100));
+        wedge.Close();
+        dc.DrawPath(wedge, ink, default);
+        var hook = info.Path();
+        hook.MoveTo(new Vector2(120, 0));
+        hook.LineTo(new Vector2(120, 100));
+        hook.LineTo(new Vector2(220, 100));
+        dc.DrawPath(hook, default, new Pen(ink, 4));
     };
 
     [Test]

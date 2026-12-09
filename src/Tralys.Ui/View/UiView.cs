@@ -263,6 +263,7 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
             }
             UpdateEditors();
             ReleaseUnmounted();
+            CheckScopeActions();
             for (var i = 0; i < _layoutNotices.Count; i++)
                 _layoutNotices[i].NotifyLaidOut();
             _layoutNotices.Clear();

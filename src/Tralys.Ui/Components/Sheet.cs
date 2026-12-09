@@ -105,8 +105,7 @@ public sealed class Sheet : Component<SheetProps>
                         : new Thickness(Reach, 0f, 0f, 0f),
                     background: t.Color(ColorToken.BgScrim).WithOpacity(shown ?? 1f),
                     modal: true,
-                    onKeyDown: p.OnKeyDown,
-                    onContextMenu: ButtonParts.KeepPress
+                    onKeyDown: p.OnKeyDown
                 )
             )
             using (

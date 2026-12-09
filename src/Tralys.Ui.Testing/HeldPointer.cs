@@ -32,7 +32,8 @@ public sealed class HeldPointer
 
     public bool IsDown { get; private set; } = true;
 
-    /// <summary>Whether the UI took the press, so the host would keep it from the scene behind.</summary>
+    /// <summary>Whether the UI took the press, and so takes its release: the host would keep both from the scene
+    /// behind.</summary>
     public bool Taken { get; }
 
     /// <summary>Moves by <paramref name="by"/> in <paramref name="steps"/> equal steps, still holding, with

@@ -31,6 +31,7 @@ public sealed partial class Node : Pooled
     internal bool LayoutHidden;
     internal bool Exiting;
     internal bool PaintQueued;
+    internal bool StopsContextMenu;
     internal InputStates _states;
     internal InputStates ForcedByView;
     internal InputStates ForcedByScope;
@@ -272,6 +273,7 @@ public sealed partial class Node : Pooled
         LayoutHidden = false;
         Exiting = false;
         PaintQueued = false;
+        StopsContextMenu = false;
         _states = InputStates.None;
         ForcedByView = InputStates.None;
         ForcedByScope = InputStates.None;

@@ -189,6 +189,41 @@ public sealed class PromptTests
     }
 
     [Test]
+    public async Task A_prompt_whose_action_only_a_box_would_press_is_live_while_that_box_is_and_its_click_presses_it()
+    {
+        var log = new Log();
+        var refused = new Command(() => log.Add("refused"), () => false);
+        var box = new Model();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.ActionScope())
+            using (ui.Box(direction: Direction.Column, width: 600))
+            {
+                ui.Action(UiAction.Confirm, onRun: refused, label: "Buy");
+                ui.Button(
+                    text: "Buy now",
+                    action: UiAction.Confirm,
+                    disabled: box.On,
+                    onClick: Callback.Of(log, static l => l.Add("box"))
+                );
+                ui.ActionBar();
+            }
+        });
+        Node Prompt() => UiDriver.RootOf(driver.All<ActionPrompt>()[0]);
+        bool Disabled() => (Prompt().States & InputStates.Disabled) != 0;
+
+        var live = !Disabled();
+        driver.Click(Prompt());
+        box.On = true;
+        driver.Settle();
+        var dimmed = Disabled();
+        driver.Click(Prompt());
+
+        await Assert.That((live, dimmed)).IsEqualTo((true, true));
+        await Assert.That(log.ToString()).IsEqualTo("box");
+    }
+
+    [Test]
     public async Task A_prompt_runs_its_action_once_when_clicked_or_tapped_nothing_when_dragged_off_and_is_never_a_tab_stop()
     {
         var log = new Log();

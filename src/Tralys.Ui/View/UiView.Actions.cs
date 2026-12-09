@@ -10,6 +10,8 @@ public sealed partial class UiView
     ActionScopeState? _rootScope;
     ValueList<Held<Node>> _actionBoxes;
     ValueList<ActionInfo> _actionInfos;
+    ValueList<ActionInfo> _actionsNow;
+    ValueList<ActionInfo> _actionsChecked;
 
     internal void AddShortcut(ShortcutHook hook) => _shortcuts.Add(hook);
 
@@ -130,15 +132,33 @@ public sealed partial class UiView
 
     bool RunActions(Chord chord, UiAction only = default)
     {
-        var scope = NewestScope();
-        var modal = TopmostModal();
+        if (!Route(NewestScope(), TopmostModal(), chord, only, out var registered, out var box))
+            return false;
+        if (registered is not null)
+            registered.OnRun.Invoke();
+        else if (box is not null)
+            Click(box);
+        return true;
+    }
+
+    bool Route(
+        ActionScopeState scope,
+        Node? modal,
+        Chord chord,
+        UiAction only,
+        out ActionHook? registered,
+        out Node? box
+    )
+    {
+        registered = null;
+        box = null;
         var bindings = Context.Actions;
         for (var i = 0; i < scope.Actions.Count && Reached(modal, scope.Node); i++)
         {
             var action = scope.Actions[i];
             if (!Matches(action.Action) || !CanRun(action.OnRun))
                 continue;
-            action.OnRun.Invoke();
+            registered = action;
             return true;
         }
         for (var i = 0; i < _actionBoxes.Count; )
@@ -160,7 +180,7 @@ public sealed partial class UiView
                 || !Drawn(node)
             )
                 continue;
-            Click(node);
+            box = node;
             return true;
         }
         return false;
@@ -180,37 +200,58 @@ public sealed partial class UiView
     internal ReadOnlySpan<ActionInfo> ReadScopeActions()
     {
         Observation.Read(_scopeActions, 0);
-        var bindings = Context.Actions;
-        Observation.Read(bindings, 0);
-        _actionInfos.Clear();
+        Observation.Read(Context.Actions, 0);
+        ListScopeActions(ref _actionInfos);
+        return _actionInfos.AsSpan();
+    }
+
+    // A box an action presses changes unobserved, and a reader earlier in the frame may have read it before it did.
+    void CheckScopeActions()
+    {
+        if (_scopeActions.Observers.Count == 0)
+        {
+            _actionsChecked.Clear();
+            return;
+        }
+        ListScopeActions(ref _actionsNow);
+        if (_actionsNow.AsSpan().SequenceEqual(_actionsChecked.AsSpan()))
+            return;
+        (_actionsNow, _actionsChecked) = (_actionsChecked, _actionsNow);
+        _scopeActions.Changed();
+    }
+
+    void ListScopeActions(ref ValueList<ActionInfo> infos)
+    {
+        infos.Clear();
         var scope = NewestScope();
-        if (!Reached(TopmostModal(), scope.Node))
-            return default;
+        var modal = TopmostModal();
+        if (!Reached(modal, scope.Node))
+            return;
+        var bindings = Context.Actions;
         for (var i = 0; i < scope.Actions.Count; i++)
         {
             var first = scope.Actions[i];
-            if (first.Hidden || Listed(first.Action))
+            if (first.Hidden || Listed(infos.AsSpan(), first.Action))
                 continue;
             var shown = first;
-            var enabled = false;
-            for (var j = i; j < scope.Actions.Count && !enabled; j++)
+            for (var j = i; j < scope.Actions.Count; j++)
             {
                 var action = scope.Actions[j];
                 if (action.Hidden || action.Action != first.Action || !CanRun(action.OnRun))
                     continue;
                 shown = action;
-                enabled = true;
+                break;
             }
-            _actionInfos.Add(
-                new ActionInfo(shown.Action, shown.Label, bindings[shown.Action], enabled)
-            );
+            var enabled =
+                first.Action.Name is not null
+                && Route(scope, modal, default, first.Action, out _, out _);
+            infos.Add(new ActionInfo(shown.Action, shown.Label, bindings[shown.Action], enabled));
         }
-        return _actionInfos.AsSpan();
     }
 
-    bool Listed(UiAction action)
+    static bool Listed(ReadOnlySpan<ActionInfo> infos, UiAction action)
     {
-        foreach (ref readonly var info in _actionInfos.AsSpan())
+        foreach (ref readonly var info in infos)
         {
             if (info.Action == action)
                 return true;

@@ -145,11 +145,20 @@ internal sealed class Disclosure : UiModel<Disclosure.Values>
         d.OnOpenChange.Invoke(open);
     }
 
+    internal static EffectFn<State<Anchor>, (bool Open, Anchor At)> ForgetShut =>
+        static (at, d, _) =>
+        {
+            if (!d.Open)
+                at.Value = Anchor.Pointer;
+        };
+
     void Request(ref PointerEvent e)
     {
-        if (!Data.Offered)
+        ref readonly var d = ref Data;
+        if (!d.Offered)
             return;
         e.StopPropagation();
+        d.RequestedAt.Value = Anchor.Point(e.ViewPosition);
         Set(true);
     }
 
@@ -167,5 +176,6 @@ internal sealed class Disclosure : UiModel<Disclosure.Values>
         public bool? Open;
         public Callback<bool> OnOpenChange;
         public bool Offered;
+        public State<Anchor> RequestedAt;
     }
 }

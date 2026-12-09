@@ -376,6 +376,54 @@ public sealed class PointerGestureTests
     }
 
     [Test]
+    public async Task A_release_is_taken_exactly_when_its_press_was_wherever_it_lifts_and_whatever_it_runs()
+    {
+        var log = new Log();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Row, align: Align.Start))
+            {
+                using (
+                    ui.Box(
+                        width: 40,
+                        height: 40,
+                        onClick: Callback.Of(log, static l => l.Add("click"))
+                    )
+                ) { }
+                using (
+                    ui.Box(
+                        width: 40,
+                        height: 40,
+                        disabled: true,
+                        onClick: Callback.Of(log, static l => l.Add("click"))
+                    )
+                ) { }
+            }
+        });
+        var view = driver.View;
+        var finger = new Pointer(PointerKind.Touch, 1);
+        var button = new Vector2(20, 20);
+        var disabled = new Vector2(60, 20);
+        var root = new Vector2(300, 300);
+
+        var heldDown = view.PointerDown(finger, button, MouseButton.Left, default, default);
+        driver.Frame(1f);
+        var heldUp = view.PointerUp(finger, button, MouseButton.Left, default, default);
+
+        var offDown = view.PointerDown(Pointer.Mouse, button, MouseButton.Left, default, default);
+        view.PointerMove(Pointer.Mouse, root, MouseButtons.Left, true, default, default);
+        var offUp = view.PointerUp(Pointer.Mouse, root, MouseButton.Left, default, default);
+
+        var hostDown = view.PointerDown(Pointer.Mouse, root, MouseButton.Left, default, default);
+        view.PointerMove(Pointer.Mouse, disabled, MouseButtons.Left, true, default, default);
+        var hostUp = view.PointerUp(Pointer.Mouse, disabled, MouseButton.Left, default, default);
+
+        await Assert
+            .That((heldDown, heldUp, offDown, offUp, hostDown, hostUp, log.ToString()))
+            .IsEqualTo((true, true, true, true, false, false, ""));
+    }
+
+    [Test]
     public async Task A_drag_whose_pointer_an_ancestor_captures_is_cancelled_once_and_follows_no_more_moves()
     {
         var drags = new DragLog();

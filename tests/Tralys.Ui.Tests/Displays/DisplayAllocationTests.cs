@@ -1,4 +1,5 @@
 using Tralys.Ui.Components;
+using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 
 namespace Tralys.Ui.Tests;
@@ -93,6 +94,39 @@ public sealed class DisplayAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert.That((seen.Keys > 0, seen.Pads > 0)).IsEqualTo((true, true));
+    }
+
+    [Test]
+    public async Task An_action_bar_following_the_box_its_action_presses_as_it_flips_every_frame_allocates_nothing()
+    {
+        var refused = new Command(static () => { }, static () => false);
+        var box = new Model();
+        var wrong = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.ActionScope())
+            using (ui.Box(direction: Direction.Column))
+            {
+                ui.Action(UiAction.Confirm, onRun: refused, label: "Buy");
+                ui.Button(text: "Buy", action: UiAction.Confirm, disabled: box.On);
+                ui.ActionBar();
+            }
+        });
+        var prompt = UiDriver.RootOf(driver.All<ActionPrompt>()[0]);
+
+        var bytes = driver.WorstFrameBytes(
+            (box, prompt, wrong),
+            static (d, s) =>
+            {
+                s.box.On = !s.box.On;
+                d.Settle();
+                if (((s.prompt.States & InputStates.Disabled) != 0) != s.box.On)
+                    s.wrong.Value++;
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(wrong.Value).IsEqualTo(0);
     }
 
     sealed class Ticker

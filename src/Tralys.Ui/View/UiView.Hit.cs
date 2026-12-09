@@ -277,15 +277,37 @@ public sealed partial class UiView
                 or RenderOp.NineSlice
                 or RenderOp.Glyphs when command.Rect.Contains(local):
                     return true;
-                case RenderOp.Path:
-                    var path = buffer.Paths[command.Start];
-                    var reach = command.Stroke.IsVisible ? command.StrokeWidth / 2f : 0f;
-                    if (path.Bounds.Inflate(reach, reach).Contains(local))
-                        return true;
-                    break;
+                case RenderOp.Path when OnPath(buffer, command, local):
+                    return true;
             }
         }
         return false;
+    }
+
+    static bool OnPath(RenderCommandBuffer buffer, in RenderCommand command, Vector2 point)
+    {
+        var path = buffer.Paths[command.Start];
+        var reach = command.StrokeReach;
+        if (!path.Bounds.Inflate(reach, reach).Contains(point))
+            return false;
+        var verbs = buffer.VerbsOf(path);
+        var points = buffer.PointsOf(path);
+        if (command.Fill.IsVisible && PathMath.FillContains(verbs, points, path.FillRule, point))
+            return true;
+        var dash = command.Dash;
+        return command.Stroke.IsVisible
+            && PathMath.StrokeContains(
+                verbs,
+                points,
+                point,
+                command.StrokeWidth / 2f,
+                command.StartCap,
+                command.EndCap,
+                buffer.DashesOf(dash),
+                1f,
+                dash.Offset,
+                dash.Cap
+            );
     }
 
     static bool InClip(RenderCommandBuffer buffer, in RenderCommand command, Vector2 point)

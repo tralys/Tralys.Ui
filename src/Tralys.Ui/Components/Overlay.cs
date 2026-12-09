@@ -87,7 +87,6 @@ public sealed class Overlay : Component<OverlayProps>
                 modal: true,
                 onKeyDown: modal.Keys,
                 onPointerDown: modal.ScrimPress,
-                onContextMenu: ButtonParts.KeepPress,
                 nodeRef: scrim
             )
         )

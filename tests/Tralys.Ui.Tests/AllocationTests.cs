@@ -538,8 +538,10 @@ public sealed class AllocationTests
         await Assert.That(list.Layers.Length).IsEqualTo(3);
     }
 
+    static readonly Vector2[] OverSketch = [new(12, 82), new(40, 100), new(15, 40), new(115, 25)];
+
     [Test]
-    public async Task A_pointer_moving_over_a_canvas_its_clips_cut_every_frame_allocates_nothing()
+    public async Task A_pointer_moving_over_a_canvas_its_paths_and_clips_every_frame_allocates_nothing()
     {
         var sketch = new Sketch(new Model());
         using var driver = UiDriver.Render(ui =>
@@ -550,10 +552,7 @@ public sealed class AllocationTests
             new Counter(),
             static (d, moves) =>
             {
-                d.Hover(
-                    moves.Value++ % 2 == 0 ? new Vector2(12, 82) : new Vector2(40, 100),
-                    settle: false
-                );
+                d.Hover(OverSketch[moves.Value++ % OverSketch.Length], settle: false);
                 d.Frame();
             }
         );

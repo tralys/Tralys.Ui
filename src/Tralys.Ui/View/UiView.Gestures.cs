@@ -323,15 +323,15 @@ public sealed partial class UiView
             Forget(state);
     }
 
-    bool HeldLift(PointerState state, MouseButton button, Node? hit, out bool ran)
+    bool HeldLift(PointerState state, MouseButton button, Node? hit)
     {
-        ran = false;
         if (
             !state.Pressing
             || state.Press.Button != button
             || state.Press.Hold != HoldPhase.Started
         )
             return false;
+        var ran = false;
         var press = state.Press;
         if (
             press.Owner.Item is { IsMounted: true } owner
@@ -374,7 +374,7 @@ public sealed partial class UiView
                 ran = true;
                 interaction.Props.OnContextMenu.Invoke(ref e);
             }
-            if (KeepsPointer(node))
+            if (KeepsPointer(node) || node.StopsContextMenu)
                 break;
         }
         return ran;

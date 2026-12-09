@@ -249,6 +249,16 @@ public sealed class KeyRoutingTests
         await Assert.That(log.ToString()).IsEqualTo("");
     }
 
+    [Test]
+    public async Task A_hidden_action_runs_on_its_key()
+    {
+        var log = new Log();
+        using (var driver = UiDriver.Render(ui => ui.Screen(name: "scope", log: log, active: true)))
+            driver.Press(Key.Escape);
+
+        await Assert.That(log.ToString()).IsEqualTo("back");
+    }
+
     [FramePath]
     static void ModalBox(
         Ui ui,

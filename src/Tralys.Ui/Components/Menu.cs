@@ -385,9 +385,11 @@ public readonly record struct ContextMenuProps
     public Slot Header { get; init; }
 }
 
-/// <summary>The area written inside it opens <see cref="ContextMenuProps.Menu"/> at the pointer on a right-click, or a
-/// touch or pen held still and lifted, reporting <see cref="ContextMenuProps.OnOpenChange"/>; the menu is the context
-/// menu's own while <see cref="ContextMenuProps.Open"/> is null. A held lift that opens it clicks nothing beneath.</summary>
+/// <summary>The area written inside it opens <see cref="ContextMenuProps.Menu"/> where a right-click releases, or a touch
+/// or pen held still lifts, reporting <see cref="ContextMenuProps.OnOpenChange"/>; opened through
+/// <see cref="ContextMenuProps.Open"/> with no such request, it opens at <see cref="Anchor.Pointer"/>. The menu is the
+/// context menu's own while <see cref="ContextMenuProps.Open"/> is null. A held lift that opens it clicks nothing
+/// beneath.</summary>
 [Children]
 public sealed class ContextMenu : Component<ContextMenuProps>
 {
@@ -395,13 +397,16 @@ public sealed class ContextMenu : Component<ContextMenuProps>
     {
         var menu = ui.Model<Disclosure>();
         var open = menu.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !p.Menu.IsEmpty;
+        var at = ui.State(Anchor.Pointer);
         menu.Data.Offered = !p.Menu.IsEmpty;
+        menu.Data.RequestedAt = at;
+        ui.Effect(at, (open, at.Value), Disclosure.ForgetShut);
         using (ui.Box(direction: Direction.Column, onContextMenu: menu.Requested))
             ui.Children();
         ui.Menu(
             open: open,
             onOpenChange: menu.SetOpen,
-            anchor: Anchor.Pointer,
+            anchor: at.Value,
             placement: PlacementMode.Pointer,
             size: p.Size,
             header: p.Header,
@@ -458,28 +463,30 @@ internal sealed class MenuPanel : Component<MenuPanelProps>
                 focusable: true,
                 onKeyDown: level.KeyDown,
                 onPointerDown: ButtonParts.KeepPress,
-                onContextMenu: ButtonParts.KeepPress,
                 nodeRef: panel
             )
         )
-        using (ui.OverlayFrame(size: p.Size))
         {
-            p.Caption.Render(ui);
-            using (ui.Box(direction: Direction.Column, grow: 1, minHeight: 0f))
+            ui.StopContextMenu();
+            using (ui.OverlayFrame(size: p.Size))
             {
-                using (
-                    ui.Box(
-                        direction: Direction.Column,
-                        grow: 1,
-                        gutter: ListBarParts.Gutter,
-                        overflow: Overflow.ScrollY,
-                        scroll: scroll,
-                        maxHeight: p.MaxHeight,
-                        panning: Panning.VerticalOnly
+                p.Caption.Render(ui);
+                using (ui.Box(direction: Direction.Column, grow: 1, minHeight: 0f))
+                {
+                    using (
+                        ui.Box(
+                            direction: Direction.Column,
+                            grow: 1,
+                            gutter: ListBarParts.Gutter,
+                            overflow: Overflow.ScrollY,
+                            scroll: scroll,
+                            maxHeight: p.MaxHeight,
+                            panning: Panning.VerticalOnly
+                        )
                     )
-                )
-                    p.Content.Render(ui);
-                ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
+                        p.Content.Render(ui);
+                    ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
+                }
             }
         }
     }

@@ -101,6 +101,63 @@ public sealed class ContextMenuTests
     }
 
     [Test]
+    public async Task A_held_finger_opens_the_menu_where_it_lifts_though_a_hovering_mouse_moves_in_that_frame()
+    {
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 40))
+                {
+                    using (ui.ContextMenu(menu: Rows))
+                    using (ui.Box(width: 200, height: 100, id: "area")) { }
+                    using (ui.Box(width: 200, height: 100, id: "other")) { }
+                }
+            },
+            context: TestIcons.Use
+        );
+        var area = driver.Get("area").ViewBounds;
+
+        var held = driver.Hold(driver.Get("area"), PointerKind.Touch);
+        driver.Frame((float)UiView.HoldTime.TotalSeconds);
+        held.Release(settle: false);
+        driver.Hover(driver.Get("other"));
+        var panel = Menus.Panel(driver).ViewBounds;
+
+        await Assert
+            .That((panel.X, panel.Y))
+            .IsEqualTo((area.X + area.Width / 2f, area.Y + area.Height / 2f));
+    }
+
+    [Test]
+    public async Task A_menu_its_owner_opens_after_refusing_a_request_opens_at_the_pointer()
+    {
+        var board = new MenuBoard();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(direction: Direction.Row, align: Align.Start, gap: 40))
+                {
+                    using (ui.ContextMenu(menu: Rows, open: board.Open))
+                    using (ui.Box(width: 200, height: 100, id: "area")) { }
+                    using (ui.Box(width: 200, height: 100, id: "other")) { }
+                }
+            },
+            context: TestIcons.Use
+        );
+        var other = driver.Get("other").ViewBounds;
+
+        driver.Click(driver.Get("area"), MouseButton.Right);
+        driver.Hover(driver.Get("other"));
+        board.Open = true;
+        driver.Settle();
+        var panel = Menus.Panel(driver).ViewBounds;
+
+        await Assert
+            .That((panel.X, panel.Y))
+            .IsEqualTo((other.X + other.Width / 2f, other.Y + other.Height / 2f));
+    }
+
+    [Test]
     public async Task A_context_menu_with_no_rows_leaves_the_request_to_the_one_around_it()
     {
         var log = new Log();
