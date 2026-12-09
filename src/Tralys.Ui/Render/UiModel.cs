@@ -13,12 +13,13 @@ public abstract class UiModel : Pooled
     protected virtual void Mounted() { }
 
     /// <summary>Before it serves another mount or item, while its data still holds this one's: let go of what it holds
-    /// for it, such as a gesture in flight or a place in a coordinator. Its data is cleared after.</summary>
+    /// for it, such as a gesture in flight or a place in a coordinator. Its data is cleared after. A model whose
+    /// <c>Reset</c> throws serves nothing else: the framework lets it go rather than pool it.</summary>
     [UserCode]
     protected virtual void Reset() { }
 
-    /// <summary>Before it goes back to the pool, once <see cref="Mounted"/> has run, even if it threw. Undo what it
-    /// did.</summary>
+    /// <summary>Once <see cref="Mounted"/> has run, even if it threw, before the model goes back to the pool or is let
+    /// go after a <see cref="Reset"/> that threw. Undo what it did.</summary>
     [UserCode]
     protected virtual void Unmounted() { }
 
@@ -26,20 +27,35 @@ public abstract class UiModel : Pooled
 
     internal bool MountModel() => UserCode.RunRetried(this, static m => m.Mounted());
 
-    internal void RecycleModel()
+    internal bool RecycleModel(bool mounted)
     {
-        UserCode.Run(this, static m => m.Reset());
+        var reset = ResetModel();
+        if (!reset && mounted)
+            UserCode.Run(this, static m => m.Unmounted());
         Expire();
         ClearModelData();
+        return reset;
     }
 
-    internal void ReleaseModel(bool mounted)
+    internal bool ReleaseModel(bool mounted)
     {
         if (mounted)
             UserCode.Run(this, static m => m.Unmounted());
-        UserCode.Run(this, static m => m.Reset());
+        var reset = ResetModel();
         ClearModelData();
+        return reset;
     }
+
+    bool ResetModel() =>
+        UserCode.Run(
+            this,
+            static m =>
+            {
+                m.Reset();
+                return true;
+            },
+            fallback: false
+        );
 }
 
 /// <summary>A <see cref="UiModel"/> whose values for one mount live in <see cref="Data"/>, which the framework sets to
@@ -86,7 +102,11 @@ internal sealed class ModelHook<TDep, T> : ModelHook
     public override void Recycle()
     {
         Pending = false;
-        Model?.RecycleModel();
+        if (Model is { } model && !model.RecycleModel(mounted: Mount != ModelMount.Fresh))
+        {
+            Model = null;
+            Mount = ModelMount.Fresh;
+        }
     }
 
     public override void Completed(UiView view)
@@ -103,8 +123,10 @@ internal sealed class ModelHook<TDep, T> : ModelHook
     {
         if (Model is { } model)
         {
-            model.ReleaseModel(mounted: Mount != ModelMount.Fresh);
-            Pool<T>.Return(model);
+            if (model.ReleaseModel(mounted: Mount != ModelMount.Fresh))
+                Pool<T>.Return(model);
+            else
+                model.Expire();
         }
         Model = null;
         Dep.Clear();

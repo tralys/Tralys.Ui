@@ -18,7 +18,7 @@ static class SharedArrays<T>
         var length = LengthFor(minimum);
         if (t_shelves?[BitOperations.Log2((uint)length)] is { Count: > 0 } shelf)
             return shelf.Pop();
-        PoolMisses.Add();
+        PoolMisses.Add(typeof(T), length);
         return new T[length];
     }
 

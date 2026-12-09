@@ -49,7 +49,7 @@ internal sealed class Spares<T>
             item.Rented();
             return item;
         }
-        PoolMisses.Add();
+        PoolMisses.Add(typeof(T));
         return null;
     }
 
@@ -90,7 +90,7 @@ internal sealed class SpareStack<T>
     {
         if (_items.TryPop(out var item))
             return item;
-        PoolMisses.Add();
+        PoolMisses.Add(typeof(T));
         return new T();
     }
 

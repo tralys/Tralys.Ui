@@ -168,20 +168,23 @@ public sealed class StorySweepAllocationTests
     public async Task Walking_every_story_on_one_stage_a_second_time_takes_all_it_rents_from_the_pools()
     {
         var stories = Shard.Stories().ToArray();
-        var sweeps = new Sweep[stories.Length][];
-        var misses = new long[stories.Length];
+        var sweeps = new Sweep[]?[stories.Length];
         using var stage = new StoryStage();
-        Walk(stage, stories, sweeps, misses);
+        for (var i = 0; i < stories.Length; i++)
+            Walk(stage, stories[i], ref sweeps[i]);
 
-        Walk(stage, stories, sweeps, misses);
-
-        var missing = new List<(string Story, long Misses)>();
+        var missed = new List<(string Story, PoolMiss Miss)>();
+        var misses = new List<PoolMiss>();
         for (var i = 0; i < stories.Length; i++)
         {
-            if (misses[i] != 0)
-                missing.Add((stories[i].Key, misses[i]));
+            using (PoolMisses.Trace(misses))
+                Walk(stage, stories[i], ref sweeps[i]);
+            foreach (var miss in misses)
+                missed.Add((stories[i].Key, miss));
+            misses.Clear();
         }
-        await Assert.That(missing).IsEmpty();
+
+        await Assert.That(missed).IsEmpty();
     }
 
     static readonly Input[] Walked = [Input.Hover, Input.Click, Input.Text];
@@ -189,26 +192,20 @@ public sealed class StorySweepAllocationTests
     const int WalkFrames = 12;
 
     // The first walk makes each story's sweeps from its settled layout; the second replays them.
-    static void Walk(StoryStage stage, Story[] stories, Sweep[][] sweeps, long[] misses)
+    static void Walk(StoryStage stage, Story story, ref Sweep[]? sweeps)
     {
-        for (var i = 0; i < stories.Length; i++)
+        stage.Settle(story);
+        if (sweeps is null)
         {
-            var before = PoolMisses.Count;
-            var story = stories[i];
-            stage.Settle(story);
-            if (sweeps[i] is null)
-            {
-                sweeps[i] = new Sweep[Walked.Length];
-                for (var w = 0; w < Walked.Length; w++)
-                    sweeps[i][w] = new Sweep(stage, story, Walked[w]);
-            }
-            foreach (var sweep in sweeps[i])
-            {
-                sweep.Restart();
-                for (var frame = 0; frame < WalkFrames; frame++)
-                    sweep.Frame();
-            }
-            misses[i] = PoolMisses.Count - before;
+            sweeps = new Sweep[Walked.Length];
+            for (var w = 0; w < Walked.Length; w++)
+                sweeps[w] = new Sweep(stage, story, Walked[w]);
+        }
+        foreach (var sweep in sweeps)
+        {
+            sweep.Restart();
+            for (var frame = 0; frame < WalkFrames; frame++)
+                sweep.Frame();
         }
     }
 

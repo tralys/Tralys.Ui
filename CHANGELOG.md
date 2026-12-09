@@ -319,6 +319,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   drawn box faint around it where a clip cuts it, and names the element on hover. `calibrate` tints an element by
   twice the driver noise bound in OKLab, where a fixed step of red could stay inside the bound, and moves only an
   element that draws something over what is behind it.
+- A `UiModel` whose `Reset` threw went back to its pool, or on to the next item its row showed, still holding what it
+  held for the last one: it is let go, its `Unmounted` run if it had mounted, and the next mount or item gets a fresh
+  model.
 
 ## [0.5.1] - 2026-12-04
 

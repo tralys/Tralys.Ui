@@ -43,8 +43,8 @@ consumer-facing, and relative links break there. This file covers working in the
 - `StorySweepAllocationTests` in `tests/Tralys.Ui.Demo.Tests` runs every story under every `Input`, so a component is
   swept once it has a story, and a new kind of input is a new `Input`. Nothing is exempt: a story that allocates is
   fixed. Its walk mounts every story twice on one stage, and the second must rent nothing a shared pool lacks: every
-  shared pool counts its misses in `PoolMisses`, and storage a pooled object grows comes from `SharedArrays` and goes
-  back when the object is released.
+  shared pool reports its misses to `PoolMisses`, which records each with its stack while a test traces, and storage
+  a pooled object grows comes from `SharedArrays` and goes back when the object is released.
 - `tests/Tralys.Ui.Bench` runs the scale workloads and prints each workload's median: `dotnet run --project
   tests/Tralys.Ui.Bench -c Release`; `--profile <workload>` runs one for ten seconds under a profiler.
 - Time a frame where everything changes with `dotnet run --project samples/Tralys.Ui.Demo -c Release -- --workload

@@ -64,6 +64,75 @@ public sealed class UiModelTests
 
         await Assert.That(log).IsEquivalentTo(["mounted 2"]);
     }
+
+    [Test]
+    public async Task A_model_whose_reset_threw_is_not_handed_to_a_later_mount()
+    {
+        var dep = 1;
+        var madeFor = 0;
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var model = ui.Model<int, ResetThrows>(dep);
+                model.MadeFor ??= dep;
+                madeFor = model.MadeFor.Value;
+            },
+            onFault: static _ => { }
+        );
+
+        dep = 2;
+        driver.Rerender();
+
+        await Assert.That(madeFor).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_rows_model_whose_reset_threw_is_not_handed_to_the_next_item_its_row_shows()
+    {
+        var lines = Line.Many(1000);
+        var state = new ListState(lines);
+        var stale = new List<int>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var scroll = ui.ScrollHandle();
+                state.Scroll = scroll;
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        stale,
+                        static (ui, stale, line, _) =>
+                        {
+                            var model = ui.Model<ResetThrows>();
+                            model.MadeFor ??= line.Id;
+                            if (model.MadeFor != line.Id)
+                                stale.Add(line.Id);
+                            using (ui.Box(height: line.Height)) { }
+                        }
+                    ),
+                    scroll: scroll,
+                    height: 200
+                );
+            },
+            new Size(300, 200),
+            onFault: static _ => { }
+        );
+
+        state.Scroll.ScrollTo(null, 4000);
+        driver.Settle();
+        state.Scroll.ScrollTo(null, 4400);
+        driver.Settle();
+
+        await Assert.That(stale).IsEmpty();
+    }
+}
+
+internal sealed class ResetThrows : UiModel
+{
+    public int? MadeFor;
+
+    protected override void Reset() => throw new InvalidOperationException();
 }
 
 public sealed class ModelSink
