@@ -142,6 +142,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   held touch lifting with no long press or context menu, or a press dragged off a button and released over the
   background, reached the scene without its press, and a press on the background released over a disabled control
   came back taken.
+- A press on the root component's own root is taken when that root can scroll, as `UiView.TakesPress` now reports
+  too, and a press the UI doesn't take starts no pan. A touch on the background of a root that scrolls, such as the
+  gaps of a full-view list, went to the host while its drag still panned the list.
 
 ### Fixed
 

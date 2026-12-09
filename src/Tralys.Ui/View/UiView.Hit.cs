@@ -28,8 +28,8 @@ public sealed partial class UiView
 
     /// <summary>Whether a press at <paramref name="viewPixel"/> would be taken, by what lies there rather than by what
     /// its handlers would do: it would close a layer, or it hits a node hittable below the root. A hit on the mounted
-    /// root component's root alone counts only while that root, enabled, presses or can take focus. A host gates its
-    /// scene's hover with it.</summary>
+    /// root component's root alone counts only while that root, enabled, presses, can take focus or can scroll. A host
+    /// gates its scene's hover with it.</summary>
     public bool TakesPress(Vector2 viewPixel)
     {
         using var entered = Context.Enter();
@@ -43,8 +43,13 @@ public sealed partial class UiView
         if (!IsViewRoot(hit))
             return true;
         return (hit._states & InputStates.Disabled) == 0
-            && (hit.Interaction?.Props.IsPressable == true || CanFocus(hit));
+            && (hit.Interaction?.Props.IsPressable == true || CanFocus(hit) || Scrolls(hit));
     }
+
+    static bool Scrolls(Node node) =>
+        node.ActiveScroller is { } cell
+        && MaxOffset(node, cell) is var max
+        && ((node.ScrollsX && max.X > 0d) || (node.ScrollsY && max.Y > 0d));
 
     internal Node? HitAt(Vector2 point) => HitLayers(point) ?? HitChildren(_root, point, point);
 

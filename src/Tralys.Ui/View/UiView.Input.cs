@@ -39,7 +39,10 @@ public sealed partial class UiView
         var bit = 1 << (int)b;
         state.TakenButtons &= ~bit;
         if (!Down(p, state, at, b, m, t, clicks))
+        {
+            DropPan(p);
             return false;
+        }
         state.TakenButtons |= bit;
         return true;
     }
@@ -106,7 +109,7 @@ public sealed partial class UiView
         RecordLanded(target);
         Preview(state, target, ref e);
         Bubble(state, target, ref e, PointerPhase.Down);
-        var taken = e.Stopped || e.Prevented || !IsViewRoot(target);
+        var taken = e.Stopped || e.Prevented || !IsViewRoot(target) || Scrolls(target);
         if (!e.Prevented)
         {
             if (first)

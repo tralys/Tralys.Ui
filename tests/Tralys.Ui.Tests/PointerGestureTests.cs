@@ -424,6 +424,40 @@ public sealed class PointerGestureTests
     }
 
     [Test]
+    public async Task A_root_that_scrolls_takes_a_touch_on_its_own_background_and_pans_by_it()
+    {
+        var handle = default(ScrollHandle);
+        using var driver = UiDriver.Render(ui =>
+        {
+            handle = ui.ScrollHandle();
+            using (
+                ui.Box(
+                    direction: Direction.Column,
+                    align: Align.Start,
+                    overflow: Overflow.ScrollY,
+                    scroll: handle,
+                    width: 400,
+                    height: 400
+                )
+            )
+            {
+                using (ui.Box(width: 40, height: 2000)) { }
+            }
+        });
+        var view = driver.View;
+        var finger = new Pointer(PointerKind.Touch, 1);
+        var gap = new Vector2(300, 300);
+        var lifted = gap - new Vector2(0, 120);
+
+        var down = view.PointerDown(finger, gap, MouseButton.Left, default, default);
+        view.PointerMove(finger, lifted, MouseButtons.Left, true, default, default);
+        var up = view.PointerUp(finger, lifted, MouseButton.Left, default, default);
+        driver.Frame();
+
+        await Assert.That((down, up, handle.Offset.Y > 0d)).IsEqualTo((true, true, true));
+    }
+
+    [Test]
     public async Task A_drag_whose_pointer_an_ancestor_captures_is_cancelled_once_and_follows_no_more_moves()
     {
         var drags = new DragLog();
