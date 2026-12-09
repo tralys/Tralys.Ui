@@ -11,7 +11,8 @@ internal readonly record struct BoxModel(
     Rect Bounds,
     Thickness Margin,
     Thickness Border,
-    Thickness Padding
+    Thickness Padding,
+    Matrix3x2 Drawn
 )
 {
     public Rect MarginBox =>
@@ -33,7 +34,9 @@ internal readonly record struct ResolvedEnvironment(
     public Theme Theme => Style.Theme;
 }
 
-internal readonly record struct Flash(Node Node, Rect Box, int Age);
+internal readonly record struct Outline(Rect Box, Matrix3x2 Drawn, Rect Visible);
+
+internal readonly record struct Flash(Node Node, Outline Box, int Age);
 
 internal readonly record struct Shown(
     Rect Bounds,
@@ -135,7 +138,7 @@ internal sealed partial class InspectorModel : ObservableObject
     public partial int GapRevision { get; private set; }
 
     [ObservableProperty]
-    public partial Rect? HoverBox { get; private set; }
+    public partial Outline? HoverBox { get; private set; }
 
     [ObservableProperty]
     public partial int FlashRevision { get; private set; }
@@ -286,7 +289,7 @@ internal sealed partial class InspectorModel : ObservableObject
                 var node = recorded[i];
                 if (!node.IsMounted || node.ViewBounds.IsEmpty || !root.IsAncestorOrSelfOf(node))
                     continue;
-                AddFlash(node, Relative(node.ViewBounds));
+                AddFlash(node, OutlineOf(node));
                 changed = true;
             }
         }
@@ -442,7 +445,8 @@ internal sealed partial class InspectorModel : ObservableObject
                 Relative(shown.ViewBounds),
                 shown.Place.Margin,
                 shown.Layout.Border,
-                shown.Layout.Padding
+                shown.Layout.Padding,
+                DrawnOf(shown)
             );
         SelectedEnvironment = shown is { Env.Theme: not null }
             ? new ResolvedEnvironment(
@@ -493,10 +497,10 @@ internal sealed partial class InspectorModel : ObservableObject
         if (_rowHovered.Item is not { IsMounted: true })
             _rowHovered = default;
         var shown = (Picking && _pickAt is { } at ? Pick(at) : _rowHovered.Item)?.LaidOut;
-        HoverBox = shown is null || Collapsed(shown) ? null : Relative(shown.ViewBounds);
+        HoverBox = shown is null || Collapsed(shown) ? null : OutlineOf(shown);
     }
 
-    void AddFlash(Node node, Rect box)
+    void AddFlash(Node node, Outline box)
     {
         for (var i = 0; i < _flashes.Count; i++)
         {
@@ -514,6 +518,17 @@ internal sealed partial class InspectorModel : ObservableObject
     {
         var origin = Root.ViewBounds;
         return bounds with { X = bounds.X - origin.X, Y = bounds.Y - origin.Y };
+    }
+
+    Outline OutlineOf(Node node) =>
+        new(Relative(node.ViewBounds), DrawnOf(node), Relative(node.VisibleBounds));
+
+    Matrix3x2 DrawnOf(Node node)
+    {
+        var origin = Root.ViewBounds;
+        return Matrix3x2.CreateTranslation(origin.X, origin.Y)
+            * UiView.DrawnTransform(node, out _)
+            * Matrix3x2.CreateTranslation(-origin.X, -origin.Y);
     }
 
     Shown Snapshot(Node? selected)

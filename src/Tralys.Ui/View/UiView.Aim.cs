@@ -17,23 +17,20 @@ public readonly record struct PressAim(
 
 public sealed partial class UiView
 {
-    /// <summary>Aims a press at the centre of <paramref name="target"/>'s visible bounds, for a component its laid-out
-    /// node's, through real hit testing.</summary>
+    /// <summary>Aims a press at the centroid of what paint shows of <paramref name="target"/>, for a component its
+    /// laid-out node's, through real hit testing: inside the shape the clips above it leave of where it draws, never on
+    /// that shape's edge, where the centre of its <see cref="Node.VisibleBounds"/> can fall.</summary>
     /// <returns>False when the target shows nothing to press.</returns>
     public bool TryAim(Node target, out PressAim aim)
     {
         ArgumentNullException.ThrowIfNull(target);
         var node = target.LaidOut ?? target;
-        var visible = node.VisibleBounds;
-        if (visible.IsEmpty)
+        if (!VisibleCentre(node, out var centre))
         {
             aim = default;
             return false;
         }
-        aim = AimAt(
-            node,
-            new Vector2(visible.X + visible.Width / 2f, visible.Y + visible.Height / 2f)
-        );
+        aim = AimAt(node, centre);
         return true;
     }
 

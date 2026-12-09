@@ -38,7 +38,7 @@ internal sealed class PixelResult
     public Box FrameB { get; init; }
 
     /// <summary>Whether a box of A's pixels holds any pixel of a cluster that is more than anti-aliasing, or reaches
-    /// pixels only one frame has, which say nothing either way.</summary>
+    /// pixels only one frame has or holds no pixel both have, where the pixels say nothing either way.</summary>
     public bool ShowsIn(Box box)
     {
         if (ReachesUncompared(box))
@@ -55,9 +55,11 @@ internal sealed class PixelResult
         return false;
     }
 
-    /// <summary>Whether a box of A's pixels reaches pixels only one frame has.</summary>
+    /// <summary>Whether a box of A's pixels reaches pixels only one frame has, or holds no pixel both have.</summary>
     public bool ReachesUncompared(Box box) =>
-        Beyond(box, new Box(0, 0, Width, Height)) || Beyond(box, FrameB);
+        !box.Intersects(Compared)
+        || Beyond(box, new Box(0, 0, Width, Height))
+        || Beyond(box, FrameB);
 
     bool Beyond(Box box, Box frame)
     {

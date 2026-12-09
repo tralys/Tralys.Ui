@@ -374,8 +374,8 @@ public sealed partial class UiDriver : IDisposable
         return AllocationGate.WorstFrameBytes(() => frame(this, state));
     }
 
-    /// <summary>Presses and releases <paramref name="button"/> at the centre of <paramref name="target"/>'s visible
-    /// bounds, through real hit testing.</summary>
+    /// <summary>Presses and releases <paramref name="button"/> at <paramref name="target"/>'s
+    /// <see cref="CentreOf(Node)"/>, through real hit testing.</summary>
     /// <exception cref="InvalidOperationException">The press would land on a node unrelated to the target.</exception>
     public void Click(
         Node target,
@@ -384,25 +384,25 @@ public sealed partial class UiDriver : IDisposable
         bool settle = true
     ) => ClickAt(Aim(target), button, modifiers, settle);
 
-    /// <summary>Clicks <paramref name="offset"/> from the top left of <paramref name="target"/>'s view bounds.</summary>
+    /// <summary>Clicks <paramref name="offset"/> from the top left of <paramref name="target"/>'s view bounds, carried
+    /// through the transforms it draws with, so it lands on the same spot of a scaled or turned box.</summary>
     /// <exception cref="InvalidOperationException">The press would land on a node unrelated to the target.</exception>
     public void Click(Node target, Vector2 offset, bool settle = true)
     {
         var node = Acted(target);
         var bounds = node.ViewBounds;
-        ClickAt(
-            Clear(View.AimAt(node, new Vector2(bounds.X, bounds.Y) + offset)),
-            MouseButton.Left,
-            default,
-            settle
+        var point = Vector2.Transform(
+            new Vector2(bounds.X, bounds.Y) + offset,
+            UiView.DrawnTransform(node, out _)
         );
+        ClickAt(Clear(View.AimAt(node, point)), MouseButton.Left, default, settle);
     }
 
     /// <summary>Clicks at <paramref name="viewPoint"/>, in layout units, whatever is there.</summary>
     public void Click(Vector2 viewPoint, bool settle = true) =>
         ClickAt(viewPoint, MouseButton.Left, default, settle);
 
-    /// <summary>Moves the mouse to the centre of <paramref name="target"/>'s visible bounds, whatever is there.</summary>
+    /// <summary>Moves the mouse to <paramref name="target"/>'s <see cref="CentreOf(Node)"/>, whatever is there.</summary>
     public void Hover(Node target, bool settle = true)
     {
         View.PointerMove(
@@ -468,10 +468,17 @@ public sealed partial class UiDriver : IDisposable
         return focused;
     }
 
-    /// <summary>The centre of <paramref name="target"/>'s visible bounds, in layout units: its view bounds clipped by
-    /// what clips it above, up to its layer; for a component, its root's.</summary>
+    /// <summary>Where input meant for <paramref name="target"/> aims, in layout units: the centroid of what paint shows
+    /// of it, where it draws, inside the shape the clips above it leave, never on that shape's edge, where the centre of
+    /// its <see cref="Node.VisibleBounds"/> can fall; for a component, its root's.</summary>
     /// <exception cref="InvalidOperationException">The target shows nothing.</exception>
-    public Vector2 CentreOf(Node target) => Centre(Shown(Acted(target)));
+    public Vector2 CentreOf(Node target)
+    {
+        var node = Acted(target);
+        return UiView.VisibleCentre(node, out var centre)
+            ? centre
+            : throw new InvalidOperationException($"{Describe(node)} shows nothing to click.");
+    }
 
     /// <summary>The scroll of the nearest box at or above <paramref name="target"/> that scrolls, whether it was given a
     /// handle or keeps its scroll to itself, as a component that makes its own handle does.</summary>
@@ -542,19 +549,11 @@ public sealed partial class UiDriver : IDisposable
             )
             : aim.Point;
 
-    static Vector2 Centre(Rect bounds) =>
-        new(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
-
     static Node Acted(Node target)
     {
         ArgumentNullException.ThrowIfNull(target);
         return target.LaidOut ?? target;
     }
-
-    static Rect Shown(Node node) =>
-        node.VisibleBounds is { IsEmpty: false } visible
-            ? visible
-            : throw new InvalidOperationException($"{Describe(node)} shows nothing to click.");
 
     static string Describe(Node node) =>
         node.Id is { } id ? $"'{id}'"

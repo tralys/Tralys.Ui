@@ -55,8 +55,8 @@ public sealed class HeldPointer
             _driver.Settle();
     }
 
-    /// <summary>Moves at once to the centre of <paramref name="target"/>'s visible bounds, still holding, whatever
-    /// is there.</summary>
+    /// <summary>Moves at once to <paramref name="target"/>'s <see cref="UiDriver.CentreOf(Node)"/>, still holding,
+    /// whatever is there.</summary>
     public void MoveTo(Node target, bool settle = true) =>
         MoveBy(_driver.CentreOf(target) - Position, settle: settle);
 

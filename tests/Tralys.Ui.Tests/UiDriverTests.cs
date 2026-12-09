@@ -1,3 +1,4 @@
+using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Rendering;
@@ -54,6 +55,101 @@ public sealed class UiDriverTests
         driver.Click(driver.Get("target"));
 
         await Assert.That(threw).IsTrue();
+        await Assert.That(presses.Value).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_click_by_node_or_by_offset_lands_where_a_turned_and_scaled_parent_draws_the_node()
+    {
+        var presses = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start))
+            using (
+                ui.Box(
+                    width: 200,
+                    height: 200,
+                    margin: new Thickness(300, 50, 0, 0),
+                    align: Align.Start,
+                    transform: Transform.Rotate(90).Then(Transform.Scale(0.5f)),
+                    transformOrigin: Vector2.Zero
+                )
+            )
+            using (
+                ui.Box(
+                    width: 40,
+                    height: 40,
+                    margin: new Thickness(100, 20, 0, 0),
+                    onClick: Callback.Of(presses, static c => c.Value++),
+                    id: "target"
+                )
+            ) { }
+        });
+
+        driver.Click(driver.Get("target"));
+        driver.Click(driver.Get("target"), new Vector2(5, 35));
+
+        await Assert.That(presses.Value).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_click_by_node_aims_at_what_shows_of_it_beside_a_scrollers_gutter_not_into_the_gutter()
+    {
+        var presses = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start))
+            using (
+                ui.Box(
+                    width: 100,
+                    height: 100,
+                    overflow: Overflow.ScrollY,
+                    gutter: new ScrollGutter(10, GutterMode.Always)
+                )
+            )
+            using (
+                ui.Box(
+                    position: Position.Absolute,
+                    left: 84,
+                    top: 0,
+                    width: 20,
+                    height: 20,
+                    onClick: Callback.Of(presses, static c => c.Value++),
+                    id: "target"
+                )
+            ) { }
+        });
+
+        driver.Click(driver.Get("target"));
+
+        await Assert.That(presses.Value).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_click_by_node_lands_inside_what_a_clip_leaves_of_a_sheared_box_where_the_centre_of_its_visible_bounds_lies_on_its_edge()
+    {
+        var presses = new Counter();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start, padding: new Thickness(20)))
+            using (ui.Box(width: 100, height: 100, overflow: Overflow.Clip))
+            using (
+                ui.Box(
+                    position: Position.Absolute,
+                    left: 70,
+                    top: -50,
+                    width: 40,
+                    height: 40,
+                    transform: Transform.FromMatrix(new Matrix3x2(1, 1, 0, 1, 0, 0)),
+                    transformOrigin: Vector2.Zero,
+                    onClick: Callback.Of(presses, static c => c.Value++),
+                    id: "target"
+                )
+            ) { }
+        });
+
+        driver.Click(driver.Get("target"));
+
         await Assert.That(presses.Value).IsEqualTo(1);
     }
 

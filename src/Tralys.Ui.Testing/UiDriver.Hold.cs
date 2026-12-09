@@ -6,7 +6,7 @@ public sealed partial class UiDriver
 {
     MouseButtons _mouseHeld;
 
-    /// <summary>Presses at the centre of <paramref name="target"/>'s visible bounds and keeps holding: the mouse's
+    /// <summary>Presses at <paramref name="target"/>'s <see cref="CentreOf(Node)"/> and keeps holding: the mouse's
     /// <paramref name="button"/>, or a finger or pen contact of its own, as the <paramref name="clicks"/>th press of a
     /// run of clicks.</summary>
     public HeldPointer Hold(

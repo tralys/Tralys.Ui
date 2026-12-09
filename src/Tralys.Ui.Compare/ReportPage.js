@@ -665,10 +665,11 @@ function loadBoxes(route) {
     const frame = el("boxes-frame");
     const all = boxes.get(route.index);
     if (!frame || routeShown !== route || !all) return;
-    const rect = (box, x, y, name) => `<rect x="${box[0] * route.scale + x}" y="${box[1] * route.scale + y}" width="${box[2] * route.scale}" height="${box[3] * route.scale}" class="${name}"><title>${esc(box[4])}</title></rect>`;
-    const a = all.a.map((box) => rect(box, route.ax, route.ay, "a")).join("");
-    const b = all.b.map((box) => rect(box, route.bx, route.by, "b")).join("");
-    frame.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${route.w} ${route.h}" preserveAspectRatio="none">${a}${b}</svg>`);
+    const rect = (box, at, x, y, name, title) => `<rect x="${box[at] * route.scale + x}" y="${box[at + 1] * route.scale + y}" width="${box[at + 2] * route.scale}" height="${box[at + 3] * route.scale}" class="${name}"><title>${esc(title)}</title></rect>`;
+    const shown = (box, x, y, arm) => (box.length > 5 ? rect(box, 5, x, y, `${arm} drawn`, `${box[4]}, whole, before its clips`) : "") + rect(box, 0, x, y, arm, box[4]);
+    const a = all.a.map((box) => shown(box, route.ax, route.ay, "a")).join("");
+    const b = all.b.map((box) => shown(box, route.bx, route.by, "b")).join("");
+    frame.insertAdjacentHTML("beforeend", `<svg class="boxes" viewBox="0 0 ${route.w} ${route.h}" preserveAspectRatio="none">${a}${b}</svg>`);
   };
   if (boxes.has(route.index)) return draw();
   const script = document.createElement("script");

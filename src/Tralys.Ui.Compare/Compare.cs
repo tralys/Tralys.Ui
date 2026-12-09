@@ -274,16 +274,15 @@ internal static class RouteCompare
         Node? best = null;
         foreach (var node in nodes)
         {
-            if (!node.Box.Contains(x, y))
+            if (!node.Visible.Contains(x, y))
                 continue;
-            if (
-                best is null
-                || node.Box.Width * node.Box.Height <= best.Box.Width * best.Box.Height
-            )
+            if (best is null || Area(node.Visible) <= Area(best.Visible))
                 best = node;
         }
         return best;
     }
+
+    static float Area(Box box) => box.Width * box.Height;
 
     static RouteFrames ScorePixels(
         PlacedFrame placedA,
@@ -309,9 +308,9 @@ internal static class RouteCompare
         if (known)
         {
             foreach (var node in a.Root.Drawn().Where(static n => n.IsText))
-                text.Add(placedA.ToPixels(node.Box));
+                text.Add(placedA.ToPixels(node.Visible));
             foreach (var node in b.Root.Drawn().Where(static n => n.IsText))
-                text.Add(Moved(placedB.ToPixels(node.Box), -alignX, -alignY));
+                text.Add(Moved(placedB.ToPixels(node.Visible), -alignX, -alignY));
         }
 
         var pixels = PixelScore.Run(frameA, frameB, alignX, alignY, text, options.Tolerances);
@@ -356,24 +355,18 @@ internal static class RouteCompare
         var byPath = pairs.ToDictionary(static pair => pair.A.Path, StringComparer.Ordinal);
         var drawnA = layoutA.Root.Drawn().ToList();
         var drawnB = layoutB.Root.Drawn().ToList();
-        var (nodesA, nodesB) = (ByPath(drawnA), ByPath(drawnB));
+        var shown = new Shown(ByPath(drawnA), ByPath(drawnB), placedA, placedB, alignX, alignY);
         var (dx, dy) = (
             layoutB.Root.Box.X - layoutA.Root.Box.X,
             layoutB.Root.Box.Y - layoutA.Root.Box.Y
         );
         findings.RemoveAll(finding =>
         {
-            var inA = finding.BoxA is { } boxA ? placedA.ToPixels(boxA) : (Box?)null;
-            var inB = finding.BoxB is { } boxB
-                ? Moved(placedB.ToPixels(boxB), -alignX, -alignY)
-                : (Box?)null;
+            var (inA, inB) = shown.Of(finding);
             switch (finding.Class)
             {
                 case DiffClass.Missing when (inA ?? inB) is { } box:
-                    var node =
-                        finding.PathA is { } pathA ? nodesA.GetValueOrDefault(pathA)
-                        : finding.PathB is { } pathB ? nodesB.GetValueOrDefault(pathB)
-                        : null;
+                    var node = shown.Node(finding);
                     if (node is null)
                         return !pixels.ShowsIn(box);
                     return !ShowsWhereMissing(
@@ -391,7 +384,14 @@ internal static class RouteCompare
                     var region = inA is { } a && inB is { } b ? a.Union(b) : either;
                     if (
                         !pixels.ShowsIn(region)
-                        && !DrawingFollowed(placedA.Frame, placedB.Frame, inA, inB, alignX, alignY)
+                        && !DrawingFollowed(
+                            placedA.Frame,
+                            placedB.Frame,
+                            inA,
+                            shown.Moved(finding),
+                            alignX,
+                            alignY
+                        )
                     )
                         return true;
                     // A box shows its change only through what it holds, or its own paint where the two boxes differ.
@@ -428,6 +428,45 @@ internal static class RouteCompare
         return nodes;
     }
 
+    // A finding holds its element's whole boxes, while its pixels lie only in the part of each a clip leaves.
+    sealed class Shown(
+        Dictionary<string, Node> nodesA,
+        Dictionary<string, Node> nodesB,
+        PlacedFrame placedA,
+        PlacedFrame placedB,
+        int alignX,
+        int alignY
+    )
+    {
+        public Node? Node(Finding finding) =>
+            finding.PathA is { } pathA ? nodesA.GetValueOrDefault(pathA)
+            : finding.PathB is { } pathB ? nodesB.GetValueOrDefault(pathB)
+            : null;
+
+        public (Box? A, Box? B) Of(Finding finding)
+        {
+            var a = finding.BoxA is { } boxA ? Visible(nodesA, finding.PathA) ?? boxA : (Box?)null;
+            var b = finding.BoxB is { } boxB ? Visible(nodesB, finding.PathB) ?? boxB : (Box?)null;
+            return (
+                a is { } inA ? placedA.ToPixels(inA) : null,
+                b is { } inB ? InA(placedB.ToPixels(inB)) : null
+            );
+        }
+
+        public (int X, int Y)? Moved(Finding finding)
+        {
+            if (finding.BoxA is not { } boxA || finding.BoxB is not { } boxB)
+                return null;
+            var (from, to) = (placedA.ToPixels(boxA), InA(placedB.ToPixels(boxB)));
+            return ((int)MathF.Round(to.X - from.X), (int)MathF.Round(to.Y - from.Y));
+        }
+
+        static Box? Visible(Dictionary<string, Node> nodes, string? path) =>
+            path is not null && nodes.TryGetValue(path, out var node) ? node.Visible : null;
+
+        Box InA(Box inB) => RouteCompare.Moved(inB, -alignX, -alignY);
+    }
+
     // Two stacks draw one thing a little differently, and one may draw what it lists no element for.
     static bool ShowsWhereMissing(
         Node node,
@@ -449,8 +488,8 @@ internal static class RouteCompare
         foreach (var text in node.Drawn().Where(static below => below.IsText))
         {
             var (boxA, boxB) = inA
-                ? (text.Box, Shifted(text.Box, rootOffset))
-                : (Shifted(text.Box, (-rootOffset.X, -rootOffset.Y)), text.Box);
+                ? (text.Visible, Shifted(text.Visible, rootOffset))
+                : (Shifted(text.Visible, (-rootOffset.X, -rootOffset.Y)), text.Visible);
             var score = TextScore.Run(
                 placedA.Frame,
                 placedA.ToPixels(boxA),
@@ -557,12 +596,17 @@ internal static class RouteCompare
         return right > left && bottom > top ? new Box(left, top, right - left, bottom - top) : null;
     }
 
-    static bool DrawingFollowed(Frame a, Frame b, Box? inA, Box? inB, int alignX, int alignY)
+    static bool DrawingFollowed(
+        Frame a,
+        Frame b,
+        Box? inA,
+        (int X, int Y)? moved,
+        int alignX,
+        int alignY
+    )
     {
-        if (inA is not { } from || inB is not { } to)
+        if (inA is not { } from || moved is not (var dx, var dy))
             return true;
-
-        var (dx, dy) = ((int)MathF.Round(to.X - from.X), (int)MathF.Round(to.Y - from.Y));
         if (dx == 0 && dy == 0)
             return false;
 
@@ -618,9 +662,9 @@ internal static class RouteCompare
 
             var score = TextScore.Run(
                 placedA.Frame,
-                placedA.ToPixels(pair.A.Box),
+                placedA.ToPixels(pair.A.Visible),
                 placedB.Frame,
-                placedB.ToPixels(pair.B.Box)
+                placedB.ToPixels(pair.B.Visible)
             );
             if (score is null || Judge(score, tolerances) is not { Differs: true } verdict)
                 continue;
@@ -710,10 +754,11 @@ internal static class RouteCompare
 
         var drawnA = a.Root.Drawn().ToList();
         var drawnB = b.Root.Drawn().ToList();
+        var shown = new Shown(ByPath(drawnA), ByPath(drawnB), placedA, placedB, alignX, alignY);
         var groups = new Dictionary<Node, List<PixelCluster>>();
         foreach (var cluster in pixels.Clusters)
         {
-            if (Explained(cluster, findings, placedA, placedB, alignX, alignY))
+            if (Explained(cluster, findings, shown))
                 continue;
 
             var owner =
@@ -846,24 +891,14 @@ internal static class RouteCompare
     }
 
     // A moved or missing element's pixels are the difference already reported, not a second one.
-    static bool Explained(
-        PixelCluster cluster,
-        List<Finding> findings,
-        PlacedFrame placedA,
-        PlacedFrame placedB,
-        int alignX,
-        int alignY
-    )
+    static bool Explained(PixelCluster cluster, List<Finding> findings, Shown shown)
     {
         foreach (var finding in findings)
         {
             if (finding.Class is not (DiffClass.Layout or DiffClass.Missing))
                 continue;
 
-            var boxA = finding.BoxA is { } a ? placedA.ToPixels(a) : (Box?)null;
-            var boxB = finding.BoxB is { } b
-                ? Moved(placedB.ToPixels(b), -alignX, -alignY)
-                : (Box?)null;
+            var (boxA, boxB) = shown.Of(finding);
             if ((boxA ?? boxB) is not { } first || (boxB ?? boxA) is not { } second)
                 continue;
 
@@ -900,13 +935,10 @@ internal static class RouteCompare
         Node? best = null;
         foreach (var node in nodes)
         {
-            var box = Moved(placed.ToPixels(node.Box), -alignX, -alignY);
+            var box = Moved(placed.ToPixels(node.Visible), -alignX, -alignY);
             if (!Grown(box, 1).Contains(cluster))
                 continue;
-            if (
-                best is null
-                || node.Box.Width * node.Box.Height <= best.Box.Width * best.Box.Height
-            )
+            if (best is null || Area(node.Visible) <= Area(best.Visible))
                 best = node;
         }
         return best;

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Tralys.Ui.Fonts;
 using Tralys.Ui.Rendering;
@@ -40,7 +41,7 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
                 bottom: 0f
             );
             if (model.HoverBox is { } hover)
-                At(ui, hover, new Border(1f, Hover), Hover.WithOpacity(0.3f));
+                Outlined(ui, hover, Hover, Hover.WithOpacity(0.3f));
             ui.EnvironmentTag(
                 model: model,
                 position: Position.Absolute,
@@ -70,24 +71,72 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
         using (ui.Fragment(file: file, line: line))
         {
             var bounds = box.Bounds;
+            var drawn = box.Drawn;
             if (!box.Margin.IsZero)
-                At(ui, box.MarginBox, new Border(box.Margin, Margin), default(Paint));
+                At(ui, box.MarginBox, new Border(box.Margin, Margin), default(Paint), drawn);
             if (!box.Border.IsZero)
-                At(ui, bounds, new Border(box.Border, BorderBand), default(Paint));
+                At(ui, bounds, new Border(box.Border, BorderBand), default(Paint), drawn);
             var inner = bounds.Deflate(box.Border);
             if (!box.Padding.IsZero)
-                At(ui, inner, new Border(box.Padding, Padding), default(Paint));
-            At(ui, inner.Deflate(box.Padding), default(Border), Content);
-            At(ui, bounds, new Border(1f, Selection), default(Paint));
+                At(ui, inner, new Border(box.Padding, Padding), default(Paint), drawn);
+            At(ui, inner.Deflate(box.Padding), default(Border), Content, drawn);
+            At(ui, bounds, new Border(1f, Selection), default(Paint), drawn);
         }
     }
 
+    [FramePath]
+    internal static void Outlined(
+        Ui ui,
+        in Outline outline,
+        Color stroke,
+        Paint fill,
+        UiKey key = default,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        using (ui.Fragment(key: key, file: file, line: line))
+        {
+            var visible = outline.Visible;
+            At(
+                ui,
+                outline.Box,
+                new Border(1f, stroke.WithOpacity(0.4f)),
+                default(Paint),
+                outline.Drawn
+            );
+            if (visible.IsEmpty)
+                return;
+            using (
+                ui.Box(
+                    position: Position.Absolute,
+                    left: visible.X,
+                    top: visible.Y,
+                    width: visible.Width,
+                    height: visible.Height,
+                    overflow: Overflow.Clip
+                )
+            )
+                At(
+                    ui,
+                    outline.Box,
+                    new Border(1f, stroke),
+                    fill,
+                    outline.Drawn,
+                    new Vector2(visible.X, visible.Y)
+                );
+        }
+    }
+
+    // box and drawn are in overlay space even when nested; within is where the enclosing box stands in it.
     [FramePath]
     internal static void At(
         Ui ui,
         Rect box,
         Border border,
         Paint fill,
+        in Matrix3x2 drawn,
+        Vector2 within = default,
         UiKey key = default,
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
@@ -96,12 +145,20 @@ internal sealed class InspectorOverlay : Component<InspectorProps>
         using (
             ui.Box(
                 position: Position.Absolute,
-                left: box.X,
-                top: box.Y,
+                left: box.X - within.X,
+                top: box.Y - within.Y,
                 width: MathF.Max(0f, box.Width),
                 height: MathF.Max(0f, box.Height),
                 border: border,
                 background: fill,
+                transform: drawn.IsIdentity
+                    ? default
+                    : Transform.FromMatrix(
+                        Matrix3x2.CreateTranslation(box.X, box.Y)
+                            * drawn
+                            * Matrix3x2.CreateTranslation(-box.X, -box.Y)
+                    ),
+                transformOrigin: Vector2.Zero,
                 key: key,
                 file: file,
                 line: line
@@ -123,10 +180,10 @@ internal sealed class RepaintFlashes : Component<InspectorProps>
             {
                 var flash = flashes[i];
                 var strength = 1f - (float)flash.Age / InspectorModel.FlashFrames;
-                InspectorOverlay.At(
+                InspectorOverlay.Outlined(
                     ui,
                     flash.Box,
-                    new Border(1f, InspectorOverlay.Flash.WithOpacity(0.9f * strength)),
+                    InspectorOverlay.Flash.WithOpacity(0.9f * strength),
                     InspectorOverlay.Flash.WithOpacity(0.18f * strength),
                     key: i
                 );
@@ -142,10 +199,18 @@ internal sealed class GapBands : Component<InspectorProps>
         var model = p.Model;
         _ = model.GapRevision;
         var gaps = model.Gaps;
+        var drawn = model.SelectedBox?.Drawn ?? Matrix3x2.Identity;
         using (ui.Box(pointerEvents: PointerEvents.None))
         {
             for (var i = 0; i < gaps.Length; i++)
-                InspectorOverlay.At(ui, gaps[i], default(Border), InspectorOverlay.Gap, key: i);
+                InspectorOverlay.At(
+                    ui,
+                    gaps[i],
+                    default(Border),
+                    InspectorOverlay.Gap,
+                    drawn,
+                    key: i
+                );
         }
     }
 }
@@ -159,7 +224,10 @@ internal sealed class EnvironmentTag : Component<InspectorProps>
         var model = p.Model;
         var box = model.SelectedBox;
         var environment = model.SelectedEnvironment;
-        using (ui.Layout(algorithm: TagPlacement.Instance, state: box?.MarginBox ?? default))
+        var anchor = box is { } selected
+            ? selected.MarginBox.TransformedBy(selected.Drawn)
+            : default;
+        using (ui.Layout(algorithm: TagPlacement.Instance, state: anchor))
         {
             if (box is not null && environment is { } shown)
                 Tag(ui, shown);

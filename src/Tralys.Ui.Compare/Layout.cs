@@ -33,6 +33,10 @@ internal sealed class Node
     public string? Name;
     public int Index;
     public Box Box;
+
+    // Pixels are judged here, not over Box, which a clip above can cut.
+    public Box Visible;
+
     public bool Hidden;
     public bool Collapsed;
     public string? Text;
@@ -45,7 +49,13 @@ internal sealed class Node
     public bool IsText => Kinds.IsText(Type);
 
     public bool IsDrawn =>
-        !UnderHidden && !Hidden && !Collapsed && Box is { Width: > 0, Height: > 0 };
+        !UnderHidden && !Hidden && !Collapsed && Visible is { Width: > 0, Height: > 0 };
+
+    public void Move(float dx, float dy)
+    {
+        Box = Box with { X = Box.X + dx, Y = Box.Y + dy };
+        Visible = Visible with { X = Visible.X + dx, Y = Visible.Y + dy };
+    }
 
     public IEnumerable<Node> Self()
     {
@@ -139,12 +149,8 @@ internal static class LayoutFile
                 Type = type,
                 Name = name,
                 Index = index,
-                Box = new Box(
-                    entry.Bounds.X,
-                    entry.Bounds.Y,
-                    entry.Bounds.Width,
-                    entry.Bounds.Height
-                ),
+                Box = Of(entry.Bounds.TransformedBy(entry.Transform)),
+                Visible = Of(entry.Visible),
                 Hidden = entry.Hidden,
                 Collapsed = entry.Collapsed,
                 Text = entry.Text,
@@ -178,19 +184,23 @@ internal static class LayoutFile
             dump.View.Width,
             dump.View.Height,
             dump.Scale,
-            dump.Crop is { } crop ? new Box(crop.X, crop.Y, crop.Width, crop.Height) : null,
+            dump.Crop is { } crop ? Of(crop) : null,
             [.. dump.ConsumeMap]
         );
     }
 
+    static Box Of(Rect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
+
     // A view's dump leaves the root out, so several nodes can stand at the top.
     static Node ViewRoot(Size view, List<Node> top)
     {
+        var whole = new Box(0, 0, view.Width, view.Height);
         var root = new Node
         {
             Path = "Root",
             Type = nameof(NodeKind.Root),
-            Box = new Box(0, 0, view.Width, view.Height),
+            Box = whole,
+            Visible = whole,
         };
         foreach (var node in top)
         {

@@ -193,20 +193,25 @@ internal static class Report
         {
             if (json.Length > 1)
                 json.Append(',');
-            json.Append('[')
-                .Append(Format.Units(node.Box.X))
+            json.Append('[');
+            AppendBox(json, node.Visible)
                 .Append(',')
-                .Append(Format.Units(node.Box.Y))
-                .Append(',')
-                .Append(Format.Units(node.Box.Width))
-                .Append(',')
-                .Append(Format.Units(node.Box.Height))
-                .Append(',')
-                .Append(JsonSerializer.Serialize(node.Path, SummaryJson.Default.String))
-                .Append(']');
+                .Append(JsonSerializer.Serialize(node.Path, SummaryJson.Default.String));
+            if (node.Box != node.Visible)
+                AppendBox(json.Append(','), node.Box);
+            json.Append(']');
         }
         return json.Append(']').ToString();
     }
+
+    static StringBuilder AppendBox(StringBuilder json, Box box) =>
+        json.Append(Format.Units(box.X))
+            .Append(',')
+            .Append(Format.Units(box.Y))
+            .Append(',')
+            .Append(Format.Units(box.Width))
+            .Append(',')
+            .Append(Format.Units(box.Height));
 
     /// <summary>One line per open blocking cause, most severe first and at most <paramref name="cap"/> of them, and
     /// one per class and form with its open count, the folded classes counted there alone.</summary>

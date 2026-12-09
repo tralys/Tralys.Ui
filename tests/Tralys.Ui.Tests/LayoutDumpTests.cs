@@ -124,6 +124,34 @@ public sealed class LayoutDumpTests
     }
 
     [Test]
+    public async Task A_turned_box_a_clip_cuts_shows_the_box_around_what_the_clip_leaves_of_it_not_around_its_turned_box()
+    {
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Box(align: Align.Start))
+                using (ui.Box(width: 100, height: 100, overflow: Overflow.Clip))
+                using (
+                    ui.Box(
+                        position: Position.Absolute,
+                        left: 90,
+                        top: 30,
+                        width: 40,
+                        height: 40,
+                        transform: Transform.Rotate(45),
+                        id: "turned"
+                    )
+                ) { }
+            },
+            new Size(200, 100)
+        );
+
+        var turned = LayoutDump.Of(driver.Get("turned")).Nodes[0];
+
+        await Assert.That(turned.Visible).IsEqualTo(new Rect(81.72f, 31.72f, 18.28f, 36.57f));
+    }
+
+    [Test]
     public async Task Parse_reads_back_what_ToJson_wrote()
     {
         using var driver = UiDriver.Render(
@@ -134,6 +162,9 @@ public sealed class LayoutDumpTests
                     ui.Text("say \"hi\" \\ there", id: "quoted");
                     using (ui.Box(width: 10, height: 10, hidden: true, id: "hidden")) { }
                     using (ui.Box(width: 10, height: 10, collapsed: true, id: "collapsed")) { }
+                    using (ui.Box(width: 10, height: 10, transform: Transform.Rotate(30))) { }
+                    using (ui.Box(width: 10, height: 10, overflow: Overflow.Clip))
+                    using (ui.Box(width: 30, height: 30)) { }
                 }
             },
             new Size(200, 100)

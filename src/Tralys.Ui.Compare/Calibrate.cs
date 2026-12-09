@@ -24,8 +24,6 @@ internal static class Calibrate
         public readonly List<string> Missed = [];
     }
 
-    const int TintLevels = 48;
-    const int FaintTintLevels = 2;
     const int MinimumTintPixels = 64;
     const float MinimumMargin = 4f;
 
@@ -67,7 +65,7 @@ internal static class Calibrate
                                 (byte[])placed.Frame.Rgb.Clone()
                             ),
                         };
-                    var target = Inject(injection, changed, frame);
+                    var target = Inject(injection, changed, frame, options.Tolerances);
                     if (target is null)
                         continue;
 
@@ -141,11 +139,16 @@ internal static class Calibrate
         };
 
     /// <returns>The element changed, as it was; null when this route has nothing to change that way.</returns>
-    static Target? Inject(Injection injection, CaptureLayout layout, PlacedFrame? placed) =>
+    static Target? Inject(
+        Injection injection,
+        CaptureLayout layout,
+        PlacedFrame? placed,
+        Tolerances tolerances
+    ) =>
         injection switch
         {
-            Injection.Tint => InjectTint(layout, placed, TintLevels),
-            Injection.FaintTint => InjectTint(layout, placed, FaintTintLevels),
+            Injection.Tint => InjectTint(layout, placed, 2 * tolerances.DriverDeltaE),
+            Injection.FaintTint => InjectTint(layout, placed, tolerances.DriverDeltaE / 2),
             Injection.Shift => InjectMove(layout, placed, static node => OneRight(node)),
             Injection.Margin => InjectMove(layout, placed, DropMargin),
             Injection.Icon => InjectMissing(layout, placed),
@@ -153,7 +156,7 @@ internal static class Calibrate
             _ => throw new ArgumentOutOfRangeException(nameof(injection)),
         };
 
-    static Target? InjectTint(CaptureLayout layout, PlacedFrame? placed, int levels)
+    static Target? InjectTint(CaptureLayout layout, PlacedFrame? placed, double deltaE)
     {
         if (placed is null)
             return null;
@@ -161,14 +164,14 @@ internal static class Calibrate
         var frame = placed.Frame;
         var text = new bool[frame.Width * frame.Height];
         foreach (var node in layout.Root.Drawn().Where(static n => n.IsText))
-            Fill(text, frame, placed.ToPixels(node.Box), PixelScore.MaskMargin);
+            Fill(text, frame, placed.ToPixels(node.Visible), PixelScore.MaskMargin);
 
         foreach (var node in layout.Root.Drawn().OrderByDescending(Depth))
         {
             if (node.IsText || node.Parent is null)
                 continue;
 
-            var (left, top, right, bottom) = Clipped(placed.ToPixels(node.Box), frame);
+            var (left, top, right, bottom) = Clipped(placed.ToPixels(node.Visible), frame);
             var tinted = 0;
             for (var y = top; y < bottom; y++)
             for (var x = left; x < right; x++)
@@ -179,18 +182,40 @@ internal static class Calibrate
 
             for (var y = top; y < bottom; y++)
             for (var x = left; x < right; x++)
-            {
-                if (text[y * frame.Width + x])
-                    continue;
-                var at = (y * frame.Width + x) * 3;
-                frame.Rgb[at] =
-                    frame.Rgb[at] > 255 - levels
-                        ? (byte)(frame.Rgb[at] - levels)
-                        : (byte)(frame.Rgb[at] + levels);
-            }
-            return new Target(node.Path, node.Box);
+                if (!text[y * frame.Width + x])
+                    Tint(frame, x, y, (float)deltaE);
+            return new Target(node.Path, node.Visible);
         }
         return null;
+    }
+
+    static readonly (float L, float A, float B)[] TintWays =
+    [
+        (0, 1, 0),
+        (0, -1, 0),
+        (0, 0, 1),
+        (0, 0, -1),
+        (-1, 0, 0),
+        (1, 0, 0),
+    ];
+
+    // sRGB's edges clip some ways short of the distance, so the first that reaches it wins, else the farthest.
+    static void Tint(Frame frame, int x, int y, float deltaE)
+    {
+        var from = OkLab.At(frame.Rgb, y * frame.Width + x);
+        var (best, reach) = (Pixel(frame, x, y), 0f);
+        foreach (var (l, a, b) in TintWays)
+        {
+            var to = OkLab.ToRgb(
+                new Lab(from.L + l * deltaE, from.A + a * deltaE, from.B + b * deltaE)
+            );
+            var moved = from.DeltaE(OkLab.From(to.R, to.G, to.B));
+            if (moved > reach)
+                (best, reach) = (to, moved);
+            if (moved >= deltaE)
+                break;
+        }
+        Write(frame, x, y, best);
     }
 
     static int Depth(Node node)
@@ -226,18 +251,21 @@ internal static class Calibrate
                 continue;
             if (move(node) is not { } by)
                 continue;
+            if (
+                placed is not null
+                && !MovePixels(placed, placed.ToPixels(node.Visible), by.Dx, by.Dy)
+            )
+                continue;
 
             var target = new Target(node.Path, node.Box);
-            if (placed is not null)
-                MovePixels(placed, placed.ToPixels(node.Box), by.Dx, by.Dy);
             foreach (var moved in node.Self())
-                moved.Box = moved.Box with { X = moved.Box.X + by.Dx, Y = moved.Box.Y + by.Dy };
+                moved.Move(by.Dx, by.Dy);
             return target;
         }
         return null;
     }
 
-    static void MovePixels(PlacedFrame placed, Box box, float unitsX, float unitsY)
+    static bool MovePixels(PlacedFrame placed, Box box, float unitsX, float unitsY)
     {
         var frame = placed.Frame;
         var (dx, dy) = (
@@ -247,10 +275,12 @@ internal static class Calibrate
         var (left, top, right, bottom) = Clipped(box, frame);
         var (w, h) = (right - left, bottom - top);
         if (w <= 0 || h <= 0)
-            return;
+            return false;
 
-        var cut = frame.Cut(left, top, w, h);
         var behind = Pixel(frame, Math.Max(0, left - 1), Math.Max(0, top - 1));
+        if (!Draws(frame, (left, top, right, bottom), behind))
+            return false;
+        var cut = frame.Cut(left, top, w, h);
         for (var y = top; y < bottom; y++)
         for (var x = left; x < right; x++)
             Write(frame, x, y, behind);
@@ -262,6 +292,7 @@ internal static class Calibrate
                 continue;
             Write(frame, toX, toY, Pixel(cut, x, y));
         }
+        return true;
     }
 
     // An icon draws as the text of its glyph, under the Icon component's step.
@@ -279,20 +310,16 @@ internal static class Calibrate
             if (placed is not null)
             {
                 var frame = placed.Frame;
-                var (left, top, right, bottom) = Clipped(placed.ToPixels(node.Box), frame);
+                var (left, top, right, bottom) = Clipped(placed.ToPixels(node.Visible), frame);
                 if (right <= left || bottom <= top)
                     continue;
 
                 var behind = Pixel(frame, left, top);
-                var drew = false;
+                if (!Draws(frame, (left, top, right, bottom), behind))
+                    continue;
                 for (var y = top; y < bottom; y++)
                 for (var x = left; x < right; x++)
-                {
-                    drew |= Pixel(frame, x, y) != behind;
                     Write(frame, x, y, behind);
-                }
-                if (!drew)
-                    continue;
             }
 
             parent.Children.Remove(node);
@@ -311,13 +338,13 @@ internal static class Calibrate
             return null;
 
         var y = Math.Clamp(
-            (int)((node.Box.Y + node.Box.Height / 2) * rows.Length / layout.ViewHeight),
+            (int)((node.Visible.Y + node.Visible.Height / 2) * rows.Length / layout.ViewHeight),
             0,
             rows.Length - 1
         );
         var row = rows[y].ToCharArray();
         var x = Math.Clamp(
-            (int)((node.Box.X + node.Box.Width / 2) * row.Length / layout.ViewWidth),
+            (int)((node.Visible.X + node.Visible.Width / 2) * row.Length / layout.ViewWidth),
             0,
             row.Length - 1
         );
@@ -345,6 +372,19 @@ internal static class Calibrate
 
         for (var y = top; y < bottom; y++)
             Array.Fill(mask, true, y * frame.Width + left, right - left);
+    }
+
+    static bool Draws(
+        Frame frame,
+        (int Left, int Top, int Right, int Bottom) box,
+        (byte R, byte G, byte B) behind
+    )
+    {
+        for (var y = box.Top; y < box.Bottom; y++)
+        for (var x = box.Left; x < box.Right; x++)
+            if (Pixel(frame, x, y) != behind)
+                return true;
+        return false;
     }
 
     static (byte R, byte G, byte B) Pixel(Frame frame, int x, int y)

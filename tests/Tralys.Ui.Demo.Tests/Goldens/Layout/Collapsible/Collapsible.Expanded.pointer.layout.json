@@ -4,7 +4,7 @@
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]","x":16,"y":16,"width":280,"height":109},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/CollapsibleHeader[0]/Box[0]","x":16,"y":16,"width":280,"height":32},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]","x":28,"y":24,"width":145,"height":17},
-{"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]/Canvas[0]","x":28,"y":26,"width":14,"height":14},
+{"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]/Canvas[0]","x":28,"y":26,"width":14,"height":14,"transform":[0,1,-1,0,68,-2]},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]/Fragment[1]/Text[0]","x":50,"y":24,"width":123,"height":17,"text":"Expanded section"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/Box[1]","x":16,"y":48,"width":280,"height":77},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[0]/Box[0]/Box[1]/Box[0]","x":16,"y":48,"width":280,"height":77},

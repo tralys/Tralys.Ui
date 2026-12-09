@@ -7,25 +7,38 @@ namespace Tralys.Ui;
 
 /// <summary>One node of a <see cref="LayoutDump"/>: its path, each step a component's type without a generic's arity or
 /// any other node's kind, with its id, or its index among its siblings when it has none or a sibling of its name shares
-/// it; its border box in view space, its text when it shows text, though never a masked or password field's, and whether it is hidden,
-/// by its placement or by the custom layout around it leaving it out (<see cref="Node.IsLayoutHidden"/>), or
-/// collapsed.</summary>
+/// it; its border box in view space as layout placed it, its text when it shows text, though never a masked or password
+/// field's, and whether it is hidden, by its placement or by the custom layout around it leaving it out
+/// (<see cref="Node.IsLayoutHidden"/>), or collapsed.</summary>
 public readonly record struct LayoutEntry(
     string Path,
     Rect Bounds,
     string? Text,
     bool Hidden,
     bool Collapsed
-);
+)
+{
+    /// <summary>The transform taking <see cref="Bounds"/> to where the node draws in view space: the transforms it and
+    /// the nodes above it, up to its layer, draw with; identity when it draws where layout placed it.</summary>
+    public Matrix3x2 Transform { get; init; } = Matrix3x2.Identity;
 
-/// <summary>The boxes layout gave a view's nodes, in tree order: a layer under its owner, nothing under a collapsed
-/// node, since nothing lays it out, and no component, fragment or action scope, which lay out nothing themselves;
-/// values rounded to 0.01. With them, whether the view takes a press (<see cref="UiView.TakesPress"/>) at each centre
-/// of a 32 by 32 grid across it, a row a string of <c>0</c> and <c>1</c>. It reads any view, a host's capture tool's
-/// included, and is what the goldens hold.</summary>
+    /// <summary>The box around the part of where the node draws, in view space, that the clips above it leave, as
+    /// <see cref="Node.VisibleBounds"/> reads it: <see cref="Bounds"/> under <see cref="Transform"/> when they cut
+    /// nothing away, and empty when it is clipped out of sight. An entry made without it takes
+    /// <see cref="Bounds"/>.</summary>
+    public Rect Visible { get; init; } = Bounds;
+}
+
+/// <summary>The boxes layout gave a view's nodes, in tree order, with where each draws and how much of it shows: a layer
+/// under its owner, nothing under a collapsed node, since nothing lays it out, and no component, fragment or action
+/// scope, which lay out nothing themselves; values rounded to 0.01, a transform's scale, rotation and skew to 0.0001.
+/// With them, whether the view takes a press (<see cref="UiView.TakesPress"/>) at each centre of a 32 by 32 grid across
+/// it, a row a string of <c>0</c> and <c>1</c>. It reads any view, a host's capture tool's included, and is what the
+/// goldens hold.</summary>
 public sealed class LayoutDump
 {
     const int ConsumeCells = 32;
+    const float LinearSteps = 10000f;
 
     /// <summary>The extension a dump is saved under, beside the image of the frame it was read from.</summary>
     public const string FileExtension = ".layout.json";
@@ -103,18 +116,40 @@ public sealed class LayoutDump
         if (!node.IsTransparent)
         {
             var text = node.Payload is EditorPayload { Props.Secret: true } ? default : node.Text;
-            nodes.Add(
-                new LayoutEntry(
-                    path,
-                    Rounded(node.ViewBounds),
-                    text.IsEmpty ? null : text.ToString(),
-                    node.Place.Hidden || node.LayoutHidden,
-                    collapsed
-                )
+            var entry = new LayoutEntry(
+                path,
+                Rounded(node.ViewBounds),
+                text.IsEmpty ? null : text.ToString(),
+                node.Place.Hidden || node.LayoutHidden,
+                collapsed
             );
+            nodes.Add(collapsed ? entry : Drawn(node, entry));
         }
         if (!collapsed)
             Read(node, path, nodes);
+    }
+
+    static LayoutEntry Drawn(Node node, LayoutEntry entry)
+    {
+        var transform = Rounded(UiView.DrawnTransform(node, out var drawn));
+        var visible = node.VisibleBounds;
+        return entry with
+        {
+            Transform = transform,
+            Visible =
+                drawn.IsEmpty || Covers(visible, drawn)
+                    ? entry.Bounds.TransformedBy(transform)
+                    : Rounded(visible),
+        };
+    }
+
+    static bool Covers(Rect visible, Rect drawn)
+    {
+        const float Slack = 0.005f;
+        return visible.X <= drawn.X + Slack
+            && visible.Y <= drawn.Y + Slack
+            && visible.Right >= drawn.Right - Slack
+            && visible.Bottom >= drawn.Bottom - Slack;
     }
 
     static string[] Consume(UiView view)
@@ -138,9 +173,19 @@ public sealed class LayoutDump
 
     static Rect Rounded(Rect r) => new(Round(r.X), Round(r.Y), Round(r.Width), Round(r.Height));
 
-    static float Round(float value)
+    static Matrix3x2 Rounded(Matrix3x2 m) =>
+        new(
+            Round(m.M11, LinearSteps),
+            Round(m.M12, LinearSteps),
+            Round(m.M21, LinearSteps),
+            Round(m.M22, LinearSteps),
+            Round(m.M31),
+            Round(m.M32)
+        );
+
+    static float Round(float value, float steps = 100f)
     {
-        var rounded = MathF.Round(value * 100f) / 100f;
+        var rounded = MathF.Round(value * steps) / steps;
         // -0 equals 0 but is written "-0".
         return rounded == 0f ? 0f : rounded;
     }
@@ -224,16 +269,27 @@ public sealed class LayoutDump
             var view = Field(top, "view");
             var nodes = new List<LayoutEntry>();
             foreach (var node in Field(top, "nodes").EnumerateArray())
-                nodes.Add(
-                    new LayoutEntry(
-                        Field(node, "path").GetString() ?? throw Missing("path"),
-                        ReadRect(node),
-                        node.TryGetProperty("text", out var text) ? text.GetString() : null,
-                        node.TryGetProperty("hidden", out var hidden) && hidden.GetBoolean(),
-                        node.TryGetProperty("collapsed", out var collapsed)
-                            && collapsed.GetBoolean()
-                    )
+            {
+                var entry = new LayoutEntry(
+                    Field(node, "path").GetString() ?? throw Missing("path"),
+                    ReadRect(node),
+                    node.TryGetProperty("text", out var text) ? text.GetString() : null,
+                    node.TryGetProperty("hidden", out var hidden) && hidden.GetBoolean(),
+                    node.TryGetProperty("collapsed", out var collapsed) && collapsed.GetBoolean()
                 );
+                var transform = node.TryGetProperty("transform", out var matrix)
+                    ? ReadMatrix(matrix)
+                    : Matrix3x2.Identity;
+                nodes.Add(
+                    entry with
+                    {
+                        Transform = transform,
+                        Visible = node.TryGetProperty("visible", out var visible)
+                            ? ReadRect(visible)
+                            : entry.Bounds.TransformedBy(transform),
+                    }
+                );
+            }
             var consume = new List<string>();
             foreach (var row in Field(top, "consume").EnumerateArray())
                 consume.Add(row.GetString() ?? throw Missing("consume"));
@@ -266,6 +322,19 @@ public sealed class LayoutDump
             Field(element, "height").GetSingle()
         );
 
+    static Matrix3x2 ReadMatrix(JsonElement element)
+    {
+        if (element.GetArrayLength() != 6)
+            throw new InvalidDataException(
+                "This is no layout dump: a 'transform' is not six numbers."
+            );
+        Span<float> m = stackalloc float[6];
+        var i = 0;
+        foreach (var value in element.EnumerateArray())
+            m[i++] = value.GetSingle();
+        return new Matrix3x2(m[0], m[1], m[2], m[3], m[4], m[5]);
+    }
+
     static void Write(Utf8JsonWriter writer, in LayoutEntry node)
     {
         writer.WriteStartObject();
@@ -280,6 +349,23 @@ public sealed class LayoutDump
             writer.WriteBoolean("hidden", true);
         if (node.Collapsed)
             writer.WriteBoolean("collapsed", true);
+        if (!node.Transform.IsIdentity)
+        {
+            var m = node.Transform;
+            writer.WriteStartArray("transform");
+            writer.WriteNumberValue(m.M11);
+            writer.WriteNumberValue(m.M12);
+            writer.WriteNumberValue(m.M21);
+            writer.WriteNumberValue(m.M22);
+            writer.WriteNumberValue(m.M31);
+            writer.WriteNumberValue(m.M32);
+            writer.WriteEndArray();
+        }
+        if (node.Visible != node.Bounds.TransformedBy(node.Transform))
+        {
+            writer.WritePropertyName("visible");
+            WriteRect(writer, node.Visible);
+        }
         writer.WriteEndObject();
     }
 }

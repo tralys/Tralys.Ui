@@ -137,6 +137,72 @@ public sealed class LayerBoundaryTests
         await Assert.That(driver.View.HitTest(new Vector2(40, 40))).IsEqualTo(driver.Get("dialog"));
     }
 
+    [Test]
+    public async Task A_layer_held_by_or_anchored_to_a_box_turned_back_inside_a_turned_box_meets_where_the_box_draws()
+    {
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Box(align: Align.Start, padding: new Thickness(100)))
+                using (ui.Box(width: 100, height: 100, transform: Transform.Rotate(45)))
+                {
+                    var anchor = ui.Ref();
+                    using (
+                        ui.Box(
+                            width: 40,
+                            height: 40,
+                            transform: Transform.Rotate(-45),
+                            containsLayers: true,
+                            nodeRef: anchor,
+                            id: "turned-back"
+                        )
+                    )
+                    using (ui.Layer(id: "held")) { }
+                    using (ui.Positioner(anchor: anchor, placement: PlacementMode.Bottom))
+                    using (ui.Box(width: 60, height: 20, id: "popup")) { }
+                }
+            },
+            new Size(400, 400)
+        );
+        var drawn = driver.Get("turned-back").VisibleBounds;
+        var held = driver.Get("held").ViewBounds;
+        var popup = driver.Get("popup").ViewBounds;
+
+        await Assert.That(drawn.Width).IsEqualTo(40f).Within(0.01f);
+        await Assert.That(held.X).IsEqualTo(drawn.X).Within(0.5f);
+        await Assert.That(held.Y).IsEqualTo(drawn.Y).Within(0.5f);
+        await Assert.That(held.Right).IsEqualTo(drawn.Right).Within(0.5f);
+        await Assert.That(held.Bottom).IsEqualTo(drawn.Bottom).Within(0.5f);
+        await Assert.That(popup.Y).IsEqualTo(drawn.Bottom).Within(0.5f);
+    }
+
+    [Test]
+    public async Task What_a_layer_held_inside_a_turned_clip_shows_is_cut_by_that_clip_in_its_own_space()
+    {
+        using var driver = UiDriver.Render(
+            static ui =>
+            {
+                using (ui.Box(align: Align.Start, padding: new Thickness(50)))
+                using (
+                    ui.Box(
+                        width: 100,
+                        height: 100,
+                        overflow: Overflow.Clip,
+                        transform: Transform.Rotate(45)
+                    )
+                )
+                using (ui.Box(width: 100, height: 100, containsLayers: true))
+                using (ui.Layer(align: Align.Start))
+                using (ui.Box(width: 10, height: 10, id: "corner")) { }
+            },
+            new Size(300, 300)
+        );
+        var corner = driver.Get("corner");
+
+        await Assert.That(corner.ViewBounds.IsEmpty).IsFalse();
+        await Assert.That(corner.VisibleBounds.IsEmpty).IsTrue();
+    }
+
     static UiDriver Render(Counter dismissed, Counter outside, Dismiss dismissOn) =>
         UiDriver.Render(ui =>
         {

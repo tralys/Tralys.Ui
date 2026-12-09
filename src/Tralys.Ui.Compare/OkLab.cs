@@ -43,21 +43,29 @@ internal static class OkLab
     /// <summary>The colour as a web hex string, clipped to sRGB.</summary>
     public static string Hex(Lab colour)
     {
+        var (red, green, blue) = ToRgb(colour);
+        return $"#{red:x2}{green:x2}{blue:x2}";
+    }
+
+    /// <summary>The colour in sRGB, clipped to it.</summary>
+    public static (byte R, byte G, byte B) ToRgb(Lab colour)
+    {
         var l = Cube(colour.L + 0.3963377774f * colour.A + 0.2158037573f * colour.B);
         var m = Cube(colour.L - 0.1055613458f * colour.A - 0.0638541728f * colour.B);
         var s = Cube(colour.L - 0.0894841775f * colour.A - 1.2914855480f * colour.B);
-        var red = Encode(4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s);
-        var green = Encode(-1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s);
-        var blue = Encode(-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s);
-        return $"#{red:x2}{green:x2}{blue:x2}";
+        return (
+            Encode(4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s),
+            Encode(-1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s),
+            Encode(-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s)
+        );
     }
 
     static float Cube(float value) => value * value * value;
 
-    static int Encode(float linear)
+    static byte Encode(float linear)
     {
         var c = Math.Clamp(linear, 0, 1);
         var encoded = c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
-        return (int)MathF.Round(encoded * 255);
+        return (byte)MathF.Round(encoded * 255);
     }
 }

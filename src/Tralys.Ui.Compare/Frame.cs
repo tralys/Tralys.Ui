@@ -93,7 +93,7 @@ internal sealed record PlacedFrame(
         if (Near(raw.Width, root.Width * scale) && Near(raw.Height, root.Height * scale))
             return new PlacedFrame(raw, root.X * scale, root.Y * scale, scale, true);
 
-        var drawn = layout.Root.Drawn().Select(static node => node.Box).ToList();
+        var drawn = layout.Root.Drawn().Select(static node => node.Visible).ToList();
         if (drawn.Count > 0)
         {
             var view = new Box(0, 0, layout.ViewWidth, layout.ViewHeight);

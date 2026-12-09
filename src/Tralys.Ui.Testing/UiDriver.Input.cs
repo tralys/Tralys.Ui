@@ -20,7 +20,7 @@ public sealed partial class UiDriver
             Settle();
     }
 
-    /// <summary>A finger landing on and lifting from the centre of <paramref name="target"/>'s visible bounds.</summary>
+    /// <summary>A finger landing on and lifting from <paramref name="target"/>'s <see cref="CentreOf(Node)"/>.</summary>
     public void Tap(Node target, bool settle = true)
     {
         var pixels = Pixels(Aim(target));

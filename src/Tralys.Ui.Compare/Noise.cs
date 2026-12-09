@@ -223,7 +223,7 @@ internal static class NoiseCommand
     {
         var (placedA, placedB) = (PlacedFrame.Place(rawA, a), PlacedFrame.Place(rawB, b));
         var text = a.Root.Drawn().Where(static n => n.IsText).ToList();
-        List<Box> boxes = [.. text.Select(node => placedA.ToPixels(node.Box))];
+        List<Box> boxes = [.. text.Select(node => placedA.ToPixels(node.Visible))];
         var pixels = PixelScore.Run(placedA.Frame, placedB.Frame, 0, 0, boxes, Tolerances.Zero);
         double ink = 0,
             blur = 1;
@@ -234,9 +234,9 @@ internal static class NoiseCommand
                 !inB.TryGetValue(node.Path, out var other)
                 || TextScore.Run(
                     placedA.Frame,
-                    placedA.ToPixels(node.Box),
+                    placedA.ToPixels(node.Visible),
                     placedB.Frame,
-                    placedB.ToPixels(other.Box)
+                    placedB.ToPixels(other.Visible)
                 )
                     is not { } score
             )

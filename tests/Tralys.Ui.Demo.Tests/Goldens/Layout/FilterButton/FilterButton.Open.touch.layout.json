@@ -18,7 +18,7 @@
 {"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[1]/Box[0]","x":214,"y":77,"width":93,"height":20},
 {"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]","x":214,"y":77,"width":20,"height":20},
 {"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Box[0]","x":214,"y":77,"width":20,"height":20},
-{"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]","x":217,"y":80,"width":14,"height":14},
+{"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[1]/Box[0]/Fragment[0]/Box[0]/Canvas[1]","x":217,"y":80,"width":14,"height":14,"transform":[0,0,0,0,224,87]},
 {"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[1]/Box[0]/Text[1]","x":240,"y":79,"width":67,"height":17,"text":"Left"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[2]/Box[0]","x":214,"y":101,"width":93,"height":20},
 {"path":"RootComponent[0]/Box[0]/Box[0]/FilterButton[0]/Popover[0]/Layer[1]/Frame[0]/Box[0]/Box[0]/Checkbox[2]/Box[0]/Fragment[0]/Box[0]","x":214,"y":101,"width":20,"height":20},

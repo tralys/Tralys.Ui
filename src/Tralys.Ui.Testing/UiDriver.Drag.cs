@@ -4,7 +4,7 @@ namespace Tralys.Ui.Testing;
 
 public sealed partial class UiDriver
 {
-    /// <summary>Presses at the centre of <paramref name="from"/>'s visible bounds, moves by <paramref name="by"/> in 4
+    /// <summary>Presses at <paramref name="from"/>'s <see cref="CentreOf(Node)"/>, moves by <paramref name="by"/> in 4
     /// equal steps, then releases.</summary>
     /// <exception cref="InvalidOperationException">The press would land on a node unrelated to the target.</exception>
     public void Drag(

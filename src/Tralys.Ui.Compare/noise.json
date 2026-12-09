@@ -33,6 +33,31 @@
           "consumeCells": 0,
           "layoutUnits": 0
         }
+      },
+      {
+        "capture": "UI demo stories",
+        "gpu": "NVIDIA GeForce RTX 4070",
+        "date": "2026-12-08",
+        "runs": [
+          "sequential-1",
+          "sequential-2",
+          "sequential-3",
+          "concurrent-1",
+          "concurrent-2"
+        ],
+        "routes": 366,
+        "comparisons": 3660,
+        "imageBytesEqual": 3660,
+        "pixelsEqual": 3660,
+        "layoutBytesEqual": 3660,
+        "worst": {
+          "deltaE": 0,
+          "ssim": 1,
+          "inkDeltaE": 0,
+          "blurSsim": 1,
+          "consumeCells": 0,
+          "layoutUnits": 0
+        }
       }
     ]
   },

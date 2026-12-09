@@ -450,7 +450,11 @@ public sealed class InputAllocationTests
     public async Task A_strip_kept_off_system_gestures_moving_every_frame_tells_the_host_each_move_and_allocates_nothing()
     {
         var model = new Model();
-        using var driver = UiDriver.Render(ui => ui.GestureStrip(model: model));
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(overflow: Overflow.Clip))
+                ui.GestureStrip(model: model);
+        });
         var strip = new Strip(model);
 
         var bytes = driver.WorstFrameBytes(

@@ -91,6 +91,18 @@ public sealed class LayoutPairingTests
     }
 
     [Test]
+    public async Task A_box_moved_past_both_frames_edges_is_a_layout_difference_not_dropped_for_want_of_pixels()
+    {
+        var a = Layout(("Box[0]", 0, 0, 400, 300), ("Box[0]/Box[0]", 40, 340, 60, 40));
+        var b = Layout(("Box[0]", 0, 0, 400, 300), ("Box[0]/Box[0]", 44, 340, 60, 40));
+        var blank = Frame(null);
+
+        var past = Score(a, b, blank, blank);
+
+        await Assert.That(past.Findings.Any(static f => f.Class == DiffClass.Layout)).IsTrue();
+    }
+
+    [Test]
     public async Task A_container_that_only_grew_is_no_layout_difference_until_what_it_holds_moves()
     {
         (string, int, int, int, int)[] Tree(int width, int childX) =>
@@ -192,6 +204,80 @@ public sealed class LayoutPairingTests
             .Contains((DiffClass.Missing, "Box[0]/Canvas#added"));
     }
 
+    [Test]
+    public async Task A_box_its_transform_alone_moves_is_a_layout_difference_where_it_draws()
+    {
+        CaptureLayout Moved(int x) =>
+            Placed(
+                ("Box[0]", 0, 0, 400, 300, ""),
+                ("Box[0]/Box[0]", 40, 40, 60, 40, $$""","transform":[1,0,0,1,{{x}},100]""")
+            );
+        var (a, b) = (Moved(200), Moved(204));
+
+        var drawn = Score(a, b, Frame((240, 140, 60, 40)), Frame((244, 140, 60, 40)));
+
+        await Assert
+            .That(drawn.Findings.Select(static f => f.Class))
+            .IsEquivalentTo([DiffClass.Layout]);
+    }
+
+    [Test]
+    public async Task A_row_clipped_out_of_sight_leaves_what_is_painted_over_its_box_to_its_painter()
+    {
+        const string OutOfSight = ""","visible":{"x":0,"y":0,"width":0,"height":0}""";
+        CaptureLayout List(int rowY) =>
+            Placed(
+                ("Box[0]", 0, 0, 400, 300, ""),
+                ("Box[0]/Box#header", 0, 0, 400, 40, ""),
+                ("Box[0]/VirtualList[1]", 0, 40, 400, 260, ""),
+                ("Box[0]/VirtualList[1]/Canvas[0]", 10, rowY, 80, 20, OutOfSight)
+            );
+
+        var changed = Score(
+            List(10),
+            List(14),
+            Painted((0, 0, 400, 40, 100)),
+            Painted((0, 0, 400, 40, 100), (10, 14, 80, 16, 160))
+        );
+
+        await Assert
+            .That(changed.Findings.Select(static f => (f.Class, f.Element)))
+            .IsEquivalentTo([(DiffClass.NonText, "Box[0]/Box#header")]);
+    }
+
+    [Test]
+    public async Task A_partly_clipped_element_explains_only_the_pixels_it_shows()
+    {
+        CaptureLayout List(int rowY) =>
+            Placed(
+                ("Box[0]", 0, 0, 400, 300, ""),
+                ("Box[0]/Box#header", 0, 0, 400, 40, ""),
+                ("Box[0]/VirtualList[1]", 0, 40, 400, 260, ""),
+                (
+                    "Box[0]/VirtualList[1]/Canvas[0]",
+                    10,
+                    rowY,
+                    80,
+                    40,
+                    $$""","visible":{"x":10,"y":40,"width":80,"height":{{rowY}}}"""
+                )
+            );
+
+        var changed = Score(
+            List(20),
+            List(24),
+            Painted((0, 0, 400, 40, 100), (10, 40, 80, 20, 200)),
+            Painted((0, 0, 400, 40, 100), (10, 24, 80, 12, 160), (10, 40, 80, 24, 200))
+        );
+
+        await Assert
+            .That(changed.Findings.Select(static f => (f.Class, f.Element)))
+            .IsEquivalentTo([
+                (DiffClass.Layout, "Box[0]/VirtualList[1]/Canvas[0]"),
+                (DiffClass.NonText, "Box[0]/Box#header"),
+            ]);
+    }
+
     static RouteResult Score(
         CaptureLayout a,
         CaptureLayout b,
@@ -260,6 +346,18 @@ public sealed class LayoutPairingTests
                 crop: ""","crop":{"x":200,"y":100,"width":100,"height":100}"""
             )
         );
+
+    static CaptureLayout Placed(
+        params (string Path, int X, int Y, int W, int H, string Drawn)[] nodes
+    )
+    {
+        var lines = nodes.Select(static n =>
+            $$"""{"path":"{{n.Path}}","x":{{n.X}},"y":{{n.Y}},"width":{{n.W}},"height":{{n.H}}{{n.Drawn}}}"""
+        );
+        return LayoutFile.Parse(
+            $$"""{"view":{"width":400,"height":300,"scale":1},"nodes":[{{string.Join(',', lines)}}],"consume":[]}"""
+        );
+    }
 
     static string Json((string Path, int X, int Y, int W, int H, string? Text)[] nodes, string crop)
     {

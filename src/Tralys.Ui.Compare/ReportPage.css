@@ -298,8 +298,10 @@ details code { margin-top: 5px; }
 .frame svg rect { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .frame svg line { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .flip .frame svg.leaders, .bare .frame svg.leaders { display: none; }
+.frame svg.boxes rect { pointer-events: visibleStroke; }
 .frame svg .a { stroke: rgb(125 189 255 / .5); }
 .frame svg .b { stroke: rgb(255 178 102 / .5); }
+.frame svg .drawn { stroke-opacity: .4; stroke-dasharray: 2 3; }
 .frame input[type="range"] { position: absolute; left: 0; right: 0; top: 4px; width: 100%; margin: 0; accent-color: #fff; }
 .pin {
   position: absolute;

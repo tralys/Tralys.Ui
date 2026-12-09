@@ -28,4 +28,39 @@ public sealed class CalibrationTests
 
         await Assert.That(Calibrate.Run(staged.Root)).IsEqualTo(0);
     }
+
+    [Test]
+    public async Task Calibration_tints_a_thin_bar_past_driver_noise_and_moves_only_what_draws()
+    {
+        using var staged = new Scratch();
+        var (width, height) = (120, 80);
+        var rgb = new byte[width * height * 3];
+        void Fill(int x, int y, int w, int h, byte r, byte g, byte b)
+        {
+            for (var row = y; row < y + h; row++)
+            for (var column = x; column < x + w; column++)
+            {
+                var at = (row * width + column) * 3;
+                (rgb[at], rgb[at + 1], rgb[at + 2]) = (r, g, b);
+            }
+        }
+        Fill(0, 0, width, height, 30, 30, 34);
+        Fill(63, 13, 8, 8, 230, 230, 230);
+        Fill(10, 60, 40, 2, 0, 120, 255);
+        new Frame(width, height, rgb).SavePng(staged.Path("bar.png"));
+        File.WriteAllText(
+            staged.Path("bar" + Captures.LayoutExtension),
+            """
+            {"view":{"width":120,"height":80,"scale":1},"nodes":[
+            {"path":"Box[0]","x":0,"y":0,"width":120,"height":80},
+            {"path":"Box[0]/EditableText[0]","x":10,"y":10,"width":40,"height":14},
+            {"path":"Box[0]/Icon[1]/Text[0]","x":60,"y":10,"width":14,"height":14,"text":""},
+            {"path":"Box[0]/Box[2]","x":10,"y":50,"width":100,"height":20},
+            {"path":"Box[0]/Box[2]/Box[0]","x":10,"y":60,"width":40,"height":2}
+            ],"consume":[]}
+            """
+        );
+
+        await Assert.That(Calibrate.Run(staged.Root)).IsEqualTo(0);
+    }
 }

@@ -153,7 +153,7 @@ public sealed class InspectorPanelTests
         h.Sync();
 
         h.Panel.Hover(h.Panel.GetText("Dial"));
-        var hovered = h.Model.HoverBox;
+        var hovered = h.Model.HoverBox?.Box;
         h.Panel.Unhover();
 
         await Assert.That(hovered).IsEqualTo(UiDriver.RootOf(app.Get<Dial>()).ViewBounds);

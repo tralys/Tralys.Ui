@@ -124,13 +124,11 @@ public sealed partial class UiView
         payload.Boundary = boundary;
         if (boundary is null)
             return view;
-        if (
-            boundary.View != this
-            || !Drawn(boundary)
-            || !ViewRects(boundary, new Rect(FrameSize(boundary)), out _, out var visible)
-        )
+        if (boundary.View != this || !Drawn(boundary))
             return default;
-        return visible.Intersect(view);
+        return VisibleOf(boundary) is { IsEmpty: false } visible
+            ? visible.Intersect(view)
+            : default;
     }
 
     void Contain(LayerPayload payload, Rect area)
@@ -332,54 +330,14 @@ public sealed partial class UiView
         rect = default;
         if (node is null || node.View != this || !Drawn(node))
             return false;
-        var local = anchor.Kind == AnchorKind.Within ? anchor.Area : new Rect(FrameSize(node));
-        if (!ViewRects(node, local, out var full, out _))
-            return false;
-        rect = full;
-        return true;
-    }
-
-    static bool ViewRects(Node node, Rect local, out Rect full, out Rect visible)
-    {
-        full = local;
-        visible = local;
-        for (var n = node; ; )
-        {
-            var toParent = LocalTransform(n);
-            full = full.TransformedBy(toParent);
-            visible = visible.TransformedBy(toParent);
-            if (n.Kind is NodeKind.Layer or NodeKind.Root || n.LayoutParent is not { } parent)
-                break;
-            if (parent.ScrollApplied != default)
-            {
-                var scrolled = Matrix3x2.CreateTranslation(-parent.ScrollApplied);
-                full = full.TransformedBy(scrolled);
-                visible = visible.TransformedBy(scrolled);
-            }
-            if (
-                parent.Layout.Overflow != Overflow.Visible
-                && !Clip(ref visible, PaddingBox(parent, FrameSize(parent)))
-            )
-                return false;
-            n = parent;
-        }
-        return true;
-    }
-
-    // A point or a line anchor stays visible on the clip's edge; an area needs some of itself inside.
-    static bool Clip(ref Rect visible, Rect clip)
-    {
-        var left = MathF.Max(visible.X, clip.X);
-        var top = MathF.Max(visible.Y, clip.Y);
-        var right = MathF.Min(visible.Right, clip.Right);
-        var bottom = MathF.Min(visible.Bottom, clip.Bottom);
-        var outside = visible.IsEmpty
-            ? right < left || bottom < top
-            : right <= left || bottom <= top;
-        if (outside)
-            return false;
-        visible = Rect.FromEdges(left, top, right, bottom);
-        return true;
+        var frame = FrameOf(node, out var local);
+        if (anchor.Kind == AnchorKind.Within)
+            local = anchor.Area with { X = local.X + anchor.Area.X, Y = local.Y + anchor.Area.Y };
+        rect = local.TransformedBy(ToView(frame));
+        Span<Vector2> corners = stackalloc Vector2[CornerRoom];
+        var shown = Shown(frame, local, corners);
+        // A point or a line anchor stays visible on a clip's edge; an area needs some of itself inside.
+        return local.IsEmpty ? !shown.IsEmpty : Centroid(shown, out _);
     }
 
     void PostAnchorLost(LayerPayload payload)

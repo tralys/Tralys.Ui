@@ -439,13 +439,66 @@ public sealed class InspectorTests
         inspector.PointerMove(Pointer.Mouse, at + Vector2.One, default, false, default, default);
         driver.Settle();
         inspector.Update();
-        var box = inspector.Model.HoverBox;
+        var box = inspector.Model.HoverBox?.Box;
         TogglePicking(inspector);
 
         await Assert.That(hoveredBefore).IsTrue();
         await Assert.That(probe.Hovered).IsFalse();
         await Assert.That(box).IsEqualTo(lamp);
         await Assert.That(inspector.Model.HoverBox).IsNull();
+    }
+
+    [Test]
+    public async Task The_hover_box_outlines_where_a_turned_node_draws_and_marks_what_a_clip_leaves_of_it()
+    {
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(align: Align.Start, padding: new Thickness(40)))
+            using (ui.Box(width: 100, height: 100, overflow: Overflow.Clip))
+            using (
+                ui.Box(
+                    position: Position.Absolute,
+                    left: 70,
+                    top: 30,
+                    width: 40,
+                    height: 40,
+                    transform: Transform.Rotate(30),
+                    background: Color.FromRgb(30, 30, 30),
+                    id: "turned"
+                )
+            ) { }
+        });
+        using var inspector = Beside(driver);
+        var turned = driver.Get("turned");
+        var entry = LayoutDump.Of(turned).Nodes[0];
+        var whole = entry.Bounds.TransformedBy(entry.Transform);
+
+        TogglePicking(inspector);
+        inspector.PointerMove(
+            Pointer.Mouse,
+            driver.CentreOf(turned),
+            default,
+            false,
+            default,
+            default
+        );
+        driver.Settle();
+        inspector.Update();
+        var boxes = inspector.View.Root.All(n => n.ViewBounds == turned.ViewBounds);
+        TogglePicking(inspector);
+
+        await Assert.That(whole.Right).IsGreaterThan(entry.Visible.Right + 1f);
+        await Assert.That(boxes.Count).IsEqualTo(2);
+        var outline = boxes[0].VisibleBounds;
+        var shown = boxes[1].VisibleBounds;
+        await Assert.That(outline.X).IsEqualTo(whole.X).Within(0.5f);
+        await Assert.That(outline.Y).IsEqualTo(whole.Y).Within(0.5f);
+        await Assert.That(outline.Right).IsEqualTo(whole.Right).Within(0.5f);
+        await Assert.That(outline.Bottom).IsEqualTo(whole.Bottom).Within(0.5f);
+        await Assert.That(shown.X).IsEqualTo(entry.Visible.X).Within(0.5f);
+        await Assert.That(shown.Y).IsEqualTo(entry.Visible.Y).Within(0.5f);
+        await Assert.That(shown.Right).IsEqualTo(entry.Visible.Right).Within(0.5f);
+        await Assert.That(shown.Bottom).IsEqualTo(entry.Visible.Bottom).Within(0.5f);
     }
 
     [Test]

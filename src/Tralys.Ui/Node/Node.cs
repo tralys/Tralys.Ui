@@ -164,29 +164,12 @@ public sealed partial class Node : Pooled
         }
     }
 
-    /// <summary>The part of <see cref="ViewBounds"/> nothing above clips away, in layout units: clipped by every box
-    /// that clips above it, up to the layer it sits in and that layer's area when the layer is bounded.</summary>
-    public Rect VisibleBounds
-    {
-        get
-        {
-            var visible = ViewBounds;
-            if (Kind == NodeKind.Layer)
-                return visible;
-            for (var a = _parent; a is not null; a = a._parent)
-            {
-                if (a.Kind == NodeKind.Layer)
-                {
-                    var layer = a.PayloadOf<LayerPayload>();
-                    return layer.Bounded ? visible.Intersect(layer.Area) : visible;
-                }
-                if (a.IsTransparent || a.Layout.Overflow == Overflow.Visible)
-                    continue;
-                visible = visible.Intersect(a.ViewBounds.Deflate(a.Layout.Border));
-            }
-            return visible;
-        }
-    }
+    /// <summary>The box around what paint shows of the node, in view space in layout units: its border box where it
+    /// draws, under its own transforms and those above it, a custom layout's included, cut by every clip it draws
+    /// under, each in its own space: the padding box of each box that clips above it, its scrollbar gutters left out,
+    /// and its layer's area when the layer is bounded. Empty when nothing of it shows; whether it is hidden plays no
+    /// part.</summary>
+    public Rect VisibleBounds => UiView.VisibleOf(this);
 
     internal Node? LayoutParent
     {

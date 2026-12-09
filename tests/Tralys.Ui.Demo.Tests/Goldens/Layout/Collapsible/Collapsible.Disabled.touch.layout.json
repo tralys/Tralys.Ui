@@ -10,7 +10,7 @@
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]","x":16,"y":64,"width":280,"height":77},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/CollapsibleHeader[0]/Box[0]","x":16,"y":64,"width":280,"height":44},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]","x":28,"y":78,"width":110,"height":17},
-{"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]/Canvas[0]","x":28,"y":80,"width":14,"height":14},
+{"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]/Canvas[0]","x":28,"y":80,"width":14,"height":14,"transform":[0,1,-1,0,122,52]},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/CollapsibleHeader[0]/Box[0]/Box[0]/Fragment[1]/Text[0]","x":50,"y":78,"width":88,"height":17,"text":"Locked open"},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/Box[1]","x":16,"y":108,"width":280,"height":33},
 {"path":"RootComponent[0]/Box[0]/Box[0]/Collapsible[1]/Box[0]/Box[1]/Box[0]","x":16,"y":108,"width":280,"height":33},
