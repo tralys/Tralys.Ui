@@ -2,8 +2,6 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 using Tralys.Ui.CodeGen;
@@ -65,11 +63,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
     sealed class CallGraph(Compilation compilation)
     {
         readonly IAssemblySymbol _assembly = compilation.Assembly;
-        readonly IMethodSymbol? _dispose = compilation
-            .GetSpecialType(SpecialType.System_IDisposable)
-            .GetMembers("Dispose")
-            .OfType<IMethodSymbol>()
-            .FirstOrDefault();
+        readonly Calls _calls = new(compilation);
         readonly ConcurrentBag<Member> _members = [];
         readonly ConcurrentBag<ISymbol> _initializers = [];
         readonly ConcurrentBag<ISymbol> _chained = [];
@@ -145,184 +139,17 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                     if (operation is IThrowOperation)
                         follows = false;
                     else if (follows)
-                        Calls(operation, member.Calls);
+                    {
+                        foreach (var call in _calls.Of(operation))
+                        {
+                            if (Normalize(call.Method) is { } callee)
+                                member.Calls.Add(callee);
+                        }
+                    }
                     break;
             }
             foreach (var child in operation.ChildOperations)
                 Visit(child, member, bans, follows);
-        }
-
-        void Calls(IOperation operation, List<ISymbol> calls)
-        {
-            switch (operation)
-            {
-                case IInvocationOperation invocation:
-                    Call(invocation.TargetMethod, calls);
-                    break;
-                case IObjectCreationOperation creation:
-                    Call(creation.Constructor, calls);
-                    break;
-                case IPropertyReferenceOperation reference:
-                    Accessed(reference, reference.Property, calls);
-                    break;
-                case IImplicitIndexerReferenceOperation indexer:
-                    Call((indexer.LengthSymbol as IPropertySymbol)?.GetMethod, calls);
-                    if (indexer.IndexerSymbol is IPropertySymbol property)
-                        Accessed(indexer, property, calls);
-                    else
-                        Call(indexer.IndexerSymbol, calls);
-                    break;
-                case IDeconstructionAssignmentOperation
-                {
-                    Syntax: AssignmentExpressionSyntax syntax,
-                } deconstruction when deconstruction.SemanticModel is { } model:
-                    Deconstructed(model.GetDeconstructionInfo(syntax), calls);
-                    break;
-                case IRecursivePatternOperation pattern:
-                    Call(pattern.DeconstructSymbol, calls);
-                    break;
-                case IWithOperation { CloneMethod.ContainingType: var record }:
-                    Call(CopyConstructor(record), calls);
-                    break;
-                case ICollectionExpressionOperation collection:
-                    Call(collection.ConstructMethod, calls);
-                    break;
-                case IEventAssignmentOperation
-                {
-                    EventReference: IEventReferenceOperation { Event: var e },
-                } assignment:
-                    Call(assignment.Adds ? e.AddMethod : e.RemoveMethod, calls);
-                    break;
-                case IBinaryOperation binary:
-                    Call(binary.OperatorMethod, calls);
-                    break;
-                case IUnaryOperation unary:
-                    Call(unary.OperatorMethod, calls);
-                    break;
-                case IIncrementOrDecrementOperation step:
-                    Call(step.OperatorMethod, calls);
-                    break;
-                case ICompoundAssignmentOperation compound:
-                    Call(compound.OperatorMethod, calls);
-                    Call(compound.InConversion.MethodSymbol, calls);
-                    Call(compound.OutConversion.MethodSymbol, calls);
-                    break;
-                case IConversionOperation conversion:
-                    Call(conversion.OperatorMethod, calls);
-                    break;
-                case IForEachLoopOperation { Syntax: CommonForEachStatementSyntax syntax } loop
-                    when loop.SemanticModel is { } model:
-                    var info = model.GetForEachStatementInfo(syntax);
-                    Call(info.GetEnumeratorMethod, calls);
-                    Call(info.MoveNextMethod, calls);
-                    Call(info.CurrentProperty?.GetMethod, calls);
-                    Call(info.DisposeMethod, calls);
-                    if (syntax is ForEachVariableStatementSyntax variables)
-                        Deconstructed(model.GetDeconstructionInfo(variables), calls);
-                    break;
-                case IUsingOperation @using:
-                    Disposed(@using.Resources, calls);
-                    break;
-                case IUsingDeclarationOperation declaration:
-                    Disposed(declaration.DeclarationGroup, calls);
-                    break;
-            }
-        }
-
-        void Accessed(IOperation reference, IPropertySymbol property, List<ISymbol> calls)
-        {
-            var (reads, writes) = Uses(reference, property);
-            if (reads)
-                Call(property.GetMethod, calls);
-            if (writes)
-                Call(property.SetMethod, calls);
-        }
-
-        void Deconstructed(DeconstructionInfo info, List<ISymbol> calls)
-        {
-            Call(info.Method, calls);
-            foreach (var nested in info.Nested)
-                Deconstructed(nested, calls);
-        }
-
-        static IMethodSymbol? CopyConstructor(INamedTypeSymbol record)
-        {
-            foreach (var constructor in record.InstanceConstructors)
-            {
-                if (
-                    constructor is { IsImplicitlyDeclared: false, Parameters.Length: 1 }
-                    && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, record)
-                )
-                    return constructor;
-            }
-            return null;
-        }
-
-        static (bool Reads, bool Writes) Uses(IOperation reference, IPropertySymbol property)
-        {
-            if (property.ReturnsByRef)
-                return (true, false);
-            IOperation target = reference;
-            var parent = reference.Parent;
-            while (parent is ITupleOperation)
-            {
-                target = parent;
-                parent = parent.Parent;
-            }
-            return parent switch
-            {
-                IDeconstructionAssignmentOperation deconstruction
-                    when target != reference && deconstruction.Target == target => (false, true),
-                ISimpleAssignmentOperation assignment when assignment.Target == reference =>
-                    assignment.IsRef ? (true, false) : (false, true),
-                ICompoundAssignmentOperation compound when compound.Target == reference => (
-                    true,
-                    true
-                ),
-                ICoalesceAssignmentOperation coalesce when coalesce.Target == reference => (
-                    true,
-                    true
-                ),
-                IIncrementOrDecrementOperation => (true, true),
-                _ => (true, false),
-            };
-        }
-
-        void Disposed(IOperation resources, List<ISymbol> calls)
-        {
-            if (resources is IVariableDeclarationGroupOperation group)
-            {
-                foreach (var declaration in group.Declarations)
-                {
-                    foreach (var declarator in declaration.Declarators)
-                        Disposed(declarator.Symbol.Type, calls);
-                }
-            }
-            else if (resources.Type is { } type)
-                Disposed(type, calls);
-        }
-
-        void Disposed(ITypeSymbol type, List<ISymbol> calls)
-        {
-            if (
-                _dispose is not null
-                && type.FindImplementationForInterfaceMember(_dispose) is { } dispose
-            )
-                Call(dispose, calls);
-            else if (type.IsRefLikeType)
-            {
-                foreach (var member in type.GetMembers("Dispose"))
-                {
-                    if (member is IMethodSymbol { IsStatic: false, Parameters.IsEmpty: true })
-                        Call(member, calls);
-                }
-            }
-        }
-
-        void Call(ISymbol? callee, List<ISymbol> calls)
-        {
-            if (Normalize(callee) is { } symbol)
-                calls.Add(symbol);
         }
 
         ISymbol? Normalize(ISymbol? symbol)

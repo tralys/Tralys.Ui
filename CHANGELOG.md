@@ -5,6 +5,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- TRL3023 follows a delegate an app handed in through a delegate made from it, as `new Action(d)`, the method group
+  `d.Invoke`, either side of `+` or the left of `-` make, and through an assignment's value, and holds a method group
+  over a `[UserCode]` method to the same rule. It reaches every call the frame-path rules do: a held delegate handed to
+  a property or indexer accessor, an extension property, an event accessor, an operator or a conversion of the same
+  assembly, as an argument, an operand, the value set or the receiver, is reported as one handed to a method is, and a
+  `[UserCode]` accessor or operator is reported however the code calls it.
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

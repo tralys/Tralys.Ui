@@ -318,6 +318,171 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
+    public async Task A_delegate_made_from_a_held_delegate_or_over_user_code_is_reported_where_it_is_handed()
+    {
+        const string source =
+            Seam
+            + """
+                namespace Sample
+                {
+                    public interface IListener
+                    {
+                        [Tralys.Ui.UserCode]
+                        void Heard();
+                    }
+
+                    public sealed class Making
+                    {
+                        static readonly Action Noop = static () => { };
+                        Action _done = static () => { };
+                        Action? _kept = null;
+
+                        static void Call(Action run) => run();
+
+                        public void Hand(IListener listener)
+                        {
+                            Call(_done.Invoke);
+                            Call(new Action(_done));
+                            Call(Noop + _done);
+                            Call(_done - Noop);
+                            Call(Noop - _done);
+                            Call(_kept = _done);
+                            Call(_kept ??= Noop);
+                            Call(_kept += Noop);
+                            Call(listener.Heard);
+                        }
+                    }
+                }
+                """;
+
+        var reported = await Harness.Analyze(
+            new UserCodeAnalyzer(),
+            source,
+            buildProperties: Packable
+        );
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL3023", Harness.LineOf(source, "Call(_done.Invoke);")),
+                ("TRL3023", Harness.LineOf(source, "Call(new Action(_done));")),
+                ("TRL3023", Harness.LineOf(source, "Call(Noop + _done);")),
+                ("TRL3023", Harness.LineOf(source, "Call(_done - Noop);")),
+                ("TRL3023", Harness.LineOf(source, "Call(_kept = _done);")),
+                ("TRL3023", Harness.LineOf(source, "Call(_kept ??= Noop);")),
+                ("TRL3023", Harness.LineOf(source, "Call(_kept += Noop);")),
+                ("TRL3023", Harness.LineOf(source, "Call(listener.Heard);")),
+            ]);
+    }
+
+    [Test]
+    public async Task A_held_delegate_handed_to_an_accessor_operator_or_conversion_that_calls_it_is_reported()
+    {
+        const string source =
+            Seam
+            + """
+                namespace Sample
+                {
+                    public static class Firing
+                    {
+                        extension(Action action)
+                        {
+                            public int Fired
+                            {
+                                get
+                                {
+                                    action();
+                                    return 0;
+                                }
+                            }
+                        }
+                    }
+
+                    public sealed class Wrapped
+                    {
+                        public static Wrapped operator +(Wrapped wrapped, Action run)
+                        {
+                            run();
+                            return wrapped;
+                        }
+
+                        public static implicit operator Wrapped(Action run)
+                        {
+                            run();
+                            return new Wrapped();
+                        }
+                    }
+
+                    public abstract class Settable
+                    {
+                        public abstract int Value { get; [Tralys.Ui.UserCode] set; }
+                    }
+
+                    public sealed class Accessing
+                    {
+                        static readonly Action Noop = static () => { };
+                        Action _done = static () => { };
+                        Wrapped _wrapped = new();
+
+                        public Action Done
+                        {
+                            set => value();
+                        }
+
+                        public Action this[Action run]
+                        {
+                            get
+                            {
+                                run();
+                                return run;
+                            }
+                            set => value();
+                        }
+
+                        public event Action Changed
+                        {
+                            add => value();
+                            remove { }
+                        }
+
+                        public void Hand(Settable settable)
+                        {
+                            Done = _done;
+                            _ = this[_done];
+                            this[Noop] = _done;
+                            _ = _done.Fired;
+                            Changed += _done;
+                            _ = _wrapped + _done;
+                            Wrapped converted = _done;
+                            _wrapped += _done;
+                            settable.Value = 1;
+                        }
+                    }
+                }
+                """;
+
+        var reported = await Harness.Analyze(
+            new UserCodeAnalyzer(),
+            source,
+            buildProperties: Packable
+        );
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL3023", Harness.LineOf(source, "Done = _done;")),
+                ("TRL3023", Harness.LineOf(source, "_ = this[_done];")),
+                ("TRL3023", Harness.LineOf(source, "this[Noop] = _done;")),
+                ("TRL3023", Harness.LineOf(source, "_ = _done.Fired;")),
+                ("TRL3023", Harness.LineOf(source, "Changed += _done;")),
+                ("TRL3023", Harness.LineOf(source, "_ = _wrapped + _done;")),
+                ("TRL3023", Harness.LineOf(source, "Wrapped converted = _done;")),
+                ("TRL3023", Harness.LineOf(source, "_wrapped += _done;")),
+                ("TRL3023", Harness.LineOf(source, "settable.Value = 1;")),
+            ]);
+    }
+
+    [Test]
     public async Task A_packable_assembly_the_seam_is_internal_to_is_held_to_neither_rule()
     {
         const string source = """

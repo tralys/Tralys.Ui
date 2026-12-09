@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -29,61 +28,28 @@ public sealed partial class UserCodeAnalyzer
                 + SymbolEqualityComparer.Default.GetHashCode(Parameter);
         }
 
-        public void Add(OperationAnalysisContext context)
+        public void Add(ISymbol function, Call call, IOperation operation, ISymbol container)
         {
-            var operation = context.Operation;
-            var container = context.ContainingSymbol;
-            if (Guarded(operation, container, types))
-                return;
-            var function = Function(operation, container);
-            switch (operation)
+            if (call.Method.MethodKind == MethodKind.DelegateInvoke)
             {
-                case IInvocationOperation
+                if (call.Method.ReturnsVoid)
                 {
-                    TargetMethod.MethodKind: MethodKind.DelegateInvoke
-                } invocation:
-                    if (invocation.TargetMethod.ReturnsVoid)
-                    {
-                        foreach (var called in ParametersIn(invocation.Instance, container))
-                            _called.Add(new Use(function, called));
-                    }
-                    break;
-                case IInvocationOperation invocation:
-                    Calls(
-                        function,
-                        invocation.TargetMethod,
-                        invocation.Instance,
-                        invocation.Arguments,
-                        operation,
-                        container
-                    );
-                    break;
-                case IObjectCreationOperation { Constructor: { } constructor } creation:
-                    Calls(function, constructor, null, creation.Arguments, operation, container);
-                    break;
+                    foreach (var called in ParametersIn(call.Receiver, container))
+                        _called.Add(new Use(function, called));
+                }
+                return;
             }
-        }
-
-        void Calls(
-            ISymbol function,
-            IMethodSymbol method,
-            IOperation? receiver,
-            ImmutableArray<IArgumentOperation> arguments,
-            IOperation call,
-            ISymbol container
-        )
-        {
-            var callee = UiCore.Implemented(method, out var receives);
+            var callee = UiCore.Implemented(call.Method, out var receives);
             if (!SymbolEqualityComparer.Default.Equals(callee.ContainingAssembly, assembly))
                 return;
             if (callee.MethodKind == MethodKind.LocalFunction)
                 _locals.Add((function, callee));
-            if (receives && receiver is not null)
-                Hands(function, receiver, callee.Parameters[0], call, container);
-            foreach (var argument in arguments)
+            if (receives && call.Receiver is not null)
+                Hands(function, call.Receiver, callee.Parameters[0], operation, container);
+            foreach (var (value, parameter) in call.Handed())
             {
-                if (Normalize(argument.Parameter, container) is { } to)
-                    Hands(function, argument.Value, to, call, container);
+                if (Normalize(parameter, container) is { } to)
+                    Hands(function, value, to, operation, container);
             }
         }
 
@@ -108,7 +74,7 @@ public sealed partial class UserCodeAnalyzer
                     yield return normalized;
         }
 
-        static ISymbol Function(IOperation operation, ISymbol container)
+        public static ISymbol Function(IOperation operation, ISymbol container)
         {
             for (var at = operation.Parent; at is not null; at = at.Parent)
             {

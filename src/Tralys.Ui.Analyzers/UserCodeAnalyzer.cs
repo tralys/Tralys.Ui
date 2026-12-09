@@ -7,17 +7,20 @@ using Tralys.Ui.CodeGen;
 namespace Tralys.Ui.Analyzers;
 
 /// <summary>In a packable assembly that can reach the user-code seam, calls what an app's code does only through it, so
-/// a throw in it goes to <c>OnFault</c> instead of unwinding the framework mid-change: a <c>[UserCode]</c> method, or a
-/// delegate returning nothing that a field, property, event, local or captured primary-constructor parameter holds,
-/// alone, in an array or an inline array, and seen through a cast, <c>Unsafe.As</c>, <c>?.</c> or any operand of
-/// <c>??</c>, <c>?:</c> or a <c>switch</c> expression, is called inside a <c>try</c> whose catch claims its fault with
-/// <c>UserCode.Claim</c>, inside a lambda <c>UserCode.Run</c> takes, or in render code, which the render's own seam
-/// covers (TRL3023); a call in a lambda or local function is judged by that function alone, since it may run after the
-/// code around it. Such a delegate handed, as an argument or as the receiver of an extension block member, to a method
-/// of the same compilation that calls that parameter outside the seam, directly or through the methods it hands it on
-/// to, is reported where it is handed over, naming those methods: only calls reach, as on the frame path, so a lambda
-/// or a delegate carries none, and a call through an interface or a virtual member reaches only that member's own
-/// body. Every method returning nothing that an app can implement or override carries <c>[UserCode]</c>, or
+/// a throw in it goes to <c>OnFault</c> instead of unwinding the framework mid-change: a <c>[UserCode]</c> method or
+/// accessor, however the code calls it, or a delegate returning nothing that a field, property, event, local or captured
+/// primary-constructor parameter holds, alone, in an array or an inline array, or that a method group over a
+/// <c>[UserCode]</c> method makes, and seen through a cast, <c>Unsafe.As</c>, <c>?.</c>, an assignment, a delegate made
+/// from it, as <c>new Action(d)</c>, the method group <c>d.Invoke</c>, either side of <c>+</c> or the left of <c>-</c>
+/// make, or any operand of <c>??</c>, <c>?:</c> or a <c>switch</c> expression, is called inside a <c>try</c> whose catch
+/// claims its fault with <c>UserCode.Claim</c>, inside a lambda <c>UserCode.Run</c> takes, or in render code, which the
+/// render's own seam covers (TRL3023); a call in a lambda or local function is judged by that function alone, since it
+/// may run after the code around it. Such a delegate handed, as an argument, an operand, the value set or the receiver
+/// of an extension block member, to a method, accessor, operator or conversion of the same compilation that calls that
+/// parameter outside the seam, directly or through the members it hands it on to, is reported where it is handed over,
+/// naming those members: a call is what the frame path counts as one, and only calls reach, so a lambda or a delegate
+/// carries none, and a call through an interface or a virtual member reaches only that member's own body. Every method
+/// returning nothing that an app can implement or override carries <c>[UserCode]</c>, or
 /// <c>[Trusted]</c> on it or its type (TRL3024). A query, which returns a value, is trusted.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
@@ -74,13 +77,9 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
                 compilation.GetTypeByMetadataName(MetadataNames.HeldFault),
                 compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.Unsafe")
             );
+            var calls = new Calls(compilation);
             var reach = new Reach(compilation.Assembly, types);
-            start.RegisterOperationAction(c => Invoked(c, types), OperationKind.Invocation);
-            start.RegisterOperationAction(
-                reach.Add,
-                OperationKind.Invocation,
-                OperationKind.ObjectCreation
-            );
+            start.RegisterOperationBlockAction(c => Analyze(c, calls, reach, types));
             start.RegisterSymbolAction(c => Declared(c, types), SymbolKind.Method);
             start.RegisterCompilationEndAction(reach.Report);
         });
@@ -95,38 +94,65 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? Unsafe
     );
 
-    static void Invoked(OperationAnalysisContext context, Types types)
+    static void Analyze(
+        OperationBlockAnalysisContext context,
+        Calls calls,
+        Reach reach,
+        Types types
+    )
     {
-        var invocation = (IInvocationOperation)context.Operation;
-        var method = invocation.TargetMethod;
-        ISymbol? user = null;
-        if (method.MethodKind == MethodKind.DelegateInvoke)
-            user = method.ReturnsVoid
-                ? HeldIn(invocation.Instance, context.ContainingSymbol, types)
-                : null;
-        else if (IsUserCode(method, types))
-            user = method;
-        if (user is null || Guarded(invocation, context.ContainingSymbol, types))
-            return;
-        context.ReportDiagnostic(
-            Diagnostic.Create(
-                Unguarded,
-                invocation.Syntax.GetLocation(),
-                user.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
-            )
-        );
+        var container = context.OwningSymbol;
+        var pending = new Stack<IOperation>(context.OperationBlocks);
+        while (pending.Count > 0)
+        {
+            var operation = pending.Pop();
+            if (operation is IAttributeOperation or INameOfOperation)
+                continue;
+            foreach (var child in operation.ChildOperations)
+                pending.Push(child);
+            ISymbol? function = null;
+            var reported = false;
+            foreach (var call in calls.Of(operation))
+            {
+                if (function is null)
+                {
+                    if (Guarded(operation, container, types))
+                        break;
+                    function = Reach.Function(operation, container);
+                }
+                if (!reported && User(call, container, types) is { } user)
+                {
+                    reported = true;
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Unguarded,
+                            operation.Syntax.GetLocation(),
+                            user.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
+                        )
+                    );
+                }
+                reach.Add(function, call, operation, container);
+            }
+        }
+    }
+
+    static ISymbol? User(Call call, ISymbol container, Types types)
+    {
+        if (call.Method.MethodKind != MethodKind.DelegateInvoke)
+            return IsUserCode(call.Method, types) ? call.Method : null;
+        return call.Method.ReturnsVoid ? HeldIn(call.Receiver, container, types) : null;
     }
 
     static ISymbol? HeldIn(IOperation? target, ISymbol container, Types types)
     {
         foreach (var holder in Holders(target, types))
-            if (Held(holder, container) is { } held)
+            if (Held(holder, container, types) is { } held)
                 return held;
         return null;
     }
 
     // A parameter's delegate is its caller's unless a primary constructor keeps it; a static readonly field's is ours.
-    static ISymbol? Held(IOperation holder, ISymbol container) =>
+    static ISymbol? Held(IOperation holder, ISymbol container, Types types) =>
         holder switch
         {
             IFieldReferenceOperation { Field: { IsStatic: true, IsReadOnly: true } } => null,
@@ -135,6 +161,7 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
             IEventReferenceOperation e => e.Event,
             ILocalReferenceOperation l => l.Local,
             IParameterReferenceOperation p when Captured(p.Parameter, container) => p.Parameter,
+            IMethodReferenceOperation m when IsUserCode(m.Method, types) => m.Method,
             _ => null,
         };
 
@@ -166,6 +193,18 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
                 case IConversionOperation conversion:
                     target = conversion.Operand;
                     break;
+                case IDelegateCreationOperation creation:
+                    target = creation.Target;
+                    break;
+                case IMethodReferenceOperation
+                {
+                    Method.MethodKind: MethodKind.DelegateInvoke
+                } invoke:
+                    target = invoke.Instance;
+                    break;
+                case ISimpleAssignmentOperation assignment:
+                    target = assignment.Value;
+                    break;
                 case IInvocationOperation { Arguments.Length: 1 } cast
                     when cast.TargetMethod.Name == "As"
                         && SymbolEqualityComparer.Default.Equals(
@@ -182,6 +221,25 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
                     break;
                 case ICoalesceOperation coalesce:
                     return Holders(coalesce.Value, types).Concat(Holders(coalesce.WhenNull, types));
+                case ICoalesceAssignmentOperation coalesce:
+                    return Holders(coalesce.Target, types).Concat(Holders(coalesce.Value, types));
+                case IBinaryOperation
+                {
+                    OperatorMethod: null,
+                    Type.TypeKind: TypeKind.Delegate
+                } combined:
+                    return Combined(
+                        combined.OperatorKind,
+                        combined.LeftOperand,
+                        combined.RightOperand,
+                        types
+                    );
+                case ICompoundAssignmentOperation
+                {
+                    OperatorMethod: null,
+                    Type.TypeKind: TypeKind.Delegate,
+                } combined:
+                    return Combined(combined.OperatorKind, combined.Target, combined.Value, types);
                 case IConditionalOperation choice:
                     return Holders(choice.WhenTrue, types).Concat(Holders(choice.WhenFalse, types));
                 case ISwitchExpressionOperation choice:
@@ -191,6 +249,17 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
             }
         }
     }
+
+    // A delegate less another still runs the first's own.
+    static IEnumerable<IOperation> Combined(
+        BinaryOperatorKind kind,
+        IOperation left,
+        IOperation right,
+        Types types
+    ) =>
+        kind == BinaryOperatorKind.Subtract
+            ? Holders(left, types)
+            : Holders(left, types).Concat(Holders(right, types));
 
     static IOperation? Accessed(IConditionalAccessInstanceOperation instance)
     {
