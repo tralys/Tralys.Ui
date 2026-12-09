@@ -80,8 +80,8 @@ public readonly record struct ColorPickerSelectProps
 /// until its release, and a second pointer meanwhile changes nothing. A knob's centre stops half the knob short of
 /// each end, and its knobs and bars follow the size's icon size. The hex box shows the colour as <c>#RRGGBB</c>, or
 /// <c>#RRGGBBAA</c> when translucent with the opacity bar shown, and a valid code typed there is the colour at once,
-/// while what was typed stays until Enter or the focus leaves. Over a clear colour a swatch brings its own
-/// alpha.</remarks>
+/// while what was typed stays until Enter, the focus leaves, or the square, a bar or a swatch picks a colour. Over a
+/// clear colour a swatch brings its own alpha.</remarks>
 public sealed partial class ColorPicker : Component<ColorPickerProps>
 {
     internal const float MinWidth = 200f;
@@ -637,11 +637,18 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
         Callback<Color>.Of(this, static (m, swatch) => m.Swatch(swatch));
 
     internal Callback Restore =>
-        Callback.Of(this, static m => m.Report(m.Data.Previous, rederive: true));
+        Callback.Of(
+            this,
+            static m =>
+            {
+                m.EndDraft();
+                m.Report(m.Data.Previous, rederive: true);
+            }
+        );
 
     internal Callback HexTyped => Callback.Of(this, static m => m.Typed());
 
-    internal Callback HexCommitted => Callback.Of(this, static m => m.Committed());
+    internal Callback HexCommitted => Callback.Of(this, static m => m.EndDraft());
 
     ref readonly ColorPickerProps Props => ref Data.Host.Props;
 
@@ -676,6 +683,7 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
 
     void DragTo(Vector2 at)
     {
+        EndDraft();
         ref readonly var d = ref Data;
         var size = d.Part switch
         {
@@ -702,6 +710,7 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
 
     void Swatch(Color swatch)
     {
+        EndDraft();
         var alpha = EditedAlpha;
         Report(alpha == 0 ? swatch : swatch with { A = alpha }, rederive: true);
         Data.Swatched.Invoke();
@@ -715,7 +724,7 @@ internal sealed class ColorPickerModel : UiModel<ColorPickerModel.Values>
             Report(color, rederive: true);
     }
 
-    void Committed()
+    void EndDraft()
     {
         if (!Data.Drafting)
             return;

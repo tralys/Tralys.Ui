@@ -68,6 +68,53 @@ public sealed class NumericAllocationTests
             .IsEqualTo(1234L.ToString("N0", CultureInfo.CurrentCulture));
     }
 
+    [Test]
+    public async Task Typing_a_negative_amount_a_key_a_frame_into_a_money_input_below_zero_allocates_nothing()
+    {
+        var owner = new FieldOwner<long> { Min = -1_000_000_000 };
+        using var driver = owner.Render(
+            0,
+            static (ui, o) =>
+                ui.MoneyInput(
+                    value: o.Shown,
+                    onValueChange: o.Value.Setter,
+                    min: o.Min,
+                    width: 200,
+                    id: "field"
+                )
+        );
+        driver.Focus(driver.TextOf());
+        var typing = new Counter();
+        for (var i = 0; i < 1000; i++)
+            TypeSigned(driver, typing);
+
+        var bytes = driver.WorstFrameBytes(typing, TypeSigned);
+        driver.Press(Key.A, ModifierKeys.Control);
+        driver.Type("-");
+        driver.Type("1234");
+
+        await Assert.That(bytes).IsEqualTo(0L);
+        await Assert.That(owner.Value.Value).IsEqualTo(-1234L);
+    }
+
+    static void TypeSigned(UiDriver d, Counter c)
+    {
+        switch (c.Value++ % 8)
+        {
+            case 0:
+                d.Press(Key.A, ModifierKeys.Control, settle: false);
+                d.Press(Key.BackSpace, settle: false);
+                break;
+            case 1:
+                d.Type("-", settle: false);
+                break;
+            default:
+                d.Type(Digits[c.Value % Digits.Length], settle: false);
+                break;
+        }
+        d.Frame();
+    }
+
     static void TypeDigit(UiDriver d, Counter c)
     {
         if (c.Value++ % 8 == 0)

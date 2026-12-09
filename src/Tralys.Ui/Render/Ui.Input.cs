@@ -107,7 +107,9 @@ public readonly ref partial struct Ui
         return new Scope(b, depth, hooks);
     }
 
-    /// <summary>The newest active scope's shown actions, as an action bar lists them. Tracked.</summary>
+    /// <summary>The newest active scope's shown actions, as an action bar lists them: each once, where it first shows,
+    /// with the label of its first shown registration whose command can run, else of its first, and enabled while one
+    /// can. Tracked.</summary>
     public ReadOnlySpan<ActionInfo> ScopeActions => Builder.View.ReadScopeActions();
 
     /// <summary>The context's action bindings, which prompts resolve their glyphs through. Tracked.</summary>

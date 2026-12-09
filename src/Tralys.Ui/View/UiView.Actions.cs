@@ -188,19 +188,34 @@ public sealed partial class UiView
             return default;
         for (var i = 0; i < scope.Actions.Count; i++)
         {
-            var action = scope.Actions[i];
-            if (action.Hidden)
+            var first = scope.Actions[i];
+            if (first.Hidden || Listed(first.Action))
                 continue;
+            var shown = first;
+            var enabled = false;
+            for (var j = i; j < scope.Actions.Count && !enabled; j++)
+            {
+                var action = scope.Actions[j];
+                if (action.Hidden || action.Action != first.Action || !CanRun(action.OnRun))
+                    continue;
+                shown = action;
+                enabled = true;
+            }
             _actionInfos.Add(
-                new ActionInfo(
-                    action.Action,
-                    action.Label,
-                    bindings[action.Action],
-                    CanRun(action.OnRun)
-                )
+                new ActionInfo(shown.Action, shown.Label, bindings[shown.Action], enabled)
             );
         }
         return _actionInfos.AsSpan();
+    }
+
+    bool Listed(UiAction action)
+    {
+        foreach (ref readonly var info in _actionInfos.AsSpan())
+        {
+            if (info.Action == action)
+                return true;
+        }
+        return false;
     }
 
     internal void SetCommandRefused(Node node, bool refused)

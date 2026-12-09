@@ -737,6 +737,32 @@ public sealed class DrawListTests
     }
 
     [Test]
+    public async Task AVerticalLinesRelativeGradient_RunsDownItsBoxAsAPathsStrokeDoes()
+    {
+        var list = Flatten(dc =>
+            dc.DrawLine(
+                new Vector2(32, 8),
+                new Vector2(32, 56),
+                4,
+                Paint.Linear(Fade, Vector2.Zero, Vector2.UnitY)
+            )
+        );
+
+        var worst = 0f;
+        foreach (var vertex in list.Vertices)
+        {
+            var gradient = vertex.FillGradient;
+            var start = new Vector2(gradient.X, gradient.Y);
+            var axis = new Vector2(gradient.Z, gradient.W) - start;
+            var local = new Vector2(vertex.Local.X, vertex.Local.Y);
+            var drawn = Vector2.Dot(local - start, axis) / axis.LengthSquared();
+            worst = MathF.Max(worst, MathF.Abs(drawn - (vertex.Position.Y - 8) / 48));
+        }
+        await Assert.That(list.Vertices.Length).IsGreaterThan(0);
+        await Assert.That(worst).IsLessThan(1e-3f);
+    }
+
+    [Test]
     public async Task ALinesImagePaint_FillsTheLinesOwnBox()
     {
         var list = Flatten(dc =>

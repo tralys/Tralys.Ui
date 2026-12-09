@@ -444,9 +444,11 @@ public sealed partial class DrawList
         var from = command.LineFrom;
         var to = command.LineTo;
         var delta = to - from;
-        if (!KeepsInLineFrame(command.Fill, delta))
+        var box = LineBox(from, to, command.StrokeWidth);
+        var paint = command.Fill.PinnedTo(box);
+        if (!KeepsInLineFrame(paint, delta))
         {
-            StrokeLine(from, to, command.StrokeWidth, command.Fill);
+            StrokeLine(from, to, command.StrokeWidth, paint, box);
             return;
         }
 
@@ -459,7 +461,7 @@ public sealed partial class DrawList
         UiVertex vertex = default;
         vertex.Bounds = ToVector(local);
         vertex.Inner = vertex.Bounds;
-        var image = ResolveFill(ref vertex, command.Fill, local, toFrame);
+        var image = ResolveFill(ref vertex, paint, local, toFrame);
         vertex.Params.X = UiPrimitive.Box;
         EmitBoxQuad(local, frame * _state.Transform, ref vertex, image);
     }
@@ -467,14 +469,9 @@ public sealed partial class DrawList
     // A line draws in a frame turned along it, where a local-space ellipse or image no longer lies on the axes.
     static bool KeepsInLineFrame(in Paint paint, Vector2 delta) =>
         paint.Kind != PaintKind.Image
-        && (
-            paint.Kind != PaintKind.RadialGradient
-            || paint.Space != GradientSpace.Absolute
-            || paint.End.X == paint.End.Y
-            || delta.Y == 0f
-        );
+        && (paint.Kind != PaintKind.RadialGradient || paint.End.X == paint.End.Y || delta.Y == 0f);
 
-    void StrokeLine(Vector2 from, Vector2 to, float thickness, in Paint paint)
+    void StrokeLine(Vector2 from, Vector2 to, float thickness, in Paint paint, Rect box)
     {
         var transform = _state.Transform;
         var scale = UniformScale(transform);
@@ -493,7 +490,7 @@ public sealed partial class DrawList
             0f,
             PenLineCap.Flat
         );
-        EmitMesh(paint, LineBox(from, to, thickness));
+        EmitMesh(paint, box);
     }
 
     static Rect LineBox(Vector2 from, Vector2 to, float thickness)

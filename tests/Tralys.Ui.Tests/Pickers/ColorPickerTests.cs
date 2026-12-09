@@ -199,6 +199,38 @@ public sealed class ColorPickerTests
     }
 
     [Test]
+    public async Task A_bar_a_swatch_or_the_previous_colour_picked_while_a_hex_is_typed_shows_the_picked_colours_hex()
+    {
+        var colors = new Colors { Value = Red };
+        using var driver = UiDriver.Render(ui =>
+            ui.ColorPicker(
+                value: colors.Value,
+                onValueChange: colors.OnValueChange,
+                showPrevious: true,
+                width: 300
+            )
+        );
+        var text = driver.TextOf<Input>();
+        driver.Focus(text);
+        driver.Press(Key.A, ModifierKeys.Control);
+        driver.Type("#00ff00");
+
+        ClickAt(driver, Hue(driver), 240f / 360f, 0.5f);
+        var hued = text.Text.ToString();
+        driver.Press(Key.A, ModifierKeys.Control);
+        driver.Type("#00ff00");
+        driver.Click(driver.All<ColorPickerSwatch>()[0]);
+        var swatched = text.Text.ToString();
+        driver.Press(Key.A, ModifierKeys.Control);
+        driver.Type("#00ff00");
+        driver.Click(driver.Get<Tooltip>());
+
+        await Assert.That(driver.Focused).IsEqualTo(text);
+        await Assert.That((hued, swatched)).IsEqualTo(("#0000FF", "#FF9900"));
+        await Assert.That(text.Text.ToString()).IsEqualTo("#FF0000");
+    }
+
+    [Test]
     public async Task Its_hex_is_eight_digits_only_for_a_translucent_colour_with_its_opacity_bar_shown()
     {
         var colors = new Colors { Value = Color.FromArgb(0x80, 0xC0, 0x50, 0x28) };

@@ -143,6 +143,52 @@ public sealed class PromptTests
     }
 
     [Test]
+    public async Task An_action_registered_twice_in_a_scope_shows_one_prompt_saying_what_would_run_and_disabled_while_nothing_can()
+    {
+        var log = new Log();
+        var publish = new Command(() => log.Add("publish"), () => false);
+        var draft = new Model();
+        var save = new Command(() => log.Add("save"), () => draft.On);
+        var lead = new Model { On = true };
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.ActionScope())
+            using (
+                ui.Box(
+                    direction: Direction.Column,
+                    width: 600,
+                    onClick: Callback.Of(log, static l => l.Add("outer"))
+                )
+            )
+            {
+                if (lead.On)
+                    ui.Action(UiAction.Back, onRun: default, label: "Back");
+                ui.Action(UiAction.Confirm, onRun: publish, label: "Publish");
+                ui.Action(UiAction.Confirm, onRun: save, label: "Save draft");
+                ui.ActionBar();
+            }
+        });
+        Node Prompt() => UiDriver.RootOf(driver.All<ActionPrompt>()[^1]);
+
+        driver.Hover(Prompt());
+        var refused = (
+            LastText(Prompt()),
+            (Prompt().States & InputStates.Disabled) != 0,
+            driver.Cursor
+        );
+        driver.Click(Prompt());
+        draft.On = true;
+        lead.On = false;
+        driver.Settle();
+        driver.Click(Prompt());
+
+        await Assert.That(refused).IsEqualTo(("Publish", true, (Cursor?)null));
+        await Assert.That(driver.All<ActionPrompt>().Count).IsEqualTo(1);
+        await Assert.That(LastText(Prompt())).IsEqualTo("Save draft");
+        await Assert.That(log.ToString()).IsEqualTo("save");
+    }
+
+    [Test]
     public async Task A_prompt_runs_its_action_once_when_clicked_or_tapped_nothing_when_dragged_off_and_is_never_a_tab_stop()
     {
         var log = new Log();

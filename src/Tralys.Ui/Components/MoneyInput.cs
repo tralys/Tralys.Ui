@@ -48,11 +48,12 @@ public readonly record struct MoneyInputProps
 }
 
 /// <summary>An <see cref="Input"/> for a whole amount of money, <see cref="MoneyInputProps.Value"/>, grouped by
-/// thousands and raising the number soft keyboard. Each edit reports the amount the text reads, a sign dropped and an
-/// emptied field reading as zero, and regroups it as it is typed, the caret keeping its place from the end; what
-/// doesn't read as a number puts the amount back. As the focus leaves or on Enter the amount settles within its range,
-/// is reported and shows again. Zero shows empty. Under touch density it raises no soft keyboard and
-/// opens a <see cref="NumberPad"/> with K, M and B beside it while it holds the focus.</summary>
+/// thousands and raising the number soft keyboard. Each edit reports the amount the text reads, an emptied field
+/// reading as zero and a sign dropped unless <see cref="MoneyInputProps.Min"/> is below zero, and regroups it as it is
+/// typed, the caret keeping its place from the end; what doesn't read as a number puts the amount back. A minimum below
+/// zero gives the keyboard a minus sign, and a lone one stays as typed. As the focus leaves or on Enter the amount
+/// settles within its range, is reported and shows again. Zero shows empty. Under touch density it raises no soft
+/// keyboard and opens a <see cref="NumberPad"/> with K, M and B beside it while it holds the focus.</summary>
 public sealed class MoneyInput : Component<MoneyInputProps>
 {
     protected override void Render(Ui ui, in MoneyInputProps p) =>
@@ -119,12 +120,17 @@ internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
         if (text.IsEmpty)
             amount = 0;
         else if (long.TryParse(text, NumberStyles.Any, Culture, out var parsed))
-            amount = Unsigned(parsed);
+            amount = AmountOf(parsed);
+        else if (Signed && text.SequenceEqual(Culture.NumberFormat.NegativeSign))
+            return;
         Live(amount);
         EchoGrouped(amount, text, trailing, blank: amount == 0);
     }
 
-    static long Unsigned(long amount) => amount == long.MinValue ? long.MaxValue : Math.Abs(amount);
+    long AmountOf(long amount) =>
+        Signed ? amount
+        : amount == long.MinValue ? long.MaxValue
+        : Math.Abs(amount);
 
     protected override void ReportPad(long value)
     {
@@ -139,7 +145,7 @@ internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
         if (edited && text.IsEmpty)
             amount = 0;
         else if (edited && long.TryParse(text, NumberStyles.Any, Culture, out var parsed))
-            amount = Unsigned(parsed);
+            amount = AmountOf(parsed);
         Settled(Clamp(amount, p.Min, p.Max ?? long.MaxValue));
     }
 }

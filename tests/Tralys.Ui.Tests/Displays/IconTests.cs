@@ -89,6 +89,34 @@ public sealed class IconTests
         await Assert.That(driver.Get("after").ViewBounds.X).IsEqualTo(star.ViewBounds.Right + 8f);
     }
 
+    [Test]
+    public async Task A_path_icon_fills_its_figures_nonzero_as_svg_does_unless_told_even_odd()
+    {
+        var squares = SvgPath.Parse("M0 0H20V20H0Z M10 10H30V30H10Z");
+        var ink = Color.FromRgb(9, 9, 9);
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(gap: 8))
+            {
+                using (ui.Box(width: 30, height: 30))
+                    ui.PathIcon(path: squares, fill: ink, grow: 1, id: "plain");
+                using (ui.Box(width: 30, height: 30))
+                    ui.PathIcon(
+                        path: squares,
+                        fill: ink,
+                        fillRule: FillRule.EvenOdd,
+                        grow: 1,
+                        id: "evenodd"
+                    );
+            }
+        });
+        bool Fills(string id, string rule) =>
+            driver.Drawn("path", id)[0].Operands.Split(' ').Contains(rule);
+
+        await Assert.That(Fills("plain", "nonzero")).IsTrue();
+        await Assert.That(Fills("evenodd", "even-odd")).IsTrue();
+    }
+
     sealed class RungModel
     {
         public ComponentSize Size;

@@ -89,4 +89,32 @@ public sealed class MoneyInputTests
         await Assert.That(owner.Submits).IsEquivalentTo([100L]);
         await Assert.That(driver.Shown()).IsEqualTo("100");
     }
+
+    [Test]
+    public async Task With_a_minimum_below_zero_a_typed_minus_sign_stays_and_the_amount_reads_and_settles_negative()
+    {
+        var owner = new FieldOwner<long> { Min = -1000 };
+        using var driver = owner.Render(
+            0,
+            static (ui, o) =>
+                ui.MoneyInput(
+                    value: o.Shown,
+                    onValueChange: o.Set,
+                    min: o.Min,
+                    width: 200,
+                    id: "field"
+                )
+        );
+        driver.Focus(driver.TextOf());
+
+        driver.Type("-");
+        var sign = driver.Shown();
+        driver.Type("1500");
+        var typed = driver.Shown();
+        driver.Tab();
+
+        await Assert.That((sign, typed)).IsEqualTo(("-", Grouped(-1500)));
+        await Assert.That(owner.Reports).IsEquivalentTo([-1500L, -1000L]);
+        await Assert.That(driver.Shown()).IsEqualTo(Grouped(-1000));
+    }
 }
