@@ -53,7 +53,9 @@ public readonly record struct MoneyInputProps
 /// typed, the caret keeping its place from the end; what doesn't read as a number puts the amount back. A minimum below
 /// zero gives the keyboard a minus sign, and a lone one stays as typed. As the focus leaves or on Enter the amount
 /// settles within its range, is reported and shows again. Zero shows empty. Under touch density it raises no soft
-/// keyboard and opens a <see cref="NumberPad"/> with K, M and B beside it while it holds the focus.</summary>
+/// keyboard and opens a <see cref="NumberPad"/> with K, M and B beside it while it holds the focus, with ± when its
+/// range holds amounts either side of zero; in a range with none above zero, its digits type a negative
+/// amount.</summary>
 public sealed class MoneyInput : Component<MoneyInputProps>
 {
     protected override void Render(Ui ui, in MoneyInputProps p) =>
@@ -106,7 +108,7 @@ internal sealed class MoneyInputModel : NumberFieldModel<long, MoneyInputProps>
 
     internal override long PadMax => Props.Max ?? long.MaxValue;
 
-    internal override long PadStep => 0;
+    internal override long PadMin => Props.Min;
 
     protected override TextValue Show(Ui ui)
     {

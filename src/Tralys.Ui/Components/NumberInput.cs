@@ -88,8 +88,9 @@ public readonly record struct NumberInputProps
 /// reports the settled value and shows it again, and what doesn't read as a number puts the value back. The value shows
 /// through the format, else as a grouped whole number, else to its decimal places, and zero shows empty unless
 /// <see cref="NumberInputProps.ZeroIsEmpty"/> is false. Up and Down step it by <see cref="NumberInputProps.Step"/>,
-/// ten times as far with Shift, as its − and + buttons do. Under touch density a whole-number field that can't go
-/// negative raises no soft keyboard and opens a <see cref="NumberPad"/> beside it while it holds the focus.</summary>
+/// ten times as far with Shift, as its − and + buttons do. Under touch density a whole-number field raises no soft
+/// keyboard and opens a <see cref="NumberPad"/> beside it while it holds the focus, with ± when its range holds values
+/// either side of zero; in a range with none above zero, its digits type a negative value.</summary>
 public sealed class NumberInput : Component<NumberInputProps>
 {
     protected override void Render(Ui ui, in NumberInputProps p)
@@ -130,10 +131,11 @@ internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputPro
 
     internal override Length Width => Props.Width;
 
-    internal override bool Padded =>
-        !Props.ReadOnly && Props.Mode == NumberMode.Integer && Props.Min >= 0.0;
+    internal override bool Padded => !Props.ReadOnly && Props.Mode == NumberMode.Integer;
 
     internal override bool Signed => Props.Min < 0.0;
+
+    internal override bool Steps => true;
 
     protected override NodeRef NodeRef => Props.NodeRef;
 
@@ -181,9 +183,10 @@ internal sealed class NumberInputModel : NumberFieldModel<double, NumberInputPro
 
     protected override long PadValue => (long)Props.Value;
 
-    internal override long PadMax => Max < long.MaxValue ? (long)Math.Max(0.0, Max) : long.MaxValue;
+    internal override long PadMax => Max < long.MaxValue ? (long)Math.Floor(Max) : long.MaxValue;
 
-    internal override long PadStep => Math.Max(1, (long)(Props.Step ?? 1.0));
+    internal override long PadMin =>
+        Props.Min > long.MinValue ? (long)Math.Ceiling(Props.Min) : long.MinValue;
 
     protected override TextValue Show(Ui ui)
     {

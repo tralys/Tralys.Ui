@@ -80,8 +80,9 @@ internal sealed class NumberField<TModel, T, TProps> : Component<TProps>
         using (ui.Positioner(anchor: d.Field, placement: PlacementMode.Right))
             ui.NumberPad(
                 hasScales: model.Scales,
-                hasStep: model.PadStep > 0,
+                hasStep: model.Steps,
                 hasMax: model.PadMax < long.MaxValue,
+                hasSign: model.PadMin < 0 && model.PadMax > 0,
                 onKey: model.PadKey
             );
     }
@@ -132,6 +133,8 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
 
     internal virtual bool Scales => false;
 
+    internal virtual bool Steps => false;
+
     protected abstract NodeRef NodeRef { get; }
 
     protected abstract bool ReadOnly { get; }
@@ -145,14 +148,14 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
     /// <summary>The value the pad types, read saturated to a whole number.</summary>
     protected abstract long PadValue { get; }
 
-    /// <summary><see cref="long.MaxValue"/> when the field has no bound of its own.</summary>
+    /// <summary>The field's largest whole value, <see cref="long.MaxValue"/> when it has no bound of its own.</summary>
     internal abstract long PadMax { get; }
 
-    /// <summary>What − and + move the value by; zero shows neither.</summary>
-    internal abstract long PadStep { get; }
+    /// <summary>The field's smallest whole value.</summary>
+    internal abstract long PadMin { get; }
 
-    /// <summary>Reports the pad's value, written without the field's minimum, so a value typed digit by digit can pass
-    /// below it.</summary>
+    /// <summary>Reports the pad's value, which may lie between zero and the field's range, so a value typed digit by
+    /// digit can pass outside it on the way.</summary>
     protected abstract void ReportPad(long value);
 
     protected abstract void Read(ReadOnlySpan<char> text, int trailing);
@@ -181,6 +184,7 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
         if (focused)
         {
             d.HasTyped = false;
+            d.Negative = false;
             FocusArrived();
             return;
         }
@@ -203,7 +207,10 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
 
     protected void Live(T value)
     {
-        Data.Echo = value;
+        ref var d = ref Data;
+        d.Echo = value;
+        d.Typed = long.CreateSaturating(value);
+        d.HasTyped = true;
         if (value != Value)
             OnValueChange.Invoke(value);
     }
@@ -217,8 +224,13 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
 
     void Typed()
     {
+        ref var d = ref Data;
+        var minus = Culture.NumberFormat.NegativeSign;
         var text = Draft.Span;
-        Read(text, text.Length - Data.Text.EditedSelection().Caret);
+        d.Typed = 0;
+        d.HasTyped = text.SequenceEqual(minus);
+        Read(text, text.Length - d.Text.EditedSelection().Caret);
+        d.Negative = Draft.Span.Contains(minus, StringComparison.Ordinal);
     }
 
     internal ObservableText Sync(Ui ui)
@@ -366,11 +378,31 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
             return;
         StopEcho();
         ref var d = ref Data;
-        var from =
-            key is NumberPadKeyKind.Down or NumberPadKeyKind.Up || !d.HasTyped ? PadValue : d.Typed;
-        d.Typed = NumberPad.Apply(key, from, PadMax, Math.Max(1, PadStep));
+        if (key is NumberPadKeyKind.Down or NumberPadKeyKind.Up)
+        {
+            var text = Draft.Span;
+            if (!Step(text, Edited(text), key == NumberPadKeyKind.Up ? 1 : -1, tenfold: false))
+                return;
+            d.Typed = long.CreateSaturating(d.Settled);
+            d.HasTyped = true;
+            d.Negative = false;
+            Take(Index.End);
+            return;
+        }
+        d.Typed = NumberPad.Apply(
+            key,
+            d.HasTyped ? d.Typed : PadValue,
+            ref d.Negative,
+            PadMin,
+            PadMax
+        );
         d.HasTyped = true;
         ReportPad(d.Typed);
+        if (d.Typed == 0 && d.Negative)
+        {
+            d.Echo = T.Zero;
+            Echo(Culture.NumberFormat.NegativeSign);
+        }
         Take(Index.End);
     }
 
@@ -399,6 +431,7 @@ internal abstract class NumberFieldModel<T, TProps> : UiModel<NumberFieldModel<T
         public bool Focused;
         public long Typed;
         public bool HasTyped;
+        public bool Negative;
         public T Settled;
         public T Echo;
         public T? Committed;

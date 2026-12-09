@@ -435,8 +435,11 @@ public sealed class NumberInputTests
             .That(Focused(Density.Touch, NumberMode.Decimal))
             .IsEqualTo(((TextInputKind?)TextInputKind.Number, 0));
         await Assert
-            .That(Focused(Density.Touch, NumberMode.Integer, min: -10))
+            .That(Focused(Density.Pointer, NumberMode.Integer, min: -10))
             .IsEqualTo(((TextInputKind?)TextInputKind.SignedNumber, 0));
+        await Assert
+            .That(Focused(Density.Touch, NumberMode.Integer, min: -10))
+            .IsEqualTo(((TextInputKind?)null, 1));
         await Assert
             .That(Focused(Density.Touch, NumberMode.Integer))
             .IsEqualTo(((TextInputKind?)null, 1));

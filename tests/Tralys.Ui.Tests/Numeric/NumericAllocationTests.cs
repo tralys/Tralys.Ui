@@ -168,13 +168,14 @@ public sealed class NumericAllocationTests
     [Test]
     public async Task A_pad_key_tapped_a_frame_under_touch_allocates_nothing()
     {
-        var owner = new FieldOwner<double> { Max = 999_999 };
+        var owner = new FieldOwner<double> { Min = -999_999, Max = 999_999 };
         using var driver = owner.Render(
             0.0,
             static (ui, o) =>
                 ui.NumberInput(
                     value: o.Shown,
                     onValueChange: o.Value.Setter,
+                    min: o.Min,
                     max: o.Max,
                     width: 200,
                     id: "field"
@@ -184,8 +185,10 @@ public sealed class NumericAllocationTests
         driver.Tap(driver.TextOf());
         var keys = new PadTaps([
             Pads.Key(driver, NumberPadKeyKind.Clear),
+            Pads.Key(driver, NumberPadKeyKind.Negate),
             Pads.Key(driver, NumberPadKeyKind.Digit1),
             Pads.Key(driver, NumberPadKeyKind.Digit2),
+            Pads.Key(driver, NumberPadKeyKind.Negate),
             Pads.Key(driver, NumberPadKeyKind.Digit3),
             Pads.Key(driver, NumberPadKeyKind.Up),
             Pads.Key(driver, NumberPadKeyKind.Back),

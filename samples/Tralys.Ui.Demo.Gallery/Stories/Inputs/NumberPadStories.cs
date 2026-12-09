@@ -10,6 +10,9 @@ static class NumberPadStories
 
     [FramePath]
     public static void Stepped(Ui ui) => ui.NumberPad(hasStep: true);
+
+    [FramePath]
+    public static void Signed(Ui ui) => ui.NumberPad(hasMax: true, hasScales: true, hasSign: true);
 }
 
 [Stories<NumberPad.Key>("Inputs")]
