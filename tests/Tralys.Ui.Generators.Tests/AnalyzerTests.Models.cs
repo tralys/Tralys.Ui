@@ -28,6 +28,7 @@ public sealed partial class AnalyzerTests
                     static System.Collections.Generic.Stack<Row>? s_spare;
 
                     readonly Callback _kept;
+                    Callback? _lazy;
                     public int Count;
 
                     public Row()
@@ -38,6 +39,12 @@ public sealed partial class AnalyzerTests
                     }
 
                     public Callback Fresh => Callback.Of(this, static r => r.Count++);
+
+                    public Callback Lazy => _lazy ??= Callback.Of(this, static r => r.Count++);
+
+                    public Callback Armed { get; private set; }
+
+                    public void Arm() => Armed = Callback.Of(this, static r => r.Count++);
 
                     static void Bump() { }
 
@@ -66,6 +73,8 @@ public sealed partial class AnalyzerTests
             .IsEquivalentTo([
                 ("TRL3018", Harness.LineOf(source, "s_spare;")),
                 ("TRL3017", Harness.LineOf(source, "_kept = Callback.Of")),
+                ("TRL3017", Harness.LineOf(source, "_lazy ??= Callback.Of")),
+                ("TRL3017", Harness.LineOf(source, "Armed = Callback.Of")),
                 ("TRL3020", Harness.LineOf(source, "Shared.Subscribe(")),
                 ("TRL3020", Harness.LineOf(source, "Changed += Bump")),
                 ("TRL3021", Harness.LineOf(source, "Post(model, static")),
@@ -106,6 +115,11 @@ public sealed partial class AnalyzerTests
                     public partial Node? Pinned { get => field; set => field = value; }
                 }
 
+                public sealed class Follower(Node target)
+                {
+                    public Node Target => target;
+                }
+
                 public sealed class Target : Component<TargetProps>
                 {
                     protected override void Render(Ui ui, in TargetProps p)
@@ -117,16 +131,21 @@ public sealed partial class AnalyzerTests
                 }
                 """;
 
-        var reported = await Harness.Analyze(new PooledModelAnalyzer(), source);
+        var diagnostics = await Harness.Reported(new PooledModelAnalyzer(), source);
+        var captured = ("TRL3022", Harness.LineOf(source, "Follower(Node target)"));
 
         await Assert
-            .That(reported)
+            .That(diagnostics.Single(d => d.Located() == captured).GetMessage())
+            .Contains("'target'");
+        await Assert
+            .That(diagnostics.Select(d => d.Located()))
             .IsEquivalentTo([
                 ("TRL3022", Harness.LineOf(source, "Node? Target")),
                 ("TRL3022", Harness.LineOf(source, "Node? Last")),
                 ("TRL3022", Harness.LineOf(source, "HashSet<Node> Seen")),
                 ("TRL3022", Harness.LineOf(source, "Node? Current")),
                 ("TRL3022", Harness.LineOf(source, "Node? Pinned { get; set; }")),
+                captured,
                 ("TRL3022", Harness.LineOf(source, "State<Node?>(null)")),
                 ("TRL3022", Harness.LineOf(source, "ui.Effect(new Model(), p.Target")),
             ]);

@@ -177,9 +177,25 @@ sealed class TokenResolver
             }
         }
 
+        if (resolver.Unordered(true, resolver.Sets.Keys) is { } unorderedSet)
+        {
+            error =
+                $"resolutionOrder does not name the set '{unorderedSet}', so its sources are never read";
+            return null;
+        }
+        if (resolver.Unordered(false, resolver.Modifiers.Keys) is { } unorderedModifier)
+        {
+            error =
+                $"resolutionOrder does not name the modifier '{unorderedModifier}', so its contexts are never read";
+            return null;
+        }
+
         error = null;
         return resolver;
     }
+
+    string? Unordered(bool isSet, IEnumerable<string> declared) =>
+        declared.FirstOrDefault(name => !_order.Contains((isSet, name)));
 
     public List<string>? Order(Dictionary<string, string?> inputs, out string? error)
     {

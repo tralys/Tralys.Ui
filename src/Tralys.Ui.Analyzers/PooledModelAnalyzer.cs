@@ -225,6 +225,7 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
             var named =
                 (field.AssociatedSymbol as IPropertySymbol)?.PartialDefinitionPart
                 ?? field.AssociatedSymbol
+                ?? Captured(type, field)
                 ?? field;
             if (named.Locations.FirstOrDefault(l => l.IsInSource) is not { } location)
                 continue;
@@ -238,6 +239,13 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
                 );
         }
     }
+
+    static ISymbol? Captured(INamedTypeSymbol type, IFieldSymbol field) =>
+        field.IsImplicitlyDeclared && field.Locations.FirstOrDefault() is { } at
+            ? type
+                .InstanceConstructors.SelectMany(c => c.Parameters)
+                .FirstOrDefault(p => p.Locations.Contains(at))
+            : null;
 
     static ITypeSymbol? PooledIn(ITypeSymbol type, INamedTypeSymbol pooled, bool self)
     {
@@ -288,8 +296,27 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         var at = operation.Parent;
         while (at is IConversionOperation)
             at = at.Parent;
-        return at is ISimpleAssignmentOperation { Target: IFieldReferenceOperation };
+        return at is IAssignmentOperation { Target: var target }
+            && (
+                target is IFieldReferenceOperation
+                || target is IPropertyReferenceOperation { Property: var property }
+                    && Backed(property.OriginalDefinition)
+            );
     }
+
+    static bool Backed(IPropertySymbol property) =>
+        property
+            .ContainingType.GetMembers()
+            .Any(member =>
+                member is IFieldSymbol { AssociatedSymbol: { } owner }
+                && (
+                    SymbolEqualityComparer.Default.Equals(owner, property)
+                    || SymbolEqualityComparer.Default.Equals(
+                        owner,
+                        property.PartialImplementationPart
+                    )
+                )
+            );
 
     static bool IsDispatcher(INamedTypeSymbol owner, UiCore core) =>
         core.UiDispatcher is { } dispatcher

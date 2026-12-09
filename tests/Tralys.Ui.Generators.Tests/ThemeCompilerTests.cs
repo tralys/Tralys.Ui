@@ -219,6 +219,26 @@ public sealed partial class ThemeCompilerTests
     }
 
     [Test]
+    public async Task AModifierTheResolutionOrderLeavesOut_IsAnErrorNamingThatModifier()
+    {
+        var files = await WithResolver(
+            await TokenFiles(null),
+            static (path, text) =>
+                new Harness.Text(path, text.Replace(", {\"$ref\": \"#/modifiers/theme\"}", ""))
+        );
+
+        var errors = Harness
+            .Diagnostics(new ThemeTokenGenerator(), Source, files)
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Id, Message: d.GetMessage()))
+            .ToList();
+
+        await Assert
+            .That(errors.Any(e => e.Id == "TRL4001" && e.Message.Contains("'theme'")))
+            .IsTrue();
+    }
+
+    [Test]
     public async Task AResolverOutsideTheTokensFolder_NamesThemByRelativePath()
     {
         var files = await WithResolver(
