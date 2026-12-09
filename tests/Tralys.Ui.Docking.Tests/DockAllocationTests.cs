@@ -50,7 +50,7 @@ public sealed class DockAllocationTests
         var dock = Docked();
         var window = dock.Manager.Float(dock["e"], 300f, 200f, 400f, 300f);
         dock.Ui.Settle();
-        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Strip(dock["e"])));
+        var mouse = dock.Drag(dock.Tab("a"), dock.Ui.CentreOf(dock.Strip(dock["e"])));
 
         var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
         mouse.Release();
@@ -63,7 +63,7 @@ public sealed class DockAllocationTests
     public async Task A_tab_dragged_over_another_strip_allocates_nothing_per_move_and_joins_that_strip()
     {
         var dock = Docked();
-        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Tab("c")));
+        var mouse = dock.Drag(dock.Tab("a"), dock.Ui.CentreOf(dock.Tab("c")));
 
         var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
         mouse.Release();
@@ -80,7 +80,7 @@ public sealed class DockAllocationTests
         var dock = Docked();
         dock.Manager.Float(dock["e"], 300f, 200f, 400f, 300f);
         dock.Ui.Settle();
-        var mouse = dock.Drag(dock.Title(), DockView.CentreOf(dock.Tab("c")));
+        var mouse = dock.Drag(dock.Title(), dock.Ui.CentreOf(dock.Tab("c")));
 
         var bytes = dock.Ui.WorstFrameBytes(new Wiggle(mouse, 2f), Move);
         mouse.Release();

@@ -34,8 +34,14 @@ static class Program
             view.Layers.Length == 3,
             "The combobox or the tooltip did not open its popup, or the suggestion input did not mount its own."
         );
-        var at = toggle is null ? default : smoke.CentreOf(toggle);
-        var save = button is null ? default : smoke.CentreOf(button);
+        var at =
+            toggle is not null && view.TryAim(toggle, out var onToggle)
+                ? onToggle.ViewPixel
+                : default;
+        var save =
+            button is not null && view.TryAim(button, out var onButton)
+                ? onButton.ViewPixel
+                : default;
         var tick = 0;
         var flips = 0;
         var animating = 0;

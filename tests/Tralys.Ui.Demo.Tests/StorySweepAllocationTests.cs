@@ -340,17 +340,13 @@ public sealed class StorySweepAllocationTests
                         : null;
                 if (target is not null && points.Count < MaxPoints)
                 {
-                    var bounds = target.ViewBounds;
-                    var centre = new Vector2(
-                        bounds.X + bounds.Width / 2f,
-                        bounds.Y + bounds.Height / 2f
-                    );
                     if (
-                        view.HitTest(centre * view.Scale) is { } hit
+                        view.TryAim(target, out var aim)
+                        && view.HitTest(aim.ViewPixel) is { } hit
                         && target.IsAncestorOrSelfOf(hit)
-                        && !points.Contains(centre)
+                        && !points.Contains(aim.Point)
                     )
-                        points.Add(centre);
+                        points.Add(aim.Point);
                 }
                 Centres(view, child, subject, points);
             }

@@ -1,4 +1,3 @@
-using System.Numerics;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
@@ -98,14 +97,11 @@ public sealed class ToastTests
         toasts.Add("Saved");
         driver.Frame();
         var toast = UiDriver.RootOf(Toast(driver, "Saved"));
-        var bounds = toast.ViewBounds;
+        var centre = driver.CentreOf(toast);
 
         driver.Hover(toast, settle: false);
         var hovered = (driver.Get("under").States & InputStates.Hovered) != 0;
-        driver.Click(
-            new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f),
-            settle: false
-        );
+        driver.Click(centre, settle: false);
         var shown = toasts.Count;
         driver.Frame(1f);
 

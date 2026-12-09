@@ -200,12 +200,6 @@ sealed class DockView
     public float WidthOf(DockElement element) =>
         Any(Ui.Root, node => IsTabOf(node, element.Title)) ? Strip(element).ViewBounds.Width : 0f;
 
-    public static Vector2 CentreOf(Node node) =>
-        new(
-            node.ViewBounds.X + node.ViewBounds.Width / 2f,
-            node.ViewBounds.Y + node.ViewBounds.Height / 2f
-        );
-
     /// <summary>The first node in or under <paramref name="node"/> that lays out with an area.</summary>
     public static Node Laid(Node node)
     {

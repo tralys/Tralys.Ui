@@ -16,11 +16,9 @@ sealed class Smoke : IDisposable
     readonly BgfxRenderDevice _device;
     readonly FontCollection _fonts;
     readonly TextServices _text;
-    readonly float _scale;
 
     Smoke(Size size, float scale)
     {
-        _scale = scale;
         _device = new BgfxRenderDevice();
         Renderer = new BgfxViewRenderer(_device);
         _fonts = new FontCollection();
@@ -79,12 +77,6 @@ sealed class Smoke : IDisposable
         Advance();
         View.Update();
         Draw();
-    }
-
-    public Vector2 CentreOf(Node node)
-    {
-        var bounds = node.ViewBounds;
-        return new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f) * _scale;
     }
 
     public void Click(Vector2 at)

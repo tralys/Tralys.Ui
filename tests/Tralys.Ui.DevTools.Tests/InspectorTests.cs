@@ -110,7 +110,7 @@ public sealed class InspectorTests
         var ups = new Counter();
         using var driver = Card(new Counter(), ups);
         using var inspector = Beside(driver);
-        var card = Find.Centre(driver.Get("card"));
+        var card = driver.CentreOf(driver.Get("card"));
         var onPanel = new Vector2(800f + 10f, 10f);
 
         inspector.PointerDown(Pointer.Mouse, card, MouseButton.Left, default, default);
@@ -133,7 +133,7 @@ public sealed class InspectorTests
 
         inspector.PointerMove(
             Pointer.Mouse,
-            Find.Centre(driver.GetText("lamp")),
+            driver.CentreOf(driver.GetText("lamp")),
             default,
             false,
             default,
@@ -367,20 +367,24 @@ public sealed class InspectorTests
             ) { }
         });
         using var inspector = Beside(driver);
-        Click(inspector, Find.Centre(driver.Get("field")));
+        Click(inspector, driver.CentreOf(driver.Get("field")));
         inspector.Update();
         var row = inspector.View.Root.Single(static n =>
             n.Kind == NodeKind.Text && n.Text.SequenceEqual("Box")
         );
 
+        var onRow = inspector.View.TryAim(row, out var aim)
+            ? aim.Point
+            : throw new InvalidOperationException("The inspector's row shows nothing.");
+
         inspector.KeyDown(Key.Space, default, repeat: false);
-        Click(inspector, Find.Centre(row));
+        Click(inspector, onRow);
         inspector.KeyUp(Key.Space, default);
         var panelHeld = inspector.View.Focused is not null;
         inspector.KeyDown(Key.A, default, repeat: false);
         inspector.KeyUp(Key.A, default);
         var downsWhilePanel = downs.Value;
-        Click(inspector, Find.Centre(driver.Get("field")));
+        Click(inspector, driver.CentreOf(driver.Get("field")));
         inspector.KeyDown(Key.A, default, repeat: false);
 
         await Assert.That(panelHeld).IsTrue();

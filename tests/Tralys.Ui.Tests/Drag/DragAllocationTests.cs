@@ -133,8 +133,7 @@ public sealed class DragAllocationTests
             switch (_tick++ % 4)
             {
                 case 0:
-                    var bounds = handle.ViewBounds;
-                    _at = new Vector2(bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
+                    _at = driver.CentreOf(handle);
                     view.PointerMove(Pointer.Mouse, _at, MouseButtons.None, false, default, now);
                     view.PointerDown(Pointer.Mouse, _at, MouseButton.Left, default, now);
                     break;

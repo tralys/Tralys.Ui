@@ -98,9 +98,9 @@ static class Program
         var shell = new ShellViewModel { Counter = new CounterViewModel() };
         view.Mount<CounterView, CounterProps>(new CounterProps { Shell = shell });
         smoke.Frame();
-        if (Smoke.Find(view.Root, "add") is not { } add)
-            return "no Add button";
-        smoke.Click(smoke.CentreOf(add));
+        if (Smoke.Find(view.Root, "add") is not { } add || !view.TryAim(add, out var aim))
+            return "no Add button shown";
+        smoke.Click(aim.ViewPixel);
         smoke.Frame();
         return smoke.Renderer.DrawList.QuadCount > 0 && smoke.Inspects()
             ? Smoke.Find(view.Root, "count") is { } count

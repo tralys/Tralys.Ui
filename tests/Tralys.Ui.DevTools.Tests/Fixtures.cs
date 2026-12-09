@@ -116,12 +116,6 @@ public sealed class Dial : Component<DialProps>
 static class Find
 {
     public static Vector2 Corner(Node node) => new(node.ViewBounds.X, node.ViewBounds.Y);
-
-    public static Vector2 Centre(Node node)
-    {
-        var b = node.ViewBounds;
-        return new Vector2(b.X + b.Width / 2f, b.Y + b.Height / 2f);
-    }
 }
 
 sealed class PanelHarness : IDisposable

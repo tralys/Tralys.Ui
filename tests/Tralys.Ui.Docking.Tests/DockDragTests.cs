@@ -12,7 +12,7 @@ public sealed class DockDragTests
             ("b", DockPosition.Left),
             ("c", DockPosition.Center)
         );
-        var overTheCentreGroup = DockView.CentreOf(dock.Strip(dock["c"]));
+        var overTheCentreGroup = dock.Ui.CentreOf(dock.Strip(dock["c"]));
         var before = dock.OverlayShown;
 
         var mouse = dock.Ui.Hold(dock.Tab("a"));
@@ -60,9 +60,9 @@ public sealed class DockDragTests
         dock.Manager.Float(dock["d"], 300f, 200f, 400f, 300f);
         dock.Ui.Settle();
 
-        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Strip(dock["d"])));
-        var compass = dock.Compass.ConvertAll(DockView.CentreOf);
-        var floatCentre = DockView.CentreOf(dock.Strip(dock["d"]));
+        var mouse = dock.Drag(dock.Tab("a"), dock.Ui.CentreOf(dock.Strip(dock["d"])));
+        var compass = dock.Compass.ConvertAll(dock.Ui.CentreOf);
+        var floatCentre = dock.Ui.CentreOf(dock.Strip(dock["d"]));
         mouse.Release();
 
         await Assert.That(compass).IsEquivalentTo(new[] { floatCentre });
@@ -82,7 +82,7 @@ public sealed class DockDragTests
         dock.Ui.Settle();
 
         var mouse = dock.Drag(dock.Tab("a"), new Vector2(450f, 300f));
-        mouse.MoveTo(DockView.CentreOf(dock.Compass[0]));
+        mouse.MoveTo(dock.Compass[0]);
         mouse.Release();
 
         await Assert.That(dock.Manager.WindowOf(dock["a"])).IsSameReferenceAs(top);
@@ -93,8 +93,8 @@ public sealed class DockDragTests
     {
         var dock = new DockView(("a", DockPosition.Left), ("c", DockPosition.Center));
 
-        var mouse = dock.Drag(dock.Tab("a"), DockView.CentreOf(dock.Strip(dock["c"])));
-        mouse.MoveTo(DockView.CentreOf(dock.Compass[0]));
+        var mouse = dock.Drag(dock.Tab("a"), dock.Ui.CentreOf(dock.Strip(dock["c"])));
+        mouse.MoveTo(dock.Compass[0]);
         var preview = dock.Previews[0].ViewBounds;
         var group = dock.Strip(dock["c"]).ViewBounds;
         mouse.Release();
@@ -287,7 +287,7 @@ public sealed class DockDragTests
     {
         var dock = DockView.SideBySide(DockDirection.Right, ("a", DockPosition.Left));
 
-        var mouse = dock.Drag(dock.Tab("d"), DockView.CentreOf(dock.Tab("a")));
+        var mouse = dock.Drag(dock.Tab("d"), dock.Ui.CentreOf(dock.Tab("a")));
         mouse.Release();
 
         await Assert.That(dock.Manager.ElementsAt(DockPosition.Left)).Contains(dock["d"]);
