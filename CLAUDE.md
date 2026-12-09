@@ -78,7 +78,8 @@ consumer-facing, and relative links break there. This file covers working in the
   dotnet run --project tests/Tralys.Ui.Demo.Tests -c Release` and review the goldens' diff; a failing run writes what it
   got under `artifacts/goldens`, which CI uploads.
 - `--capture-stories <dir>` writes every story's layout as JSON with no GPU. `--pixels --headless --renderer vulkan`
-  draws too, and writes each layout's frame beside it as a top-down 24-bit TGA.
+  draws too, and writes each layout's frame beside it as a top-down 24-bit TGA; `--gpu nvidia` or `--gpu amd` picks
+  the GPU.
 - Compare two captures with `dotnet run --project src/Tralys.Ui.Compare -- compare --out <dir> --set stories <before>
   <after>` and open `<dir>/index.html`. `noise --scope repeat` over five captures on one GPU, then `--scope driver`
   over one each on NVIDIA and RADV, with `--write src/Tralys.Ui.Compare/noise.json`, re-measures the noise it

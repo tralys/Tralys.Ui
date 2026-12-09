@@ -34,7 +34,9 @@ static class Program
                         options.Story,
                         renderer,
                         options.Theme,
-                        options.Density
+                        options.Density,
+                        options.Vendor,
+                        options.Device
                     )
                     : StoryCapture.Run(directory, options.Story, options.Theme, options.Density);
 

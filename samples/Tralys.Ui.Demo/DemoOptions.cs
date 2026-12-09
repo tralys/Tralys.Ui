@@ -35,6 +35,9 @@ sealed record DemoOptions
           --pixels           with --capture-stories, also write the frame each layout was read from beside it, as
                              <Component>.<Name>.tga; draws, so it needs --headless and --renderer
           --renderer <name>  vulkan, d3d11, metal or webgpu; the platform's best by default
+          --gpu <vendor>[:<device>]
+                             the GPU to draw on: nvidia, amd, intel, apple, microsoft or softwarerasterizer, and
+                             its PCI device id in hex when the vendor has more than one; the OS's pick by default
           --headless         no window: SDL's dummy video driver, and bgfx's no-op renderer unless --renderer
                              or --screenshot asks for one that draws, into a target of its own; needs --frames
           --frames <n>       run n frames, then exit; a window otherwise runs until closed
@@ -182,6 +185,9 @@ sealed record DemoOptions
                 case "--renderer" when ParseRenderer(value) is { } renderer:
                     options = options with { Renderer = renderer };
                     break;
+                case "--gpu" when TryParseGpu(value, out var vendor, out var device):
+                    options = options with { Vendor = vendor, Device = device };
+                    break;
                 case "--mcp"
                     when int.TryParse(value, CultureInfo.InvariantCulture, out var port)
                         && port is >= 0 and <= ushort.MaxValue:
@@ -272,9 +278,17 @@ sealed record DemoOptions
         if (!options.Headless || options.Renderer is null)
             return "--capture-stories --pixels draws every story on a GPU without a window, so it needs --headless and --renderer, such as --headless --renderer vulkan.";
 
-        return rest with { Pixels = false, Headless = false, Renderer = null } == new DemoOptions()
+        return
+            rest with
+            {
+                Pixels = false,
+                Headless = false,
+                Renderer = null,
+                Vendor = PciIdFlags.None,
+                Device = 0,
+            } == new DemoOptions()
             ? null
-            : "--capture-stories --pixels draws every story in the view the layout capture reads, so it takes no option but --story, --theme, --density, --headless and --renderer.";
+            : "--capture-stories --pixels draws every story in the view the layout capture reads, so it takes no option but --story, --theme, --density, --headless, --renderer and --gpu.";
     }
 
     static Theme? ParseTheme(string name) =>
@@ -302,6 +316,25 @@ sealed record DemoOptions
             "webgpu" => RendererType.WebGPU,
             _ => null,
         };
+
+    static bool TryParseGpu(string value, out PciIdFlags vendor, out ushort device)
+    {
+        device = 0;
+        var colon = value.IndexOf(':');
+        var name = colon < 0 ? value : value[..colon];
+        return Enum.TryParse(name, ignoreCase: true, out vendor)
+            && vendor != PciIdFlags.None
+            && Enum.IsDefined(vendor)
+            && (
+                colon < 0
+                || ushort.TryParse(
+                    value.AsSpan(colon + 1),
+                    NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture,
+                    out device
+                )
+            );
+    }
 
     static bool TryParseSize(string value, out int width, out int height)
     {
