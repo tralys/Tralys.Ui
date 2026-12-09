@@ -69,7 +69,9 @@ public static class McpArgs
 [JsonSerializable(typeof(List<Dictionary<string, object?>>))]
 [JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(List<int>))]
+[JsonSerializable(typeof(List<long>))]
 [JsonSerializable(typeof(int[]))]
+[JsonSerializable(typeof(long[]))]
 [JsonSerializable(typeof(string[]))]
 // A boxed value in a dictionary is written by its runtime type, which the context must know.
 [JsonSerializable(typeof(bool))]

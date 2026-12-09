@@ -148,6 +148,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `Tralys.Ui.Mcp`: a tool taking a `long[]`, or answering a `List<long>` through `McpArgs.Json`, stopped
+  `McpServerHost.Start` with no JSON metadata for the type; both are registered.
 - A layer anchored to a turned or skewed box, or held by one through `containsLayers`, was placed against a box larger
   than where that box draws once a clip or another turn lay above it, each taken over the box around the last: it is
   placed against where the box draws and what the clips above it leave. A positioner with `Dismiss.AnchorHidden`
