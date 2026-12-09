@@ -23,10 +23,10 @@ abstract class Scene
 
     public virtual void Rerender() => throw new NotSupportedException($"{Name} has no re-render.");
 
-    public virtual void ScrollTo(float offset) =>
+    public virtual void ScrollTo(double offset) =>
         throw new NotSupportedException($"{Name} doesn't scroll.");
 
-    public virtual float ScrollOffset => 0f;
+    public virtual double ScrollOffset => 0d;
 
-    public virtual float ScrollMax => 0f;
+    public virtual double ScrollMax => 0d;
 }

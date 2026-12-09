@@ -183,7 +183,7 @@ internal sealed partial class CollectionPickerPopup<TItem>
         var t = ui.Theme;
         var m = t.Metrics(p.Size);
         var grid = p.Layout == ListLayout.Grid;
-        var extent = d.Scroll.Extent.Height;
+        var extent = (float)d.Scroll.Extent.Height;
         var most = PickerParts.MaxDropdownHeight - m.Height - Overlay.Frame.ListChrome;
         var height = Math.Clamp(extent > 0f ? extent : most, 80f, most);
         using (ui.OverlayFrame(size: p.Size))

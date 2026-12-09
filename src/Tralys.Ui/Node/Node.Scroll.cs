@@ -8,7 +8,7 @@ public sealed partial class Node
     internal ScrollProps ScrollProps;
     internal bool PansFromPressables;
     internal Vector2 ScrollApplied;
-    internal Vector2 ScrollOrigin;
+    internal ScrollOffset ScrollOrigin;
     internal bool RowFocusable;
     internal bool RowSelected;
     internal bool OwnSelected;

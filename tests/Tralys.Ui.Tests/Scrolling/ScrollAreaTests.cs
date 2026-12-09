@@ -316,12 +316,12 @@ public sealed class ScrollAreaTests
             .That(handles.Select(static h => h.Offset))
             .IsEquivalentTo(
                 [
-                    Vector2.Zero,
-                    new Vector2(40f, 30f),
-                    new Vector2(0f, 40f),
-                    new Vector2(40f, 0f),
-                    Vector2.Zero,
-                    new Vector2(30f, 40f),
+                    default(ScrollOffset),
+                    new ScrollOffset(40, 30),
+                    new ScrollOffset(0, 40),
+                    new ScrollOffset(40, 0),
+                    default(ScrollOffset),
+                    new ScrollOffset(30, 40),
                 ],
                 CollectionOrdering.Matching
             );
@@ -556,7 +556,7 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture { ContentHeight = 2000f, WithMarks = true };
         using var driver = area.Render();
         var handle = area.Handle;
-        var offsets = new List<float>();
+        var offsets = new List<double>();
 
         void Reveal(string id)
         {
@@ -574,7 +574,7 @@ public sealed class ScrollAreaTests
         area.Mark("far").ScrollIntoView();
         driver.Settle();
 
-        await Assert.That(offsets).IsEquivalentTo([0f, 140f, 100f, 400f]);
+        await Assert.That(offsets).IsEquivalentTo([0d, 140d, 100d, 400d]);
         await Assert.That(handle.Offset.Y).IsEqualTo(940f);
     }
 
@@ -584,7 +584,7 @@ public sealed class ScrollAreaTests
         var area = new AreaFixture();
         using var driver = area.Render();
         var handle = area.Handle;
-        var offsets = new List<float>();
+        var offsets = new List<double>();
 
         void Then()
         {
@@ -611,7 +611,7 @@ public sealed class ScrollAreaTests
         driver.Rerender();
         offsets.Add(handle.Offset.Y);
 
-        await Assert.That(offsets).IsEquivalentTo([0f, 900f, 800f, 300f, 300f, 0f]);
+        await Assert.That(offsets).IsEquivalentTo([0d, 900d, 800d, 300d, 300d, 0d]);
     }
 
     [Test]

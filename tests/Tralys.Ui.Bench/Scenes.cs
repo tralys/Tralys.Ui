@@ -90,12 +90,12 @@ sealed class ListScene(Item[] items) : ViewScene(800, 600)
             new ListProps { Items = ItemsSource.From(items), Scroll = _scroll }
         );
 
-    public override void ScrollTo(float offset) => _scroll.Handle.ScrollTo(null, offset);
+    public override void ScrollTo(double offset) => _scroll.Handle.ScrollTo(null, offset);
 
-    public override float ScrollOffset => _scroll.Handle.Offset.Y;
+    public override double ScrollOffset => _scroll.Handle.Offset.Y;
 
-    public override float ScrollMax =>
-        MathF.Max(0f, _scroll.Handle.Extent.Height - _scroll.Handle.Viewport.Height);
+    public override double ScrollMax =>
+        Math.Max(0d, _scroll.Handle.Extent.Height - _scroll.Handle.Viewport.Height);
 }
 
 static class DenseShape

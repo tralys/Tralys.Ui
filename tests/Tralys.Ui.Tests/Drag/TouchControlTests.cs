@@ -103,7 +103,7 @@ public sealed class TouchControlTests
     {
         var steps = new Steps();
         var aims = new Aims();
-        var offsets = new List<Vector2>();
+        var offsets = new List<ScrollOffset>();
         using var driver = UiDriver.Render(ui =>
         {
             var scroll = ui.ScrollHandle();
@@ -133,7 +133,7 @@ public sealed class TouchControlTests
 
         await Assert.That(steered).Contains(StickStep.Up);
         await Assert.That(aims.Taken.Count).IsGreaterThan(0);
-        await Assert.That(offsets[^1]).IsEqualTo(Vector2.Zero);
+        await Assert.That(offsets[^1]).IsEqualTo(default(ScrollOffset));
     }
 
     [Test]

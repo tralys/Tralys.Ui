@@ -121,6 +121,73 @@ internal sealed class ListState(ObservableList<Line> lines)
     }
 }
 
+/// <summary>A list of plain rows as tall as their lines, handing out the ref of one line's row.</summary>
+internal sealed class RevealState(ObservableList<Line> lines, int revealed)
+{
+    public readonly IItemsSource<Line> Items = ItemsSource.From(lines);
+    readonly int _revealed = revealed;
+    public ScrollHandle Scroll;
+    public NodeRef Revealed;
+
+    public UiDriver Render() =>
+        UiDriver.Render(
+            ui =>
+            {
+                Scroll = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: Items,
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        this,
+                        static (ui, state, line, _) =>
+                        {
+                            var at = ui.Ref();
+                            if (line.Id == state._revealed)
+                                state.Revealed = at;
+                            using (ui.Box(height: line.Height, nodeRef: at, id: line.Name)) { }
+                        }
+                    ),
+                    scroll: Scroll,
+                    height: 200
+                );
+            },
+            new Size(300, 200)
+        );
+}
+
+/// <summary>A list of a million rows 25 high, the row of <see cref="Marked"/> named "marked".</summary>
+internal sealed class MillionRows
+{
+    public const int Marked = 999_995;
+    public readonly IItemsSource<int> Items = ItemsSource.From<int>(
+        Enumerable.Range(0, 1_000_000).ToArray()
+    );
+    public ScrollHandle Scroll;
+
+    static readonly Slot<int> Row = Slot<int>.Of(
+        static (ui, i, _) =>
+        {
+            using (ui.Box(height: 25, id: i == Marked ? "marked" : null)) { }
+        }
+    );
+
+    public UiDriver Render() =>
+        UiDriver.Render(
+            ui =>
+            {
+                Scroll = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: Items,
+                    itemKey: static i => i,
+                    item: Row,
+                    scroll: Scroll,
+                    height: 200
+                );
+            },
+            new Size(300, 200)
+        );
+}
+
 public readonly record struct CountBoxProps
 {
     public required Model Model { get; init; }

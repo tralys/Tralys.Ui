@@ -330,6 +330,13 @@ public sealed partial class UiView
 
     float SnapEdge(float edge) => Pixels(edge) / _scale;
 
+    double SnapEdge(double edge)
+    {
+        var pixels = edge * _scale;
+        var whole = Math.Floor(pixels);
+        return (pixels - whole >= 0.5d ? whole + 1d : whole) / _scale;
+    }
+
     // Halves round up, not away from zero, so an edge moved by whole pixels snaps the same on either side of 0.
     float Pixels(float edge)
     {

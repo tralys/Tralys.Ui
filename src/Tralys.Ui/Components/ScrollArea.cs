@@ -1,4 +1,3 @@
-using System.Numerics;
 using Tralys.Ui.Rendering;
 
 namespace Tralys.Ui.Components;
@@ -237,7 +236,7 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
                         handle,
                         static (h, change) => Move(h, false, change)
                     ),
-                max: MathF.Max(0f, length - shows),
+                max: Math.Max(0d, length - shows),
                 viewportSize: shows,
                 orientation: p.Vertical ? Orientation.Vertical : Orientation.Horizontal
             );
@@ -252,9 +251,9 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
             ScrollbarStep.LineIncrease => Scrollbar.LineStep,
             ScrollbarStep.PageDecrease => -page,
             ScrollbarStep.PageIncrease => page,
-            _ => float.NaN,
+            _ => double.NaN,
         };
-        if (float.IsNaN(by))
+        if (double.IsNaN(by))
         {
             if (vertical)
                 handle.ScrollTo(null, change.Value);
@@ -262,7 +261,10 @@ public sealed class ScrollAreaBar : Component<ScrollAreaBarProps>
                 handle.ScrollTo(change.Value, null);
             return;
         }
-        handle.ScrollBy(vertical ? new Vector2(0f, by) : new Vector2(by, 0f), animate: true);
+        handle.ScrollBy(
+            vertical ? new ScrollOffset(0d, by) : new ScrollOffset(by, 0d),
+            animate: true
+        );
     }
 
     static void Wheel(ScrollHandle handle, ref WheelEvent e)

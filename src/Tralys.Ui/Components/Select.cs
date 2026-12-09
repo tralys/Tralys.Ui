@@ -280,7 +280,7 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
         model.Data.SearchText = searchText;
         var scroll = model.Data.Scroll;
         var count = p.Searchable ? model.Shown.ShownCount : p.Items.Count;
-        var extent = scroll.Extent.Height;
+        var extent = (float)scroll.Extent.Height;
         var most =
             PickerParts.MaxDropdownHeight
             - Overlay.Frame.ListChrome

@@ -184,7 +184,7 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
     {
         get
         {
-            var viewport = Handle.Viewport;
+            var viewport = (Size)Handle.Viewport;
             return new Vector2(viewport.Width / 2f, viewport.Height / 2f);
         }
     }
@@ -192,7 +192,7 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
     Vector2 ChildStart(float zoom)
     {
         ref readonly var d = ref Data;
-        var viewport = Handle.Viewport;
+        var viewport = (Size)Handle.Viewport;
         var size = d.Content.Size;
         var margin = d.Margin;
         return new Vector2(
@@ -209,7 +209,8 @@ internal sealed class PanZoomModel : UiModel<PanZoomModel.Values>
         );
     }
 
-    Vector2 ContentAt(Vector2 at, float zoom) => (at + Handle.Offset - ChildStart(zoom)) / zoom;
+    Vector2 ContentAt(Vector2 at, float zoom) =>
+        (at + (Vector2)Handle.Offset - ChildStart(zoom)) / zoom;
 
     void Place(Vector2 offset, float zoom)
     {

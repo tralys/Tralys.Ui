@@ -8,8 +8,8 @@ static class ScrollbarStories
     [FramePath]
     public static void Default(Ui ui)
     {
-        var vertical = ui.State(40f);
-        var horizontal = ui.State(60f);
+        var vertical = ui.State(40d);
+        var horizontal = ui.State(60d);
         using (ui.Box(gap: 24))
         {
             using (ui.Captioned(text: "Vertical", gap: 16))
@@ -41,7 +41,7 @@ static class ScrollbarStories
     [FramePath]
     public static void Disabled(Ui ui)
     {
-        var value = ui.State(40f);
+        var value = ui.State(40d);
         ui.Scrollbar(
             value: value.Value,
             onValueChange: Follow(value),
@@ -55,7 +55,7 @@ static class ScrollbarStories
     [FramePath]
     public static void LongExtent(Ui ui)
     {
-        var value = ui.State(40000f);
+        var value = ui.State(40000d);
         ui.Scrollbar(
             value: value.Value,
             onValueChange: Follow(value),
@@ -74,11 +74,11 @@ static class ScrollbarStories
         "Nothing to scroll",
     ];
 
-    static readonly float[] Maxes = [100f, 100f, 100f, 1000f, 0f];
+    static readonly double[] Maxes = [100d, 100d, 100d, 1000d, 0d];
 
-    static readonly float[] Viewports = [100f, 20f, 20f, 1f, 20f];
+    static readonly double[] Viewports = [100d, 20d, 20d, 1d, 20d];
 
-    static readonly float[] Starts = [0f, 0f, 100f, 500f, 0f];
+    static readonly double[] Starts = [0d, 0d, 100d, 500d, 0d];
 
     [FramePath]
     public static void Thumbs(Ui ui)
@@ -101,6 +101,6 @@ static class ScrollbarStories
             }
     }
 
-    static Callback<ScrollbarChange> Follow(State<float> value) =>
+    static Callback<ScrollbarChange> Follow(State<double> value) =>
         Callback<ScrollbarChange>.Of(value, static (v, change) => v.Value = change.Value);
 }

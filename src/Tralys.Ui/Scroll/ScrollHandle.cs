@@ -38,12 +38,12 @@ public enum Panning : byte
 /// <summary>What one layout changed in a scroll container: the new offset, extent and viewport, each with the change
 /// from the last report.</summary>
 public readonly record struct ScrollChange(
-    Vector2 Offset,
-    Vector2 OffsetDelta,
-    Size Extent,
-    Size ExtentDelta,
-    Size Viewport,
-    Size ViewportDelta
+    ScrollOffset Offset,
+    ScrollOffset OffsetDelta,
+    ScrollSize Extent,
+    ScrollSize ExtentDelta,
+    ScrollSize Viewport,
+    ScrollSize ViewportDelta
 );
 
 /// <summary>A scroll container's position, and requests to move it, as <c>ui.ScrollHandle</c> returns it. Each container
@@ -59,13 +59,13 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
     internal ScrollCell? Cell => _cell.Item;
 
     /// <summary>How far the content is scrolled from its start. Tracked.</summary>
-    public Vector2 Offset => Cell?.Offset ?? default;
+    public ScrollOffset Offset => Cell?.Offset ?? default;
 
     /// <summary>The size of the area the content shows through, as of the last layout. Tracked.</summary>
-    public Size Viewport => Cell?.Viewport ?? default;
+    public ScrollSize Viewport => Cell?.Viewport ?? default;
 
     /// <summary>The size of the content, padding included, as of the last layout. Tracked.</summary>
-    public Size Extent => Cell?.Extent ?? default;
+    public ScrollSize Extent => Cell?.Extent ?? default;
 
     /// <summary>Whether the handle is none: the default, or one whose owner has unmounted.</summary>
     public bool IsNone => Cell is null;
@@ -73,10 +73,12 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
     /// <summary>Scrolls to <paramref name="x"/> and <paramref name="y"/> at the next layout, clamped there; a null axis
     /// stays where it is. With <paramref name="animate"/> it glides there while the context's <c>SmoothScrolling</c>
     /// is on; otherwise it moves at once, stopping any glide or coast.</summary>
-    public void ScrollTo(float? x, float? y, bool animate = false) => Cell?.ScrollTo(x, y, animate);
+    public void ScrollTo(double? x, double? y, bool animate = false) =>
+        Cell?.ScrollTo(x, y, animate);
 
     /// <summary>Scrolls by <paramref name="delta"/> at the next layout, clamped there.</summary>
-    public void ScrollBy(Vector2 delta, bool animate = false) => Cell?.ScrollBy(delta, animate);
+    public void ScrollBy(ScrollOffset delta, bool animate = false) =>
+        Cell?.ScrollBy(delta, animate);
 
     /// <summary>Scrolls to the end, as the next layout settles it, and stays at the end while what comes before it
     /// changes size, until scrolled elsewhere.</summary>
@@ -96,14 +98,12 @@ public readonly struct ScrollHandle : IEquatable<ScrollHandle>, IHandle
     internal bool CanScroll(Vector2 delta)
     {
         var offset = Offset;
-        var extent = Extent;
-        var viewport = Viewport;
-        return Moves(delta.X, offset.X, extent.Width - viewport.Width)
-            || Moves(delta.Y, offset.Y, extent.Height - viewport.Height);
+        var max = Cell?.Max ?? default;
+        return Moves(delta.X, offset.X, max.X) || Moves(delta.Y, offset.Y, max.Y);
     }
 
-    static bool Moves(float delta, float offset, float max) =>
-        delta != 0f && (delta > 0f ? offset < max : offset > 0f);
+    static bool Moves(float delta, double offset, double max) =>
+        delta != 0f && (delta > 0f ? offset < max : offset > 0d);
 
     public bool Equals(ScrollHandle other) => _cell.Equals(other._cell);
 
@@ -122,17 +122,18 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
     ObserverSet _observers;
     internal Node? Node;
     internal bool Implicit;
-    internal Vector2 Current;
+    internal ScrollOffset Current;
     internal Size ViewportSize;
-    internal Size ExtentSize;
-    internal Vector2 ReportedOffset;
-    internal Size ReportedExtent;
+    internal ScrollSize ExtentSize;
+    internal ScrollOffset Max;
+    internal ScrollOffset ReportedOffset;
+    internal ScrollSize ReportedExtent;
     internal Size ReportedViewport;
     internal bool NoticeQueued;
     internal bool HasRequest;
-    internal float? RequestX;
-    internal float? RequestY;
-    internal Vector2 RequestBy;
+    internal double? RequestX;
+    internal double? RequestY;
+    internal ScrollOffset RequestBy;
     internal bool RequestAnimate;
     internal bool ToEnd;
     internal int ToIndex = -1;
@@ -141,9 +142,11 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
     internal bool ToIndexShown;
     internal ScrollMotion Motion;
     internal bool Moving;
-    internal Vector2 GlideFrom;
-    internal Vector2 GlideTo;
+    internal ScrollOffset GlideFrom;
+    internal ScrollOffset GlideTo;
     internal TimeSpan GlideStart;
+    internal int GlideIndex = -1;
+    internal ScrollAlign GlideAlign;
     internal Vector2 CoastVelocity;
     internal TimeSpan CoastTime;
 
@@ -151,7 +154,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
 
     internal ScrollHandle Handle => new(this);
 
-    public Vector2 Offset
+    public ScrollOffset Offset
     {
         get
         {
@@ -160,7 +163,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         }
     }
 
-    public Size Viewport
+    public ScrollSize Viewport
     {
         get
         {
@@ -169,7 +172,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         }
     }
 
-    public Size Extent
+    public ScrollSize Extent
     {
         get
         {
@@ -178,22 +181,22 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         }
     }
 
-    public void ScrollTo(float? x, float? y, bool animate)
+    public void ScrollTo(double? x, double? y, bool animate)
     {
         if (x is { } toX)
         {
             RequestX = toX;
-            RequestBy.X = 0f;
+            RequestBy = RequestBy with { X = 0d };
         }
         if (y is { } toY)
         {
             RequestY = toY;
-            RequestBy.Y = 0f;
+            RequestBy = RequestBy with { Y = 0d };
         }
         Request(animate);
     }
 
-    public void ScrollBy(Vector2 delta, bool animate)
+    public void ScrollBy(ScrollOffset delta, bool animate)
     {
         RequestBy += delta;
         Request(animate);
@@ -211,8 +214,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
     {
         var view = ViewportSize;
         RequestBy += ScrollsVertically()
-            ? new Vector2(0f, pages * view.Height)
-            : new Vector2(pages * view.Width, 0f);
+            ? new ScrollOffset(0d, pages * (double)view.Height)
+            : new ScrollOffset(pages * (double)view.Width, 0d);
         Request(animate: false);
     }
 
@@ -267,6 +270,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
             GlideFrom = GlideFrom,
             GlideTo = GlideTo,
             GlideStart = GlideStart,
+            GlideIndex = GlideIndex,
+            GlideAlign = GlideAlign,
             CoastVelocity = CoastVelocity,
             CoastTime = CoastTime,
         };
@@ -289,6 +294,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         GlideFrom = mark.GlideFrom;
         GlideTo = mark.GlideTo;
         GlideStart = mark.GlideStart;
+        GlideIndex = mark.GlideIndex;
+        GlideAlign = mark.GlideAlign;
         CoastVelocity = mark.CoastVelocity;
         CoastTime = mark.CoastTime;
     }
@@ -325,6 +332,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
 
     internal void StopMotion()
     {
+        GlideIndex = -1;
         if (Motion == ScrollMotion.None)
             return;
         Motion = ScrollMotion.None;
@@ -340,8 +348,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         if (node.Layout.Gutter.Keeps(vertical))
             return (vertical ? node.Gutter.Width : node.Gutter.Height) > 0f;
         return vertical
-            ? ScrollGutter.Overflows(ExtentSize.Height, ViewportSize.Height)
-            : ScrollGutter.Overflows(ExtentSize.Width, ViewportSize.Width);
+            ? ScrollGutter.Overflows((float)ExtentSize.Height, ViewportSize.Height)
+            : ScrollGutter.Overflows((float)ExtentSize.Width, ViewportSize.Width);
     }
 
     internal void Notify() => _observers.Notify(this, 0);
@@ -359,9 +367,12 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         Node = null;
         Implicit = false;
         Current = default;
-        ViewportSize = ExtentSize = default;
+        ViewportSize = default;
+        ExtentSize = default;
+        Max = default;
         ReportedOffset = default;
-        ReportedExtent = ReportedViewport = default;
+        ReportedExtent = default;
+        ReportedViewport = default;
         NoticeQueued = false;
         ClearRequests();
         ToEnd = false;
@@ -369,7 +380,10 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         ToIndexAnimate = false;
         Motion = ScrollMotion.None;
         Moving = false;
-        GlideFrom = GlideTo = CoastVelocity = default;
+        GlideFrom = GlideTo = default;
+        GlideIndex = -1;
+        GlideAlign = default;
+        CoastVelocity = default;
         GlideStart = CoastTime = default;
     }
 }
@@ -425,11 +439,11 @@ internal record struct ScrollProps
 
 internal struct ScrollMark
 {
-    public Vector2 Current;
+    public ScrollOffset Current;
     public bool HasRequest;
-    public float? RequestX;
-    public float? RequestY;
-    public Vector2 RequestBy;
+    public double? RequestX;
+    public double? RequestY;
+    public ScrollOffset RequestBy;
     public bool RequestAnimate;
     public bool ToEnd;
     public int ToIndex;
@@ -437,9 +451,11 @@ internal struct ScrollMark
     public bool ToIndexAnimate;
     public bool ToIndexShown;
     public ScrollMotion Motion;
-    public Vector2 GlideFrom;
-    public Vector2 GlideTo;
+    public ScrollOffset GlideFrom;
+    public ScrollOffset GlideTo;
     public TimeSpan GlideStart;
+    public int GlideIndex;
+    public ScrollAlign GlideAlign;
     public Vector2 CoastVelocity;
     public TimeSpan CoastTime;
 }

@@ -203,7 +203,7 @@ public sealed class ScrollingAllocationTests
         await Assert.That(vertical.Value).IsEqualTo(vertical.Max);
         await Assert
             .That(driver.Get("last").ViewBounds.Bottom)
-            .IsEqualTo(driver.Get("area").ViewBounds.Y + handle.Viewport.Height);
+            .IsEqualTo(driver.Get("area").ViewBounds.Y + (float)handle.Viewport.Height);
     }
 
     [Test]

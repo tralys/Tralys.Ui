@@ -145,7 +145,7 @@ public sealed partial class DataTableTests
         state.Items = ItemsSource.From(Team.Many(50));
         driver.Settle();
         var replaced = state.Pages.ToArray();
-        var tops = new List<float>();
+        var tops = new List<double>();
         foreach (
             var change in new Action[]
             {
@@ -164,7 +164,7 @@ public sealed partial class DataTableTests
 
         await Assert.That(sorted).IsEquivalentTo([1]);
         await Assert.That(replaced).IsEquivalentTo([1, 1]);
-        await Assert.That(tops).IsEquivalentTo([0f, 0f, 0f]);
+        await Assert.That(tops).IsEquivalentTo([0d, 0d, 0d]);
     }
 
     [Test]

@@ -172,11 +172,10 @@ internal sealed class ListPayload<TItem>
 
     UiKey KeyAt(int index) => _props.ItemKey(_props.Items.ItemAt(index));
 
-    float MainOffset() => Horizontal ? Cell.Current.X : Cell.Current.Y;
+    double MainOffset() => Horizontal ? Cell.Current.X : Cell.Current.Y;
 
     double ViewStart =>
-        (double)MainOffset()
-        - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
+        MainOffset() - (Horizontal ? ListNode.Layout.Padding.Left : ListNode.Layout.Padding.Top);
 
     float InsetU
     {
@@ -211,19 +210,15 @@ internal sealed class ListPayload<TItem>
         }
     }
 
-    void SetMainOffset(double value)
-    {
-        var current = Cell.Current;
-        var main = (float)value;
-        Cell.Current = Horizontal ? new Vector2(main, current.Y) : new Vector2(current.X, main);
-    }
+    void SetMainOffset(double value) => Cell.Current = WithMain(Cell.Current, value);
 
-    void ShiftOffset(float by)
+    void ShiftOffset(double by)
     {
-        if (by == 0f || ListNode.Scroller is not { } cell)
+        if (by == 0d || ListNode.Scroller is not { } cell)
             return;
-        var shift = Horizontal ? new Vector2(by, 0f) : new Vector2(0f, by);
-        cell.Current = Vector2.Max(default, cell.Current + shift);
+        var shift = MainVector(by);
+        var shifted = cell.Current + shift;
+        cell.Current = new ScrollOffset(Math.Max(0d, shifted.X), Math.Max(0d, shifted.Y));
         if (cell.Motion == ScrollMotion.Glide)
         {
             cell.GlideFrom += shift;
@@ -390,15 +385,21 @@ internal sealed class ListPayload<TItem>
         else
         {
             HideEmpty();
-            var estimatedMax = (float)Math.Max(0d, ExtentU(g) - g.ViewportU);
-            View.ResolveRequests(ListNode, cell, MainVector(estimatedMax));
+            View.ResolveRequests(
+                ListNode,
+                cell,
+                MainVector(Math.Max(0d, ExtentU(g) - g.ViewportU))
+            );
             if (!ScrollToIndex(ref g))
+            {
                 Realize(ref g);
+                FollowGlide(ref g);
+            }
             for (var round = 0; round < 3; round++)
             {
-                var max = (float)Math.Max(0d, ExtentU(g) - g.ViewportU);
+                var max = Math.Max(0d, ExtentU(g) - g.ViewportU);
                 var offset = MainOffset();
-                var wanted = cell.ToEnd ? max : Math.Clamp(offset, 0f, max);
+                var wanted = cell.ToEnd ? max : Math.Clamp(offset, 0d, max);
                 if (wanted == offset)
                     break;
                 SetMainOffset(wanted);
@@ -408,6 +409,13 @@ internal sealed class ListPayload<TItem>
 
         FocusPending();
         SettleLoose();
+        if (
+            _kept is { } held
+            && HostOf(held).At / g.Columns is var keptLine
+            && keptLine < _window.First
+            && Placed(keptLine, g) < 0d
+        )
+            ShiftOffset(SlideToEstimate(g));
         overflows =
             g.Count > 0
             && ScrollGutter.Overflows(
@@ -415,12 +423,12 @@ internal sealed class ListPayload<TItem>
                 g.ViewportU
             );
         var extentU = g.Count == 0 ? g.ViewportU : ExtentU(g);
-        var extent = (float)extentU;
         cell.ViewportSize = viewport;
         cell.ExtentSize = horizontal
-            ? new Size(extent, viewport.Height)
-            : new Size(viewport.Width, extent);
-        View.SettleOffset(ListNode, cell, MainVector((float)Math.Max(0d, extentU - g.ViewportU)));
+            ? new ScrollSize(extentU, viewport.Height)
+            : new ScrollSize(viewport.Width, extentU);
+        cell.Max = MainVector(Math.Max(0d, extentU - g.ViewportU));
+        View.SettleOffset(ListNode, cell, cell.Max);
         ArrangeRows(ref g, viewport);
         if (g.Count > 0)
         {
@@ -434,7 +442,8 @@ internal sealed class ListPayload<TItem>
         return _window.Widest != widest;
     }
 
-    Vector2 MainVector(float value) => Horizontal ? new Vector2(value, 0f) : new Vector2(0f, value);
+    ScrollOffset MainVector(double value) =>
+        Horizontal ? new ScrollOffset(value, 0d) : new ScrollOffset(0d, value);
 
     // The rows in view measured across the whole room, whether or not the room is kept, so both ways decide alike.
     double ExtentWithout(in Geometry g, float roomV)
@@ -517,15 +526,61 @@ internal sealed class ListPayload<TItem>
         return _window.First + _sizes.Count;
     }
 
+    // Agrees with the extent, which counts the lines outside the realized rows on from those rows, not from the top.
+    double Placed(int line, in Geometry g)
+    {
+        double stride = Estimate() + g.Gap;
+        if (_window.First < 0 || _sizes.Count == 0)
+            return line * stride;
+        if (line < _window.First)
+            return _window.StartU - (_window.First - line) * stride;
+        var past = line - _window.First - _sizes.Count;
+        return past < 0 ? LineStart(line, g.Gap) : RunEnd(g.Gap) + g.Gap + past * stride;
+    }
+
+    // The view must move by the slide returned, or the rows jump under it.
+    double SlideToEstimate(in Geometry g)
+    {
+        var slide = _window.First * (double)(Estimate() + g.Gap) - _window.StartU;
+        _window.StartU += slide;
+        return slide;
+    }
+
+    int LineAt(double u, in Geometry g)
+    {
+        double stride = Estimate() + g.Gap;
+        if (!(stride > 0d))
+            return 0;
+        int line;
+        if (_window.First < 0 || _sizes.Count == 0)
+            line = (int)Math.Min(u / stride, g.Lines - 1);
+        else if (u < _window.StartU)
+            line =
+                _window.First
+                - (int)Math.Min(Math.Ceiling((_window.StartU - u) / stride), _window.First);
+        else
+        {
+            line = LinePast(u, g.Gap, out var lineU);
+            if (line >= _window.First + _sizes.Count)
+                line += (int)Math.Min((u - lineU) / stride, g.Lines);
+        }
+        return Math.Clamp(line, 0, Math.Max(0, g.Lines - 1));
+    }
+
+    bool Shown(in Geometry g, double viewStart, out int line, out double u)
+    {
+        line = -1;
+        u = 0d;
+        if (_window.First < 0 || _sizes.Count == 0)
+            return false;
+        line = LinePast(viewStart, g.Gap, out u);
+        return line < _window.First + _sizes.Count && u < viewStart + g.ViewportU;
+    }
+
     bool AnchorFor(in Geometry g, double start, double viewStart, out int line, out double u)
     {
-        var offset = MainOffset();
-        if (offset > 0f && _window.First >= 0 && _sizes.Count > 0)
-        {
-            line = LinePast(viewStart, g.Gap, out u);
-            if (line <= _window.First + _sizes.Count - 1 && u < viewStart + g.ViewportU)
-                return true;
-        }
+        if (MainOffset() > 0d && Shown(g, viewStart, out line, out u))
+            return true;
 
         if (_window.HeldLine >= 0)
         {
@@ -543,16 +598,15 @@ internal sealed class ListPayload<TItem>
             return false;
         }
 
-        double stride = Estimate() + g.Gap;
-        line = stride > 0d ? (int)Math.Min(start / stride, g.Lines - 1) : 0;
-        u = line * stride;
+        line = LineAt(viewStart, g);
+        u = Placed(line, g);
         return false;
     }
 
     void Realize(ref Geometry g, int anchor = -1, double anchorU = 0d)
     {
         var settles = anchor < 0;
-        var viewStart = (double)MainOffset() - g.PadU;
+        var viewStart = MainOffset() - g.PadU;
         var start = g.Bounded ? viewStart - g.Cache : double.NegativeInfinity;
         var end = g.Bounded ? viewStart + g.ViewportU + g.Cache : double.PositiveInfinity;
         var holds = settles && AnchorFor(g, start, viewStart, out anchor, out anchorU);
@@ -616,13 +670,8 @@ internal sealed class ListPayload<TItem>
 
         if (!settles)
             return;
-        var slide = 0d;
-        if (_window.First == 0)
-            slide = -_window.StartU;
-        else if (holds && _window.StartU <= 0d)
-            slide = _window.First * (double)(Estimate() + g.Gap) - _window.StartU;
-        _window.StartU += slide;
-        ShiftOffset((float)(grown + slide));
+        var slide = _window.First == 0 || (holds && _window.StartU <= 0d) ? SlideToEstimate(g) : 0d;
+        ShiftOffset(grown + slide);
     }
 
     void Collect(Dictionary<UiKey, Node> byKey, Node row)
@@ -840,11 +889,9 @@ internal sealed class ListPayload<TItem>
             var at = HostOf(kept).At;
             var keptLine = at / columns;
             var size = MeasureRow(ref g, kept);
-            var estimated = keptLine * (double)(Estimate() + g.Gap);
-            var keptU =
-                keptLine < _window.First
-                    ? Math.Min(estimated, _window.StartU - size - g.Gap)
-                    : Math.Max(estimated, RunEnd(g.Gap) + g.Gap);
+            var keptU = Placed(keptLine, g);
+            if (keptLine < _window.First)
+                keptU = Math.Min(keptU, _window.StartU - size - g.Gap);
             ArrangeRow(ref g, kept, (float)(keptU - origin), at % columns, size, toView, snapped);
         }
     }
@@ -904,6 +951,99 @@ internal sealed class ListPayload<TItem>
         if (!Holds(line, g.Columns) && (_window.HeldLine >= 0 || Spans(line)))
             Realize(ref g);
         var from = MainOffset();
+        var shownLine = -1;
+        var shownU = 0d;
+        if (animate && !Shown(g, from - g.PadU, out shownLine, out shownU))
+            shownLine = -1;
+        var slid = Reveal(ref g, line, align, out var size);
+        if (!animate)
+            return true;
+
+        var target = MainOffset();
+        from += slid;
+        SetMainOffset(from);
+        if (shownLine >= 0)
+            Realize(ref g, shownLine, shownU + slid);
+        else
+            Realize(ref g);
+        View.MoveTo(cell, WithMain(cell.Current, target), animate: true);
+        if (cell.Motion == ScrollMotion.Glide)
+        {
+            cell.GlideIndex = index;
+            cell.GlideAlign =
+                align != ScrollAlign.Nearest ? align
+                : target > from && size <= g.ViewportU ? ScrollAlign.End
+                : ScrollAlign.Start;
+        }
+        return true;
+    }
+
+    // Returns how far the rows slid, which a view kept where it was must move by too.
+    double Reveal(ref Geometry g, int line, ScrollAlign align, out float size)
+    {
+        var slid = 0d;
+        double u;
+        if (Holds(line, g.Columns))
+        {
+            u = LineStart(line, g.Gap);
+            size = _sizes[line - _window.First];
+        }
+        else
+        {
+            var from = MainOffset();
+            size = Estimate();
+            u = Placed(line, g);
+            var to = from + Reach(g, u, size, from, align);
+            // With no room above for the lines before it, the rows and the view slide to where the estimate puts them.
+            if (to <= 0d && line < _window.First)
+            {
+                slid = SlideToEstimate(g);
+                from += slid;
+                u = Placed(line, g);
+                to = from + Reach(g, u, size, from, align);
+            }
+            SetMainOffset(Math.Max(0d, to));
+            Realize(ref g, line, u);
+            u = LineStart(line, g.Gap);
+            size = _sizes[line - _window.First];
+        }
+        // Realizing holds the first line shown in place, so rows that remeasured at a new width move the target.
+        for (var round = 0; round < 3; round++)
+        {
+            var offset = MainOffset();
+            var wanted = Math.Max(0d, offset + Reach(g, u, size, offset, align));
+            if (round > 0 && Math.Abs(wanted - offset) <= UiView.Epsilon)
+                break;
+            SetMainOffset(wanted);
+            Realize(ref g);
+            if (!Holds(line, g.Columns))
+                break;
+            u = LineStart(line, g.Gap);
+            size = _sizes[line - _window.First];
+        }
+        return slid;
+    }
+
+    void FollowGlide(ref Geometry g)
+    {
+        var cell = Cell;
+        var index = cell.GlideIndex;
+        if (index < 0)
+            return;
+        if ((uint)index >= (uint)g.Count || g.ViewportU <= 0f)
+        {
+            cell.GlideIndex = -1;
+            return;
+        }
+        var line = index / g.Columns;
+        if (cell.Motion == ScrollMotion.None)
+        {
+            cell.GlideIndex = -1;
+            Reveal(ref g, line, cell.GlideAlign, out _);
+            return;
+        }
+        var align = cell.GlideAlign;
+        var offset = MainOffset();
         double u;
         float size;
         if (Holds(line, g.Columns))
@@ -913,42 +1053,23 @@ internal sealed class ListPayload<TItem>
         }
         else
         {
-            var estimate = Estimate();
-            u = line * (double)(estimate + g.Gap);
-            size = estimate;
-            SetMainOffset(MathF.Max(0f, from + Reach(g, u, size, from, align)));
-            Realize(ref g, line, u);
-            u = LineStart(line, g.Gap);
-            size = _sizes[line - _window.First];
+            u = Placed(line, g);
+            size = Estimate();
+            if (line < _window.First && offset + Reach(g, u, size, offset, align) <= 0d)
+            {
+                ShiftOffset(SlideToEstimate(g));
+                offset = MainOffset();
+                u = Placed(line, g);
+            }
         }
-        // Realizing holds the first line shown in place, so rows that remeasured at a new width move the target.
-        for (var round = 0; round < 3; round++)
-        {
-            var offset = MainOffset();
-            var wanted = MathF.Max(0f, offset + Reach(g, u, size, offset, align));
-            if (round > 0 && MathF.Abs(wanted - offset) <= UiView.Epsilon)
-                break;
-            SetMainOffset(wanted);
-            Realize(ref g);
-            if (!Holds(line, g.Columns))
-                break;
-            u = LineStart(line, g.Gap);
-            size = _sizes[line - _window.First];
-        }
-        if (!animate)
-            return true;
-
-        var target = MainOffset();
-        SetMainOffset(from);
-        Realize(ref g);
-        var current = Cell.Current;
-        View.MoveTo(
-            cell,
-            Horizontal ? new Vector2(target, current.Y) : new Vector2(current.X, target),
-            animate: true
-        );
-        return true;
+        var max = Math.Max(0d, ExtentU(g) - g.ViewportU);
+        var to = Math.Clamp(offset + Reach(g, u, size, offset, align), 0d, max);
+        if (to != (Horizontal ? cell.GlideTo.X : cell.GlideTo.Y))
+            View.Retarget(cell, WithMain(cell.GlideTo, to));
     }
+
+    ScrollOffset WithMain(ScrollOffset offset, double value) =>
+        Horizontal ? offset with { X = value } : offset with { Y = value };
 
     bool Holds(int line, int columns) =>
         Spans(line) && _cells[(line - _window.First) * columns] is not null;
@@ -956,7 +1077,7 @@ internal sealed class ListPayload<TItem>
     bool Spans(int line) =>
         _window.First >= 0 && line >= _window.First && line < _window.First + _sizes.Count;
 
-    static float Reach(in Geometry g, double u, float size, float offset, ScrollAlign align)
+    static float Reach(in Geometry g, double u, float size, double offset, ScrollAlign align)
     {
         var start = (float)(g.PadU + u - offset);
         return UiView.Reach(start, start + size, 0f, g.ViewportU, align);
@@ -1316,7 +1437,7 @@ internal sealed class ListPayload<TItem>
         if (at < 0)
         {
             _window.First += count;
-            var moved = count * (Estimate() + Gap);
+            var moved = count * (double)(Estimate() + Gap);
             _window.StartU += moved;
             ShiftOffset(moved);
             return;
@@ -1335,7 +1456,7 @@ internal sealed class ListPayload<TItem>
         var gap = Gap;
         var startIndex = index - _window.First;
         var endIndex = index + count - _window.First;
-        var moved = 0f;
+        var moved = 0d;
         if (endIndex > 0 && startIndex < _sizes.Count)
         {
             var start = Math.Max(startIndex, 0);
@@ -1370,7 +1491,7 @@ internal sealed class ListPayload<TItem>
                 _window.First == 0
                     ? 0d
                     : Math.Max(0d, _window.StartU - before * (double)(Estimate() + gap));
-            moved += (float)(startU - _window.StartU);
+            moved += startU - _window.StartU;
             _window.StartU = startU;
         }
         if (_sizes.Count == 0)

@@ -9,7 +9,7 @@ public sealed partial class UiView
     const float CoastSlowing = 1000f;
     const float EdgeZone = 32f;
     const float EdgeSpeed = 600f;
-    const float OriginStep = 65536f;
+    const double OriginStep = 65536d;
 
     ValueList<ScrollCell> _scrollMotions;
     ValueList<Held<ScrollCell>> _scrollNotices;
@@ -52,11 +52,7 @@ public sealed partial class UiView
     internal void DropScroller(Node node)
     {
         ReleaseScroller(node);
-        if (node.ScrollApplied != default || node.ScrollOrigin != default)
-        {
-            node.ScrollApplied = node.ScrollOrigin = default;
-            InvalidateArrange(node);
-        }
+        ForgetScroll(node);
     }
 
     void ReleaseScroller(Node node)
@@ -79,11 +75,16 @@ public sealed partial class UiView
             return;
         node.Scroller = null;
         cell.Node = null;
-        if (node.ScrollApplied != default || node.ScrollOrigin != default)
-        {
-            node.ScrollApplied = node.ScrollOrigin = default;
-            InvalidateArrange(node);
-        }
+        ForgetScroll(node);
+    }
+
+    void ForgetScroll(Node node)
+    {
+        if (node.ScrollApplied == default && node.ScrollOrigin == default)
+            return;
+        node.ScrollApplied = default;
+        node.ScrollOrigin = default;
+        InvalidateArrange(node);
     }
 
     void DetachScroll(Node node)
@@ -113,31 +114,25 @@ public sealed partial class UiView
         return new Size(MathF.Max(0f, box.Width), MathF.Max(0f, box.Height));
     }
 
-    static Vector2 MaxOffset(Node node, Size viewport, Size extent)
+    static ScrollOffset MaxOffset(Node node, ScrollCell cell)
     {
-        var max = new Vector2(
-            node.ScrollsX ? MathF.Max(0f, extent.Width - viewport.Width) : 0f,
-            node.ScrollsY ? MathF.Max(0f, extent.Height - viewport.Height) : 0f
-        );
+        var max = cell.Max;
         if (
             node.ScrollsX
             && node.ScrollProps.Lead is { Node: { ScrollsX: true } } lead
             && lead != node.Scroller
         )
-            max.X = MathF.Max(0f, lead.ExtentSize.Width - lead.ViewportSize.Width);
+            max = max with { X = lead.Max.X };
         return max;
     }
 
-    static Vector2 MaxOffset(Node node, ScrollCell cell) =>
-        MaxOffset(node, cell.ViewportSize, cell.ExtentSize);
-
-    static Vector2 Clamp(Vector2 offset, Vector2 max) =>
+    static ScrollOffset Clamp(ScrollOffset offset, ScrollOffset max) =>
         new(
-            float.IsFinite(offset.X) ? Math.Clamp(offset.X, 0f, max.X) : 0f,
-            float.IsFinite(offset.Y) ? Math.Clamp(offset.Y, 0f, max.Y) : 0f
+            double.IsFinite(offset.X) ? Math.Clamp(offset.X, 0d, max.X) : 0d,
+            double.IsFinite(offset.Y) ? Math.Clamp(offset.Y, 0d, max.Y) : 0d
         );
 
-    Vector2 SnapOffset(Vector2 offset) => new(SnapEdge(offset.X), SnapEdge(offset.Y));
+    ScrollOffset SnapOffset(ScrollOffset offset) => new(SnapEdge(offset.X), SnapEdge(offset.Y));
 
     void ScrollerArranged(Node node, ScrollCell cell)
     {
@@ -150,31 +145,35 @@ public sealed partial class UiView
         var viewport = ViewportOf(node);
         cell.ViewportSize = viewport;
         cell.ExtentSize = extent;
-        var max = MaxOffset(node, viewport, extent);
+        cell.Max = new ScrollOffset(
+            node.ScrollsX ? Math.Max(0d, (double)extent.Width - viewport.Width) : 0d,
+            node.ScrollsY ? Math.Max(0d, (double)extent.Height - viewport.Height) : 0d
+        );
+        var max = MaxOffset(node, cell);
         ResolveRequests(node, cell, max);
         if (cell.ToEnd)
             cell.Current = EndOf(node, cell.Current, max);
         SettleOffset(node, cell, max);
     }
 
-    static Vector2 EndOf(Node node, Vector2 offset, Vector2 max) =>
-        node.ScrollsY ? new Vector2(offset.X, max.Y) : new Vector2(max.X, offset.Y);
+    static ScrollOffset EndOf(Node node, ScrollOffset offset, ScrollOffset max) =>
+        node.ScrollsY ? offset with { Y = max.Y } : offset with { X = max.X };
 
-    internal void ResolveRequests(Node node, ScrollCell cell, Vector2 max)
+    internal void ResolveRequests(Node node, ScrollCell cell, ScrollOffset max)
     {
         if (!cell.HasRequest)
             return;
         var gliding = cell.Motion == ScrollMotion.Glide;
         var from = cell.RequestAnimate && gliding ? cell.GlideTo : cell.Current;
         var target = Clamp(
-            new Vector2(
+            new ScrollOffset(
                 (cell.RequestX ?? from.X) + cell.RequestBy.X,
                 (cell.RequestY ?? from.Y) + cell.RequestBy.Y
             ),
             max
         );
         var animate = cell.RequestAnimate && Context.SmoothScrolling;
-        var acrossX = cell.RequestX is not null || cell.RequestBy.X != 0f;
+        var acrossX = cell.RequestX is not null || cell.RequestBy.X != 0d;
         cell.HasRequest = false;
         cell.RequestX = cell.RequestY = null;
         cell.RequestBy = default;
@@ -184,7 +183,7 @@ public sealed partial class UiView
             SyncLead(node, cell, target.X);
     }
 
-    internal void MoveTo(ScrollCell cell, Vector2 to, bool animate)
+    internal void MoveTo(ScrollCell cell, ScrollOffset to, bool animate)
     {
         if (animate)
             GlideTo(cell, to);
@@ -195,28 +194,28 @@ public sealed partial class UiView
         }
     }
 
-    void SyncLead(Node node, ScrollCell cell, float x)
+    void SyncLead(Node node, ScrollCell cell, double x)
     {
         if (node.ScrollProps.Lead is not { Node: { } leadNode } lead || lead == cell)
             return;
         lead.StopMotion();
-        lead.Current = new Vector2(Math.Clamp(x, 0f, MaxOffset(leadNode, lead).X), lead.Current.Y);
+        lead.Current = lead.Current with { X = Math.Clamp(x, 0d, MaxOffset(leadNode, lead).X) };
         InvalidateArrange(leadNode);
     }
 
-    internal void SettleOffset(Node node, ScrollCell cell, Vector2 max)
+    internal void SettleOffset(Node node, ScrollCell cell, ScrollOffset max)
     {
         if (node.ScrollProps.Lead is { } lead && lead != cell)
-            cell.Current = new Vector2(lead.Current.X, cell.Current.Y);
+            cell.Current = cell.Current with { X = lead.Current.X };
         cell.Current = Clamp(cell.Current, max);
         if (cell.Motion == ScrollMotion.Glide)
             cell.GlideTo = Clamp(cell.GlideTo, max);
         var snapped = SnapOffset(cell.Current);
         var origin = node.Kind == NodeKind.VirtualList ? OriginOf(snapped) : default;
-        var applied = snapped - origin;
+        var applied = (Vector2)(snapped - origin);
         if (applied != node.ScrollApplied || origin != node.ScrollOrigin)
         {
-            var movedX = snapped.X != node.ScrollOrigin.X + node.ScrollApplied.X;
+            var movedX = applied.X != node.ScrollApplied.X || origin.X != node.ScrollOrigin.X;
             node.ScrollApplied = applied;
             node.ScrollOrigin = origin;
             if (node.Kind != NodeKind.VirtualList)
@@ -229,10 +228,10 @@ public sealed partial class UiView
     }
 
     // A list lays its rows out from here, so a row far down a long list keeps the fractions a float that large drops.
-    static Vector2 OriginOf(Vector2 offset) =>
+    static ScrollOffset OriginOf(ScrollOffset offset) =>
         new(
-            MathF.Floor(offset.X / OriginStep) * OriginStep,
-            MathF.Floor(offset.Y / OriginStep) * OriginStep
+            Math.Floor(offset.X / OriginStep) * OriginStep,
+            Math.Floor(offset.Y / OriginStep) * OriginStep
         );
 
     void LeadMoved(ScrollCell lead)
@@ -294,14 +293,14 @@ public sealed partial class UiView
                 cell.Current,
                 cell.Current - cell.ReportedOffset,
                 cell.ExtentSize,
-                new Size(
+                new ScrollSize(
                     cell.ExtentSize.Width - cell.ReportedExtent.Width,
                     cell.ExtentSize.Height - cell.ReportedExtent.Height
                 ),
                 cell.ViewportSize,
-                new Size(
-                    cell.ViewportSize.Width - cell.ReportedViewport.Width,
-                    cell.ViewportSize.Height - cell.ReportedViewport.Height
+                new ScrollSize(
+                    (double)cell.ViewportSize.Width - cell.ReportedViewport.Width,
+                    (double)cell.ViewportSize.Height - cell.ReportedViewport.Height
                 )
             );
             cell.ReportedOffset = cell.Current;
@@ -314,7 +313,7 @@ public sealed partial class UiView
         _scrollNotices.Clear();
     }
 
-    void GlideTo(ScrollCell cell, Vector2 target)
+    void GlideTo(ScrollCell cell, ScrollOffset target)
     {
         if (target == cell.Current)
         {
@@ -325,11 +324,21 @@ public sealed partial class UiView
         cell.GlideFrom = cell.Current;
         cell.GlideTo = target;
         cell.GlideStart = Context.Now;
+        cell.GlideIndex = -1;
         AddMotion(cell);
+    }
+
+    // Moves the start too, so the glide carries on from where it is rather than jumping as its end moves.
+    internal void Retarget(ScrollCell cell, ScrollOffset target)
+    {
+        var left = GlideLeft(cell, Context.Now);
+        cell.GlideFrom = left > 0d ? target - (target - cell.Current) * (1d / left) : target;
+        cell.GlideTo = target;
     }
 
     void Coast(ScrollCell cell, Vector2 velocity)
     {
+        cell.GlideIndex = -1;
         cell.Motion = ScrollMotion.Coast;
         cell.CoastVelocity = velocity;
         cell.CoastTime = Context.Now;
@@ -420,12 +429,12 @@ public sealed partial class UiView
         return null;
     }
 
-    static float EdgeSpeedAlong(float at, float start, float end, float offset, float max)
+    static float EdgeSpeedAlong(float at, float start, float end, double offset, double max)
     {
         var zone = MathF.Min(EdgeZone, (end - start) / 4f);
         if (!(zone > 0f))
             return 0f;
-        if (at < start + zone && offset > 0f)
+        if (at < start + zone && offset > 0d)
             return -EdgeSpeed * Math.Clamp(1f - (at - start) / zone, 0f, 1f);
         if (at > end - zone && offset < max)
             return EdgeSpeed * Math.Clamp(1f - (end - at) / zone, 0f, 1f);
@@ -434,16 +443,23 @@ public sealed partial class UiView
 
     static void StepGlide(ScrollCell cell, TimeSpan now)
     {
-        var t = (float)(now - cell.GlideStart).TotalSeconds / GlideSeconds;
-        if (!(t < 1f))
+        var left = GlideLeft(cell, now);
+        if (!(left > 0d))
         {
             cell.Current = cell.GlideTo;
-            cell.StopMotion();
+            if (cell.GlideIndex >= 0)
+                cell.Motion = ScrollMotion.None; // keeps GlideIndex, by which the list lands on its item
+            else
+                cell.StopMotion();
             return;
         }
-        var left = 1f - MathF.Max(0f, t);
-        var eased = 1f - left * left * left;
-        cell.Current = cell.GlideFrom + (cell.GlideTo - cell.GlideFrom) * eased;
+        cell.Current = cell.GlideTo - (cell.GlideTo - cell.GlideFrom) * left;
+    }
+
+    static double GlideLeft(ScrollCell cell, TimeSpan now)
+    {
+        var left = 1d - Math.Max(0d, (now - cell.GlideStart).TotalSeconds / GlideSeconds);
+        return left > 0d ? left * left * left : 0d;
     }
 
     static void StepCoast(Node node, ScrollCell cell, TimeSpan now)
@@ -521,7 +537,7 @@ public sealed partial class UiView
         && WheelPick(target, e.Notches, out _) is { } picked
         && scroller.IsAncestorOrSelfOf(picked);
 
-    Node? WheelPick(Node target, Vector2 notches, out Vector2 to)
+    Node? WheelPick(Node target, Vector2 notches, out ScrollOffset to)
     {
         var delta = new Vector2(notches.X * NotchLength, -notches.Y * NotchLength);
         var x = MathF.Abs(delta.X);
@@ -533,7 +549,7 @@ public sealed partial class UiView
         return WheelPick(target, delta, leadX: true, leadY: true, out to);
     }
 
-    Node? WheelPick(Node target, Vector2 delta, bool leadX, bool leadY, out Vector2 to)
+    Node? WheelPick(Node target, Vector2 delta, bool leadX, bool leadY, out ScrollOffset to)
     {
         for (var node = target; node is not null; node = node._parent)
         {
@@ -559,8 +575,8 @@ public sealed partial class UiView
         return null;
     }
 
-    static bool CanMove(bool scrolls, float delta, float from, float max) =>
-        scrolls && delta != 0f && (delta > 0f ? from < max : from > 0f);
+    static bool CanMove(bool scrolls, float delta, double from, double max) =>
+        scrolls && delta != 0f && (delta > 0f ? from < max : from > 0d);
 
     void Scrolled(Node node, ScrollCell cell)
     {
@@ -654,13 +670,13 @@ public sealed partial class UiView
             matrix *= LocalTransform(node);
             if (node.LayoutParent is { Scroller: { } parentScroll } parent)
                 matrix *= Matrix3x2.CreateTranslation(
-                    parent.ScrollOrigin - SnapOffset(Heading(parentScroll))
+                    (Vector2)(parent.ScrollOrigin - SnapOffset(Heading(parentScroll)))
                 );
         }
         return new Rect(FrameSize(target)).TransformedBy(matrix);
     }
 
-    static Vector2 Heading(ScrollCell cell) =>
+    static ScrollOffset Heading(ScrollCell cell) =>
         cell.Motion == ScrollMotion.Glide ? cell.GlideTo : cell.Current;
 
     readonly record struct Reveal(Held<Node> Node, ScrollAlign Align, bool Animate);

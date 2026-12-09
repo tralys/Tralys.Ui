@@ -306,16 +306,21 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         var grid = p.Layout == ListLayout.Grid;
         var sideways = p.Layout == ListLayout.Horizontal;
         var rowHeight = p.RowHeight > 0f ? MathF.Max(p.RowHeight, t.Metrics(size).Height) : 0f;
-        var full = grid ? ListBoxModel<TItem>.Fit(p, scroll.Viewport.Width) : default;
+        var full = grid ? ListBoxModel<TItem>.Fit(p, (float)scroll.Viewport.Width) : default;
         var shows = grid
             ? p.VerticalScrollbar == ScrollbarVisibility.Visible
                 || (
                     p.VerticalScrollbar == ScrollbarVisibility.Auto
-                    && ListBoxModel<TItem>.Overflows(full, items.Count, scroll.Viewport.Height)
+                    && ListBoxModel<TItem>.Overflows(
+                        full,
+                        items.Count,
+                        (float)scroll.Viewport.Height
+                    )
                 )
             : false;
         var bar = shows ? ScrollAreaBar.Space : 0f;
-        var fit = shows && grid ? ListBoxModel<TItem>.Fit(p, scroll.Viewport.Width - bar) : full;
+        var fit =
+            shows && grid ? ListBoxModel<TItem>.Fit(p, (float)scroll.Viewport.Width - bar) : full;
         var reorders = p.Reorderable && !grid;
         d.Frame = reorders ? ui.Ref() : default;
         d.Sideways = sideways;
@@ -421,8 +426,8 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         if (count == 0 || viewport <= 0f)
             return new ItemRange(0, -1);
         var top = scroll.Offset.Y;
-        var first = Math.Max(0, (int)MathF.Floor(top / slot)) * columns;
-        var last = Math.Min(count, (int)MathF.Ceiling((top + viewport) / slot) * columns) - 1;
+        var first = Math.Max(0, (int)Math.Floor(top / slot)) * columns;
+        var last = Math.Min(count, (int)Math.Ceiling((top + viewport) / slot) * columns) - 1;
         return first > last ? new ItemRange(0, -1) : new ItemRange(first, last);
     }
 
@@ -542,7 +547,7 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
         if (
             (columns != d.Columns || rowHeight != d.RowHeight)
             && d.RowHeight > 0f
-            && scroll.Offset.Y is > 0f and var offset
+            && scroll.Offset.Y is > 0d and var offset
         )
             scroll.ScrollToShown((int)(offset / d.RowHeight) * d.Columns, ScrollAlign.Start);
         d.Columns = columns;

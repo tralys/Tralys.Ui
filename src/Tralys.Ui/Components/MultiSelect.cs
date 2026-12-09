@@ -170,7 +170,7 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
         if (ui.IsFocusWithin)
             d.Opening = false;
         var most = PickerParts.MaxDropdownHeight - Overlay.Frame.ListChrome;
-        var extent = scroll.Extent.Height;
+        var extent = (float)scroll.Extent.Height;
         var height = MathF.Min(extent > 0f ? extent : items.Count * t.Metrics(p.Size).Height, most);
         d.List = ui.Ref();
         using (

@@ -23,27 +23,27 @@ public enum ScrollbarStep : byte
 }
 
 /// <summary>A move a <see cref="Scrollbar"/> reports: the value it moves to, within its range, and what moved it.</summary>
-public readonly record struct ScrollbarChange(float Value, ScrollbarStep Step);
+public readonly record struct ScrollbarChange(double Value, ScrollbarStep Step);
 
 public readonly record struct ScrollbarProps
 {
-    public float Value { get; init; }
+    public double Value { get; init; }
 
     public Callback<ScrollbarChange> OnValueChange { get; init; }
 
-    public float Min { get; init; }
+    public double Min { get; init; }
 
     /// <summary>The largest value; one below <see cref="Min"/> counts as it.</summary>
-    public float Max { get; init; }
+    public double Max { get; init; }
 
     /// <summary>How much of the range shows at once, in the range's units, which sizes the thumb.</summary>
-    public float ViewportSize { get; init; }
+    public double ViewportSize { get; init; }
 
     /// <summary>How far an arrow steps: 16 by default.</summary>
-    public float? LineStep { get; init; }
+    public double? LineStep { get; init; }
 
     /// <summary>How far a press on the track steps: <see cref="ViewportSize"/> by default.</summary>
-    public float? PageStep { get; init; }
+    public double? PageStep { get; init; }
 
     /// <summary>Which way it runs; <see cref="Orientation.Vertical"/> by default.</summary>
     public Orientation? Orientation { get; init; }
@@ -77,10 +77,10 @@ public sealed class Scrollbar : Component<ScrollbarProps>
     {
         var t = ui.Theme;
         var vertical = (p.Orientation ?? Orientation.Vertical) == Orientation.Vertical;
-        var min = float.IsFinite(p.Min) ? p.Min : 0f;
-        var max = float.IsFinite(p.Max) ? MathF.Max(min, p.Max) : min;
-        var value = float.IsFinite(p.Value) ? Math.Clamp(p.Value, min, max) : min;
-        var viewport = float.IsFinite(p.ViewportSize) ? MathF.Max(0f, p.ViewportSize) : 0f;
+        var min = double.IsFinite(p.Min) ? p.Min : 0d;
+        var max = double.IsFinite(p.Max) ? Math.Max(min, p.Max) : min;
+        var value = double.IsFinite(p.Value) ? Math.Clamp(p.Value, min, max) : min;
+        var viewport = double.IsFinite(p.ViewportSize) ? Math.Max(0d, p.ViewportSize) : 0d;
         var range = max - min;
         var bar = ui.Model<ScrollbarModel>();
         ref var d = ref bar.Data;
@@ -120,8 +120,8 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                     algorithm: ScrollbarTrackLayout.Instance,
                     state: new ScrollbarTrack(
                         vertical,
-                        range > 0f ? (value - min) / range : 0f,
-                        range > 0f ? viewport / (range + viewport) : 0f,
+                        range > 0d ? (float)((value - min) / range) : 0f,
+                        range > 0d ? (float)(viewport / (range + viewport)) : 0f,
                         t.Metrics(ComponentSize.Xs).Height
                     ),
                     grow: 1f,
@@ -133,7 +133,7 @@ public sealed class Scrollbar : Component<ScrollbarProps>
                 )
             )
             {
-                if (range > 0f)
+                if (range > 0d)
                 {
                     using (
                         ui.Box(
@@ -396,7 +396,7 @@ internal sealed class ScrollbarModel : UiModel<ScrollbarModel.Values>
         ref readonly var d = ref Data;
         ref readonly var p = ref d.Host.Props;
         var line = p.LineStep ?? Scrollbar.LineStep;
-        var page = p.PageStep ?? MathF.Max(0f, p.ViewportSize);
+        var page = p.PageStep ?? Math.Max(0d, p.ViewportSize);
         var to = step switch
         {
             ScrollbarStep.LineDecrease => d.Shown - line,
@@ -419,10 +419,10 @@ internal sealed class ScrollbarModel : UiModel<ScrollbarModel.Values>
         Report(d.Shown + along * (d.Max - d.Min) / room, ScrollbarStep.Thumb);
     }
 
-    void Report(float to, ScrollbarStep step)
+    void Report(double to, ScrollbarStep step)
     {
         ref readonly var d = ref Data;
-        var value = float.IsFinite(to) ? Math.Clamp(to, d.Min, d.Max) : d.Min;
+        var value = double.IsFinite(to) ? Math.Clamp(to, d.Min, d.Max) : d.Min;
         if (step == ScrollbarStep.Thumb && value == d.Shown)
             return;
         d.Host.Props.OnValueChange.Invoke(new ScrollbarChange(value, step));
@@ -475,9 +475,9 @@ internal sealed class ScrollbarModel : UiModel<ScrollbarModel.Values>
         public NodeRef ForwardArrow;
         public NodeRef BackPage;
         public NodeRef ForwardPage;
-        public float Shown;
-        public float Min;
-        public float Max;
+        public double Shown;
+        public double Min;
+        public double Max;
         public bool Vertical;
         public ScrollbarStep Held;
         public HoldRepeat Repeat;

@@ -92,11 +92,29 @@ public sealed class ScrollbarTests
     }
 
     [Test]
+    public async Task An_arrow_far_along_a_long_range_steps_from_the_exact_value()
+    {
+        var owner = new BarOwner();
+        using var driver = owner.Render(
+            value: 30_000_001d,
+            max: 40_000_000d,
+            viewport: 100d,
+            height: 200f
+        );
+
+        driver.Click(Bars.Arrow(driver, forward: true));
+
+        await Assert
+            .That(owner.Log)
+            .IsEquivalentTo([new ScrollbarChange(30_000_017d, ScrollbarStep.LineIncrease)]);
+    }
+
+    [Test]
     public async Task It_steps_from_its_value_clamped_into_the_range_and_a_maximum_below_the_minimum_counts_as_the_minimum()
     {
         var owner = new BarOwner { LineStep = 1f };
         using var driver = owner.Render(value: 20f, max: 10f, viewport: 1f, height: 200f);
-        var steps = new List<float>();
+        var steps = new List<double>();
 
         void StepUp()
         {
@@ -116,7 +134,7 @@ public sealed class ScrollbarTests
         driver.Rerender();
         StepUp();
 
-        await Assert.That(steps).IsEquivalentTo([9f, 4f, 2f, 8f]);
+        await Assert.That(steps).IsEquivalentTo([9d, 4d, 2d, 8d]);
         await Assert.That(driver.All<ScrollbarThumb>().Count).IsEqualTo(0);
     }
 
@@ -187,18 +205,18 @@ public sealed class ScrollbarTests
 internal sealed class BarOwner
 {
     public readonly List<ScrollbarChange> Log = [];
-    public State<float> Value;
+    public State<double> Value;
 
     public bool Applies = true;
-    public float Min;
-    public float Max;
-    public float? LineStep;
+    public double Min;
+    public double Max;
+    public double? LineStep;
     public float Shortest;
 
     public UiDriver Render(
-        float value,
-        float max,
-        float viewport,
+        double value,
+        double max,
+        double viewport,
         float height,
         bool focusable = false
     )

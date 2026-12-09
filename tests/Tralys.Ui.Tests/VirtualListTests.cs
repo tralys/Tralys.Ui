@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Testing;
 using TUnit.Assertions.Enums;
@@ -406,6 +407,86 @@ public sealed class VirtualListTests
     }
 
     [Test]
+    public async Task Scrolling_to_the_line_past_either_end_of_the_realized_rows_moves_the_offset_as_far_as_the_rows_and_one_far_above_shows_at_the_top()
+    {
+        var lines = Line.Many(1000);
+        for (var i = 50; i < lines.Count; i++)
+            lines[i].Height = 60;
+        var state = new ListState(lines);
+        using var driver = state.Render();
+        state.Scroll.ScrollTo(null, 3000);
+        driver.Settle();
+
+        var down = ScrollPastRealized(driver, state, down: true);
+        var up = ScrollPastRealized(driver, state, down: false);
+        state.Scroll.ScrollToIndex(60);
+        driver.Settle();
+
+        await Assert.That(down.Rows).IsEqualTo(down.Offset);
+        await Assert.That(up.Rows).IsEqualTo(up.Offset);
+        await Assert.That(driver.Get("line 60").ViewBounds.Y).IsEqualTo(0f);
+    }
+
+    static (double Rows, double Offset) ScrollPastRealized(
+        UiDriver driver,
+        ListState state,
+        bool down
+    )
+    {
+        var edge = down ? int.MinValue : int.MaxValue;
+        foreach (var root in Rows.Roots(driver.Get("list")))
+        {
+            var line = int.Parse((root.Id ?? "").AsSpan(5), CultureInfo.InvariantCulture);
+            edge = down ? Math.Max(edge, line) : Math.Min(edge, line);
+        }
+        var name = "line " + edge;
+        var (y, offset) = (driver.Get(name).ViewBounds.Y, state.Scroll.Offset.Y);
+        state.Scroll.ScrollToIndex(down ? edge + 1 : edge - 1);
+        driver.Settle();
+        return (y - driver.Get(name).ViewBounds.Y, state.Scroll.Offset.Y - offset);
+    }
+
+    [Test]
+    public async Task A_thumb_dragged_far_from_rows_unlike_those_above_them_stays_under_the_pointer()
+    {
+        var lines = Line.Many(1000);
+        for (var i = 50; i < lines.Count; i++)
+            lines[i].Height = 60;
+        var scroll = default(ScrollHandle);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll = ui.ScrollHandle();
+                using (ui.Box(direction: Direction.Row, height: 200))
+                {
+                    ui.VirtualList(
+                        items: ItemsSource.From(lines),
+                        itemKey: Line.ById,
+                        item: LineSlots.Rows,
+                        scroll: scroll,
+                        grow: 1,
+                        height: 200
+                    );
+                    ui.ScrollAreaBar(
+                        handle: scroll,
+                        vertical: true,
+                        visibility: ScrollbarVisibility.Visible,
+                        shown: true
+                    );
+                }
+            },
+            View
+        );
+        scroll.ScrollTo(null, 3000);
+        driver.Settle();
+        var before = Bars.Thumb(driver).ViewBounds.Y;
+
+        driver.Drag(Bars.Thumb(driver), new Vector2(0, 60));
+
+        await Assert.That(Bars.Thumb(driver).ViewBounds.Y - before).IsEqualTo(60f).Within(0.5f);
+    }
+
+    [Test]
     public async Task Scrolling_to_an_item_replaced_before_the_list_lays_out_shows_its_replacement()
     {
         var lines = Line.Many(1000);
@@ -505,6 +586,43 @@ public sealed class VirtualListTests
                 ui.Text(line.Name);
         }
     );
+
+    [Test]
+    public async Task A_glide_to_a_far_item_among_rows_unlike_those_shown_starts_from_the_rows_shown()
+    {
+        var lines = Line.Many(1000);
+        for (var i = 500; i <= 700; i++)
+            lines[i].Height = 100;
+        var state = new ListState(lines);
+        using var driver = state.Render();
+        state.Scroll.ScrollTo(null, 1010);
+        driver.Settle();
+        var before = driver.Get("line 50").ViewBounds.Y;
+
+        state.Scroll.ScrollToIndex(600, animate: true);
+        driver.Frame(0f);
+
+        await Assert
+            .That(driver.Has("line 50") ? driver.Get("line 50").ViewBounds.Y : float.NaN)
+            .IsEqualTo(before);
+    }
+
+    [Test]
+    public async Task A_glide_to_a_far_item_past_rows_unlike_the_estimate_lands_on_it_as_aligned()
+    {
+        var lines = Line.Many(2000);
+        for (var i = 1000; i < 1900; i++)
+            lines[i].Height = 60;
+        var state = new ListState(lines);
+        using var driver = state.Render();
+
+        state.Scroll.ScrollToIndex(1950, ScrollAlign.Center, animate: true);
+        driver.Settle();
+
+        await Assert
+            .That(driver.Has("line 1950") ? driver.Get("line 1950").ViewBounds.Y : float.NaN)
+            .IsEqualTo(90f);
+    }
 
     [Test]
     public async Task An_arrow_stops_a_running_glide_and_shows_the_row_it_moves_to()
@@ -1477,6 +1595,22 @@ public sealed class VirtualListTests
     }
 
     [Test]
+    public async Task A_million_rows_down_a_scroll_by_a_pixel_moves_the_offset_and_the_rows_a_pixel()
+    {
+        var rows = new MillionRows();
+        using var driver = rows.Render();
+        rows.Scroll.ScrollToEnd();
+        driver.Settle();
+        var (offset, y) = (rows.Scroll.Offset.Y, driver.Get("marked").ViewBounds.Y);
+
+        rows.Scroll.ScrollBy(new ScrollOffset(0, -1));
+        driver.Settle();
+
+        await Assert.That(rows.Scroll.Offset.Y - offset).IsEqualTo(-1d);
+        await Assert.That(driver.Get("marked").ViewBounds.Y - y).IsEqualTo(1f);
+    }
+
+    [Test]
     public async Task A_horizontal_list_lays_its_items_in_a_row_and_realizes_only_those_in_reach()
     {
         var lines = Line.Many(100);
@@ -1741,6 +1875,53 @@ public sealed class VirtualListTests
 
         await Assert.That(shownAt).IsEmpty();
         await Assert.That(driver.Focused).IsSameReferenceAs(row);
+    }
+
+    [Test]
+    public async Task A_kept_focused_row_among_rows_unlike_those_above_them_shows_where_it_is_revealed()
+    {
+        var lines = Line.Many(1000);
+        for (var i = 50; i < lines.Count; i++)
+            lines[i].Height = 60;
+        var state = new RevealState(lines, 58);
+        using var driver = state.Render();
+        state.Scroll.ScrollTo(null, 1200);
+        driver.Settle();
+        var row = driver.Get("line 58");
+        driver.Focus(row);
+        state.Scroll.ScrollTo(null, 30_000);
+        driver.Settle();
+
+        state.Revealed.ScrollIntoView();
+        driver.Settle();
+
+        await Assert.That(driver.Get("line 58")).IsSameReferenceAs(row);
+        await Assert.That(row.ViewBounds.Y).IsGreaterThanOrEqualTo(0f);
+        await Assert.That(row.ViewBounds.Bottom).IsLessThanOrEqualTo(200f);
+    }
+
+    [Test]
+    public async Task A_kept_focused_row_with_no_room_above_rows_taller_than_it_shows_where_it_is_revealed()
+    {
+        var lines = Line.Many(1000);
+        for (var i = 50; i < lines.Count; i++)
+            lines[i].Height = 60;
+        var state = new RevealState(lines, 10);
+        using var driver = state.Render();
+        var row = driver.Get("line 10");
+        driver.Focus(row);
+        for (var step = 0; step < 40; step++)
+        {
+            state.Scroll.ScrollBy(new Vector2(0, 150));
+            driver.Settle();
+        }
+
+        state.Revealed.ScrollIntoView();
+        driver.Settle();
+
+        await Assert.That(driver.Get("line 10")).IsSameReferenceAs(row);
+        await Assert.That(row.ViewBounds.Y).IsGreaterThanOrEqualTo(0f);
+        await Assert.That(row.ViewBounds.Bottom).IsLessThanOrEqualTo(200f);
     }
 
     [Test]

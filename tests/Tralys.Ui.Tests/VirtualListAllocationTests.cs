@@ -39,6 +39,52 @@ public sealed class VirtualListAllocationTests
     }
 
     [Test]
+    public async Task Scrolling_a_pixel_a_frame_a_million_rows_down_allocates_nothing()
+    {
+        var rows = new MillionRows();
+        using var driver = rows.Render();
+        rows.Scroll.ScrollToEnd();
+        driver.Settle();
+
+        var bytes = driver.WorstFrameBytes(
+            rows,
+            static (d, r) =>
+            {
+                r.Scroll.ScrollBy(new ScrollOffset(0, -1));
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
+    public async Task Gliding_to_far_items_past_rows_unlike_the_estimate_allocates_nothing()
+    {
+        var lines = Line.Many(10_000);
+        for (var i = 1000; i < 9000; i++)
+            lines[i].Height = 60;
+        var state = new ListState(lines);
+        using var driver = state.Render();
+
+        var bytes = driver.WorstFrameBytes(
+            (state, frames: new Counter()),
+            static (d, s) =>
+            {
+                if (s.frames.Value++ % 12 == 0)
+                    s.state.Scroll.ScrollToIndex(
+                        s.frames.Value % 24 == 1 ? 9500 : 50,
+                        ScrollAlign.Center,
+                        animate: true
+                    );
+                d.Frame();
+            }
+        );
+
+        await Assert.That(bytes).IsEqualTo(0L);
+    }
+
+    [Test]
     public async Task Recycling_rows_whose_buttons_bind_one_shared_command_allocates_nothing()
     {
         var lines = Line.Many(10_000);
@@ -670,7 +716,7 @@ public sealed class VirtualListAllocationTests
             var newest = Census.Take(list)?.Host?.Root;
             if (
                 end <= 0f
-                || MathF.Abs(scroll.Offset.Y - end) > 0.01f
+                || Math.Abs(scroll.Offset.Y - end) > 0.01f
                 || newest?.Id != Lines[Lines.Count - 1].Name
                 || MathF.Abs(newest.ViewBounds.Bottom - list.ViewBounds.Bottom) > 0.01f
             )

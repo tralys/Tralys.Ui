@@ -140,7 +140,7 @@ sealed class WorkloadFeed : Component<WorkloadFeedProps>
             ui.Scrollbar(
                 value: scroll.Offset.Y,
                 onValueChange: bar.Moved,
-                max: MathF.Max(0f, extent - viewport),
+                max: Math.Max(0d, extent - viewport),
                 viewportSize: viewport,
                 lineStep: FeedBar.LineStep,
                 pageStep: viewport,
@@ -153,7 +153,7 @@ sealed class WorkloadFeed : Component<WorkloadFeedProps>
 [FramePath]
 sealed class FeedBar
 {
-    public const float LineStep = 16f;
+    public const double LineStep = 16d;
 
     public readonly Callback<ScrollbarChange> Moved;
     public readonly ScrollHandle Handle;
@@ -172,12 +172,12 @@ sealed class FeedBar
             ScrollbarStep.LineIncrease => LineStep,
             ScrollbarStep.PageDecrease => -Handle.Viewport.Height,
             ScrollbarStep.PageIncrease => Handle.Viewport.Height,
-            _ => 0f,
+            _ => 0d,
         };
-        if (by == 0f)
+        if (by == 0d)
             Handle.ScrollTo(null, change.Value);
         else
-            Handle.ScrollBy(new System.Numerics.Vector2(0f, by));
+            Handle.ScrollBy(new ScrollOffset(0d, by));
     }
 }
 

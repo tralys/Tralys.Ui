@@ -287,7 +287,7 @@ public sealed partial class UiView
                     cell.Current = to;
                     Scrolled(node, cell);
                     moved = node;
-                    delta -= to - from;
+                    delta -= (Vector2)(to - from);
                 }
             }
             if (KeepsPans(node))

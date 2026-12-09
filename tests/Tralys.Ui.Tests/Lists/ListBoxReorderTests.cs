@@ -136,7 +136,7 @@ public sealed class ListBoxReorderTests
         var scroll = moves.Scroll;
         var overflow = scroll.Extent.Height - scroll.Viewport.Height;
 
-        driver.Drag(Of(driver, "b"), new Vector2(0, -overflow), PointerKind.Touch);
+        driver.Drag(Of(driver, "b"), new Vector2(0, (float)-overflow), PointerKind.Touch);
 
         await Assert.That(overflow).IsGreaterThan(0f);
         await Assert.That(scroll.Offset.Y).IsEqualTo(overflow);
