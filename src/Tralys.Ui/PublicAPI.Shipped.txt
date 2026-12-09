@@ -1910,13 +1910,10 @@ Tralys.Ui.Components.Scrollbar
 Tralys.Ui.Components.Scrollbar.Scrollbar() -> void
 Tralys.Ui.Components.ScrollbarCalls
 Tralys.Ui.Components.ScrollbarChange
-Tralys.Ui.Components.ScrollbarChange.Deconstruct(out float Value, out Tralys.Ui.Components.ScrollbarStep Step) -> void
 Tralys.Ui.Components.ScrollbarChange.Equals(Tralys.Ui.Components.ScrollbarChange other) -> bool
 Tralys.Ui.Components.ScrollbarChange.ScrollbarChange() -> void
-Tralys.Ui.Components.ScrollbarChange.ScrollbarChange(float Value, Tralys.Ui.Components.ScrollbarStep Step) -> void
 Tralys.Ui.Components.ScrollbarChange.Step.get -> Tralys.Ui.Components.ScrollbarStep
 Tralys.Ui.Components.ScrollbarChange.Step.init -> void
-Tralys.Ui.Components.ScrollbarChange.Value.get -> float
 Tralys.Ui.Components.ScrollbarChange.Value.init -> void
 Tralys.Ui.Components.ScrollbarProps
 Tralys.Ui.Components.ScrollbarProps.Disabled.get -> bool
@@ -1924,22 +1921,16 @@ Tralys.Ui.Components.ScrollbarProps.Disabled.init -> void
 Tralys.Ui.Components.ScrollbarProps.Equals(Tralys.Ui.Components.ScrollbarProps other) -> bool
 Tralys.Ui.Components.ScrollbarProps.Height.get -> Tralys.Ui.Length
 Tralys.Ui.Components.ScrollbarProps.Height.init -> void
-Tralys.Ui.Components.ScrollbarProps.LineStep.get -> float?
 Tralys.Ui.Components.ScrollbarProps.LineStep.init -> void
-Tralys.Ui.Components.ScrollbarProps.Max.get -> float
 Tralys.Ui.Components.ScrollbarProps.Max.init -> void
-Tralys.Ui.Components.ScrollbarProps.Min.get -> float
 Tralys.Ui.Components.ScrollbarProps.Min.init -> void
 Tralys.Ui.Components.ScrollbarProps.OnValueChange.get -> Tralys.Ui.Callback<Tralys.Ui.Components.ScrollbarChange>
 Tralys.Ui.Components.ScrollbarProps.OnValueChange.init -> void
 Tralys.Ui.Components.ScrollbarProps.Orientation.get -> Tralys.Ui.Components.Orientation?
 Tralys.Ui.Components.ScrollbarProps.Orientation.init -> void
-Tralys.Ui.Components.ScrollbarProps.PageStep.get -> float?
 Tralys.Ui.Components.ScrollbarProps.PageStep.init -> void
 Tralys.Ui.Components.ScrollbarProps.ScrollbarProps() -> void
-Tralys.Ui.Components.ScrollbarProps.Value.get -> float
 Tralys.Ui.Components.ScrollbarProps.Value.init -> void
-Tralys.Ui.Components.ScrollbarProps.ViewportSize.get -> float
 Tralys.Ui.Components.ScrollbarProps.ViewportSize.init -> void
 Tralys.Ui.Components.ScrollbarProps.Width.get -> Tralys.Ui.Length
 Tralys.Ui.Components.ScrollbarProps.Width.init -> void
@@ -3235,32 +3226,19 @@ Tralys.Ui.ScrollAlign.End = 3 -> Tralys.Ui.ScrollAlign
 Tralys.Ui.ScrollAlign.Nearest = 0 -> Tralys.Ui.ScrollAlign
 Tralys.Ui.ScrollAlign.Start = 1 -> Tralys.Ui.ScrollAlign
 Tralys.Ui.ScrollChange
-Tralys.Ui.ScrollChange.Deconstruct(out System.Numerics.Vector2 Offset, out System.Numerics.Vector2 OffsetDelta, out Tralys.Ui.Size Extent, out Tralys.Ui.Size ExtentDelta, out Tralys.Ui.Size Viewport, out Tralys.Ui.Size ViewportDelta) -> void
 Tralys.Ui.ScrollChange.Equals(Tralys.Ui.ScrollChange other) -> bool
-Tralys.Ui.ScrollChange.Extent.get -> Tralys.Ui.Size
 Tralys.Ui.ScrollChange.Extent.init -> void
-Tralys.Ui.ScrollChange.ExtentDelta.get -> Tralys.Ui.Size
 Tralys.Ui.ScrollChange.ExtentDelta.init -> void
-Tralys.Ui.ScrollChange.Offset.get -> System.Numerics.Vector2
 Tralys.Ui.ScrollChange.Offset.init -> void
-Tralys.Ui.ScrollChange.OffsetDelta.get -> System.Numerics.Vector2
 Tralys.Ui.ScrollChange.OffsetDelta.init -> void
 Tralys.Ui.ScrollChange.ScrollChange() -> void
-Tralys.Ui.ScrollChange.ScrollChange(System.Numerics.Vector2 Offset, System.Numerics.Vector2 OffsetDelta, Tralys.Ui.Size Extent, Tralys.Ui.Size ExtentDelta, Tralys.Ui.Size Viewport, Tralys.Ui.Size ViewportDelta) -> void
-Tralys.Ui.ScrollChange.Viewport.get -> Tralys.Ui.Size
 Tralys.Ui.ScrollChange.Viewport.init -> void
-Tralys.Ui.ScrollChange.ViewportDelta.get -> Tralys.Ui.Size
 Tralys.Ui.ScrollChange.ViewportDelta.init -> void
 Tralys.Ui.ScrollHandle
-Tralys.Ui.ScrollHandle.Extent.get -> Tralys.Ui.Size
-Tralys.Ui.ScrollHandle.Offset.get -> System.Numerics.Vector2
 Tralys.Ui.ScrollHandle.PageBy(int pages) -> void
-Tralys.Ui.ScrollHandle.ScrollBy(System.Numerics.Vector2 delta, bool animate = false) -> void
 Tralys.Ui.ScrollHandle.ScrollHandle() -> void
-Tralys.Ui.ScrollHandle.ScrollTo(float? x, float? y, bool animate = false) -> void
 Tralys.Ui.ScrollHandle.ScrollToEnd() -> void
 Tralys.Ui.ScrollHandle.ScrollToIndex(int index, Tralys.Ui.ScrollAlign align = Tralys.Ui.ScrollAlign.Nearest, bool animate = false) -> void
-Tralys.Ui.ScrollHandle.Viewport.get -> Tralys.Ui.Size
 Tralys.Ui.SelectionAction
 Tralys.Ui.SelectionAction.All = 3 -> Tralys.Ui.SelectionAction
 Tralys.Ui.SelectionAction.Clear = 4 -> Tralys.Ui.SelectionAction
@@ -3809,7 +3787,6 @@ static Tralys.Ui.CommandExtensions.With<T>(this Tralys.Ui.Mvvm.Command<T>? comma
 static Tralys.Ui.Components.ActionBarCalls.ActionBar(this Tralys.Ui.Ui ui, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.Components.ActionBarProps.operator !=(Tralys.Ui.Components.ActionBarProps left, Tralys.Ui.Components.ActionBarProps right) -> bool
 static Tralys.Ui.Components.ActionBarProps.operator ==(Tralys.Ui.Components.ActionBarProps left, Tralys.Ui.Components.ActionBarProps right) -> bool
-static Tralys.Ui.Components.ActionPromptCalls.ActionPrompt(this Tralys.Ui.Ui ui, Tralys.Ui.UiAction action = default(Tralys.Ui.UiAction), Tralys.Ui.Chord chord = default(Tralys.Ui.Chord), Tralys.Ui.TextValue label = default(Tralys.Ui.TextValue), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.Components.ActionPromptProps.operator !=(Tralys.Ui.Components.ActionPromptProps left, Tralys.Ui.Components.ActionPromptProps right) -> bool
 static Tralys.Ui.Components.ActionPromptProps.operator ==(Tralys.Ui.Components.ActionPromptProps left, Tralys.Ui.Components.ActionPromptProps right) -> bool
 static Tralys.Ui.Components.BadgeCalls.Badge(this Tralys.Ui.Ui ui, int count = 0, Tralys.Ui.TextValue prefix = default(Tralys.Ui.TextValue), Tralys.Ui.Theming.ColorScheme? scheme = null, Tralys.Ui.Theming.ComponentVariant? variant = null, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
@@ -3967,7 +3944,6 @@ static Tralys.Ui.Components.MultiSelectProps<TItem>.operator !=(Tralys.Ui.Compon
 static Tralys.Ui.Components.MultiSelectProps<TItem>.operator ==(Tralys.Ui.Components.MultiSelectProps<TItem> left, Tralys.Ui.Components.MultiSelectProps<TItem> right) -> bool
 static Tralys.Ui.Components.NumberInputProps.operator !=(Tralys.Ui.Components.NumberInputProps left, Tralys.Ui.Components.NumberInputProps right) -> bool
 static Tralys.Ui.Components.NumberInputProps.operator ==(Tralys.Ui.Components.NumberInputProps left, Tralys.Ui.Components.NumberInputProps right) -> bool
-static Tralys.Ui.Components.NumberPadCalls.NumberPad(this Tralys.Ui.Ui ui, bool hasStep = false, bool hasScales = false, bool hasMax = false, Tralys.Ui.Callback<Tralys.Ui.Components.NumberPadKeyKind> onKey = default(Tralys.Ui.Callback<Tralys.Ui.Components.NumberPadKeyKind>), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.Components.NumberPadContext.operator !=(Tralys.Ui.Components.NumberPadContext left, Tralys.Ui.Components.NumberPadContext right) -> bool
 static Tralys.Ui.Components.NumberPadContext.operator ==(Tralys.Ui.Components.NumberPadContext left, Tralys.Ui.Components.NumberPadContext right) -> bool
 static Tralys.Ui.Components.NumberPadKeyCalls.NumberPadKey(this Tralys.Ui.Ui ui, Tralys.Ui.Components.NumberPadKeyKind kind = Tralys.Ui.Components.NumberPadKeyKind.Digit0, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
@@ -4023,7 +3999,6 @@ static Tralys.Ui.Components.ScrollAreaBarProps.operator !=(Tralys.Ui.Components.
 static Tralys.Ui.Components.ScrollAreaBarProps.operator ==(Tralys.Ui.Components.ScrollAreaBarProps left, Tralys.Ui.Components.ScrollAreaBarProps right) -> bool
 static Tralys.Ui.Components.ScrollAreaProps.operator !=(Tralys.Ui.Components.ScrollAreaProps left, Tralys.Ui.Components.ScrollAreaProps right) -> bool
 static Tralys.Ui.Components.ScrollAreaProps.operator ==(Tralys.Ui.Components.ScrollAreaProps left, Tralys.Ui.Components.ScrollAreaProps right) -> bool
-static Tralys.Ui.Components.ScrollbarCalls.Scrollbar(this Tralys.Ui.Ui ui, float value = 0, Tralys.Ui.Callback<Tralys.Ui.Components.ScrollbarChange> onValueChange = default(Tralys.Ui.Callback<Tralys.Ui.Components.ScrollbarChange>), float min = 0, float max = 0, float viewportSize = 0, float? lineStep = null, float? pageStep = null, Tralys.Ui.Components.Orientation? orientation = null, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.Components.ScrollbarChange.operator !=(Tralys.Ui.Components.ScrollbarChange left, Tralys.Ui.Components.ScrollbarChange right) -> bool
 static Tralys.Ui.Components.ScrollbarChange.operator ==(Tralys.Ui.Components.ScrollbarChange left, Tralys.Ui.Components.ScrollbarChange right) -> bool
 static Tralys.Ui.Components.ScrollbarProps.operator !=(Tralys.Ui.Components.ScrollbarProps left, Tralys.Ui.Components.ScrollbarProps right) -> bool
@@ -4639,7 +4614,6 @@ static Tralys.Ui.EditableTextPrimitive.TakePress(this Tralys.Ui.NodeRef text, re
 static Tralys.Ui.Handler<TEvent>.Of<T1, T2>(T1 a, T2 b, Tralys.Ui.RefAction<T1, T2, TEvent>! fn) -> Tralys.Ui.Handler<TEvent>
 static Tralys.Ui.ImagePrimitive.Image(this Tralys.Ui.Ui ui, Tralys.Ui.Media.ImageSource source, Tralys.Ui.ObjectFit fit = Tralys.Ui.ObjectFit.Fill, Tralys.Ui.Rect sourceRect = default(Tralys.Ui.Rect), Tralys.Ui.Rendering.NineSlice? slice = null, Tralys.Ui.Sprite? sprite = null, Tralys.Ui.Callback onClick = default(Tralys.Ui.Callback), Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), Tralys.Ui.Length minWidth = default(Tralys.Ui.Length), Tralys.Ui.Length minHeight = default(Tralys.Ui.Length), Tralys.Ui.Length maxWidth = default(Tralys.Ui.Length), Tralys.Ui.Length maxHeight = default(Tralys.Ui.Length), float aspectRatio = 0, float? opacity = null, Tralys.Ui.Transform transform = default(Tralys.Ui.Transform), System.Numerics.Vector2? transformOrigin = null, Tralys.Ui.Cursor? cursor = null, Tralys.Ui.PointerEvents pointerEvents = Tralys.Ui.PointerEvents.Inherit, Tralys.Ui.NodeRef nodeRef = default(Tralys.Ui.NodeRef), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.LayoutPrimitive.Layout<TState>(this Tralys.Ui.Ui ui, Tralys.Ui.LayoutAlgorithm<TState>! algorithm, TState state, Tralys.Ui.Thickness padding = default(Tralys.Ui.Thickness), Tralys.Ui.Rendering.Paint background = default(Tralys.Ui.Rendering.Paint), Tralys.Ui.Border border = default(Tralys.Ui.Border), Tralys.Ui.CornerRadius radius = default(Tralys.Ui.CornerRadius), Tralys.Ui.Rendering.BoxShadow shadow = default(Tralys.Ui.Rendering.BoxShadow), Tralys.Ui.Rendering.Paint mask = default(Tralys.Ui.Rendering.Paint), Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), Tralys.Ui.Length minWidth = default(Tralys.Ui.Length), Tralys.Ui.Length minHeight = default(Tralys.Ui.Length), Tralys.Ui.Length maxWidth = default(Tralys.Ui.Length), Tralys.Ui.Length maxHeight = default(Tralys.Ui.Length), float aspectRatio = 0, float? opacity = null, Tralys.Ui.Transform transform = default(Tralys.Ui.Transform), System.Numerics.Vector2? transformOrigin = null, Tralys.Ui.Cursor? cursor = null, Tralys.Ui.PointerEvents pointerEvents = Tralys.Ui.PointerEvents.Inherit, Tralys.Ui.NodeRef nodeRef = default(Tralys.Ui.NodeRef), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> Tralys.Ui.Scope
-static Tralys.Ui.ListPrimitives.VirtualList<TItem>(this Tralys.Ui.Ui ui, Tralys.Ui.IItemsSource<TItem>! items, Tralys.Ui.KeyOf<TItem>! itemKey, Tralys.Ui.Slot<TItem> item, float rowHeight = 0, bool fixedRowHeight = false, int columns = 0, float columnWidth = 0, bool horizontal = false, float gap = 0, Tralys.Ui.Thickness padding = default(Tralys.Ui.Thickness), Tralys.Ui.ScrollHandle scroll = default(Tralys.Ui.ScrollHandle), Tralys.Ui.ScrollGutter gutter = default(Tralys.Ui.ScrollGutter), bool realizeAll = false, float? cacheLength = null, Tralys.Ui.SelectionMode selectionMode = Tralys.Ui.SelectionMode.None, Tralys.Ui.ISelection? selection = null, Tralys.Ui.Callback<Tralys.Ui.SelectionChange> onSelectionChange = default(Tralys.Ui.Callback<Tralys.Ui.SelectionChange>), Tralys.Ui.Callback<Tralys.Ui.UiKey> onAction = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.TextOf<TItem>? typeahead = null, Tralys.Ui.Slot empty = default(Tralys.Ui.Slot), bool autoFocus = false, int tabIndex = 0, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), Tralys.Ui.Length minWidth = default(Tralys.Ui.Length), Tralys.Ui.Length minHeight = default(Tralys.Ui.Length), Tralys.Ui.Length maxWidth = default(Tralys.Ui.Length), Tralys.Ui.Length maxHeight = default(Tralys.Ui.Length), float aspectRatio = 0, float? opacity = null, Tralys.Ui.Transform transform = default(Tralys.Ui.Transform), System.Numerics.Vector2? transformOrigin = null, Tralys.Ui.Cursor? cursor = null, Tralys.Ui.PointerEvents pointerEvents = Tralys.Ui.PointerEvents.Inherit, Tralys.Ui.NodeRef nodeRef = default(Tralys.Ui.NodeRef), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.NodeHandle.operator !=(Tralys.Ui.NodeHandle left, Tralys.Ui.NodeHandle right) -> bool
 static Tralys.Ui.NodeHandle.operator ==(Tralys.Ui.NodeHandle left, Tralys.Ui.NodeHandle right) -> bool
 static Tralys.Ui.NodeRef.operator !=(Tralys.Ui.NodeRef left, Tralys.Ui.NodeRef right) -> bool
@@ -4853,7 +4827,6 @@ static Tralys.Ui.NodeSource.operator ==(Tralys.Ui.NodeSource left, Tralys.Ui.Nod
 const Tralys.Ui.LayoutDump.FileExtension = ".layout.json" -> string!
 override Tralys.Ui.Components.PathIconProps.GetHashCode() -> int
 override Tralys.Ui.PressAim.GetHashCode() -> int
-static Tralys.Ui.Components.PathIconCalls.PathIcon(this Tralys.Ui.Ui ui, Tralys.Ui.Rendering.SvgPath? path = null, Tralys.Ui.Rendering.Paint fill = default(Tralys.Ui.Rendering.Paint), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
 static Tralys.Ui.Components.PathIconProps.operator !=(Tralys.Ui.Components.PathIconProps left, Tralys.Ui.Components.PathIconProps right) -> bool
 static Tralys.Ui.Components.PathIconProps.operator ==(Tralys.Ui.Components.PathIconProps left, Tralys.Ui.Components.PathIconProps right) -> bool
 static Tralys.Ui.LayoutDump.Load(string! path) -> Tralys.Ui.LayoutDump!
@@ -4896,3 +4869,76 @@ Tralys.Ui.UiView.TryAim(Tralys.Ui.Node! target, out Tralys.Ui.PressAim aim) -> b
 ~override Tralys.Ui.Components.PathIconProps.ToString() -> string
 ~override Tralys.Ui.PressAim.Equals(object obj) -> bool
 ~override Tralys.Ui.PressAim.ToString() -> string
+static Tralys.Ui.ListPrimitives.VirtualList<TItem>(this Tralys.Ui.Ui ui, Tralys.Ui.IItemsSource<TItem>! items, Tralys.Ui.KeyOf<TItem>! itemKey, Tralys.Ui.Slot<TItem> item, float rowHeight = 0, bool fixedRowHeight = false, int columns = 0, float columnWidth = 0, bool horizontal = false, float gap = 0, Tralys.Ui.Thickness padding = default(Tralys.Ui.Thickness), Tralys.Ui.ScrollHandle scroll = default(Tralys.Ui.ScrollHandle), Tralys.Ui.ScrollGutter gutter = default(Tralys.Ui.ScrollGutter), bool realizeAll = false, float? cacheLength = null, Tralys.Ui.SelectionMode selectionMode = Tralys.Ui.SelectionMode.None, Tralys.Ui.ISelection? selection = null, Tralys.Ui.Callback<Tralys.Ui.SelectionChange> onSelectionChange = default(Tralys.Ui.Callback<Tralys.Ui.SelectionChange>), Tralys.Ui.Callback<Tralys.Ui.UiKey> onAction = default(Tralys.Ui.Callback<Tralys.Ui.UiKey>), Tralys.Ui.TextOf<TItem>? typeahead = null, Tralys.Ui.Slot empty = default(Tralys.Ui.Slot), bool autoFocus = false, int tabIndex = 0, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), Tralys.Ui.Length minWidth = default(Tralys.Ui.Length), Tralys.Ui.Length minHeight = default(Tralys.Ui.Length), Tralys.Ui.Length maxWidth = default(Tralys.Ui.Length), Tralys.Ui.Length maxHeight = default(Tralys.Ui.Length), float aspectRatio = 0, float? opacity = null, Tralys.Ui.Transform transform = default(Tralys.Ui.Transform), System.Numerics.Vector2? transformOrigin = null, Tralys.Ui.Cursor? cursor = null, Tralys.Ui.PointerEvents pointerEvents = Tralys.Ui.PointerEvents.Inherit, Tralys.Ui.NodeRef nodeRef = default(Tralys.Ui.NodeRef), System.Func<TItem, bool>? itemDisabled = null, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
+static Tralys.Ui.Components.ActionPromptCalls.ActionPrompt(this Tralys.Ui.Ui ui, Tralys.Ui.UiAction action = default(Tralys.Ui.UiAction), Tralys.Ui.Chord chord = default(Tralys.Ui.Chord), Tralys.Ui.TextValue label = default(Tralys.Ui.TextValue), bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
+static Tralys.Ui.Components.PathIconCalls.PathIcon(this Tralys.Ui.Ui ui, Tralys.Ui.Rendering.SvgPath? path = null, Tralys.Ui.Rendering.Paint fill = default(Tralys.Ui.Rendering.Paint), Tralys.Ui.Rendering.FillRule? fillRule = null, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
+Tralys.Ui.Components.ActionPromptProps.Disabled.get -> bool
+Tralys.Ui.Components.ActionPromptProps.Disabled.init -> void
+Tralys.Ui.Components.PathIconProps.FillRule.get -> Tralys.Ui.Rendering.FillRule?
+Tralys.Ui.Components.PathIconProps.FillRule.init -> void
+static Tralys.Ui.Components.NumberPadCalls.NumberPad(this Tralys.Ui.Ui ui, bool hasStep = false, bool hasScales = false, bool hasMax = false, bool hasSign = false, Tralys.Ui.Callback<Tralys.Ui.Components.NumberPadKeyKind> onKey = default(Tralys.Ui.Callback<Tralys.Ui.Components.NumberPadKeyKind>), float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
+Tralys.Ui.Components.NumberPadKeyKind.Negate = 19 -> Tralys.Ui.Components.NumberPadKeyKind
+Tralys.Ui.Components.NumberPadProps.HasSign.get -> bool
+Tralys.Ui.Components.NumberPadProps.HasSign.init -> void
+Tralys.Ui.LayoutEntry.Transform.get -> System.Numerics.Matrix3x2
+Tralys.Ui.LayoutEntry.Transform.init -> void
+Tralys.Ui.LayoutEntry.Visible.get -> Tralys.Ui.Rect
+Tralys.Ui.LayoutEntry.Visible.init -> void
+Tralys.Ui.ScrollChange.Deconstruct(out Tralys.Ui.ScrollOffset Offset, out Tralys.Ui.ScrollOffset OffsetDelta, out Tralys.Ui.ScrollSize Extent, out Tralys.Ui.ScrollSize ExtentDelta, out Tralys.Ui.ScrollSize Viewport, out Tralys.Ui.ScrollSize ViewportDelta) -> void
+Tralys.Ui.ScrollChange.Offset.get -> Tralys.Ui.ScrollOffset
+Tralys.Ui.ScrollChange.OffsetDelta.get -> Tralys.Ui.ScrollOffset
+Tralys.Ui.ScrollChange.ScrollChange(Tralys.Ui.ScrollOffset Offset, Tralys.Ui.ScrollOffset OffsetDelta, Tralys.Ui.ScrollSize Extent, Tralys.Ui.ScrollSize ExtentDelta, Tralys.Ui.ScrollSize Viewport, Tralys.Ui.ScrollSize ViewportDelta) -> void
+Tralys.Ui.ScrollHandle.Offset.get -> Tralys.Ui.ScrollOffset
+Tralys.Ui.ScrollHandle.ScrollBy(Tralys.Ui.ScrollOffset delta, bool animate = false) -> void
+Tralys.Ui.ScrollHandle.ScrollTo(double? x, double? y, bool animate = false) -> void
+Tralys.Ui.ScrollOffset
+Tralys.Ui.ScrollOffset.Deconstruct(out double X, out double Y) -> void
+Tralys.Ui.ScrollOffset.Equals(Tralys.Ui.ScrollOffset other) -> bool
+Tralys.Ui.ScrollOffset.ScrollOffset() -> void
+Tralys.Ui.ScrollOffset.ScrollOffset(double X, double Y) -> void
+Tralys.Ui.ScrollOffset.X.get -> double
+Tralys.Ui.ScrollOffset.X.init -> void
+Tralys.Ui.ScrollOffset.Y.get -> double
+Tralys.Ui.ScrollOffset.Y.init -> void
+override Tralys.Ui.ScrollOffset.GetHashCode() -> int
+static Tralys.Ui.ScrollOffset.explicit operator System.Numerics.Vector2(Tralys.Ui.ScrollOffset value) -> System.Numerics.Vector2
+static Tralys.Ui.ScrollOffset.implicit operator Tralys.Ui.ScrollOffset(System.Numerics.Vector2 value) -> Tralys.Ui.ScrollOffset
+static Tralys.Ui.ScrollOffset.operator !=(Tralys.Ui.ScrollOffset left, Tralys.Ui.ScrollOffset right) -> bool
+static Tralys.Ui.ScrollOffset.operator *(Tralys.Ui.ScrollOffset value, double scale) -> Tralys.Ui.ScrollOffset
+static Tralys.Ui.ScrollOffset.operator +(Tralys.Ui.ScrollOffset left, Tralys.Ui.ScrollOffset right) -> Tralys.Ui.ScrollOffset
+static Tralys.Ui.ScrollOffset.operator -(Tralys.Ui.ScrollOffset left, Tralys.Ui.ScrollOffset right) -> Tralys.Ui.ScrollOffset
+static Tralys.Ui.ScrollOffset.operator ==(Tralys.Ui.ScrollOffset left, Tralys.Ui.ScrollOffset right) -> bool
+~override Tralys.Ui.ScrollOffset.Equals(object obj) -> bool
+~override Tralys.Ui.ScrollOffset.ToString() -> string
+Tralys.Ui.ScrollChange.Extent.get -> Tralys.Ui.ScrollSize
+Tralys.Ui.ScrollChange.ExtentDelta.get -> Tralys.Ui.ScrollSize
+Tralys.Ui.ScrollChange.Viewport.get -> Tralys.Ui.ScrollSize
+Tralys.Ui.ScrollChange.ViewportDelta.get -> Tralys.Ui.ScrollSize
+Tralys.Ui.ScrollHandle.Extent.get -> Tralys.Ui.ScrollSize
+Tralys.Ui.ScrollHandle.Viewport.get -> Tralys.Ui.ScrollSize
+Tralys.Ui.Components.ScrollbarChange.Deconstruct(out double Value, out Tralys.Ui.Components.ScrollbarStep Step) -> void
+Tralys.Ui.Components.ScrollbarChange.ScrollbarChange(double Value, Tralys.Ui.Components.ScrollbarStep Step) -> void
+Tralys.Ui.Components.ScrollbarChange.Value.get -> double
+Tralys.Ui.Components.ScrollbarProps.LineStep.get -> double?
+Tralys.Ui.Components.ScrollbarProps.Max.get -> double
+Tralys.Ui.Components.ScrollbarProps.Min.get -> double
+Tralys.Ui.Components.ScrollbarProps.PageStep.get -> double?
+Tralys.Ui.Components.ScrollbarProps.Value.get -> double
+Tralys.Ui.Components.ScrollbarProps.ViewportSize.get -> double
+static Tralys.Ui.Components.ScrollbarCalls.Scrollbar(this Tralys.Ui.Ui ui, double value = 0, Tralys.Ui.Callback<Tralys.Ui.Components.ScrollbarChange> onValueChange = default(Tralys.Ui.Callback<Tralys.Ui.Components.ScrollbarChange>), double min = 0, double max = 0, double viewportSize = 0, double? lineStep = null, double? pageStep = null, Tralys.Ui.Components.Orientation? orientation = null, Tralys.Ui.Length width = default(Tralys.Ui.Length), Tralys.Ui.Length height = default(Tralys.Ui.Length), bool disabled = false, float grow = 0, float? shrink = null, Tralys.Ui.Length basis = default(Tralys.Ui.Length), Tralys.Ui.AlignSelf alignSelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.AlignSelf justifySelf = Tralys.Ui.AlignSelf.Auto, Tralys.Ui.Thickness margin = default(Tralys.Ui.Thickness), Tralys.Ui.Position position = Tralys.Ui.Position.Relative, Tralys.Ui.Length left = default(Tralys.Ui.Length), Tralys.Ui.Length top = default(Tralys.Ui.Length), Tralys.Ui.Length right = default(Tralys.Ui.Length), Tralys.Ui.Length bottom = default(Tralys.Ui.Length), int zIndex = 0, int column = 0, int row = 0, int columnSpan = 0, int rowSpan = 0, bool hidden = false, bool collapsed = false, string? id = null, Tralys.Ui.UiKey key = default(Tralys.Ui.UiKey), string! file = "", int line = 0) -> void
+Tralys.Ui.ScrollSize
+Tralys.Ui.ScrollSize.Deconstruct(out double Width, out double Height) -> void
+Tralys.Ui.ScrollSize.Equals(Tralys.Ui.ScrollSize other) -> bool
+Tralys.Ui.ScrollSize.Height.get -> double
+Tralys.Ui.ScrollSize.Height.init -> void
+Tralys.Ui.ScrollSize.ScrollSize() -> void
+Tralys.Ui.ScrollSize.ScrollSize(double Width, double Height) -> void
+Tralys.Ui.ScrollSize.Width.get -> double
+Tralys.Ui.ScrollSize.Width.init -> void
+override Tralys.Ui.ScrollSize.GetHashCode() -> int
+static Tralys.Ui.ScrollSize.explicit operator Tralys.Ui.Size(Tralys.Ui.ScrollSize value) -> Tralys.Ui.Size
+static Tralys.Ui.ScrollSize.implicit operator Tralys.Ui.ScrollSize(Tralys.Ui.Size value) -> Tralys.Ui.ScrollSize
+static Tralys.Ui.ScrollSize.operator !=(Tralys.Ui.ScrollSize left, Tralys.Ui.ScrollSize right) -> bool
+static Tralys.Ui.ScrollSize.operator ==(Tralys.Ui.ScrollSize left, Tralys.Ui.ScrollSize right) -> bool
+~override Tralys.Ui.ScrollSize.Equals(object obj) -> bool
+~override Tralys.Ui.ScrollSize.ToString() -> string

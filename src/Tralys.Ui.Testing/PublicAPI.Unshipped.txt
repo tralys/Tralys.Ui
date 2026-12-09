@@ -1,5 +1,1 @@
 #nullable enable
-Tralys.Ui.Testing.HeldPointer.Taken.get -> bool
-Tralys.Ui.Testing.UiDriver.GamepadDown(Tralys.Ui.GamepadButton button, bool settle = true) -> bool
-Tralys.Ui.Testing.UiDriver.GamepadUp(Tralys.Ui.GamepadButton button, bool settle = true) -> void
-Tralys.Ui.Testing.UiDriver.Hover(System.Numerics.Vector2 viewPoint, bool settle = true) -> void

@@ -246,3 +246,5 @@ static Tralys.Ui.Docking.DockPositionExtensions.RootRegions.get -> System.Collec
 virtual Tralys.Ui.Docking.DockSource.OnClosed(Tralys.Ui.Docking.DockClosed! closed) -> void
 ~override Tralys.Ui.Docking.DockFloatPart.Equals(object obj) -> bool
 ~override Tralys.Ui.Docking.DockFloatPart.ToString() -> string
+Tralys.Ui.Docking.IDockWindow.Density.get -> float?
+Tralys.Ui.Docking.IDockWindow.Resized -> System.Action?

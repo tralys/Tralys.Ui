@@ -133,3 +133,7 @@ static Tralys.Ui.Testing.NodeQueries.Single(this Tralys.Ui.Node! within, System.
 static Tralys.Ui.Testing.UiDriver.Render(System.Action<Tralys.Ui.Ui>! root, Tralys.Ui.Size size = default(Tralys.Ui.Size), Tralys.Ui.Theming.Theme? theme = null, Tralys.Ui.Theming.Density density = Tralys.Ui.Theming.Density.Pointer, float scale = 1, Tralys.Ui.Rendering.ITextureProvider? textures = null, Tralys.Ui.Fonts.TextServices? text = null, System.Action<Tralys.Ui.UiContext!>? context = null, System.Action<System.Exception!>? onFault = null) -> Tralys.Ui.Testing.UiDriver!
 static Tralys.Ui.Testing.UiDriver.RootOf(Tralys.Ui.Node! node) -> Tralys.Ui.Node!
 static Tralys.Ui.Testing.UiDriver.Run(System.Action<Tralys.Ui.Ui>! root, System.Func<Tralys.Ui.Testing.UiDriver!, System.Threading.Tasks.Task!>! test, Tralys.Ui.Size size = default(Tralys.Ui.Size), Tralys.Ui.Theming.Theme? theme = null, Tralys.Ui.Theming.Density density = Tralys.Ui.Theming.Density.Pointer, float scale = 1, Tralys.Ui.Rendering.ITextureProvider? textures = null, Tralys.Ui.Fonts.TextServices? text = null, System.Action<Tralys.Ui.UiContext!>? context = null, System.Action<System.Exception!>? onFault = null) -> System.Threading.Tasks.Task!
+Tralys.Ui.Testing.HeldPointer.Taken.get -> bool
+Tralys.Ui.Testing.UiDriver.GamepadDown(Tralys.Ui.GamepadButton button, bool settle = true) -> bool
+Tralys.Ui.Testing.UiDriver.GamepadUp(Tralys.Ui.GamepadButton button, bool settle = true) -> void
+Tralys.Ui.Testing.UiDriver.Hover(System.Numerics.Vector2 viewPoint, bool settle = true) -> void
