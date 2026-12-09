@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 using Tralys.Ui.CodeGen;
 
@@ -232,6 +233,19 @@ sealed class UiCore
         return false;
     }
 
+    public static IParameterSymbol? Captured(IFieldSymbol field) =>
+        field is { IsImplicitlyDeclared: true, AssociatedSymbol: null }
+        && field.Locations.FirstOrDefault() is { } at
+            ? field
+                .ContainingType.InstanceConstructors.SelectMany(c => c.Parameters)
+                .FirstOrDefault(p => p.Locations.Contains(at))
+            : null;
+
+    public static bool OfPrimaryConstructor(IParameterSymbol parameter) =>
+        parameter.ContainingSymbol
+            is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor
+        && constructor.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is TypeDeclarationSyntax);
+
     public static IArgumentOperation? ArgumentOf(IAnonymousFunctionOperation lambda)
     {
         if (lambda.Parent is not IDelegateCreationOperation creation)
@@ -255,6 +269,45 @@ sealed class UiCore
         while (operation is IConversionOperation conversion)
             operation = conversion.Operand;
         return operation;
+    }
+
+    public static IMethodSymbol Definition(IMethodSymbol method)
+    {
+        method = (method.ReducedFrom ?? method).OriginalDefinition;
+        return method.PartialImplementationPart ?? method;
+    }
+
+    static readonly SymbolDisplayFormat PathFormat = new(
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
+        memberOptions: SymbolDisplayMemberOptions.IncludeContainingType
+    );
+
+    public static string Name(ISymbol symbol) =>
+        symbol switch
+        {
+            IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } lambda => "a lambda in "
+                + Name(lambda.ContainingSymbol),
+            IMethodSymbol { MethodKind: MethodKind.LocalFunction } local => Name(
+                local.ContainingSymbol
+            )
+                + "."
+                + local.Name,
+            IMethodSymbol { MethodKind: MethodKind.Constructor } constructor => "new "
+                + constructor.ContainingType.ToDisplayString(PathFormat),
+            _ => symbol.ToDisplayString(PathFormat),
+        };
+
+    public static int Order(ISymbol a, ISymbol b)
+    {
+        var x = a.Locations.FirstOrDefault();
+        var y = b.Locations.FirstOrDefault();
+        var byFile = string.CompareOrdinal(x?.SourceTree?.FilePath, y?.SourceTree?.FilePath);
+        if (byFile != 0)
+            return byFile;
+        var bySpan = (x?.SourceSpan.Start ?? 0).CompareTo(y?.SourceSpan.Start ?? 0);
+        return bySpan != 0
+            ? bySpan
+            : string.CompareOrdinal(a.ToDisplayString(), b.ToDisplayString());
     }
 
     public List<IInvocationOperation> ScopesAround(IOperation operation, out bool inLambda)

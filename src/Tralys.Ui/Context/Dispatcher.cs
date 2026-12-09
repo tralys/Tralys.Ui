@@ -70,15 +70,21 @@ public sealed class Dispatcher : IUiDispatcher
     public void Post<TState>(TState state, Action<TState> action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        Enqueue(new Posted<TState>(state, action));
+    }
+
+    void Enqueue<TPost>(TPost post)
+        where TPost : struct, IPost
+    {
         if (!CheckAccess())
         {
-            _inbox.Enqueue(new CrossPost<TState>(state, action));
+            _inbox.Enqueue(new CrossPost<TPost>(post));
             return;
         }
 
-        if (!_queues.TryGetValue(typeof(TState), out var queue))
-            _queues.Add(typeof(TState), queue = new PostQueue<TState>());
-        ((PostQueue<TState>)queue).Items.Enqueue((state, action));
+        if (!_queues.TryGetValue(typeof(TPost), out var queue))
+            _queues.Add(typeof(TPost), queue = new PostQueue<TPost>());
+        ((PostQueue<TPost>)queue).Items.Enqueue(post);
         _order.Enqueue(queue);
     }
 
@@ -93,7 +99,7 @@ public sealed class Dispatcher : IUiDispatcher
 
         var cross = _inbox.Count;
         for (var i = 0; i < cross && _inbox.TryDequeue(out var post); i++)
-            UserCode.Run(post, static post => post.Run());
+            post.Run();
 
         if (_nextDue <= now)
             DrainDue(now);
@@ -123,20 +129,27 @@ public sealed class Dispatcher : IUiDispatcher
 
     readonly record struct TimedPost(TimeSpan Due, Callback Callback);
 
+    interface IPost
+    {
+        void Run();
+    }
+
+    readonly struct Posted<TState>(TState state, Action<TState> action) : IPost
+    {
+        public void Run() => UserCode.Run(state, action);
+    }
+
     abstract class PostQueue
     {
         public abstract void RunNext();
     }
 
-    sealed class PostQueue<TState> : PostQueue
+    sealed class PostQueue<TPost> : PostQueue
+        where TPost : struct, IPost
     {
-        public readonly Queue<(TState State, Action<TState> Action)> Items = new();
+        public readonly Queue<TPost> Items = new();
 
-        public override void RunNext()
-        {
-            var (state, action) = Items.Dequeue();
-            UserCode.Run(state, action);
-        }
+        public override void RunNext() => Items.Dequeue().Run();
     }
 
     abstract class CrossPost
@@ -144,9 +157,10 @@ public sealed class Dispatcher : IUiDispatcher
         public abstract void Run();
     }
 
-    sealed class CrossPost<TState>(TState state, Action<TState> action) : CrossPost
+    sealed class CrossPost<TPost>(TPost post) : CrossPost
+        where TPost : struct, IPost
     {
-        public override void Run() => action(state);
+        public override void Run() => post.Run();
     }
 
     sealed class Posting(Dispatcher dispatcher) : SynchronizationContext, ISettlesRuns
@@ -167,7 +181,7 @@ public sealed class Dispatcher : IUiDispatcher
         public override void Post(SendOrPostCallback d, object? state)
         {
             ArgumentNullException.ThrowIfNull(d);
-            dispatcher.Post(new Continuation(d, state), static post => post.Run());
+            dispatcher.Enqueue(new Continuation(d, state));
         }
 
         public override void Send(SendOrPostCallback d, object? state)
@@ -182,9 +196,9 @@ public sealed class Dispatcher : IUiDispatcher
 
         public override SynchronizationContext CreateCopy() => this;
 
-        readonly struct Continuation(SendOrPostCallback callback, object? state)
+        readonly struct Continuation(SendOrPostCallback callback, object? state) : IPost
         {
-            public void Run() => callback(state);
+            public void Run() => UserCode.Run(callback, state, static (run, on) => run(on));
         }
     }
 }

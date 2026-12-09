@@ -61,11 +61,6 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
 
     sealed class CallGraph(Compilation compilation)
     {
-        static readonly SymbolDisplayFormat Format = new(
-            typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
-            memberOptions: SymbolDisplayMemberOptions.IncludeContainingType
-        );
-
         readonly IAssemblySymbol _assembly = compilation.Assembly;
         readonly IMethodSymbol? _dispose = compilation
             .GetSpecialType(SpecialType.System_IDisposable)
@@ -125,7 +120,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                     var marked = FramePaths.Marked(local.Symbol);
                     if (member is not null || marked)
                     {
-                        member = new Member(Definition(local.Symbol), marked);
+                        member = new Member(UiCore.Definition(local.Symbol), marked);
                         _members.Add(member);
                         bans &= !marked;
                         follows = true;
@@ -324,7 +319,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
             switch (symbol)
             {
                 case IMethodSymbol method:
-                    symbol = Definition(method);
+                    symbol = UiCore.Definition(method);
                     break;
                 case IPropertySymbol property:
                     symbol =
@@ -340,12 +335,6 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
             return SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, _assembly)
                 ? symbol
                 : null;
-        }
-
-        static IMethodSymbol Definition(IMethodSymbol method)
-        {
-            method = (method.ReducedFrom ?? method).OriginalDefinition;
-            return method.PartialImplementationPart ?? method;
         }
 
         static bool ChainsToThis(IMethodSymbol constructor, ImmutableArray<IOperation> blocks)
@@ -405,7 +394,7 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
                 if (member.Root)
                     roots.Add(member);
             }
-            roots.Sort(static (a, b) => Order(a.Symbol, b.Symbol));
+            roots.Sort(static (a, b) => UiCore.Order(a.Symbol, b.Symbol));
 
             var reachedFrom = new Dictionary<ISymbol, ISymbol?>(SymbolEqualityComparer.Default);
             var cold = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
@@ -489,37 +478,9 @@ public sealed class FramePathReachAnalyzer : DiagnosticAnalyzer
         {
             var names = new List<string>();
             for (ISymbol? symbol = reached; symbol is not null; symbol = reachedFrom[symbol])
-                names.Add(Name(symbol));
+                names.Add(UiCore.Name(symbol));
             names.Reverse();
             return string.Join(" → ", names);
-        }
-
-        static string Name(ISymbol symbol) =>
-            symbol switch
-            {
-                IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } lambda => "a lambda in "
-                    + Name(lambda.ContainingSymbol),
-                IMethodSymbol { MethodKind: MethodKind.LocalFunction } local => Name(
-                    local.ContainingSymbol
-                )
-                    + "."
-                    + local.Name,
-                IMethodSymbol { MethodKind: MethodKind.Constructor } constructor => "new "
-                    + constructor.ContainingType.ToDisplayString(Format),
-                _ => symbol.ToDisplayString(Format),
-            };
-
-        static int Order(ISymbol a, ISymbol b)
-        {
-            var x = a.Locations.FirstOrDefault();
-            var y = b.Locations.FirstOrDefault();
-            var byFile = string.CompareOrdinal(x?.SourceTree?.FilePath, y?.SourceTree?.FilePath);
-            if (byFile != 0)
-                return byFile;
-            var bySpan = (x?.SourceSpan.Start ?? 0).CompareTo(y?.SourceSpan.Start ?? 0);
-            return bySpan != 0
-                ? bySpan
-                : string.CompareOrdinal(a.ToDisplayString(), b.ToDisplayString());
         }
     }
 }

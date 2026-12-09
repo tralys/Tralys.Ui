@@ -274,7 +274,7 @@ public sealed class LocalSuggestions(Action<List<string>> fillNames) : ISuggesti
     {
         _names.Clear();
         _seen.Clear();
-        fillNames(_names);
+        UserCode.Run(_names, fillNames);
         rows.BeginRows();
         for (var i = 0; i < _names.Count; i++)
         {

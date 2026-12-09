@@ -225,7 +225,7 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
             var named =
                 (field.AssociatedSymbol as IPropertySymbol)?.PartialDefinitionPart
                 ?? field.AssociatedSymbol
-                ?? Captured(type, field)
+                ?? (ISymbol?)UiCore.Captured(field)
                 ?? field;
             if (named.Locations.FirstOrDefault(l => l.IsInSource) is not { } location)
                 continue;
@@ -239,13 +239,6 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
                 );
         }
     }
-
-    static ISymbol? Captured(INamedTypeSymbol type, IFieldSymbol field) =>
-        field.IsImplicitlyDeclared && field.Locations.FirstOrDefault() is { } at
-            ? type
-                .InstanceConstructors.SelectMany(c => c.Parameters)
-                .FirstOrDefault(p => p.Locations.Contains(at))
-            : null;
 
     static ITypeSymbol? PooledIn(ITypeSymbol type, INamedTypeSymbol pooled, bool self)
     {
@@ -301,6 +294,8 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
                 target is IFieldReferenceOperation
                 || target is IPropertyReferenceOperation { Property: var property }
                     && Backed(property.OriginalDefinition)
+                || target is IParameterReferenceOperation { Parameter: var parameter }
+                    && UiCore.OfPrimaryConstructor(parameter)
             );
     }
 

@@ -31,12 +31,14 @@ public sealed class DrawCommandStream : IEquatable<DrawCommandStream>
     public static DrawCommandStream Of(UiView view)
     {
         ArgumentNullException.ThrowIfNull(view);
-        var commands = new List<DrawCommand>();
-        view.Trace(
-            (drawer, name, operands) =>
-                commands.Add(new DrawCommand(NodePath.Of(drawer as Node), name, operands))
-        );
-        return new DrawCommandStream([.. commands]);
+        var lines = view.Trace();
+        var commands = new DrawCommand[lines.Count];
+        for (var i = 0; i < commands.Length; i++)
+        {
+            var (drawer, name, operands) = lines[i];
+            commands[i] = new DrawCommand(NodePath.Of(drawer as Node), name, operands);
+        }
+        return new DrawCommandStream(commands);
     }
 
     /// <summary>Each command, in the order drawn.</summary>

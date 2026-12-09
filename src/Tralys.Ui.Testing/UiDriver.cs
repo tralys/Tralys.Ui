@@ -25,12 +25,7 @@ public sealed partial class UiDriver : IDisposable
     TimeSpan _time;
     bool _disposed;
 
-    UiDriver(
-        Setup setup,
-        Action<UiContext>? configure,
-        Action<Exception>? onFault,
-        TimeProvider? frozen
-    )
+    UiDriver(Setup setup, Action<Exception>? onFault, TimeProvider? frozen)
     {
         _setup = setup;
         _sweeps = frozen is null;
@@ -45,7 +40,19 @@ public sealed partial class UiDriver : IDisposable
             setup.Theme,
             setup.Density
         );
-        configure?.Invoke(_context);
+        if (setup.Context is { } configure)
+        {
+            // Not counted: the sweep faults the UI under test, never its setup.
+            try
+            {
+                configure(_context);
+            }
+            catch (Exception fault)
+            {
+                if (!UserCode.Claim(fault))
+                    throw;
+            }
+        }
         if (frozen is not null)
         {
             _context.OnFault = onFault;
@@ -64,7 +71,7 @@ public sealed partial class UiDriver : IDisposable
     }
 
     internal static UiDriver Twin(Setup setup, Action<Exception> onFault, TimeProvider frozen) =>
-        new(setup, setup.Context, onFault, frozen);
+        new(setup, onFault, frozen);
 
     /// <summary>Mounts <paramref name="root"/>, lays it out and settles before returning.</summary>
     /// <param name="root">The root's content; it may capture, since it runs only on mount and on <see cref="Rerender"/>.</param>
@@ -94,7 +101,6 @@ public sealed partial class UiDriver : IDisposable
         ArgumentNullException.ThrowIfNull(root);
         var driver = new UiDriver(
             new Setup(root, size, theme, density, scale, textures, text, context),
-            context,
             onFault,
             frozen: null
         );

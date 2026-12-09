@@ -128,6 +128,7 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
             {
                 IPropertySymbol => "auto-property",
                 IEventSymbol => "event",
+                IParameterSymbol => "captured parameter",
                 _ => "instance field",
             };
             Component(
@@ -246,7 +247,12 @@ public sealed class ComponentShapeAnalyzer : DiagnosticAnalyzer
             {
                 if (
                     member is IFieldSymbol { IsStatic: false, IsConst: false } field
-                    && (field.IsImplicitlyDeclared ? field.AssociatedSymbol : field) is { } state
+                    && (
+                        field.IsImplicitlyDeclared
+                            ? field.AssociatedSymbol ?? UiCore.Captured(field)
+                            : field
+                    )
+                        is { } state
                 )
                     yield return state;
             }

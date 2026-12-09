@@ -55,6 +55,15 @@ public sealed partial class AnalyzerTests
                     }
                 }
 
+                public sealed class Held(Callback held) : UiModel
+                {
+                    public int Count;
+
+                    public Held() : this(default) { }
+
+                    public void Arm() => held = Callback.Of(this, static h => h.Count++);
+                }
+
                 public sealed class RowView : Component<CardProps>
                 {
                     protected override void Render(Ui ui, in CardProps p)
@@ -75,6 +84,7 @@ public sealed partial class AnalyzerTests
                 ("TRL3017", Harness.LineOf(source, "_kept = Callback.Of")),
                 ("TRL3017", Harness.LineOf(source, "_lazy ??= Callback.Of")),
                 ("TRL3017", Harness.LineOf(source, "Armed = Callback.Of")),
+                ("TRL3017", Harness.LineOf(source, "held = Callback.Of")),
                 ("TRL3020", Harness.LineOf(source, "Shared.Subscribe(")),
                 ("TRL3020", Harness.LineOf(source, "Changed += Bump")),
                 ("TRL3021", Harness.LineOf(source, "Post(model, static")),
@@ -178,12 +188,22 @@ public sealed partial class AnalyzerTests
 
                     public override void Arrange(ref LayoutContext cx, int state, Size size) { }
                 }
+
+                public sealed class Gapped(float gap) : LayoutAlgorithm<int>
+                {
+                    public override Size Measure(ref LayoutContext cx, int state, AvailableSpace width, AvailableSpace height) => new(gap, gap);
+
+                    public override void Arrange(ref LayoutContext cx, int state, Size size) { }
+                }
                 """;
 
         var reported = await Harness.Analyze(new ComponentShapeAnalyzer(), source);
 
         await Assert
             .That(reported)
-            .IsEquivalentTo([("TRL3025", Harness.LineOf(source, "float _last;"))]);
+            .IsEquivalentTo([
+                ("TRL3025", Harness.LineOf(source, "float _last;")),
+                ("TRL3025", Harness.LineOf(source, "Gapped(float gap)")),
+            ]);
     }
 }
