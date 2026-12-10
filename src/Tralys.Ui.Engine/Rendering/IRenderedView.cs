@@ -1,6 +1,7 @@
 namespace Tralys.Ui.Rendering;
 
 /// <summary>A view a renderer draws: it renders each frame into a <see cref="DrawList"/> at its size in pixels.</summary>
+[Trusted]
 public interface IRenderedView
 {
     int PixelWidth { get; }

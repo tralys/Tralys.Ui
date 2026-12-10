@@ -7,21 +7,69 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `AsyncCallback` and `AsyncCallback<TArg>`: an asynchronous delegate and its state, as a `Callback` is one that
+  returns nothing. `Start` runs it and returns its task, which a throw faults whether it comes before the first await
+  or after one.
+- `Callback.TryInvoke` and `Callback<TArg>.TryInvoke` run the callback and hand back what it threw, rather than sending
+  it to `OnFault` or the caller, for code with a place of its own for the fault, such as a task.
+- `Query<TResult>` and `Query<TArg, TResult>`: a delegate an app answers a question with and its state, compared as a
+  `Callback` is. `Ask` takes the answer to fall back on when the query is empty, its state has moved on, or it throws;
+  a throw goes to `OnFault`.
+
 ### Changed
 
+- **Breaking:** what an app hands Tralys.Ui to run later arrives as a callback, so a throw in it goes to `OnFault`
+  rather than unwinding the framework partway through a change. `Dispatcher.Post` and `IUiDispatcher.Post` take a
+  `Callback`, and `Dispatcher.Post(Action)` and `Post<TState>(TState, Action<TState>)` are gone. `Command` takes a
+  `Callback` or an `AsyncCallback` to run, and `Command<T>` a `Callback<T>` or an `AsyncCallback<T>`.
+  `Observation.Watch` reacts through a `Callback<T>`, and `Observation.Defers` writes through one.
+  `ObservableList<T>.Subscribe` and `IReadOnlyObservableList<T>.Subscribe` take a `Handler<ListChange<T>>`, and
+  `ListChangedHandler<T>` is gone. `LocalSuggestions` fills its names through a `Callback<List<string>>`,
+  `Inspector.OpenSource` is a `Callback<string>`, and `McpThread.OnEveryDrain` and `McpThread.Run` take a `Callback`.
+  Make one from a method group, as `new Command(Callback.Of(Save))`, or from a lambda, as
+  `new Command(Callback.Of(() => Save(draft)))`.
+- **Breaking:** what Tralys.Ui asks an app outside a render arrives as a query, so a throw in it can't leave the
+  framework halfway through a change. `Command` takes its `canRun` as a `Query<bool>`, and `Command<T>` as a
+  `Query<T, bool>`; a command whose check throws can't run. `ListBox`, `Select` and `MultiSelect` take `ItemDisabled`,
+  and `ui.VirtualList` its `itemDisabled`, as a `Query<TItem, bool>`, and an item it throws for is disabled.
+  `ListBox.CanReorder` is a `Query<ListReorder, bool>`, and a move it throws for is refused. `RemoteSuggestions` takes
+  the rows the client holds as a `Handler<SuggestionQuery>`, and `SuggestionWriter` is gone.
+- TRL3002 asks a callback, handler, slot or draw lambda to be static only where a frame path builds it, as a
+  component's `Render` does. One built once, as a command is in its view model's constructor, may capture.
+- **Breaking:** `Callback`, `Callback<TArg>`, `Handler<TEvent>`, the `RefAction` delegates and `Pooled` moved to
+  Tralys.Ui.Core, in the same namespace, so Tralys.Ui.Mvvm takes them too; Tralys.Ui forwards them. A `Command`'s and
+  a `Command<T>`'s conversion to a callback is declared on the command.
+- A write `Observation.Defers` posts for an owner that is a pooled object does nothing once the object has been
+  reused, as a callback over it does.
 - TRL3023 follows a delegate an app handed in through a delegate made from it, as `new Action(d)`, the method group
   `d.Invoke`, either side of `+` or the left of `-` make, and through an assignment's value, and holds a method group
   over a `[UserCode]` method to the same rule. It reaches every call the frame-path rules do: a held delegate handed to
   a property or indexer accessor, an extension property, an event accessor, an operator or a conversion of the same
   assembly, as an argument, an operand, the value set or the receiver, is reported as one handed to a method is, and a
   `[UserCode]` accessor or operator is reported however the code calls it.
-- TRL3024 asks `[UserCode]` of every member returning nothing that an app can implement or override, as TRL3023
-  honours it on every one: a property or indexer `set` or `init`, an event's `add` and `remove`, and an instance
-  compound-assignment or increment operator as well as a method. A field-like event takes the mark, or `[Trusted]`, on
-  the event for both its accessors, and a `sealed` interface member, which no app implements, needs neither.
+- TRL3024 asks `[UserCode]`, or `[Trusted]` for one Tralys calls raw by design, of every member an app can implement
+  or override, a query as well as a method returning nothing, as TRL3023 honours the mark on every one: a method, a
+  property or indexer accessor, an event's `add` and `remove`, and an instance compound-assignment or increment
+  operator. A property or a field-like event takes the mark on itself for its accessors. A `sealed` interface member,
+  a member of a type no app can derive from, and an override of `object`'s own members need none.
+
+### Removed
+
+- TRL3021. A dispatcher takes only a `Callback`, which checks a pooled state's generation, so nothing can post a
+  pooled object as a tick's bare state.
 
 ### Fixed
 
+- A throw from an app's code that Tralys.Ui asks outside a render no longer unwinds it partway through a change; it
+  goes to `OnFault`, and Tralys.Ui carries on with a safe answer. A custom `IEasingFunction` that throws eases
+  linearly. A custom layout's `Measure` that throws, or measures a size that isn't finite, measures zero, and the
+  layout's children stay whole. An `ISelection` whose `Contains` throws shows the key unselected, and as a grouped
+  list's collapsed groups, the group open. A `RowFilter` that throws hides the row in a `TreeRows`, as it does in a
+  table. An `IDockSource` whose `DefaultPosition` throws docks where its type does by default. A `RemoteSuggestions`
+  whose `write` throws refuses the reply rather than leaving its rows half written, and one whose `fetch` throws before
+  it returns asks nothing.
 - With `UiContext.SmoothScrolling` off, an animated `ScrollHandle.ScrollToIndex` showed the item at once but left a
   glide already running, which carried the list away from it; it stops the glide, as any scroll that moves at once
   does.

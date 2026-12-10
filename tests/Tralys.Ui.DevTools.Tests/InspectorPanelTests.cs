@@ -278,14 +278,14 @@ public sealed class InspectorPanelTests
             ) { }
         });
         using var h = PanelHarness.Over(app);
-        string? opened = null;
-        h.Model.OpenSource = link => opened = link;
+        var opened = new List<string>();
+        h.Model.OpenSource = Callback<string>.Of(opened, static (o, link) => o.Add(link));
         h.Model.Select(app.Get("written"));
         h.Sync();
 
         h.Panel.Click(h.Panel.GetText("Open"));
 
-        await Assert.That(opened).IsEqualTo("vscode://file/work/c%23/My%20View.cs:3");
+        await Assert.That(opened).IsEquivalentTo(["vscode://file/work/c%23/My%20View.cs:3"]);
     }
 
     [Test]

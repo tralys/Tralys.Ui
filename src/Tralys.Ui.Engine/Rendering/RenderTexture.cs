@@ -57,12 +57,14 @@ public abstract class WritableTexture : RenderTexture, IDisposable
 }
 
 /// <summary>Creates the textures Tralys.Ui writes into. Each backend implements it.</summary>
+[Trusted]
 public interface ITextureFactory
 {
     WritableTexture CreateWritable(int width, int height);
 }
 
 /// <summary>Finds the images views draw by name. The host implements it over its assets.</summary>
+[Trusted]
 public interface ITextureProvider
 {
     /// <summary>The texture named <paramref name="source"/>, or null when nothing has that name. Its size is known on

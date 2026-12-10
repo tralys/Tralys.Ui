@@ -135,6 +135,7 @@ public sealed partial class AnalyzerTests
             .That(reported)
             .IsEquivalentTo([
                 ("TRL3024", Harness.LineOf(source, "void Told()")),
+                ("TRL3024", Harness.LineOf(source, "int Count();")),
                 ("TRL3024", Harness.LineOf(source, "virtual void Changed()")),
                 ("TRL3023", Harness.LineOf(source, "listener.Heard();")),
                 ("TRL3023", Harness.LineOf(source, "_done?.Invoke();")),
@@ -415,7 +416,7 @@ public sealed partial class AnalyzerTests
 
                     public abstract class Settable
                     {
-                        public abstract int Value { get; [Tralys.Ui.UserCode] set; }
+                        public abstract int Value { [Tralys.Ui.Trusted] get; [Tralys.Ui.UserCode] set; }
                     }
 
                     public sealed class Accessing
@@ -509,6 +510,8 @@ public sealed partial class AnalyzerTests
                             add { }
                             remove { }
                         }
+
+                        public override string ToString() => "";
                     }
                 }
                 """;
@@ -522,6 +525,7 @@ public sealed partial class AnalyzerTests
         await Assert
             .That(reported)
             .IsEquivalentTo([
+                ("TRL3024", Harness.LineOf(source, "int Value { get; set; }")),
                 ("TRL3024", Harness.LineOf(source, "int Value { get; set; }")),
                 ("TRL3024", Harness.LineOf(source, "event Action Changed;")),
                 ("TRL3024", Harness.LineOf(source, "add { }")),

@@ -8,12 +8,12 @@ namespace Tralys.Ui.Mcp;
 public sealed class McpThread
 {
     readonly ConcurrentQueue<(Action Run, Action<Exception> Fail)> _queue = new();
-    readonly List<Action> _everyDrain = [];
+    readonly List<Callback> _everyDrain = [];
     volatile bool _closed;
 
     /// <summary>Runs <paramref name="tick"/> after every drain, for tool state that advances between calls. Register
     /// before the host starts draining.</summary>
-    public void OnEveryDrain(Action tick) => _everyDrain.Add(tick);
+    public void OnEveryDrain(Callback tick) => _everyDrain.Add(tick);
 
     /// <summary>Runs <paramref name="work"/> at the next drain; the task completes with its result.</summary>
     public Task<T> Run<T>(Func<T> work)
@@ -36,13 +36,23 @@ public sealed class McpThread
         return done.Task;
     }
 
-    /// <inheritdoc cref="Run{T}"/>
-    public Task Run(Action work) =>
-        Run(() =>
-        {
-            work();
-            return true;
-        });
+    /// <summary>Runs <paramref name="work"/> at the next drain; the task completes once it ran, or faults with what
+    /// it threw.</summary>
+    public Task Run(Callback work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(
+            () =>
+            {
+                if (work.TryInvoke(out var fault))
+                    done.SetResult();
+                else
+                    done.SetException(fault);
+            },
+            done.SetException
+        );
+        return done.Task;
+    }
 
     /// <summary>As <see cref="Run{T}"/>, completing once <paramref name="frames"/> more drains have passed, so a
     /// caller's next call sees what this one's work led to.</summary>
@@ -123,6 +133,6 @@ public sealed class McpThread
         while (budget-- > 0 && _queue.TryDequeue(out var item))
             item.Run();
         for (var i = 0; i < _everyDrain.Count; i++)
-            _everyDrain[i]();
+            _everyDrain[i].Invoke();
     }
 }

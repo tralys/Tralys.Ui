@@ -34,6 +34,11 @@ internal abstract class Motion : Hook
     protected virtual void Detach(ComponentHost host) { }
 
     protected abstract void Release();
+
+    internal static double Eased(IEasingFunction? easing, double linear) =>
+        easing is null
+            ? linear
+            : UserCode.Run(easing, linear, static (curve, t) => curve.Ease(t), linear);
 }
 
 internal interface IBlend<T>
@@ -98,7 +103,7 @@ internal struct Tween<T, TBlend>
         if (elapsed >= _duration)
             return Target;
         var linear = elapsed / _duration;
-        return TBlend.Blend(From, Target, (float)(_easing?.Ease(linear) ?? linear));
+        return TBlend.Blend(From, Target, (float)Motion.Eased(_easing, linear));
     }
 
     public readonly Step Advance(double time, bool reduced)
@@ -159,7 +164,7 @@ internal sealed class LoopHook : Motion
             var whole = Math.Floor(turns);
             var within = turns - whole;
             var linear = Alternate && ((long)whole & 1) == 1 ? 1.0 - within : within;
-            return (float)(Easing?.Ease(linear) ?? linear);
+            return (float)Motion.Eased(Easing, linear);
         }
     }
 

@@ -29,7 +29,7 @@ public sealed class ItemsTests
     {
         var list = new ObservableList<string>();
         using var throwing = list.Subscribe(
-            static (_, in _) => throw new InvalidOperationException()
+            Handler<ListChange<string>>.Of(static (ref _) => throw new InvalidOperationException())
         );
         var items = ItemsSource.From(list);
         var counter = new Listener(null);
@@ -45,7 +45,9 @@ public sealed class ItemsTests
     {
         var list = new ObservableList<string>();
         using var view = list.ToView();
-        using var subscriber = list.Subscribe(static (_, in _) => { });
+        using var subscriber = list.Subscribe(
+            Handler<ListChange<string>>.Of(static (ref _) => { })
+        );
 
         var faulted = Injection.FaultsFirstCall(() => list.Add("first"));
 

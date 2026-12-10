@@ -118,9 +118,11 @@ public sealed class Tripwire
 
 internal static class Injection
 {
-    public static bool FaultsFirstCall(Action change)
+    public static bool FaultsFirstCall(Action change) => FaultsCall(1, change);
+
+    public static bool FaultsCall(long call, Action change)
     {
-        UserCode.Inject(1, 0);
+        UserCode.Inject(call, 0);
         try
         {
             change();

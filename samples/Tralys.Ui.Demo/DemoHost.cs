@@ -266,7 +266,7 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         _inspector = new InspectorPane(
             new Inspector(_view, new SdlViewHost(_window))
             {
-                OpenSource = static link => SDL3.SDL_OpenURL(link),
+                OpenSource = Callback<string>.Of(static link => SDL3.SDL_OpenURL(link)),
             },
             new BgfxViewRenderer(_device.Rendering)
         );

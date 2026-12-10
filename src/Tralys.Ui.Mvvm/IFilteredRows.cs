@@ -6,12 +6,15 @@ namespace Tralys.Ui.Mvvm;
 public interface IFilteredRows
 {
     /// <summary>Every row, shown or hidden.</summary>
+    [Trusted]
     IReadOnlyList<object> Rows { get; }
 
     /// <summary>How many rows the filter shows.</summary>
+    [Trusted]
     int ShownCount { get; }
 
     /// <summary>Whether the filter shows the row at <paramref name="index"/>.</summary>
+    [Trusted]
     bool IsShown(int index);
 
     /// <summary>After each change to the rows or to which of them the filter shows.</summary>

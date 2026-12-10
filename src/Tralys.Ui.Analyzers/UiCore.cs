@@ -20,6 +20,10 @@ sealed class UiCore
         MetadataNames.Callback,
         MetadataNames.CallbackOfT,
         MetadataNames.Handler,
+        MetadataNames.AsyncCallback,
+        MetadataNames.AsyncCallbackOfT,
+        MetadataNames.Query,
+        MetadataNames.QueryOfArg,
         MetadataNames.Slot,
         MetadataNames.SlotOfT,
     ];
@@ -43,7 +47,6 @@ sealed class UiCore
         LayoutAlgorithm = compilation.GetTypeByMetadataName(MetadataNames.LayoutAlgorithm);
         Pooled = compilation.GetTypeByMetadataName(MetadataNames.Pooled);
         UiModel = compilation.GetTypeByMetadataName(MetadataNames.UiModel);
-        UiDispatcher = compilation.GetTypeByMetadataName(MetadataNames.UiDispatcher);
         CommandExtensions = compilation.GetTypeByMetadataName(MetadataNames.CommandExtensions);
         Handle = compilation.GetTypeByMetadataName(MetadataNames.Handle);
         var holders = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(
@@ -81,8 +84,6 @@ sealed class UiCore
     public INamedTypeSymbol? Pooled { get; }
 
     public INamedTypeSymbol? UiModel { get; }
-
-    public INamedTypeSymbol? UiDispatcher { get; }
 
     public INamedTypeSymbol? CommandExtensions { get; }
 

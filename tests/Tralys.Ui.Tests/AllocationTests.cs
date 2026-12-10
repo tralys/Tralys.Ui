@@ -833,7 +833,7 @@ public sealed class AllocationTests
         {
             _go.Release();
             _posted.Wait();
-            dispatcher.Post((this, Frames), static s => s.Item1.RanFromUi(s.Item2));
+            dispatcher.Post(Callback.Of(this, static p => p.RanFromUi()));
             if (WorkerRuns != Frames || UiRuns != Frames)
                 Misplaced++;
             Frames++;
@@ -849,7 +849,7 @@ public sealed class AllocationTests
                 _go.Wait();
                 if (_stopping)
                     return;
-                dispatcher.Post(this, static p => p.RanFromWorker());
+                dispatcher.Post(Callback.Of(this, static p => p.RanFromWorker()));
                 _posted.Release();
             }
         }
@@ -867,9 +867,9 @@ public sealed class AllocationTests
             WorkerRuns++;
         }
 
-        void RanFromUi(int frame)
+        void RanFromUi()
         {
-            if (Environment.CurrentManagedThreadId != _uiThread || frame != UiRuns)
+            if (Environment.CurrentManagedThreadId != _uiThread || Frames - 1 != UiRuns)
                 Misplaced++;
             UiRuns++;
         }

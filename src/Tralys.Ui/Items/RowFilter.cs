@@ -8,6 +8,7 @@ public abstract class RowFilter
     internal event Action? Refreshed;
 
     [FramePath]
+    [UserCode]
     public abstract bool Matches(object? row);
 
     /// <summary>Has every table in a view showing the filter filter its rows again, once its layout settles, and every

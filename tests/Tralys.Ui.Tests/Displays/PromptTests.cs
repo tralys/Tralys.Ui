@@ -146,9 +146,15 @@ public sealed class PromptTests
     public async Task An_action_registered_twice_in_a_scope_shows_one_prompt_saying_what_would_run_and_disabled_while_nothing_can()
     {
         var log = new Log();
-        var publish = new Command(() => log.Add("publish"), () => false);
+        var publish = new Command(
+            Callback.Of(log, static l => l.Add("publish")),
+            Query<bool>.Of(() => false)
+        );
         var draft = new Model();
-        var save = new Command(() => log.Add("save"), () => draft.On);
+        var save = new Command(
+            Callback.Of(log, static l => l.Add("save")),
+            Query<bool>.Of(() => draft.On)
+        );
         var lead = new Model { On = true };
         using var driver = UiDriver.Render(ui =>
         {
@@ -192,7 +198,10 @@ public sealed class PromptTests
     public async Task A_prompt_whose_action_only_a_box_would_press_is_live_while_that_box_is_and_its_click_presses_it()
     {
         var log = new Log();
-        var refused = new Command(() => log.Add("refused"), () => false);
+        var refused = new Command(
+            Callback.Of(log, static l => l.Add("refused")),
+            Query<bool>.Of(() => false)
+        );
         var box = new Model();
         using var driver = UiDriver.Render(ui =>
         {
@@ -227,7 +236,10 @@ public sealed class PromptTests
     public async Task A_prompt_runs_its_action_once_when_clicked_or_tapped_nothing_when_dragged_off_and_is_never_a_tab_stop()
     {
         var log = new Log();
-        var refused = new Command(() => log.Add("refused"), () => false);
+        var refused = new Command(
+            Callback.Of(log, static l => l.Add("refused")),
+            Query<bool>.Of(() => false)
+        );
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.ActionScope())

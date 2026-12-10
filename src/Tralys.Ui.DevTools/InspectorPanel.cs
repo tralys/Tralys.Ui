@@ -295,7 +295,7 @@ internal sealed class SelectionDetails : Component<InspectorProps>
                         grow: 1,
                         maxLines: 1
                     );
-                    if (model.OpenSource is not null)
+                    if (!model.OpenSource.IsEmpty)
                         ui.Button(
                             text: "Open",
                             variant: ComponentVariant.Ghost,

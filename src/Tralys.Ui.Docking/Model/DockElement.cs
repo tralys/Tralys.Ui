@@ -126,7 +126,12 @@ public sealed partial class DockElement : ObservableObject
     {
         if (lastSat.IsRootRegion())
             return lastSat;
-        if (Source?.DefaultPosition is { } preferred && preferred.IsRootRegion())
+        if (
+            Source is { } source
+            && UserCode.Run(source, static s => s.DefaultPosition, DockPosition.None)
+                is var preferred
+            && preferred.IsRootRegion()
+        )
             return preferred;
         return DockType == DockType.Document ? DockPosition.Center : DockPosition.Right;
     }

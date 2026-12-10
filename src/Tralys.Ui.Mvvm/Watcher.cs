@@ -8,7 +8,7 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
         reacting.Watcher.Reacted(reacting.Value);
 
     readonly Func<T> _select;
-    readonly Action<T> _react;
+    readonly Callback<T> _react;
     readonly Action<Exception>? _onFault;
     Dependencies _dependencies;
     T? _value;
@@ -17,7 +17,7 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
 
     public Watcher(
         Func<T> select,
-        Action<T> react,
+        Callback<T> react,
         IUiDispatcher? dispatcher,
         bool now,
         Action<Exception>? onFault
@@ -93,16 +93,10 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
 
     void Reacted(T value)
     {
-        try
-        {
-            UserCode.Count();
-            _react(value);
-        }
-        catch (Exception e)
-        {
-            if (!Reported(e) && !UserCode.Claim(e))
-                throw;
-        }
+        if (_onFault is null)
+            _react.Invoke(value);
+        else if (!_react.TryInvoke(value, out var fault))
+            Reported(fault);
     }
 
     bool Reported(Exception fault)

@@ -31,8 +31,9 @@ public readonly record struct SelectProps<TItem>
     /// <summary>What the closed box shows of the selected item, where it should differ from its row.</summary>
     public Slot<TItem> ValueContent { get; init; }
 
-    /// <summary>Whether an item is disabled: its row greys out, and the keys and typing pass over it.</summary>
-    public Func<TItem, bool>? ItemDisabled { get; init; }
+    /// <summary>Whether an item is disabled: its row greys out, and the keys and typing pass over it. An item it
+    /// throws for is disabled.</summary>
+    public Query<TItem, bool> ItemDisabled { get; init; }
 
     /// <summary>Leads the dropdown with a search box, which hides the items whose text doesn't contain its
     /// own.</summary>
@@ -91,7 +92,7 @@ internal readonly record struct SelectRows<TItem>(
     Slot<TItem> Item,
     KeyOf<TItem> Key,
     TextOf<TItem>? Text,
-    Func<TItem, bool>? Disabled
+    Query<TItem, bool> Disabled
 );
 
 /// <summary>A <see cref="Select{TItem}"/>'s parts.</summary>
@@ -347,7 +348,7 @@ internal sealed class SelectModel<TItem>
             var rows = ui.Use(Rows);
             ui.Provide(
                 Select.RowContext,
-                new SelectRowContext(rows.Disabled is { } off && off(item), Face: false)
+                new SelectRowContext(rows.Disabled.Disables(item), Face: false)
             );
             if (!rows.Item.IsEmpty)
                 rows.Item.Render(ui, item, index);
@@ -599,8 +600,7 @@ internal sealed class SelectModel<TItem>
         return -1;
     }
 
-    bool Enabled(TItem item) =>
-        item is not null && (Props.ItemDisabled is not { } off || !off(item));
+    bool Enabled(TItem item) => item is not null && !Props.ItemDisabled.Disables(item);
 
     bool INavigableRows<TItem>.Navigable(TItem item, int index) => Enabled(item);
 

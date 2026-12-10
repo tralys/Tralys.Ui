@@ -88,7 +88,7 @@ public sealed class VirtualListAllocationTests
     public async Task Recycling_rows_whose_buttons_bind_one_shared_command_allocates_nothing()
     {
         var lines = Line.Many(10_000);
-        var command = new Command(static () => { });
+        var command = new Command(Callback.Of(static () => { }));
         using var driver = UiDriver.Render(
             ui =>
                 ui.VirtualList(

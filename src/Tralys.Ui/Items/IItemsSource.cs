@@ -8,13 +8,16 @@ namespace Tralys.Ui;
 public interface IItemsSource
 {
     [FramePath]
+    [Trusted]
     int Count { get; }
 
     [FramePath]
+    [Trusted]
     object? this[int index] { get; }
 
     /// <summary>Where <paramref name="item"/> first appears, or -1.</summary>
     [FramePath]
+    [Trusted]
     int IndexOf(object? item);
 
     [Trusted]

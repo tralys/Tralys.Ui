@@ -44,7 +44,10 @@ internal sealed class EditCommandSource : IObservable
     {
         _view = view;
         _command = command;
-        Command = new Command(Run, CanRun);
+        Command = new Command(
+            Callback.Of(this, static source => source.Run()),
+            Query<bool>.Of(this, static source => source.CanRun())
+        );
     }
 
     public Command Command { get; }

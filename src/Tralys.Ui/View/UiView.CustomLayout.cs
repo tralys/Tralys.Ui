@@ -31,19 +31,40 @@ public sealed partial class UiView
         var cx = new LayoutContext(this, node, payload, start, count, inset, perform);
 
         Size result;
-        if (perform)
+        try
         {
-            result = new Size(width.Value, height.Value);
-            payload.Arrange(ref cx, result);
-            PlaceAbsoluteChildren(node, pad);
+            if (perform)
+            {
+                result = new Size(width.Value, height.Value);
+                payload.Arrange(ref cx, result);
+                PlaceAbsoluteChildren(node, pad);
+            }
+            else
+            {
+                var measured = payload.Measure(
+                    ref cx,
+                    AvailableSpace.Of(width),
+                    AvailableSpace.Of(height),
+                    out result
+                );
+                if (measured && !(float.IsFinite(result.Width) && float.IsFinite(result.Height)))
+                {
+                    UserCode.Fault(
+                        Faults.CustomLayout(payload.AlgorithmType, "measured a non-finite size")
+                    );
+                    measured = false;
+                }
+                if (!measured)
+                {
+                    result = default;
+                    _guessed = true;
+                }
+            }
         }
-        else
+        finally
         {
-            result = payload.Measure(ref cx, AvailableSpace.Of(width), AvailableSpace.Of(height));
-            if (!float.IsFinite(result.Width) || !float.IsFinite(result.Height))
-                throw Faults.CustomLayout(payload.AlgorithmType, "measured a non-finite size");
+            _layoutChildren.Truncate(start);
         }
-        _layoutChildren.Truncate(start);
         return result;
     }
 

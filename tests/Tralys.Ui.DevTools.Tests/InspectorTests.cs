@@ -162,7 +162,7 @@ public sealed class InspectorTests
         using var driver = UiDriver.Render(ui => ui.Text("app"));
         using var inspector = Beside(driver);
 
-        driver.View.Context.Dispatcher.Post(() => ran.Value++);
+        driver.View.Context.Dispatcher.Post(Callback.Of(ran, static r => r.Value++));
         inspector.Update();
         var early = ran.Value;
         driver.Frame();

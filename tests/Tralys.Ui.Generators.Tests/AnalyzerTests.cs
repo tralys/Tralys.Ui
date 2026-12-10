@@ -215,7 +215,7 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
-    public async Task Callback_and_draw_lambdas_must_be_static()
+    public async Task A_callback_or_draw_lambda_must_be_static_only_where_a_frame_path_builds_it()
     {
         const string source =
             Preamble
@@ -231,17 +231,24 @@ public sealed partial class AnalyzerTests
                         var still = Callback.Of(model, static m => m.Count++);
                         var loose = Callback.Of(model, m => m.Count++);
                         Action<Model> plain = m => m.Count++;
+                        Rewire(model);
                     }
+
+                    static void Rewire(Model model) => _ = Callback.Of(() => model.Count++);
+
+                    static Callback Once(Model model) => Callback.Of(() => model.Count++);
                 }
                 """;
 
-        var reported = await Harness.Analyze(new StaticLambdaAnalyzer(), source);
+        var built = await Harness.Analyze(new FramePathAnalyzer(), source);
+        var reached = await Harness.Analyze(new FramePathReachAnalyzer(), source);
 
+        await Assert.That(built).IsEquivalentTo([("TRL3002", Harness.LineOf(source, "var loose"))]);
         await Assert
-            .That(reported)
+            .That(reached)
             .IsEquivalentTo([
-                ("TRL3002", Harness.LineOf(source, "Draw = (dc")),
-                ("TRL3002", Harness.LineOf(source, "var loose")),
+                ("TRL3002", Harness.LineOf(source, "Rewire(Model model)")),
+                ("TRL2005", Harness.LineOf(source, "Rewire(Model model)")),
             ]);
     }
 

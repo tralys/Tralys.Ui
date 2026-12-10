@@ -19,7 +19,11 @@ public sealed class SuggestionInputTests
     ];
 
     static ISuggestionSource Local(string[] names) =>
-        new LocalSuggestions(names.Length == 0 ? static _ => { } : n => n.AddRange(names));
+        new LocalSuggestions(
+            names.Length == 0
+                ? default
+                : Callback<List<string>>.Of(names, static (names, n) => n.AddRange(names))
+        );
 
     [Test]
     public async Task Its_rows_show_its_item_slot_and_its_field_ends_in_its_trailing_slot()
@@ -527,11 +531,17 @@ public sealed class SuggestionInputTests
         var owner = new SuggestOwner
         {
             Source = server.Source(
-                local: static (q, rows) =>
-                {
-                    if ("Drakkar".AsSpan().StartsWith(q, StringComparison.OrdinalIgnoreCase))
-                        rows.AddRow("Drakkar");
-                }
+                local: Handler<SuggestionQuery>.Of(
+                    static (ref SuggestionQuery q) =>
+                    {
+                        if (
+                            "Drakkar"
+                                .AsSpan()
+                                .StartsWith(q.Text, StringComparison.OrdinalIgnoreCase)
+                        )
+                            q.Rows.AddRow("Drakkar");
+                    }
+                )
             ),
         };
         using var driver = owner.Render();

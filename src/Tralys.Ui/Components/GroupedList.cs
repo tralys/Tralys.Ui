@@ -466,7 +466,7 @@ internal sealed class GroupedRows<TGroup, TItem>
         {
             var group = groups.ItemAt(g);
             var key = groupKey(group);
-            var open = !folds.Contains(key);
+            var open = !Selections.Holds(folds, key);
             var header = Entry(key, default, header: true, group, default, shown: true);
             header.Open = open;
             _rows.Add(header);

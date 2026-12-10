@@ -4,5 +4,6 @@ namespace Tralys.Ui;
 public interface IEasingFunction
 {
     [FramePath]
+    [UserCode]
     double Ease(double normalizedTime);
 }

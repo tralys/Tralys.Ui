@@ -47,8 +47,9 @@ public readonly record struct ListBoxProps<TItem>
     /// <summary>What a card of the <see cref="ListLayout.Grid"/> layout shows; <see cref="Item"/> while empty.</summary>
     public Slot<TItem> Card { get; init; }
 
-    /// <summary>Whether an item's row is disabled: it greys out, and the arrows pass over it.</summary>
-    public Func<TItem, bool>? ItemDisabled { get; init; }
+    /// <summary>Whether an item's row is disabled: it greys out, and the arrows pass over it. An item it throws for
+    /// is disabled.</summary>
+    public Query<TItem, bool> ItemDisabled { get; init; }
 
     /// <summary><see cref="Tralys.Ui.SelectionMode.Single"/> by default.</summary>
     public SelectionMode? SelectionMode { get; init; }
@@ -112,8 +113,8 @@ public readonly record struct ListBoxProps<TItem>
     public Callback<ListReorder> OnReorder { get; init; }
 
     /// <summary>Whether an item may move as asked: before a row is picked up, with its own index as both ends, and
-    /// before a drop reports. Null lets every move through.</summary>
-    public Func<ListReorder, bool>? CanReorder { get; init; }
+    /// before a drop reports. Empty lets every move through, and a move it throws for is refused.</summary>
+    public Query<ListReorder, bool> CanReorder { get; init; }
 
     public ScrollHandle Scroll { get; init; }
 
@@ -438,7 +439,7 @@ internal readonly record struct ListBoxRows<TItem>(
     Slot<TItem> Item,
     Slot<TItem> Card,
     TextOf<TItem>? Text,
-    Func<TItem, bool>? Disabled,
+    Query<TItem, bool> Disabled,
     ComponentSize Size,
     float RowHeight,
     bool Grid,
@@ -471,7 +472,7 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
             static (ui, _, item, index) =>
             {
                 var c = ui.Use(Rows);
-                var disabled = c.Disabled is { } off && off(item);
+                var disabled = c.Disabled.Disables(item);
                 if (c.Grid)
                 {
                     using (

@@ -162,6 +162,19 @@ public sealed class UiToolsTests
     }
 
     [Test]
+    public async Task Work_that_throws_faults_its_task_and_leaves_the_drain_running()
+    {
+        var thread = new McpThread();
+        var failing = thread.Run(
+            Callback.Of(static () => throw new InvalidOperationException("boom"))
+        );
+
+        thread.Drain();
+
+        await Assert.That(() => failing).Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task Stopping_the_server_fails_a_call_waiting_on_frames_instead_of_waiting_for_them()
     {
         var arrived = new TaskCompletionSource();

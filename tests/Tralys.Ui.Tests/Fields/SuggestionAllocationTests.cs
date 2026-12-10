@@ -9,7 +9,9 @@ public sealed class SuggestionAllocationTests
     public async Task Filtering_a_suggestion_inputs_rows_and_moving_the_lit_one_every_frame_allocates_nothing()
     {
         string[] names = ["Dreamline", "Dreamland", "Nimbus", "Sunrise", "Driftwood", "Aurora"];
-        var source = new LocalSuggestions(n => n.AddRange(names));
+        var source = new LocalSuggestions(
+            Callback<List<string>>.Of(names, static (names, n) => n.AddRange(names))
+        );
         var owner = new SuggestOwner { Source = source };
         using var driver = owner.Render();
         driver.Focus(Suggests.Text(driver));

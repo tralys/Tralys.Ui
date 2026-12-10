@@ -61,7 +61,7 @@ public sealed class MultiSelectTests
             itemKey: Words.ByText,
             itemText: Words.Text,
             item: item,
-            itemDisabled: disabled,
+            itemDisabled: disabled is null ? default : Query<string, bool>.Of(disabled),
             value: pick.Selection,
             onValueChange: pick.OnSelectionChange,
             open: pick.Open,
@@ -465,7 +465,7 @@ public sealed class MultiSelectTests
                     items: pick.Items,
                     itemKey: Words.ByText,
                     itemText: shouted ? Shouted : Words.Text,
-                    itemDisabled: shouted ? IsB : null,
+                    itemDisabled: shouted ? IsB : default,
                     value: pick.Selection,
                     onValueChange: pick.OnSelectionChange,
                     width: 200
@@ -483,7 +483,7 @@ public sealed class MultiSelectTests
 
     static readonly TextOf<string> Shouted = static text => text.ToUpperInvariant();
 
-    static readonly Func<string, bool> IsB = static text => text == "b";
+    static readonly Query<string, bool> IsB = Query<string, bool>.Of(static text => text == "b");
 
     [Test]
     public async Task An_item_renderer_shows_the_first_ticked_item_in_the_closed_field()

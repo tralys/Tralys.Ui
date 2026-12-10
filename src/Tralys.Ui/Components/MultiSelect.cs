@@ -15,8 +15,9 @@ public readonly record struct MultiSelectProps<TItem>
     /// <summary>What a row shows after its tick, and the closed field of its first ticked item.</summary>
     public Slot<TItem> Item { get; init; }
 
-    /// <summary>Whether an item's row is disabled: it greys out, and the arrows pass over it.</summary>
-    public Func<TItem, bool>? ItemDisabled { get; init; }
+    /// <summary>Whether an item's row is disabled: it greys out, and the arrows pass over it. An item it throws for
+    /// is disabled.</summary>
+    public Query<TItem, bool> ItemDisabled { get; init; }
 
     /// <summary>The ticked items' keys.</summary>
     public ISelection? Value { get; init; }
@@ -135,7 +136,7 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
 internal readonly record struct MultiSelectRows<TItem>(
     Slot<TItem> Item,
     TextOf<TItem>? Text,
-    Func<TItem, bool>? Disabled
+    Query<TItem, bool> Disabled
 );
 
 internal readonly record struct MultiSelectPopupProps<TItem>
@@ -164,7 +165,7 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
         d.FirstEnabled = -1;
         for (var i = 0; i < items.Count && d.FirstEnabled < 0; i++)
         {
-            if (rows.Disabled is not { } off || !off(items.ItemAt(i)))
+            if (!rows.Disabled.Disables(items.ItemAt(i)))
                 d.FirstEnabled = i;
         }
         if (ui.IsFocusWithin)
@@ -228,7 +229,7 @@ internal sealed class MultiSelectModel<TItem>
                         light: RowLight.Focus,
                         minHeight: 0f,
                         autoFocus: d.Opening && index == d.FirstEnabled,
-                        disabled: c.Disabled is { } off && off(item)
+                        disabled: c.Disabled.Disables(item)
                     )
                 )
                 {

@@ -104,8 +104,11 @@ public sealed class TreeRowsTests
         rows.Filter = filter;
         rows.AddListener(new Deaf());
 
+        UserCode.Inject(0, 0);
+        filter.Refresh();
+        var walked = UserCode.Calls;
         shown.Add("Rookie");
-        var faulted = Injection.FaultsFirstCall(filter.Refresh);
+        var faulted = Injection.FaultsCall(walked + 1, filter.Refresh);
 
         await Assert.That(faulted).IsTrue();
         await Assert

@@ -264,7 +264,7 @@ public sealed class SuggestionList : IObservable
 
 /// <summary>Names the client holds, matched on every keystroke ignoring case: those starting with the text first, then
 /// those holding it, each name once.</summary>
-public sealed class LocalSuggestions(Action<List<string>> fillNames) : ISuggestionSource
+public sealed class LocalSuggestions(Callback<List<string>> fillNames) : ISuggestionSource
 {
     readonly List<string> _names = [];
     readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
@@ -274,7 +274,7 @@ public sealed class LocalSuggestions(Action<List<string>> fillNames) : ISuggesti
     {
         _names.Clear();
         _seen.Clear();
-        UserCode.Run(_names, fillNames);
+        fillNames.Invoke(_names);
         rows.BeginRows();
         for (var i = 0; i < _names.Count; i++)
         {
@@ -300,8 +300,14 @@ public sealed class LocalSuggestions(Action<List<string>> fillNames) : ISuggesti
     public void Cancel() { }
 }
 
-/// <summary>Adds rows for <paramref name="query"/> between the list's own begin and end.</summary>
-public delegate void SuggestionWriter(ReadOnlySpan<char> query, SuggestionList rows);
+/// <summary>The text a source asks the client's own rows for, and the list they go in, between its own begin and
+/// end.</summary>
+public readonly ref struct SuggestionQuery(ReadOnlySpan<char> text, SuggestionList rows)
+{
+    public ReadOnlySpan<char> Text { get; } = text;
+
+    public SuggestionList Rows { get; } = rows;
+}
 
 /// <summary>Names the server holds, asked once typing pauses, after any the client holds, which show on every
 /// keystroke. Until the answer lands, the server's rows shown narrow to those still holding the text, and an answer to
@@ -317,7 +323,7 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
 
     readonly Func<string, ValueTask<TReply>> _fetch;
     readonly Func<TReply, SuggestionList, bool> _write;
-    readonly SuggestionWriter? _local;
+    readonly Handler<SuggestionQuery> _local;
     Held[] _held = [];
     int _serverStart;
     char[] _query = new char[32];
@@ -332,12 +338,12 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
 
     /// <param name="fetch">Asks the server for the text; called once per pause, not per keystroke.</param>
     /// <param name="write">Adds the reply's rows between the list's own begin and end; false refuses the reply, so
-    /// the list never opens empty on it.</param>
+    /// the list never opens empty on it, as a throw does.</param>
     /// <param name="local">Adds the rows the client holds, ahead of the server's.</param>
     public RemoteSuggestions(
         Func<string, ValueTask<TReply>> fetch,
         Func<TReply, SuggestionList, bool> write,
-        SuggestionWriter? local = null
+        Handler<SuggestionQuery> local = default
     )
     {
         _fetch = fetch;
@@ -387,8 +393,7 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
             return;
         _ticking = clock;
         clock.Dispatcher.Post(
-            (Source: this, Clock: clock),
-            static tick => tick.Source.Tick(tick.Clock)
+            Callback.Of(this, clock, static (source, clock) => source.Tick(clock))
         );
     }
 
@@ -446,19 +451,8 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
     [FramePath]
     void WriteLocal(ReadOnlySpan<char> query, SuggestionList rows)
     {
-        if (_local is { } local)
-        {
-            try
-            {
-                UserCode.Count();
-                local(query, rows);
-            }
-            catch (Exception fault)
-            {
-                if (!UserCode.Claim(fault))
-                    throw;
-            }
-        }
+        var asked = new SuggestionQuery(query, rows);
+        _local.Invoke(ref asked);
         _serverStart = rows.Count;
     }
 
@@ -468,7 +462,18 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         if (!query.SequenceEqual(_asked))
             _asked = new string(query);
         var generation = _generation;
-        var reply = _fetch(_asked);
+        ValueTask<TReply> reply;
+        try
+        {
+            UserCode.Count();
+            reply = _fetch(_asked);
+        }
+        catch (Exception fault)
+        {
+            if (!UserCode.Claim(fault))
+                throw;
+            return;
+        }
         if (reply.IsCompleted)
             Answer(reply.Result, generation);
         else
@@ -485,8 +490,10 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         catch (Exception e) when (Elsewhere() is { } clock)
         {
             clock.Dispatcher.Post(
-                (Source: this, Error: ExceptionDispatchInfo.Capture(e), Generation: generation),
-                static failed => failed.Source.Fail(failed.Error, failed.Generation)
+                Callback.Of(
+                    new Failed(this, ExceptionDispatchInfo.Capture(e), generation),
+                    static failed => failed.Land()
+                )
             );
             return;
         }
@@ -498,8 +505,10 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         if (Elsewhere() is { } context)
         {
             context.Dispatcher.Post(
-                (Source: this, Reply: answer, Generation: generation),
-                static answered => answered.Source.Answer(answered.Reply, answered.Generation)
+                Callback.Of(
+                    new Answered(this, answer, generation),
+                    static answered => answered.Land()
+                )
             );
             return;
         }
@@ -545,7 +554,11 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         }
         rows.BeginRows();
         WriteLocal(_asked, rows);
-        var answered = _write(reply, rows);
+        var answered = UserCode.Run(
+            (write: _write, reply, rows),
+            static w => w.write(w.reply, w.rows),
+            false
+        );
         rows.EndRows(final: answered);
         if (litText is not null)
             Relight(rows, litText, litValue);
@@ -571,4 +584,18 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         string Detail,
         bool StartsGroup
     );
+
+    sealed class Answered(RemoteSuggestions<TReply> source, TReply reply, int generation)
+    {
+        public void Land() => source.Answer(reply, generation);
+    }
+
+    sealed class Failed(
+        RemoteSuggestions<TReply> source,
+        ExceptionDispatchInfo error,
+        int generation
+    )
+    {
+        public void Land() => source.Fail(error, generation);
+    }
 }

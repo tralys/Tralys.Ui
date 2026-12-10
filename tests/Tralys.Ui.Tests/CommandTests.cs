@@ -11,7 +11,10 @@ public sealed class CommandTests
     {
         var open = new Switches();
         var runs = new Counter();
-        var command = new Command(() => runs.Value++, () => open.A);
+        var command = new Command(
+            Callback.Of(runs, static r => r.Value++),
+            Query<bool>.Of(() => open.A)
+        );
         var disabled = new Seen<bool>();
         using var driver = UiDriver.Render(ui =>
             ui.CommandButton(onClick: command, disabled: disabled, id: "button")
@@ -33,8 +36,10 @@ public sealed class CommandTests
     public async Task An_async_command_whose_task_faults_at_once_reaches_the_fault_handler_and_can_run_again()
     {
         var faults = new List<Exception>();
-        var command = new Command(static () =>
-            ValueTask.FromException(new InvalidOperationException("boom"))
+        var command = new Command(
+            AsyncCallback.Of(static () =>
+                ValueTask.FromException(new InvalidOperationException("boom"))
+            )
         );
         using var driver = UiDriver.Render(
             ui => ui.Button(text: "Save", onClick: command, id: "save"),
@@ -53,12 +58,14 @@ public sealed class CommandTests
         var faults = new List<Exception>();
         var items = new ObservableList<string> { "Load" };
         var gate = new TaskCompletionSource();
-        var command = new Command(async () =>
-        {
-            await gate.Task;
-            items[0] = "Loaded";
-            throw new InvalidOperationException("late");
-        });
+        var command = new Command(
+            AsyncCallback.Of(async () =>
+            {
+                await gate.Task;
+                items[0] = "Loaded";
+                throw new InvalidOperationException("late");
+            })
+        );
         using var driver = UiDriver.Render(
             ui => ui.Button(text: items[0], onClick: command, id: "load"),
             onFault: faults.Add

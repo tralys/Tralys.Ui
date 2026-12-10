@@ -162,19 +162,25 @@ public sealed class DockManagerTests
     {
         var m = new DockManager();
         var a = new DockElement("a", "a");
-        var changes = new List<string>();
+        var changes = new List<(ListChangeKind Kind, string Id, bool Known)>();
         using var subscription = m.Elements.Subscribe(
-            (_, in e) =>
-            {
-                var id = (e.NewItems.IsEmpty ? e.OldItems : e.NewItems)[0].Id;
-                changes.Add($"{e.Kind} {id} {(m.GetElement(id) is null ? "unknown" : "known")}");
-            }
+            Handler<ListChange<DockElement>>.Of(
+                changes,
+                m,
+                static (changes, m, ref e) =>
+                {
+                    var id = (e.NewItems.IsEmpty ? e.OldItems : e.NewItems)[0].Id;
+                    changes.Add((e.Kind, id, m.GetElement(id) is not null));
+                }
+            )
         );
 
         m.Register(a);
         m.Unregister(a);
 
-        await Assert.That(changes).IsEquivalentTo(["Add a known", "Remove a known"]);
+        await Assert
+            .That(changes)
+            .IsEquivalentTo([(ListChangeKind.Add, "a", true), (ListChangeKind.Remove, "a", true)]);
     }
 
     [Test]
@@ -344,7 +350,9 @@ public sealed class DockManagerTests
         var m = new DockManager();
         var a = m.Add("a");
         using var failing = m.Elements.Subscribe(
-            static (_, in _) => throw new InvalidOperationException("The subscriber failed.")
+            Handler<ListChange<DockElement>>.Of(
+                static (ref _) => throw new InvalidOperationException("The subscriber failed.")
+            )
         );
 
         await Assert.That(() => m.Unregister(a)).Throws<InvalidOperationException>();
@@ -361,7 +369,13 @@ public sealed class DockManagerTests
     {
         var m = new DockManager();
         var late = new DockElement("late", "late");
-        using var registering = m.Elements.Subscribe((_, in _) => m.Register(late));
+        using var registering = m.Elements.Subscribe(
+            Handler<ListChange<DockElement>>.Of(
+                m,
+                late,
+                static (m, late, ref _) => m.Register(late)
+            )
+        );
 
         await Assert.That(() => m.Add("a")).Throws<InvalidOperationException>();
 
@@ -375,7 +389,13 @@ public sealed class DockManagerTests
     {
         var m = new DockManager();
         var kept = m.Add("kept", DockPosition.Left);
-        using var unregistering = m.Elements.Subscribe((_, in _) => m.Unregister(kept));
+        using var unregistering = m.Elements.Subscribe(
+            Handler<ListChange<DockElement>>.Of(
+                m,
+                kept,
+                static (m, kept, ref _) => m.Unregister(kept)
+            )
+        );
 
         await Assert.That(() => m.Add("a")).Throws<InvalidOperationException>();
 

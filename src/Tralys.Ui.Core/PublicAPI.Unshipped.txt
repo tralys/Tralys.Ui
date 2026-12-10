@@ -1,1 +1,90 @@
 #nullable enable
+Tralys.Ui.AsyncCallback
+Tralys.Ui.AsyncCallback.AsyncCallback() -> void
+Tralys.Ui.AsyncCallback.Equals(Tralys.Ui.AsyncCallback other) -> bool
+Tralys.Ui.AsyncCallback.IsEmpty.get -> bool
+Tralys.Ui.AsyncCallback.Start() -> System.Threading.Tasks.ValueTask
+Tralys.Ui.AsyncCallback<TArg>
+Tralys.Ui.AsyncCallback<TArg>.AsyncCallback() -> void
+Tralys.Ui.AsyncCallback<TArg>.Equals(Tralys.Ui.AsyncCallback<TArg> other) -> bool
+Tralys.Ui.AsyncCallback<TArg>.IsEmpty.get -> bool
+Tralys.Ui.AsyncCallback<TArg>.Start(TArg arg) -> System.Threading.Tasks.ValueTask
+Tralys.Ui.Callback
+Tralys.Ui.Callback.Callback() -> void
+Tralys.Ui.Callback.CanRun.get -> bool
+Tralys.Ui.Callback.Equals(Tralys.Ui.Callback other) -> bool
+Tralys.Ui.Callback.Invoke() -> void
+Tralys.Ui.Callback.IsEmpty.get -> bool
+Tralys.Ui.Callback.TryInvoke(out System.Exception? fault) -> bool
+Tralys.Ui.Callback<TArg>
+Tralys.Ui.Callback<TArg>.Callback() -> void
+Tralys.Ui.Callback<TArg>.Equals(Tralys.Ui.Callback<TArg> other) -> bool
+Tralys.Ui.Callback<TArg>.Invoke(TArg arg) -> void
+Tralys.Ui.Callback<TArg>.IsEmpty.get -> bool
+Tralys.Ui.Callback<TArg>.TryInvoke(TArg arg, out System.Exception? fault) -> bool
+Tralys.Ui.Handler<TEvent>
+Tralys.Ui.Handler<TEvent>.Equals(Tralys.Ui.Handler<TEvent> other) -> bool
+Tralys.Ui.Handler<TEvent>.Handler() -> void
+Tralys.Ui.Handler<TEvent>.IsEmpty.get -> bool
+Tralys.Ui.Pooled
+Tralys.Ui.RefAction<T1, T2, TEvent>
+Tralys.Ui.RefAction<TEvent>
+Tralys.Ui.RefAction<TState, TEvent>
+override Tralys.Ui.AsyncCallback.Equals(object? obj) -> bool
+override Tralys.Ui.AsyncCallback.GetHashCode() -> int
+override Tralys.Ui.AsyncCallback<TArg>.Equals(object? obj) -> bool
+override Tralys.Ui.AsyncCallback<TArg>.GetHashCode() -> int
+override Tralys.Ui.Callback.Equals(object? obj) -> bool
+override Tralys.Ui.Callback.GetHashCode() -> int
+override Tralys.Ui.Callback<TArg>.Equals(object? obj) -> bool
+override Tralys.Ui.Callback<TArg>.GetHashCode() -> int
+override Tralys.Ui.Handler<TEvent>.Equals(object? obj) -> bool
+override Tralys.Ui.Handler<TEvent>.GetHashCode() -> int
+static Tralys.Ui.AsyncCallback.Of(System.Func<System.Threading.Tasks.ValueTask>! fn) -> Tralys.Ui.AsyncCallback
+static Tralys.Ui.AsyncCallback.Of<TState>(TState state, System.Func<TState, System.Threading.Tasks.ValueTask>! fn) -> Tralys.Ui.AsyncCallback
+static Tralys.Ui.AsyncCallback.operator !=(Tralys.Ui.AsyncCallback a, Tralys.Ui.AsyncCallback b) -> bool
+static Tralys.Ui.AsyncCallback.operator ==(Tralys.Ui.AsyncCallback a, Tralys.Ui.AsyncCallback b) -> bool
+static Tralys.Ui.AsyncCallback<TArg>.Of(System.Func<TArg, System.Threading.Tasks.ValueTask>! fn) -> Tralys.Ui.AsyncCallback<TArg>
+static Tralys.Ui.AsyncCallback<TArg>.Of<TState>(TState state, System.Func<TState, TArg, System.Threading.Tasks.ValueTask>! fn) -> Tralys.Ui.AsyncCallback<TArg>
+static Tralys.Ui.AsyncCallback<TArg>.operator !=(Tralys.Ui.AsyncCallback<TArg> a, Tralys.Ui.AsyncCallback<TArg> b) -> bool
+static Tralys.Ui.AsyncCallback<TArg>.operator ==(Tralys.Ui.AsyncCallback<TArg> a, Tralys.Ui.AsyncCallback<TArg> b) -> bool
+static Tralys.Ui.Callback.Of(System.Action! fn) -> Tralys.Ui.Callback
+static Tralys.Ui.Callback.Of<T1, T2>(T1 a, T2 b, System.Action<T1, T2>! fn) -> Tralys.Ui.Callback
+static Tralys.Ui.Callback.Of<TState>(TState state, System.Action<TState>! fn) -> Tralys.Ui.Callback
+static Tralys.Ui.Callback.operator !=(Tralys.Ui.Callback a, Tralys.Ui.Callback b) -> bool
+static Tralys.Ui.Callback.operator ==(Tralys.Ui.Callback a, Tralys.Ui.Callback b) -> bool
+static Tralys.Ui.Callback<TArg>.Of(System.Action<TArg>! fn) -> Tralys.Ui.Callback<TArg>
+static Tralys.Ui.Callback<TArg>.Of<T1, T2>(T1 a, T2 b, System.Action<T1, T2, TArg>! fn) -> Tralys.Ui.Callback<TArg>
+static Tralys.Ui.Callback<TArg>.Of<TState>(TState state, System.Action<TState, TArg>! fn) -> Tralys.Ui.Callback<TArg>
+static Tralys.Ui.Callback<TArg>.operator !=(Tralys.Ui.Callback<TArg> a, Tralys.Ui.Callback<TArg> b) -> bool
+static Tralys.Ui.Callback<TArg>.operator ==(Tralys.Ui.Callback<TArg> a, Tralys.Ui.Callback<TArg> b) -> bool
+static Tralys.Ui.Handler<TEvent>.Of(Tralys.Ui.RefAction<TEvent>! fn) -> Tralys.Ui.Handler<TEvent>
+static Tralys.Ui.Handler<TEvent>.Of<T1, T2>(T1 a, T2 b, Tralys.Ui.RefAction<T1, T2, TEvent>! fn) -> Tralys.Ui.Handler<TEvent>
+static Tralys.Ui.Handler<TEvent>.Of<TState>(TState state, Tralys.Ui.RefAction<TState, TEvent>! fn) -> Tralys.Ui.Handler<TEvent>
+static Tralys.Ui.Handler<TEvent>.operator !=(Tralys.Ui.Handler<TEvent> a, Tralys.Ui.Handler<TEvent> b) -> bool
+static Tralys.Ui.Handler<TEvent>.operator ==(Tralys.Ui.Handler<TEvent> a, Tralys.Ui.Handler<TEvent> b) -> bool
+virtual Tralys.Ui.RefAction<T1, T2, TEvent>.Invoke(T1 a, T2 b, ref TEvent e) -> void
+virtual Tralys.Ui.RefAction<TEvent>.Invoke(ref TEvent e) -> void
+virtual Tralys.Ui.RefAction<TState, TEvent>.Invoke(TState state, ref TEvent e) -> void
+Tralys.Ui.Query<TArg, TResult>
+Tralys.Ui.Query<TArg, TResult>.Ask(TArg arg, TResult fallback) -> TResult
+Tralys.Ui.Query<TArg, TResult>.Equals(Tralys.Ui.Query<TArg, TResult> other) -> bool
+Tralys.Ui.Query<TArg, TResult>.IsEmpty.get -> bool
+Tralys.Ui.Query<TArg, TResult>.Query() -> void
+override Tralys.Ui.Query<TArg, TResult>.Equals(object? obj) -> bool
+override Tralys.Ui.Query<TArg, TResult>.GetHashCode() -> int
+static Tralys.Ui.Query<TArg, TResult>.Of(System.Func<TArg, TResult>! fn) -> Tralys.Ui.Query<TArg, TResult>
+static Tralys.Ui.Query<TArg, TResult>.Of<TState>(TState state, System.Func<TState, TArg, TResult>! fn) -> Tralys.Ui.Query<TArg, TResult>
+static Tralys.Ui.Query<TArg, TResult>.operator !=(Tralys.Ui.Query<TArg, TResult> a, Tralys.Ui.Query<TArg, TResult> b) -> bool
+static Tralys.Ui.Query<TArg, TResult>.operator ==(Tralys.Ui.Query<TArg, TResult> a, Tralys.Ui.Query<TArg, TResult> b) -> bool
+Tralys.Ui.Query<TResult>
+Tralys.Ui.Query<TResult>.Ask(TResult fallback) -> TResult
+Tralys.Ui.Query<TResult>.Equals(Tralys.Ui.Query<TResult> other) -> bool
+Tralys.Ui.Query<TResult>.IsEmpty.get -> bool
+Tralys.Ui.Query<TResult>.Query() -> void
+override Tralys.Ui.Query<TResult>.Equals(object? obj) -> bool
+override Tralys.Ui.Query<TResult>.GetHashCode() -> int
+static Tralys.Ui.Query<TResult>.Of(System.Func<TResult>! fn) -> Tralys.Ui.Query<TResult>
+static Tralys.Ui.Query<TResult>.Of<TState>(TState state, System.Func<TState, TResult>! fn) -> Tralys.Ui.Query<TResult>
+static Tralys.Ui.Query<TResult>.operator !=(Tralys.Ui.Query<TResult> a, Tralys.Ui.Query<TResult> b) -> bool
+static Tralys.Ui.Query<TResult>.operator ==(Tralys.Ui.Query<TResult> a, Tralys.Ui.Query<TResult> b) -> bool

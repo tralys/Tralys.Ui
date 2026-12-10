@@ -11,7 +11,10 @@ public sealed class MenuRowTests
     public async Task A_rows_edit_command_answers_to_what_had_the_focus_before_its_menu_in_a_submenu_too_and_one_that_cant_run_is_passed_over()
     {
         var board = new MenuBoard();
-        board.Command = new Command(static () => { }, static () => false);
+        board.Command = new Command(
+            Callback.Of(static () => { }),
+            Query<bool>.Of(static () => false)
+        );
         var rows = Slot.Of(
             board,
             static (ui, board) =>

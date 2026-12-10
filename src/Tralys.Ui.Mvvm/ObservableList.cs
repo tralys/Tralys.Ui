@@ -59,16 +59,16 @@ public readonly ref struct ListChange<T>
         };
 }
 
-/// <summary>Hears each change of a list, as a struct whose spans hold only while it runs.</summary>
-public delegate void ListChangedHandler<T>(ObservableList<T> list, in ListChange<T> change);
+internal delegate void ListChangedHandler<T>(ObservableList<T> list, in ListChange<T> change);
 
 /// <summary>An <see cref="ObservableList{T}"/> as its owner hands it out: read, and heard changing, but changed only by
 /// the owner.</summary>
 public interface IReadOnlyObservableList<T> : IReadOnlyList<T>
 {
-    /// <summary>Tells <paramref name="handler"/> of every change from now on, until the returned subscription is
-    /// disposed.</summary>
-    IDisposable Subscribe(ListChangedHandler<T> handler);
+    /// <summary>Tells <paramref name="handler"/> of every change from now on, as a struct whose spans hold only while
+    /// it runs, until the returned subscription is disposed.</summary>
+    [Trusted]
+    IDisposable Subscribe(Handler<ListChange<T>> handler);
 }
 
 /// <summary>A list whose reads are tracked: <see cref="Count"/>, the indexer and enumeration read its shape, and each
@@ -94,7 +94,7 @@ public sealed class ObservableList<T>
     int _version;
     T[] _removed = [];
     T[] _incoming = [];
-    ListChangedHandler<T>? _changed;
+    Subscription[] _changed = [];
     ListChangedHandler<T>? _mirrors;
     bool _raising;
     ObserverSet _observers;
@@ -146,13 +146,16 @@ public sealed class ObservableList<T>
         }
     }
 
-    /// <summary>Tells <paramref name="handler"/> of every change from now on, until the returned subscription is
-    /// disposed.</summary>
-    public IDisposable Subscribe(ListChangedHandler<T> handler)
+    /// <summary>Tells <paramref name="handler"/> of every change from now on, as a struct whose spans hold only while
+    /// it runs, until the returned subscription is disposed.</summary>
+    /// <exception cref="ArgumentException"><paramref name="handler"/> is empty.</exception>
+    public IDisposable Subscribe(Handler<ListChange<T>> handler)
     {
-        ArgumentNullException.ThrowIfNull(handler);
-        _changed += handler;
-        return new Subscription(this, handler, mirror: false);
+        if (handler.IsEmpty)
+            throw new ArgumentException("A subscription hears with something.", nameof(handler));
+        var subscription = new Subscription(this, handler);
+        _changed = [.. _changed, subscription];
+        return subscription;
     }
 
     /// <summary>Tells <paramref name="handler"/>, a framework view of this list, of every change once the list's
@@ -161,7 +164,7 @@ public sealed class ObservableList<T>
     internal IDisposable Mirror(ListChangedHandler<T> handler)
     {
         _mirrors += handler;
-        return new Subscription(this, handler, mirror: true);
+        return new Mirrored(this, handler);
     }
 
     IDisposable IMirroredList.Mirror(ListShapeChanged handler) =>
@@ -707,7 +710,12 @@ public sealed class ObservableList<T>
             var held = default(HeldFault);
             _observers.Notify(this, Shape, ref held);
             held.Raise(_mirrors, this, change, Tell);
-            UserCode.Raise(ref held, _changed, this, change, Tell);
+            var subscriptions = _changed;
+            for (var i = 0; i < subscriptions.Length; i++)
+            {
+                var heard = change;
+                subscriptions[i].Handler.Tell(ref heard, ref held);
+            }
             held.Rethrow();
         }
         finally
@@ -759,8 +767,27 @@ public sealed class ObservableList<T>
             array = new TElement[Math.Max(needed, array.Length * 2)];
     }
 
-    sealed class Subscription(ObservableList<T> list, ListChangedHandler<T> handler, bool mirror)
-        : IDisposable
+    sealed class Subscription(ObservableList<T> list, Handler<ListChange<T>> handler) : IDisposable
+    {
+        ObservableList<T>? _list = list;
+
+        public Handler<ListChange<T>> Handler { get; } = handler;
+
+        public void Dispose()
+        {
+            if (_list is not { } list)
+                return;
+            var subscriptions = list._changed;
+            var at = Array.IndexOf(subscriptions, this);
+            var kept = new Subscription[subscriptions.Length - 1];
+            Array.Copy(subscriptions, kept, at);
+            Array.Copy(subscriptions, at + 1, kept, at, kept.Length - at);
+            list._changed = kept;
+            _list = null;
+        }
+    }
+
+    sealed class Mirrored(ObservableList<T> list, ListChangedHandler<T> handler) : IDisposable
     {
         ObservableList<T>? _list = list;
 
@@ -768,10 +795,7 @@ public sealed class ObservableList<T>
         {
             if (_list is null)
                 return;
-            if (mirror)
-                _list._mirrors -= handler;
-            else
-                _list._changed -= handler;
+            _list._mirrors -= handler;
             _list = null;
         }
     }

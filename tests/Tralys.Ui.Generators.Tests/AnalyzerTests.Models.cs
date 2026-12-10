@@ -48,11 +48,8 @@ public sealed partial class AnalyzerTests
 
                     static void Bump() { }
 
-                    public static void Tick(Dispatcher dispatcher, Row model)
-                    {
-                        dispatcher.Post(model, static m => m.Count++);
+                    public static void Tick(Dispatcher dispatcher, Row model) =>
                         dispatcher.Post(model.Fresh);
-                    }
                 }
 
                 public sealed class Held(Callback held) : UiModel
@@ -87,7 +84,6 @@ public sealed partial class AnalyzerTests
                 ("TRL3017", Harness.LineOf(source, "held = Callback.Of")),
                 ("TRL3020", Harness.LineOf(source, "Shared.Subscribe(")),
                 ("TRL3020", Harness.LineOf(source, "Changed += Bump")),
-                ("TRL3021", Harness.LineOf(source, "Post(model, static")),
                 ("TRL3019", Harness.LineOf(source, "made = new Row()")),
                 ("TRL3019", Harness.LineOf(source, "() => new Row()")),
                 ("TRL3022", Harness.LineOf(source, "() => new Row()")),

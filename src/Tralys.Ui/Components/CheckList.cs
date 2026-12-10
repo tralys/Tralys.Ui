@@ -190,9 +190,12 @@ public sealed class CheckListFilter
     public CheckListFilter(IEnumerable<UiKey>? initiallyChecked = null, bool autoApply = true)
     {
         AutoApply = autoApply;
-        CommitCommand = new Command(Commit, () => IsDirty);
-        RevertCommand = new Command(Revert);
-        ClearAllCommand = new Command(ClearAll);
+        CommitCommand = new Command(
+            Callback.Of(this, static f => f.Commit()),
+            Query<bool>.Of(this, static f => f.IsDirty)
+        );
+        RevertCommand = new Command(Callback.Of(this, static f => f.Revert()));
+        ClearAllCommand = new Command(Callback.Of(this, static f => f.ClearAll()));
         Change = Callback<SelectionChange>.Of(this, static (f, change) => f.Changed(change));
         if (initiallyChecked is null)
             return;

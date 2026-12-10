@@ -4,6 +4,7 @@ namespace Tralys.Ui.Docking;
 /// of those elements instead of closing them, and the owner unregisters or hides each one it does close.</summary>
 public interface IDockCloseHandler
 {
+    [UserCode]
     bool Handles(DockElement element);
 
     /// <summary>One user close, in tab order. The dock does not wait for it.</summary>

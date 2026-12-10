@@ -10,7 +10,9 @@ public sealed partial class ObservableListTests
     {
         var list = new ObservableList<string> { "a", "b", "c", "d", "e", "f" };
         var kinds = new List<ListChangeKind>();
-        using var subscription = list.Subscribe((_, in change) => kinds.Add(change.Kind));
+        using var subscription = list.Subscribe(
+            Handler<ListChange<string>>.Of((ref change) => kinds.Add(change.Kind))
+        );
 
         list.Sync(["b", "a", "c", "e", "d", "f"], static s => s);
 
@@ -25,7 +27,9 @@ public sealed partial class ObservableListTests
     {
         var list = new ObservableList<string> { "a", "b", "c", "d", "e" };
         var kinds = new List<ListChangeKind>();
-        using var subscription = list.Subscribe((_, in change) => kinds.Add(change.Kind));
+        using var subscription = list.Subscribe(
+            Handler<ListChange<string>>.Of((ref change) => kinds.Add(change.Kind))
+        );
 
         list.Sync(["x", "c", "a", "e", "y"], static s => s);
 
@@ -207,19 +211,39 @@ public sealed partial class ObservableListTests
     }
 
     [Test]
+    public async Task A_disposed_subscription_hears_no_later_change_and_the_others_still_do()
+    {
+        var list = new ObservableList<string>();
+        var heard = new List<string>();
+        var first = list.Subscribe(
+            Handler<ListChange<string>>.Of(heard, static (h, ref _) => h.Add("first"))
+        );
+        using var second = list.Subscribe(
+            Handler<ListChange<string>>.Of(heard, static (h, ref _) => h.Add("second"))
+        );
+
+        first.Dispose();
+        list.Add("a");
+
+        await Assert.That(heard).IsEquivalentTo(["second"]);
+    }
+
+    [Test]
     public async Task Replacing_every_item_raises_one_reset_carrying_the_old_and_the_new()
     {
         var list = new ObservableList<string> { "a", "b" };
         var heard = new List<(ListChangeKind Kind, string Old, string New)>();
         using var subscription = list.Subscribe(
-            (_, in change) =>
-                heard.Add(
-                    (
-                        change.Kind,
-                        string.Join(",", change.OldItems.ToArray()),
-                        string.Join(",", change.NewItems.ToArray())
+            Handler<ListChange<string>>.Of(
+                (ref change) =>
+                    heard.Add(
+                        (
+                            change.Kind,
+                            string.Join(",", change.OldItems.ToArray()),
+                            string.Join(",", change.NewItems.ToArray())
+                        )
                     )
-                )
+            )
         );
 
         list.ReplaceAll(["c", "d", "e"]);

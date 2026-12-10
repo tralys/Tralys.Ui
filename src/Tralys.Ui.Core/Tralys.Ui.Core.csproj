@@ -3,7 +3,7 @@
     <RootNamespace>Tralys.Ui</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
-    <Description>The runtime under every Tralys.Ui package: the [FramePath] and [ColdPath] markers its analyzers hold frame code to, the pools a frame rents its storage from, and the seam that sends a throw in an app's code to OnFault.</Description>
+    <Description>The runtime under every Tralys.Ui package: the [FramePath] and [ColdPath] markers its analyzers hold frame code to, the pools a frame rents its storage from, and the seam that sends a throw in an app's code to OnFault, with the callbacks that carry an app's code through it.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -136,7 +136,8 @@ internal sealed partial class ListBoxModel<TItem> : IRowReorder
         Moved(move);
     }
 
-    bool CanMove(in ListReorder move) => Data.Host.Props.CanReorder is not { } can || can(move);
+    bool CanMove(in ListReorder move) =>
+        Data.Host.Props.CanReorder is var can && (can.IsEmpty || can.Ask(move, false));
 
     int IndexOf(UiKey key)
     {

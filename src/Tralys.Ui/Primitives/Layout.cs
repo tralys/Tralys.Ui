@@ -66,6 +66,7 @@ public abstract class LayoutAlgorithm<TState>
     /// <summary>The node's border-box size in the space it is offered, its <see cref="LayoutContext.Padding"/>
     /// included. An axis the node's own size fixes takes that size whatever this returns.</summary>
     [FramePath]
+    [UserCode]
     public abstract Size Measure(
         ref LayoutContext cx,
         TState state,
@@ -183,10 +184,11 @@ internal abstract class LayoutPayload : NodePayload
 {
     internal abstract Type AlgorithmType { get; }
 
-    internal abstract Size Measure(
+    internal abstract bool Measure(
         ref LayoutContext cx,
         AvailableSpace width,
-        AvailableSpace height
+        AvailableSpace height,
+        out Size size
     );
 
     internal abstract void Arrange(ref LayoutContext cx, Size size);
@@ -212,11 +214,29 @@ internal sealed class LayoutPayload<TState> : LayoutPayload
 
     internal override Type AlgorithmType => Written ? _algorithm.GetType() : throw Unwritten();
 
-    internal override Size Measure(
+    internal override bool Measure(
         ref LayoutContext cx,
         AvailableSpace width,
-        AvailableSpace height
-    ) => Written ? _algorithm.Measure(ref cx, _state.Value, width, height) : throw Unwritten();
+        AvailableSpace height,
+        out Size size
+    )
+    {
+        if (!Written)
+            throw Unwritten();
+        try
+        {
+            UserCode.CountRetried();
+            size = _algorithm.Measure(ref cx, _state.Value, width, height);
+            return true;
+        }
+        catch (Exception fault)
+        {
+            if (!UserCode.Claim(fault))
+                throw;
+            size = default;
+            return false;
+        }
+    }
 
     internal override void Arrange(ref LayoutContext cx, Size size)
     {

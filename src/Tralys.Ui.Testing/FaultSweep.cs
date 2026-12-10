@@ -58,7 +58,16 @@ internal static class FaultSweep
             try
             {
                 using var faulty = UiDriver.Twin(setup, static _ => { }, time);
-                faulty.Settled(UiDriver.MostFrames);
+                try
+                {
+                    faulty.Settled(UiDriver.MostFrames);
+                }
+                // A trusted read's fault goes unclaimed to the host, whose next frames must find the view whole.
+                catch (InjectedFault)
+                {
+                    UserCode.Inject(0, 0);
+                    faulty.Settled(UiDriver.MostFrames);
+                }
                 UserCode.Inject(0, 0);
                 if (clean is not null)
                 {

@@ -517,7 +517,7 @@ internal sealed class ShownSelection
 
         public int Version => Inner?.Version ?? 0;
 
-        public bool Contains(UiKey key) => Inner?.Contains(key) == true;
+        public bool Contains(UiKey key) => Inner is { } inner && Selections.Holds(inner, key);
     }
 }
 

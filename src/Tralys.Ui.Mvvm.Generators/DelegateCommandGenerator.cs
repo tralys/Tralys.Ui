@@ -94,16 +94,24 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
             problem = new Problem(Uncallable, location, method.Name, reason);
 
         var declaration = "";
+        var run = "";
         if (problem is null)
         {
             var shape = GeneratedMembers.CommandOf(method);
             declaration = $"{SyntaxFacts.GetText(shape.Accessibility)} {shape.Fq} {shape.Property}";
+            var callback = method.ReturnsVoid
+                ? "global::Tralys.Ui.Callback"
+                : "global::Tralys.Ui.AsyncCallback";
+            if (shape.Parameter is { } parameter)
+                callback += $"<{parameter.FqNullable()}>";
+            run = $"{callback}.Of({Literals.Identifier(method.Name)})";
         }
 
         return new Command(
             Owner.From(method.ContainingType),
             method.Name,
             declaration,
+            run,
             problem,
             location
         );
@@ -164,9 +172,7 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
                 w.Line();
 
             var command = commands[i];
-            w.Line(
-                $"{command.Declaration} => field ??= new({Literals.Identifier(command.Method)});"
-            );
+            w.Line($"{command.Declaration} => field ??= new({command.Run});");
         }
         Owner.Close(scopes);
         return w.ToString();
@@ -176,6 +182,7 @@ public sealed class DelegateCommandGenerator : IIncrementalGenerator
         Owner Owner,
         string Method,
         string Declaration,
+        string Run,
         Problem? Problem,
         LocationInfo? Location
     ) : IOwnedMember;

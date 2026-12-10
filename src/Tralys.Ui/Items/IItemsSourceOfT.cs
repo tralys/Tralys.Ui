@@ -6,5 +6,6 @@ public interface IItemsSource<T> : IItemsSource
 {
     /// <summary>The item at <paramref name="index"/>.</summary>
     [FramePath]
+    [Trusted]
     T ItemAt(int index);
 }

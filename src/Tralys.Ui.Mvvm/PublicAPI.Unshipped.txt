@@ -1,1 +1,23 @@
 #nullable enable
+*REMOVED*Tralys.Ui.Mvvm.Command.Command(System.Action! run, System.Func<bool>? canRun = null) -> void
+*REMOVED*Tralys.Ui.Mvvm.Command.Command(System.Func<System.Threading.Tasks.ValueTask>! run, System.Func<bool>? canRun = null) -> void
+*REMOVED*Tralys.Ui.Mvvm.Command<T>.Command(System.Action<T>! run, System.Func<T, bool>? canRun = null) -> void
+*REMOVED*Tralys.Ui.Mvvm.Command<T>.Command(System.Func<T, System.Threading.Tasks.ValueTask>! run, System.Func<T, bool>? canRun = null) -> void
+Tralys.Ui.Mvvm.IReadOnlyObservableList<T>.Subscribe(Tralys.Ui.Handler<Tralys.Ui.Mvvm.ListChange<T>> handler) -> System.IDisposable!
+*REMOVED*Tralys.Ui.Mvvm.IReadOnlyObservableList<T>.Subscribe(Tralys.Ui.Mvvm.ListChangedHandler<T>! handler) -> System.IDisposable!
+Tralys.Ui.Mvvm.IUiDispatcher.Post(Tralys.Ui.Callback callback) -> void
+*REMOVED*Tralys.Ui.Mvvm.IUiDispatcher.Post<TState>(TState state, System.Action<TState>! action) -> void
+*REMOVED*Tralys.Ui.Mvvm.ListChangedHandler<T>
+Tralys.Ui.Mvvm.ObservableList<T>.Subscribe(Tralys.Ui.Handler<Tralys.Ui.Mvvm.ListChange<T>> handler) -> System.IDisposable!
+*REMOVED*Tralys.Ui.Mvvm.ObservableList<T>.Subscribe(Tralys.Ui.Mvvm.ListChangedHandler<T>! handler) -> System.IDisposable!
+static Tralys.Ui.Mvvm.Command.implicit operator Tralys.Ui.Callback(Tralys.Ui.Mvvm.Command? command) -> Tralys.Ui.Callback
+static Tralys.Ui.Mvvm.Command<T>.implicit operator Tralys.Ui.Callback<T>(Tralys.Ui.Mvvm.Command<T>? command) -> Tralys.Ui.Callback<T>
+*REMOVED*static Tralys.Ui.Mvvm.Observation.Defers<TOwner, T>(TOwner! owner, T value, System.Action<TOwner!, T>! write) -> bool
+static Tralys.Ui.Mvvm.Observation.Defers<TOwner, T>(TOwner! owner, T value, Tralys.Ui.Callback<T> write) -> bool
+*REMOVED*static Tralys.Ui.Mvvm.Observation.Watch<T>(System.Func<T>! select, System.Action<T>! react, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null, bool now = true, System.Action<System.Exception!>? onFault = null) -> System.IDisposable!
+static Tralys.Ui.Mvvm.Observation.Watch<T>(System.Func<T>! select, Tralys.Ui.Callback<T> react, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null, bool now = true, System.Action<System.Exception!>? onFault = null) -> System.IDisposable!
+*REMOVED*virtual Tralys.Ui.Mvvm.ListChangedHandler<T>.Invoke(Tralys.Ui.Mvvm.ObservableList<T>! list, in Tralys.Ui.Mvvm.ListChange<T> change) -> void
+Tralys.Ui.Mvvm.Command.Command(Tralys.Ui.AsyncCallback run, Tralys.Ui.Query<bool> canRun = default(Tralys.Ui.Query<bool>)) -> void
+Tralys.Ui.Mvvm.Command.Command(Tralys.Ui.Callback run, Tralys.Ui.Query<bool> canRun = default(Tralys.Ui.Query<bool>)) -> void
+Tralys.Ui.Mvvm.Command<T>.Command(Tralys.Ui.AsyncCallback<T> run, Tralys.Ui.Query<T, bool> canRun = default(Tralys.Ui.Query<T, bool>)) -> void
+Tralys.Ui.Mvvm.Command<T>.Command(Tralys.Ui.Callback<T> run, Tralys.Ui.Query<T, bool> canRun = default(Tralys.Ui.Query<T, bool>)) -> void

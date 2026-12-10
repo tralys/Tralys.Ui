@@ -13,6 +13,9 @@ public sealed partial class UiView
     Rect _locatedAt;
     bool _rechecking;
 
+    // Set by a measure that stood in for one the app's code couldn't give, which no measure holding it may keep.
+    bool _guessed;
+
     internal void InvalidateMeasure(Node node)
     {
         if (Deferring)
@@ -175,8 +178,12 @@ public sealed partial class UiView
             return content;
         }
         Stats.Layouts++;
+        var guessedAbove = _guessed;
+        _guessed = false;
         content = Content(node, width, height);
-        node.Cache(width, height, content);
+        if (!_guessed)
+            node.Cache(width, height, content);
+        _guessed |= guessedAbove;
         return content;
     }
 
@@ -186,7 +193,12 @@ public sealed partial class UiView
         _rechecking = true;
         try
         {
-            if (Content(node, width, height) != kept)
+            var outer = _guessed;
+            _guessed = false;
+            var again = Content(node, width, height);
+            var guessed = _guessed;
+            _guessed = outer;
+            if (!guessed && again != kept)
                 throw Memos.StaleMeasure(node.Kind);
         }
         finally

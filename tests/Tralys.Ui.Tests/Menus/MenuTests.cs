@@ -292,7 +292,7 @@ public sealed class MenuTests
     public async Task A_click_or_space_on_a_row_runs_it_reports_its_check_and_closes_the_menu_unless_it_stays_open()
     {
         var board = new MenuBoard();
-        board.Command = new Command<string>(board.Log.Add).With("snap");
+        board.Command = new Command<string>(Callback<string>.Of(board.Log.Add)).With("snap");
         var rows = Slot.Of(
             board,
             static (ui, board) =>

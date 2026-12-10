@@ -8,8 +8,7 @@ namespace Tralys.Ui.Analyzers;
 
 /// <summary>Keeps a pooled object, a <c>UiModel</c> above all, from outliving the mount it serves: a callback over
 /// it is built on each access, never kept (TRL3017); nothing pools it by hand in a static (TRL3018); a model comes only
-/// from <c>ui.Model</c> (TRL3019); it subscribes in <c>Mounted</c>, not its constructor (TRL3020); and a tick is posted
-/// as a <c>Callback</c>, which checks its generation, rather than with it as the state (TRL3021). Outside the
+/// from <c>ui.Model</c> (TRL3019); and it subscribes in <c>Mounted</c>, not its constructor (TRL3020). Outside the
 /// assemblies Tralys.Ui shares its internals with, nothing else keeps a pooled object, a <c>Node</c> or a
 /// <c>UiModel</c>, past the frame it was found in: no field, auto-property, hook value or dep holds one, since the
 /// framework reuses it once it unmounts (TRL3022). A hook marks the type parameters it keeps with <c>[Held]</c>, which
@@ -41,12 +40,6 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         "'{0}' subscribes in its constructor, which runs once for every mount it will serve; subscribe in Mounted and undo it in Unmounted"
     );
 
-    static readonly DiagnosticDescriptor Posted = Descriptors.Correctness(
-        "TRL3021",
-        "A pooled object is posted as a tick's state",
-        "'{0}' is pooled, so a tick posted with it serves whatever it is reused for next; post Callback.Of(…) instead"
-    );
-
     static readonly DiagnosticDescriptor Outlives = Descriptors.Correctness(
         "TRL3022",
         "A pooled object is kept past its frame",
@@ -54,12 +47,15 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [Kept, HandPooled, Made, Subscribed, Posted, Outlives];
+    [Kept, HandPooled, Made, Subscribed, Outlives];
 
     static readonly string[] CalledWith =
     [
         MetadataNames.CallbackOfT,
         MetadataNames.Handler,
+        MetadataNames.AsyncCallbackOfT,
+        MetadataNames.Query,
+        MetadataNames.QueryOfArg,
         MetadataNames.SlotOfT,
         MetadataNames.CommandOfT,
     ];
@@ -104,16 +100,8 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
     {
         var invocation = (IInvocationOperation)context.Operation;
         var method = invocation.TargetMethod;
-        if (method.ContainingType?.OriginalDefinition is not { } owner)
-            return;
         if (types.Core.IsHolderFactory(method))
             CallbackMade(context, invocation, types);
-        else if (
-            method.Name == "Post"
-            && method.TypeArguments.Length == 1
-            && IsDispatcher(owner, types.Core)
-        )
-            TickPosted(context, invocation, types);
         else if (method.Name == "Subscribe" && InModelSetup(context, types) is { } model)
             context.ReportDiagnostic(
                 Diagnostic.Create(Subscribed, invocation.Syntax.GetLocation(), model.Name)
@@ -143,20 +131,6 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
             return;
         context.ReportDiagnostic(
             Diagnostic.Create(Kept, invocation.Syntax.GetLocation(), type.Name)
-        );
-    }
-
-    static void TickPosted(
-        OperationAnalysisContext context,
-        IInvocationOperation invocation,
-        Types types
-    )
-    {
-        var state = invocation.TargetMethod.TypeArguments[0];
-        if (!UiCore.Derives(state, types.Pooled))
-            return;
-        context.ReportDiagnostic(
-            Diagnostic.Create(Posted, invocation.Syntax.GetLocation(), state.Name)
         );
     }
 
@@ -312,13 +286,6 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
                     )
                 )
             );
-
-    static bool IsDispatcher(INamedTypeSymbol owner, UiCore core) =>
-        core.UiDispatcher is { } dispatcher
-        && (
-            SymbolEqualityComparer.Default.Equals(owner, dispatcher)
-            || owner.AllInterfaces.Contains(dispatcher, SymbolEqualityComparer.Default)
-        );
 
     static bool Shares(IAssemblySymbol owner, IAssemblySymbol assembly) =>
         SymbolEqualityComparer.Default.Equals(owner, assembly) || owner.GivesAccessTo(assembly);

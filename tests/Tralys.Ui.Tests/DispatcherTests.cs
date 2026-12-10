@@ -11,12 +11,15 @@ public sealed class DispatcherTests
         using var driver = UiDriver.Render(static _ => { });
         var dispatcher = driver.View.Context.Dispatcher;
 
-        dispatcher.Post((Log: log, Name: "a1"), static s => s.Log.Add(s.Name));
-        dispatcher.Post(log, static l => l.Add("b"));
-        dispatcher.Post((Log: log, Name: "a2"), static s => s.Log.Add(s.Name));
+        dispatcher.Post(Callback.Of(log, "a1", static (l, name) => l.Add(name)));
+        dispatcher.Post(Callback.Of(log, static l => l.Add("b")));
+        dispatcher.Post(Callback.Of(log, "a2", static (l, name) => l.Add(name)));
         dispatcher.Post(
-            (Log: log, Dispatcher: dispatcher),
-            static s => s.Dispatcher.Post(s.Log, static l => l.Add("posted by a post"))
+            Callback.Of(
+                log,
+                dispatcher,
+                static (l, d) => d.Post(Callback.Of(l, static l => l.Add("posted by a post")))
+            )
         );
         driver.Frame();
         var first = string.Join(", ", log);
@@ -34,8 +37,8 @@ public sealed class DispatcherTests
         using var driver = UiDriver.Render(static _ => { }, onFault: faults.Add);
         var dispatcher = driver.View.Context.Dispatcher;
 
-        dispatcher.Post(log, static _ => throw new InvalidOperationException("boom"));
-        dispatcher.Post(log, static l => l.Add("after"));
+        dispatcher.Post(Callback.Of(log, static _ => throw new InvalidOperationException("boom")));
+        dispatcher.Post(Callback.Of(log, static l => l.Add("after")));
         driver.Frame();
 
         await Assert.That(faults.Count).IsEqualTo(1);
@@ -50,8 +53,8 @@ public sealed class DispatcherTests
         using var driver = UiDriver.Render(ui => ui.Label(model: model));
         var dispatcher = driver.View.Context.Dispatcher;
 
-        dispatcher.Post(log, static _ => throw new InvalidOperationException("boom"));
-        dispatcher.Post(log, static l => l.Add("after"));
+        dispatcher.Post(Callback.Of(log, static _ => throw new InvalidOperationException("boom")));
+        dispatcher.Post(Callback.Of(log, static l => l.Add("after")));
         model.Name = "after";
         var threw = false;
         try

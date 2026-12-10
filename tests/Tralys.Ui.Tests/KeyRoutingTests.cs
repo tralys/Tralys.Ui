@@ -51,7 +51,7 @@ public sealed class KeyRoutingTests
     public async Task A_shortcut_whose_command_cant_run_passes_the_key_to_a_view_shortcut()
     {
         var log = new Log();
-        var never = new Command(static () => { }, static () => false);
+        var never = new Command(Callback.Of(static () => { }), Query<bool>.Of(static () => false));
         using var driver = UiDriver.Render(ui =>
         {
             using (ui.Box(direction: Direction.Row, align: Align.Start))
@@ -73,7 +73,10 @@ public sealed class KeyRoutingTests
     public async Task A_shortcut_and_an_action_ask_and_run_their_commands_with_their_parameters()
     {
         var ran = new List<string>();
-        var command = new Command<string>(ran.Add, static p => p is not null);
+        var command = new Command<string>(
+            Callback<string>.Of(ran.Add),
+            Query<string, bool>.Of(static p => p is not null)
+        );
         var enabled = new Seen<bool>();
         using var driver = UiDriver.Render(ui =>
         {
@@ -94,7 +97,10 @@ public sealed class KeyRoutingTests
     public async Task An_actions_new_parameter_asks_its_command_again_so_its_prompt_and_its_key_follow_it()
     {
         var ran = new List<string?>();
-        var command = new Command<string?>(ran.Add, static p => p is not null);
+        var command = new Command<string?>(
+            Callback<string?>.Of(ran.Add),
+            Query<string?, bool>.Of(static p => p is not null)
+        );
         var model = new Model { Name = "first" };
         using var driver = UiDriver.Render(ui =>
         {

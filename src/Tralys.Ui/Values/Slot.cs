@@ -31,11 +31,7 @@ public readonly struct Slot : IEquatable<Slot>
     public bool IsEmpty => _core.IsEmpty;
 
     /// <summary>Renders the content at the open node.</summary>
-    public void Render(Ui ui)
-    {
-        if (_core.Fn is { } fn)
-            Invokers<Invoker>.At(_core.Invoker).Invoke(ui, fn, _core.A, _core.Value);
-    }
+    public void Render(Ui ui) => _core.Render(ref ui);
 
     public bool Equals(Slot other) => _core.Equals(other._core);
 
@@ -47,16 +43,11 @@ public readonly struct Slot : IEquatable<Slot>
 
     public static bool operator !=(Slot a, Slot b) => !a.Equals(b);
 
-    abstract class Invoker
+    sealed class One<T> : CallbackInvoker<Ui>
     {
-        public abstract void Invoke(Ui ui, object fn, object? state, long value);
-    }
+        public static readonly int Id = Invokers<CallbackInvoker<Ui>>.Add(new One<T>());
 
-    sealed class One<T> : Invoker
-    {
-        public static readonly int Id = Invokers<Invoker>.Add(new One<T>());
-
-        public override void Invoke(Ui ui, object fn, object? state, long value)
+        public override void Invoke(object fn, object? state, object? b, long value, ref Ui ui)
         {
             if (CallbackState.Live<T>(state, value))
                 Unsafe.As<Action<Ui, T>>(fn)(ui, CallbackState.Unpack<T>(state, value));
@@ -95,8 +86,8 @@ public readonly struct Slot<TItem> : IEquatable<Slot<TItem>>
 
     public void Render(Ui ui, TItem item, int index)
     {
-        if (_core.Fn is { } fn)
-            Invokers<Invoker>.At(_core.Invoker).Invoke(ui, fn, _core.A, _core.Value, item, index);
+        var at = new Rendered(ui, item, index);
+        _core.Render(ref at);
     }
 
     public bool Equals(Slot<TItem> other) => _core.Equals(other._core);
@@ -109,37 +100,31 @@ public readonly struct Slot<TItem> : IEquatable<Slot<TItem>>
 
     public static bool operator !=(Slot<TItem> a, Slot<TItem> b) => !a.Equals(b);
 
-    abstract class Invoker
+    readonly ref struct Rendered(Ui ui, TItem item, int index)
     {
-        public abstract void Invoke(
-            Ui ui,
-            object fn,
-            object? state,
-            long value,
-            TItem item,
-            int index
-        );
+        public readonly Ui Ui = ui;
+        public readonly TItem Item = item;
+        public readonly int Index = index;
     }
 
-    sealed class One<T> : Invoker
+    sealed class One<T> : CallbackInvoker<Rendered>
     {
-        public static readonly int Id = Invokers<Invoker>.Add(new One<T>());
+        public static readonly int Id = Invokers<CallbackInvoker<Rendered>>.Add(new One<T>());
 
         public override void Invoke(
-            Ui ui,
             object fn,
             object? state,
+            object? b,
             long value,
-            TItem item,
-            int index
+            ref Rendered at
         )
         {
             if (CallbackState.Live<T>(state, value))
                 Unsafe.As<Action<Ui, T, TItem, int>>(fn)(
-                    ui,
+                    at.Ui,
                     CallbackState.Unpack<T>(state, value),
-                    item,
-                    index
+                    at.Item,
+                    at.Index
                 );
         }
     }

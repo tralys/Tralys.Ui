@@ -36,7 +36,7 @@ public sealed class SelectTests
                         items: items ?? Fruits.Items,
                         itemKey: Fruits.ByName,
                         itemText: Fruits.Named,
-                        itemDisabled: disabled,
+                        itemDisabled: disabled is null ? default : Query<string, bool>.Of(disabled),
                         searchable: searchable,
                         value: picked.Value,
                         onValueChange: picked.OnValueChange,

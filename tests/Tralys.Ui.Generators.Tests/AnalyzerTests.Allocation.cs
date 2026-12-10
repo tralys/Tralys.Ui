@@ -379,6 +379,7 @@ public sealed partial class AnalyzerTests
             .That(direct)
             .IsEquivalentTo([
                 ("TRL2006", Harness.LineOf(source, "object boxed")),
+                ("TRL3002", Harness.LineOf(source, "() => hits++")),
                 ("TRL2005", Harness.LineOf(source, "() => hits++")),
             ]);
         await Assert

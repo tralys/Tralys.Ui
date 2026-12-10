@@ -282,7 +282,7 @@ public sealed class ListBoxReorderTests
             onValueChange: selects ? moves.OnValueChange : default,
             reorderable: moves.On,
             onReorder: moves.OnReorder,
-            canReorder: moves.Can,
+            canReorder: moves.Can is { } can ? Query<ListReorder, bool>.Of(can) : default,
             scroll: moves.Scroll,
             width: 200,
             height: height > 0 ? height : Length.Auto,

@@ -20,9 +20,10 @@ namespace Tralys.Ui.Analyzers;
 /// parameter outside the seam, directly or through the members it hands it on to, is reported where it is handed over,
 /// naming those members: a call is what the frame path counts as one, and only calls reach, so a lambda or a delegate
 /// carries none, and a call through an interface or a virtual member reaches only that member's own body. Every method,
-/// accessor or operator, of whatever kind, returning nothing that an app can implement or override carries
-/// <c>[UserCode]</c> on it or its event, or <c>[Trusted]</c> on it, its event or its type (TRL3024), as TRL3023 holds a
-/// call to any of them to the seam. A query, which returns a value, is trusted.</summary>
+/// accessor or operator, of whatever kind, that an app can implement or override carries <c>[UserCode]</c> on it, its
+/// property or its event, as TRL3023 holds a call to any of them to the seam, or <c>[Trusted]</c> on it, its property,
+/// its event or its type, for one the framework calls raw by design (TRL3024); an override of <c>object</c>'s own
+/// members is trusted.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
 {
@@ -42,7 +43,7 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
     static readonly DiagnosticDescriptor Unmarked = Descriptors.Correctness(
         "TRL3024",
         "An app-implemented member isn't marked as user code",
-        "'{0}' is an app's to implement or override; mark it [UserCode], or make it sealed or internal"
+        "'{0}' is an app's to implement or override; mark it [UserCode], [Trusted] if the framework calls it raw by design, or make it sealed or internal"
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -371,7 +372,6 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
         };
         if (
             method is null
-            || !method.ReturnsVoid
             || !Visible(method)
             || !Overridable(method)
             || IsUserCode(method, types)
@@ -390,6 +390,9 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
 
     static bool Trusts(IMethodSymbol method, Types types)
     {
+        for (var over = method; over is not null; over = over.OverriddenMethod)
+            if (over.ContainingType.SpecialType == SpecialType.System_Object)
+                return true;
         if (
             Has(method, types.Trusted)
             || method.AssociatedSymbol is { } owner && Has(owner, types.Trusted)
@@ -402,7 +405,12 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
     }
 
     static bool Overridable(IMethodSymbol method) =>
-        method.IsAbstract || method.IsVirtual && !method.IsSealed;
+        (method.IsAbstract || method.IsVirtual && !method.IsSealed)
+        && Derivable(method.ContainingType);
+
+    static bool Derivable(INamedTypeSymbol type) =>
+        type.TypeKind == TypeKind.Interface
+        || type.InstanceConstructors.Any(constructor => Visible(constructor));
 
     static bool Visible(ISymbol symbol)
     {

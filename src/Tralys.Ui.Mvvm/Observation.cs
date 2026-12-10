@@ -12,6 +12,7 @@ public interface IChangeObserver
     void OnChanged(object source, int property);
 
     /// <summary>The links to what the observer read, kept by the observer and written only by observation.</summary>
+    [Trusted]
     ref Dependencies Dependencies { get; }
 }
 
@@ -19,6 +20,7 @@ public interface IChangeObserver
 public interface IObservable
 {
     /// <summary>The observers linked to it, kept by the source and written only by observation.</summary>
+    [Trusted]
     ref ObserverSet Observers { get; }
 }
 
@@ -82,26 +84,29 @@ public static class Observation
     /// <summary>Runs <paramref name="select"/> tracked, and again whenever what it read changes; runs
     /// <paramref name="react"/> untracked with each result that differs from the last, and with the first unless
     /// <paramref name="now"/> is false. A change made off <paramref name="dispatcher"/>'s thread is posted there. A
-    /// fault in either goes to <paramref name="onFault"/>, and the watch keeps watching; without one it unwinds the
-    /// change's writer.</summary>
+    /// fault in either goes to <paramref name="onFault"/>, and the watch keeps watching; without one it goes to the
+    /// context's <c>OnFault</c> while the framework runs the change, and unwinds the change's writer otherwise.</summary>
     /// <returns>The watch; disposing it unlinks it from everything it read.</returns>
+    /// <exception cref="ArgumentException"><paramref name="react"/> is empty.</exception>
     public static IDisposable Watch<T>(
         Func<T> select,
-        Action<T> react,
+        Callback<T> react,
         IUiDispatcher? dispatcher = null,
         bool now = true,
         Action<Exception>? onFault = null
     )
     {
         ArgumentNullException.ThrowIfNull(select);
-        ArgumentNullException.ThrowIfNull(react);
+        if (react.IsEmpty)
+            throw new ArgumentException("A watch reacts with something.", nameof(react));
         return new Watcher<T>(select, react, dispatcher, now, onFault);
     }
 
-    /// <summary>For a setter: when <paramref name="owner"/> is observed, but only from other threads, posts the write
-    /// of <paramref name="value"/> to each observing thread instead, where the first to run it writes.</summary>
+    /// <summary>For a setter: when <paramref name="owner"/> is observed, but only from other threads, posts
+    /// <paramref name="write"/> of <paramref name="value"/> to each observing thread instead, where the first to run it
+    /// writes.</summary>
     /// <returns>Whether the write was posted, and the setter must not write.</returns>
-    public static bool Defers<TOwner, T>(TOwner owner, T value, Action<TOwner, T> write)
+    public static bool Defers<TOwner, T>(TOwner owner, T value, Callback<T> write)
         where TOwner : class, IObservable
     {
         ref var observers = ref owner.Observers;
@@ -109,8 +114,7 @@ public static class Observation
             return false;
 
         observers.PostToEach(
-            new PendingWrite<TOwner, T>(owner, value, write),
-            PendingWrite<TOwner, T>.Run
+            Callback.Of(new PendingWrite<T>(value, write), static pending => pending.Run())
         );
         return true;
     }
@@ -119,19 +123,15 @@ public static class Observation
 
     internal static ulong Bit(int property) => 1UL << Math.Clamp(property, 0, 63);
 
-    sealed class PendingWrite<TOwner, T>(TOwner owner, T value, Action<TOwner, T> write)
-        where TOwner : class
+    sealed class PendingWrite<T>(T value, Callback<T> write)
     {
-        public static readonly Action<PendingWrite<TOwner, T>> Run = static pending =>
-        {
-            if (Interlocked.Exchange(ref pending._claimed, 1) == 0)
-                UserCode.Run(pending, static p => p._write(p._owner, p._value));
-        };
-
-        readonly TOwner _owner = owner;
-        readonly T _value = value;
-        readonly Action<TOwner, T> _write = write;
         int _claimed;
+
+        public void Run()
+        {
+            if (Interlocked.Exchange(ref _claimed, 1) == 0)
+                write.Invoke(value);
+        }
     }
 }
 
@@ -394,7 +394,9 @@ public struct ObserverSet
                 static (observer, source, at) =>
                 {
                     if (at.Dispatcher is { } dispatcher && !dispatcher.CheckAccess())
-                        dispatcher.Post(new Notice(observer, source, at.Property), Notice.Deliver);
+                        dispatcher.Post(
+                            Callback.Of(new Notice(observer, source, at.Property), Notice.Deliver)
+                        );
                     else
                         observer.OnChanged(source, at.Property);
                 }
@@ -440,7 +442,7 @@ public struct ObserverSet
         }
     }
 
-    internal readonly void PostToEach<TState>(TState state, Action<TState> action)
+    internal readonly void PostToEach(Callback callback)
     {
         Interlocked.Increment(ref Unsafe.AsRef(in _readers));
         try
@@ -452,7 +454,7 @@ public struct ObserverSet
                     continue;
                 if (PostedBefore(i, dispatcher))
                     continue;
-                dispatcher.Post(state, action);
+                dispatcher.Post(callback);
             }
         }
         finally
@@ -566,7 +568,7 @@ public struct ObserverSet
 
     record struct Link(IChangeObserver? Observer, IUiDispatcher? Dispatcher, ulong Mask, int Entry);
 
-    readonly record struct Notice(IChangeObserver Observer, object Source, int Property)
+    sealed record Notice(IChangeObserver Observer, object Source, int Property)
     {
         public static readonly Action<Notice> Deliver = static notice =>
             UserCode.Run(notice, static n => n.Observer.OnChanged(n.Source, n.Property));

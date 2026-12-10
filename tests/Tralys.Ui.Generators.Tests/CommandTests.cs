@@ -11,17 +11,30 @@ public sealed class CommandTests
     {
         var pending = new TaskCompletionSource();
         var runs = 0;
-        var command = new Command(() =>
-        {
-            runs++;
-            return new ValueTask(pending.Task);
-        });
+        var command = new Command(
+            AsyncCallback.Of(() =>
+            {
+                runs++;
+                return new ValueTask(pending.Task);
+            })
+        );
 
         command.Run();
         command.Run();
         pending.SetResult();
 
         await Assert.That(runs).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task AnAsyncRunThatThrowsBeforeItsTask_SettlesTheCommand_AndReachesACallerWithNoFaultSink()
+    {
+        var command = new Command(
+            AsyncCallback.Of(static () => throw new InvalidOperationException("boom"))
+        );
+
+        await Assert.That(command.Run).Throws<InvalidOperationException>();
+        await Assert.That(command.IsRunning).IsFalse();
     }
 
     [Test]

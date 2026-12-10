@@ -253,7 +253,7 @@ public sealed class ObservablePropertyGenerator : IIncrementalGenerator
                     if (m.Writable)
                     {
                         w.Line(
-                            $"if (global::Tralys.Ui.Mvvm.Observation.Defers(this, value, {writer}))"
+                            $"if (global::Tralys.Ui.Mvvm.Observation.Defers(this, value, global::Tralys.Ui.Callback<{m.Type}>.Of(this, {writer})))"
                         );
                         using (w.Indented())
                             w.Line("return;");

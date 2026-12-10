@@ -41,10 +41,26 @@ public readonly record struct SelectionChange(SelectionAction Action, UiKey Key,
 /// <summary>The keys a list shows selected.</summary>
 public interface ISelection
 {
+    [UserCode]
     bool Contains(UiKey key);
 
     /// <summary>Changes whenever the keys do; reading it is tracked.</summary>
+    [Trusted]
     int Version { get; }
+}
+
+[FramePath]
+internal static class ItemQueries
+{
+    public static bool Disables<TItem>(this Query<TItem, bool> itemDisabled, TItem item) =>
+        !itemDisabled.IsEmpty && itemDisabled.Ask(item, true);
+}
+
+[FramePath]
+internal static class Selections
+{
+    public static bool Holds(ISelection selection, UiKey key) =>
+        UserCode.Run(selection, key, static (keys, k) => keys.Contains(k), false);
 }
 
 /// <summary>The list primitive.</summary>
@@ -97,7 +113,7 @@ public static partial class ListPrimitives
         Cursor? cursor = null,
         PointerEvents pointerEvents = default,
         NodeRef nodeRef = default,
-        Func<TItem, bool>? itemDisabled = null,
+        Query<TItem, bool> itemDisabled = default,
         UiKey key = default,
         string file = "",
         int line = 0
@@ -198,7 +214,7 @@ internal record struct ListProps<TItem>
     public Callback<SelectionChange> OnSelectionChange;
     public Callback<UiKey> OnAction;
     public TextOf<TItem>? Typeahead;
-    public Func<TItem, bool>? ItemDisabled;
+    public Query<TItem, bool> ItemDisabled;
     public Slot Empty;
 }
 

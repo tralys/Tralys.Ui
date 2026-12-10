@@ -780,7 +780,7 @@ internal sealed class ListPayload<TItem>
     bool IsSelected(UiKey key) =>
         _props.SelectionMode != SelectionMode.None
         && _props.Selection is { } selection
-        && selection.Contains(key);
+        && Selections.Holds(selection, key);
 
     Size MeasureNode(
         ref Geometry g,
@@ -1593,7 +1593,7 @@ internal sealed class ListPayload<TItem>
         {
             var same = selection is SelectionSet set
                 ? set.Count == 1 && set.Contains(key)
-                : _props.SelectionMode == SelectionMode.Single && selection.Contains(key);
+                : _props.SelectionMode == SelectionMode.Single && Selections.Holds(selection, key);
             if (same)
                 return;
         }
@@ -1730,12 +1730,12 @@ internal sealed class ListPayload<TItem>
     }
 
     bool Navigable(int index) =>
-        (_props.ItemDisabled is null || Enabled(_props.Items.ItemAt(index))) && Reachable(index);
+        (_props.ItemDisabled.IsEmpty || Enabled(_props.Items.ItemAt(index))) && Reachable(index);
 
     bool INavigableRows<TItem>.Navigable(TItem item, int index) =>
         Enabled(item) && Reachable(index);
 
-    bool Enabled(TItem item) => _props.ItemDisabled is not { } off || !off(item);
+    bool Enabled(TItem item) => !_props.ItemDisabled.Disables(item);
 
     bool Reachable(int index) =>
         RealizedRoot(index) is not { } root

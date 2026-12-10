@@ -11,7 +11,7 @@ public sealed class ButtonAllocationTests
     {
         var runs = new Counter();
         var frames = new Counter();
-        var command = new Command(() => runs.Value++);
+        var command = new Command(Callback.Of(runs, static r => r.Value++));
         using var driver = UiDriver.Render(ui =>
             ui.Button(text: "Save", onClick: command, id: "save")
         );
@@ -36,7 +36,10 @@ public sealed class ButtonAllocationTests
     {
         var runs = new Counter();
         var frames = new Counter();
-        var command = new Command<int>(_ => runs.Value++, static p => p > 0);
+        var command = new Command<int>(
+            Callback<int>.Of(runs, static (r, _) => r.Value++),
+            Query<int, bool>.Of(static p => p > 0)
+        );
         var model = new Model();
         using var driver = UiDriver.Render(ui =>
         {
@@ -73,7 +76,7 @@ public sealed class ButtonAllocationTests
     public async Task An_async_command_awaited_on_every_click_and_completed_allocates_nothing()
     {
         var handler = new PendingHandler();
-        var command = new Command(handler.Run);
+        var command = new Command(AsyncCallback.Of(handler.Run));
         using var driver = UiDriver.Render(ui =>
             ui.Button(text: "Save", onClick: command, id: "save")
         );

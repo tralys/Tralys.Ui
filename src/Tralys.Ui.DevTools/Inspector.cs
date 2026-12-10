@@ -69,8 +69,8 @@ public sealed class Inspector : IRenderedView, IDisposable
     public int PixelHeight => View.PixelHeight;
 
     /// <summary>Opens a node's source, handed as a <c>vscode://file</c> link to the file and line it was written at;
-    /// the panel's Open button shows only while it is set.</summary>
-    public Action<string>? OpenSource
+    /// the panel's Open button shows only while it is not empty.</summary>
+    public Callback<string> OpenSource
     {
         get => _model.OpenSource;
         set => _model.OpenSource = value;

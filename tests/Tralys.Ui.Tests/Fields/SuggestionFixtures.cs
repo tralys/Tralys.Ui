@@ -11,7 +11,7 @@ internal sealed class FakeServer
     public string Header = "";
     public int Writer;
 
-    public ISuggestionSource Source(SuggestionWriter? local = null) =>
+    public ISuggestionSource Source(Handler<SuggestionQuery> local = default) =>
         new RemoteSuggestions<string[]>(
             query =>
             {

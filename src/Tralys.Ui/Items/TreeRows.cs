@@ -11,9 +11,11 @@ public interface ITreeChildren<T>
     where T : TreeRow
 {
     [FramePath]
+    [Trusted]
     int ChildCount(T? parent);
 
     [FramePath]
+    [Trusted]
     T ChildAt(T? parent, int index);
 }
 
@@ -272,7 +274,9 @@ public sealed class TreeRows<T>
             Row = row,
             Parent = parentStep,
             Depth = depth,
-            Matched = _filter?.Matches(row) ?? true,
+            Matched =
+                _filter is not { } filter
+                || UserCode.Run(filter, row, static (f, r) => f.Matches(r), false),
         };
 
         if (_filter is not null || row.PeekExpanded)

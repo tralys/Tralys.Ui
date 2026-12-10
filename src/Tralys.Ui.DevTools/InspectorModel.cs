@@ -153,7 +153,7 @@ internal sealed partial class InspectorModel : ObservableObject
     public partial ScrollHandle TreeScroll { get; set; }
 
     [ObservableProperty]
-    public partial Action<string>? OpenSource { get; set; }
+    public partial Callback<string> OpenSource { get; set; }
 
     public ReadOnlySpan<Flash> Flashes => CollectionsMarshal.AsSpan(_flashes);
 
@@ -273,8 +273,8 @@ internal sealed partial class InspectorModel : ObservableObject
 
     public void Open()
     {
-        if (Selected?.Site is { File: { } file } site && OpenSource is { } open)
-            UserCode.Run(open, SourceLink(file, site.Line), static (o, link) => o(link));
+        if (Selected?.Site is { File: { } file } site && !OpenSource.IsEmpty)
+            OpenSource.Invoke(SourceLink(file, site.Line));
     }
 
     public void Toggle(InputStates state)

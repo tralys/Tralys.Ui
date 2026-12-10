@@ -102,7 +102,10 @@ public sealed class SplitButtonTests
         var reports = new Reports();
         using var driver = Render(
             reports,
-            new Command(() => log.Add("command"), static () => false)
+            new Command(
+                Callback.Of(log, static l => l.Add("command")),
+                Query<bool>.Of(static () => false)
+            )
         );
         var split = driver.Get("split");
         var (primary, chevron) = Parts(driver);

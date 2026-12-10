@@ -40,16 +40,10 @@ public sealed class Dispatcher : IUiDispatcher
             );
     }
 
-    /// <summary>Runs <paramref name="action"/> at the context's next update.</summary>
-    public void Post(Action action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        Post(action, static run => run());
-    }
-
-    /// <summary>Runs <paramref name="callback"/> at the context's next update; one made over a handle or model that has
-    /// moved on by then does nothing. From the context's thread it allocates nothing.</summary>
-    public void Post(Callback callback) => Post(callback, static run => run.InvokeUnguarded());
+    /// <summary>Runs <paramref name="callback"/> at the context's next update, after what was posted before it; one
+    /// made over a handle or model that has moved on by then does nothing. From the context's thread it allocates
+    /// nothing; from another, it allocates there.</summary>
+    public void Post(Callback callback) => Enqueue(new Posted(callback));
 
     /// <summary>Runs <paramref name="callback"/> at the context's first update once its <see cref="UiContext.Now"/>
     /// has reached <paramref name="due"/>, in post order among the posts due then; one made over a handle or model
@@ -63,14 +57,6 @@ public sealed class Dispatcher : IUiDispatcher
         _timed.Add(new TimedPost(due, callback));
         if (due < _nextDue)
             _nextDue = due;
-    }
-
-    /// <summary>Runs <paramref name="action"/> with <paramref name="state"/> at the context's next update. From the
-    /// context's thread it allocates nothing once its state type has been seen; from another, it allocates there.</summary>
-    public void Post<TState>(TState state, Action<TState> action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        Enqueue(new Posted<TState>(state, action));
     }
 
     void Enqueue<TPost>(TPost post)
@@ -118,7 +104,7 @@ public sealed class Dispatcher : IUiDispatcher
             var callback = _timed[i].Callback;
             _timed.RemoveAt(i);
             count--;
-            UserCode.Run(callback, static run => run.InvokeUnguarded());
+            callback.Invoke();
         }
         var next = TimeSpan.MaxValue;
         for (var i = 0; i < _timed.Count; i++)
@@ -134,9 +120,9 @@ public sealed class Dispatcher : IUiDispatcher
         void Run();
     }
 
-    readonly struct Posted<TState>(TState state, Action<TState> action) : IPost
+    readonly struct Posted(Callback callback) : IPost
     {
-        public void Run() => UserCode.Run(state, action);
+        public void Run() => callback.Invoke();
     }
 
     abstract class PostQueue

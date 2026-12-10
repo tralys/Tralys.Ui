@@ -33,34 +33,16 @@ sealed class InFlight : IObservable
         }
     }
 
-    public void Start(Func<ValueTask> run)
+    public void Start(AsyncCallback run)
     {
         Set(true);
-        ValueTask running;
-        try
-        {
-            running = run();
-        }
-        catch (Exception e)
-        {
-            running = ValueTask.FromException(e);
-        }
-        Await(running);
+        Await(run.Start());
     }
 
-    public void Start<T>(Func<T, ValueTask> run, T parameter)
+    public void Start<T>(AsyncCallback<T> run, T parameter)
     {
         Set(true);
-        ValueTask running;
-        try
-        {
-            running = run(parameter);
-        }
-        catch (Exception e)
-        {
-            running = ValueTask.FromException(e);
-        }
-        Await(running);
+        Await(run.Start(parameter));
     }
 
     internal bool SettleIfDone()

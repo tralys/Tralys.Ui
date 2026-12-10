@@ -121,7 +121,10 @@ public sealed class ButtonTests
     public async Task Enter_runs_its_command_once_with_its_parameter_and_a_new_parameter_while_shown_is_asked_again()
     {
         var ran = new List<string>();
-        var command = new Command<string>(ran.Add, static p => p is not (null or "locked"));
+        var command = new Command<string>(
+            Callback<string>.Of(ran.Add),
+            Query<string, bool>.Of(static p => p is not (null or "locked"))
+        );
         var parameter = "draft";
         using var driver = UiDriver.Render(ui =>
             ui.Button(text: "Save", onClick: command.With(parameter), id: "save")
@@ -145,7 +148,10 @@ public sealed class ButtonTests
     public async Task Every_button_kind_asks_and_runs_its_command_with_its_parameter()
     {
         var ran = new List<string>();
-        var command = new Command<string>(ran.Add, static p => p is not (null or "locked"));
+        var command = new Command<string>(
+            Callback<string>.Of(ran.Add),
+            Query<string, bool>.Of(static p => p is not (null or "locked"))
+        );
         var locked = false;
         using var driver = UiDriver.Render(
             ui =>
@@ -203,7 +209,10 @@ public sealed class ButtonTests
     {
         var open = new Switches();
         var runs = new Counter();
-        var command = new Command(() => runs.Value++, () => open.A);
+        var command = new Command(
+            Callback.Of(runs, static r => r.Value++),
+            Query<bool>.Of(() => open.A)
+        );
         var current = command;
         using var driver = UiDriver.Render(ui =>
             ui.Button(text: "Save", onClick: current, id: "save")
@@ -216,7 +225,7 @@ public sealed class ButtonTests
         driver.Settle();
         var allowed = (save.Visual.Opacity, ButtonLooks.IsDisabled(save));
         driver.Click(save);
-        current = new Command(static () => { }, static () => false);
+        current = new Command(Callback.Of(static () => { }), Query<bool>.Of(static () => false));
         driver.Rerender();
 
         await Assert.That(refused).IsEqualTo((0, (float?)0.5f, true));
@@ -229,7 +238,7 @@ public sealed class ButtonTests
     public async Task A_command_that_throws_reaches_the_fault_handler_once_and_its_button_lets_go()
     {
         var faults = new List<Exception>();
-        var command = new Command(Boom);
+        var command = new Command(Callback.Of(Boom));
         using var driver = UiDriver.Render(
             ui => ui.Button(text: "Save", onClick: command, id: "save"),
             onFault: faults.Add
@@ -250,7 +259,7 @@ public sealed class ButtonTests
     public async Task A_button_that_closes_its_popover_runs_its_command_then_closes_it()
     {
         var runs = new Counter();
-        var command = new Command(() => runs.Value++);
+        var command = new Command(Callback.Of(runs, static r => r.Value++));
         using var driver = UiDriver.Render(ui =>
         {
             using (

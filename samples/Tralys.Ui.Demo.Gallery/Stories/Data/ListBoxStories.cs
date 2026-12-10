@@ -404,7 +404,9 @@ sealed record Role(string Name, bool IsLocked)
 
     public static readonly TextOf<Role> Named = static role => role.Name;
 
-    public static readonly Func<Role, bool> Locked = static role => role.IsLocked;
+    public static readonly Query<Role, bool> Locked = Query<Role, bool>.Of(static role =>
+        role.IsLocked
+    );
 }
 
 /// <summary>A row of a sized list, two of which read alike.</summary>

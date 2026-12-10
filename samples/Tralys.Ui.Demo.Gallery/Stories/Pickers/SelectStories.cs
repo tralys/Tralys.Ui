@@ -262,7 +262,9 @@ static class SelectItemStories
 
     static readonly TextOf<LockableRole> Named = static r => r.Name;
 
-    static readonly Func<LockableRole, bool> Locked = static r => r.IsLocked;
+    static readonly Query<LockableRole, bool> Locked = Query<LockableRole, bool>.Of(static r =>
+        r.IsLocked
+    );
 
     [FramePath]
     public static void States(Ui ui)

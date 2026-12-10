@@ -728,6 +728,7 @@ static class Faults
     public static ArgumentOutOfRangeException OutOfRange<T>(string name, T value, string message) =>
         new(name, value, message);
 
+    [ColdPath]
     public static InvalidOperationException CustomLayout(Type algorithm, string what) =>
         new($"{algorithm.Name} {what}.");
 }

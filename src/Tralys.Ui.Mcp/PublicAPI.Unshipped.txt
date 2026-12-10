@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*Tralys.Ui.Mcp.McpThread.OnEveryDrain(System.Action! tick) -> void
+Tralys.Ui.Mcp.McpThread.OnEveryDrain(Tralys.Ui.Callback tick) -> void
+*REMOVED*Tralys.Ui.Mcp.McpThread.Run(System.Action! work) -> System.Threading.Tasks.Task!
+Tralys.Ui.Mcp.McpThread.Run(Tralys.Ui.Callback work) -> System.Threading.Tasks.Task!

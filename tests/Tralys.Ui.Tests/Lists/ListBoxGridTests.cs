@@ -41,7 +41,7 @@ public sealed class ListBoxGridTests
                     itemKey: Words.ByText,
                     itemText: Words.Text,
                     card: card.IsEmpty ? Card : card,
-                    itemDisabled: disabled,
+                    itemDisabled: disabled is null ? default : Query<string, bool>.Of(disabled),
                     layout: ListLayout.Grid,
                     itemWidth: 50,
                     itemHeight: 50,

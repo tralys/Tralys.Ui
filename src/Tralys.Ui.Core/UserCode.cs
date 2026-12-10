@@ -134,6 +134,26 @@ internal static class UserCode
         }
     }
 
+    public static TResult Run<TState, TArg, TResult>(
+        TState state,
+        TArg arg,
+        Func<TState, TArg, TResult> fn,
+        TResult fallback
+    )
+    {
+        try
+        {
+            Count();
+            return fn(state, arg);
+        }
+        catch (Exception fault)
+        {
+            if (!Claim(fault))
+                throw;
+            return fallback;
+        }
+    }
+
     public static bool RunRetried<TState>(TState state, Action<TState> fn)
     {
         try

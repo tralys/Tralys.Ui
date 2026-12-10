@@ -12,7 +12,9 @@ namespace Tralys.Ui.Analyzers;
 /// and interface implementation of one, from their accessors, from every member of a type so marked, from every local
 /// function so marked, and from every lambda converted to a marked delegate type or passed to a marked parameter: LINQ,
 /// iterators and allocating enumerators, <c>params</c> arrays, string concatenation, capturing delegates and
-/// boxing.</summary>
+/// boxing. A lambda built on a frame path that carries one, converted to a marked delegate type or passed to a marked
+/// parameter (<c>Callback.Of</c>, <c>CanvasDraw</c>, ...), is also <c>static</c>: the compiler caches it then, and two
+/// callbacks holding it compare equal (TRL3002). Built anywhere else, it runs once and may capture.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class FramePathAnalyzer : DiagnosticAnalyzer
 {
@@ -46,6 +48,12 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
         "{0} allocates a delegate each time it runs; make it static and pass its state"
     );
 
+    static readonly DiagnosticDescriptor NotStatic = Descriptors.Correctness(
+        "TRL3002",
+        "A callback, handler, slot or draw lambda is not static",
+        "Make this lambda static and pass what it needs as its state; built on a frame path, callbacks compare by their delegate, which a lambda that isn't static may make anew"
+    );
+
     static readonly DiagnosticDescriptor Boxing = Descriptors.Correctness(
         "TRL2006",
         "Boxing on a frame path",
@@ -76,6 +84,7 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
         Concat,
         Capture,
         Boxing,
+        NotStatic,
     ];
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => Rules;
@@ -109,7 +118,7 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
             if (FramePaths.IsRoot(outer))
                 return;
         }
-        foreach (var operation in root.DescendantsAndSelf())
+        foreach (var operation in root.Descendants())
             Check(operation, context.ReportDiagnostic);
     }
 
@@ -138,7 +147,11 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
                 Interpolation(interpolation, report);
                 break;
             case IAnonymousFunctionOperation lambda:
-                if (!lambda.Symbol.IsStatic && Captured(lambda.Body, lambda.Symbol) is { } captured)
+                if (lambda.Symbol.IsStatic)
+                    break;
+                if (FramePaths.IsCarrier(lambda))
+                    Report(lambda, report, NotStatic);
+                if (Captured(lambda.Body, lambda.Symbol) is { } captured)
                     Report(lambda, report, Capture, $"A lambda capturing '{captured}'");
                 break;
             case IDelegateCreationOperation creation:

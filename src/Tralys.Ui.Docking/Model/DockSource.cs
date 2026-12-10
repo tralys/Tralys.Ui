@@ -76,6 +76,7 @@ public abstract partial class DockSource : ObservableObject, IDockSource
         }
     }
 
+    [UserCode]
     public abstract DockPosition DefaultPosition { get; }
 
     /// <summary>What the element's tab presents: this source, or the content a

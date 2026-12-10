@@ -116,7 +116,13 @@ internal sealed class CanvasPayload<TState> : CanvasPayload
     internal override bool HasHitTest => _hit is not null;
 
     internal override bool HitTest(Vector2 point, Size size) =>
-        Written && _hit is { } hit ? hit(_state.Value, point, size) : throw Unwritten();
+        Written && _hit is { } hit
+            ? UserCode.Run(
+                (hit, state: _state.Value, point, size),
+                static at => at.hit(at.state, at.point, at.size),
+                false
+            )
+            : throw Unwritten();
 
     static InvalidOperationException Unwritten() =>
         new("A canvas draws and hit-tests only after its primitive wrote it.");

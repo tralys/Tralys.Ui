@@ -11,12 +11,12 @@ using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers;
 
-/// <summary>Holds the state of a <c>Callback</c>, <c>Handler</c> or <c>Slot</c>, and the parameter a command is bound
-/// to with <c>With</c>, to the shapes the callback can keep: a class, a ui handle, or a value it can tell is at most 8
-/// bytes and holds no references; a callback with two states takes only a class or a ui handle in each (TRL3016). A
-/// struct of explicit or automatic layout, or one a reference assembly shows only through a placeholder field, has a
-/// size it can't tell, apart from the few such BCL structs it knows. A state whose type is an open type parameter, or
-/// is built on one, is left to the runtime check.</summary>
+/// <summary>Holds the state of a <c>Callback</c>, <c>Handler</c>, <c>AsyncCallback</c>, <c>Query</c> or <c>Slot</c>,
+/// and the parameter a command is bound to with <c>With</c>, to the shapes the callback can keep: a class, a ui handle,
+/// or a value it can tell is at most 8 bytes and holds no references; a callback with two states takes only a class or
+/// a ui handle in each (TRL3016). A struct of explicit or automatic layout, or one a reference assembly shows only
+/// through a placeholder field, has a size it can't tell, apart from the few such BCL structs it knows. A state whose
+/// type is an open type parameter, or is built on one, is left to the runtime check.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CallbackStateAnalyzer : DiagnosticAnalyzer
 {

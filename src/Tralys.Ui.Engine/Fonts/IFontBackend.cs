@@ -5,6 +5,7 @@ namespace Tralys.Ui.Fonts;
 
 /// <summary>Opens font faces for the text engine, which does layout, kerning, fallback, scaling, distance fields and
 /// atlas packing itself; a backend only reads what a face's files hold.</summary>
+[Trusted]
 public interface IFontBackend
 {
     /// <summary>Opens face <paramref name="faceIndex"/> of a TrueType, OpenType (CFF included) or collection file, its
@@ -15,6 +16,7 @@ public interface IFontBackend
 
 /// <summary>One face of a font, measured in its font units, <see cref="UnitsPerEm"/> to the em, and unhinted; the text
 /// engine scales every size from them.</summary>
+[Trusted]
 public interface IFontFace : IDisposable
 {
     string FamilyName { get; }

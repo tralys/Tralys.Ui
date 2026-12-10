@@ -417,7 +417,7 @@ public sealed class InputAllocationTests
     public async Task Scope_actions_and_buttons_following_their_commands_allocate_nothing()
     {
         var open = new Switches();
-        var command = new Command(static () => { }, () => open.A);
+        var command = new Command(Callback.Of(static () => { }), Query<bool>.Of(() => open.A));
         var disabled = new Seen<bool>();
         using var driver = UiDriver.Render(ui =>
         {

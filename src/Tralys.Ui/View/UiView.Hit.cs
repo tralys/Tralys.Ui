@@ -153,7 +153,7 @@ public sealed partial class UiView
             case NodeKind.Canvas:
                 var canvas = node.PayloadOf<CanvasPayload>();
                 return canvas.HasHitTest
-                    ? CanvasHits(canvas, point, size)
+                    ? canvas.HitTest(point, size)
                     : node.Recorded.Commands is { } commands && Drawn(commands, point);
             case NodeKind.Image:
                 return node.PayloadOf<ImagePayload>().Hits(point, size);
@@ -161,13 +161,6 @@ public sealed partial class UiView
                 return true;
         }
     }
-
-    static bool CanvasHits(CanvasPayload canvas, Vector2 point, Size size) =>
-        UserCode.Run(
-            (canvas, point, size),
-            static hit => hit.canvas.HitTest(hit.point, hit.size),
-            false
-        );
 
     static bool InRounded(Rect rect, CornerRadius radius, Vector2 point)
     {

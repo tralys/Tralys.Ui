@@ -91,8 +91,8 @@ sealed class ProjectNames
         "Ørn Systems",
     ];
 
-    public readonly ISuggestionSource Local = new LocalSuggestions(static names =>
-        names.AddRange(Projects)
+    public readonly ISuggestionSource Local = new LocalSuggestions(
+        Callback<List<string>>.Of(static names => names.AddRange(Projects))
     );
 
     public readonly ISuggestionSource Server = new RemoteSuggestions<string>(

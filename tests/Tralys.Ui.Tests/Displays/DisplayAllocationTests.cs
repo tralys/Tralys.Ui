@@ -99,7 +99,10 @@ public sealed class DisplayAllocationTests
     [Test]
     public async Task An_action_bar_following_the_box_its_action_presses_as_it_flips_every_frame_allocates_nothing()
     {
-        var refused = new Command(static () => { }, static () => false);
+        var refused = new Command(
+            Callback.Of(static () => { }),
+            Query<bool>.Of(static () => false)
+        );
         var box = new Model();
         var wrong = new Counter();
         using var driver = UiDriver.Render(ui =>

@@ -98,8 +98,8 @@ sealed class SmokeRoot : Component<SmokeProps>
             Text = Named,
         },
     ];
-    static readonly ISuggestionSource Names = new LocalSuggestions(static names =>
-        names.AddRange(["Ada", "Adele"])
+    static readonly ISuggestionSource Names = new LocalSuggestions(
+        Callback<List<string>>.Of(static names => names.AddRange(["Ada", "Adele"]))
     );
 
     static readonly CanvasDraw<Meter> DrawMeter = static (dc, meter, info) =>
