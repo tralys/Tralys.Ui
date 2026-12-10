@@ -258,9 +258,11 @@ static class SelectItemStories
             ]
     );
 
-    static readonly KeyOf<LockableRole> ByName = static r => r.Name;
+    static readonly KeyOf<LockableRole> ByName = KeyOf<LockableRole>.Of(static r => r.Name);
 
-    static readonly TextOf<LockableRole> Named = static r => r.Name;
+    static readonly Query<LockableRole, TextValue> Named = Query<LockableRole, TextValue>.Of(
+        static r => r.Name
+    );
 
     static readonly Query<LockableRole, bool> Locked = Query<LockableRole, bool>.Of(static r =>
         r.IsLocked
@@ -308,7 +310,9 @@ sealed class SignInAccount(SignInAccounts owner, string name, string server, boo
 
     public Callback Forget => Callback.Of(this, static a => a.Owner.Accounts.Remove(a));
 
-    public static readonly KeyOf<SignInAccount> ByName = static a => a.Name;
+    public static readonly KeyOf<SignInAccount> ByName = KeyOf<SignInAccount>.Of(static a =>
+        a.Name
+    );
 }
 
 /// <summary>The accounts a sign-in form's select lists.</summary>

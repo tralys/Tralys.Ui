@@ -5,6 +5,7 @@ public readonly record struct McpView(string Name, UiView View, IMcpInput Input)
 
 /// <summary>What a host shows the UI tools: its views, asked for on the thread they run on at every call, so a view
 /// opened or closed since is seen.</summary>
+[Trusted]
 public interface IMcpUiHost
 {
     /// <summary>Adds the views to <paramref name="views"/>, the main one first: key and text input go to it.</summary>

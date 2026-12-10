@@ -15,9 +15,11 @@ public sealed partial class GalleryEntry(
     List<GalleryEntry> children
 ) : TreeRow
 {
-    public static readonly KeyOf<GalleryEntry> ById = static e => e.Id;
+    public static readonly KeyOf<GalleryEntry> ById = KeyOf<GalleryEntry>.Of(static e => e.Id);
 
-    public static readonly TextOf<GalleryEntry> Named = static e => e.Label;
+    public static readonly Query<GalleryEntry, TextValue> Named = Query<GalleryEntry, TextValue>.Of(
+        static e => e.Label
+    );
 
     public int Id { get; } = id;
 

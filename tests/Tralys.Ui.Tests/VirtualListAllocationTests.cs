@@ -550,7 +550,7 @@ public sealed class VirtualListAllocationTests
         await Assert.That(sweep.Census.Built).IsLessThanOrEqualTo(sweep.Census.MostRealized + 4);
     }
 
-    static readonly KeyOf<object> ByReference = static item => UiKey.Of(item);
+    static readonly KeyOf<object> ByReference = KeyOf<object>.Of(static item => UiKey.Of(item));
 
     static readonly Slot<object> LinesAndDividers = Slot<object>.Of(
         static (ui, item, _) =>

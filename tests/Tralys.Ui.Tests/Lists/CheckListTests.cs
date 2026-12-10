@@ -9,8 +9,9 @@ public sealed class CheckListTests
 {
     static IItemsSource<string> Kinds() => Words.Of("Images", "Audio", "Text", "Sheets");
 
-    static readonly TextOf<string> GroupOf = static kind =>
-        kind is "Images" or "Audio" ? "Media" : "Documents";
+    static readonly Query<string, TextValue> GroupOf = Query<string, TextValue>.Of(static kind =>
+        kind is "Images" or "Audio" ? "Media" : "Documents"
+    );
 
     static UiDriver Render(CheckListFilter filter, float maxHeight = 0)
     {

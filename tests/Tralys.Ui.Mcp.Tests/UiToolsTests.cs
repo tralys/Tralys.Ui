@@ -165,13 +165,13 @@ public sealed class UiToolsTests
     public async Task Work_that_throws_faults_its_task_and_leaves_the_drain_running()
     {
         var thread = new McpThread();
-        var failing = thread.Run(
-            Callback.Of(static () => throw new InvalidOperationException("boom"))
-        );
+        var failing = thread.Run(static () => throw new InvalidOperationException("boom"));
+        var later = thread.Run(static () => 1);
 
         thread.Drain();
 
         await Assert.That(() => failing).Throws<InvalidOperationException>();
+        await Assert.That(later.IsCompletedSuccessfully).IsTrue();
     }
 
     [Test]

@@ -202,7 +202,7 @@ public sealed class SelectAllocationTests
 
         await Assert.That(bytes).IsEqualTo(0L);
         var ping = Nodes.Texts(UiDriver.RootOf(driver.All<Select<Server>>()[1]));
-        await Assert.That(ping).Contains(Server.PingOf(servers[4]).ToString());
+        await Assert.That(ping).Contains(Server.PingOf.Ask(servers[4], default).ToString());
         await Assert.That(picked.Value).StartsWith("Europe");
     }
 }

@@ -9,20 +9,20 @@ public readonly record struct GroupedListProps<TGroup, TItem>
     public IItemsSource<TGroup>? Groups { get; init; }
 
     /// <summary>A group's identity, by which it stays folded as the groups are rebuilt.</summary>
-    public KeyOf<TGroup>? GroupKey { get; init; }
+    public KeyOf<TGroup> GroupKey { get; init; }
 
-    /// <summary>A group's items; a change to them reaches the list.</summary>
-    public Func<TGroup, IItemsSource<TItem>?>? GroupItems { get; init; }
+    /// <summary>A group's items; a change to them reaches the list. A group it throws for shows none.</summary>
+    public Query<TGroup, IItemsSource<TItem>?> GroupItems { get; init; }
 
-    /// <summary>What a header shows while <see cref="Header"/> is empty.</summary>
-    public TextOf<TGroup>? GroupText { get; init; }
+    /// <summary>What a header shows while <see cref="Header"/> is empty; a group it throws for shows none.</summary>
+    public Query<TGroup, TextValue> GroupText { get; init; }
 
     public Slot<TGroup> Header { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public KeyOf<TItem> ItemKey { get; init; }
 
-    /// <summary>What an item's row shows while <see cref="Item"/> is empty.</summary>
-    public TextOf<TItem>? ItemText { get; init; }
+    /// <summary>What an item's row shows while <see cref="Item"/> is empty; an item it throws for shows none.</summary>
+    public Query<TItem, TextValue> ItemText { get; init; }
 
     public Slot<TItem> Item { get; init; }
 
@@ -68,9 +68,9 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
     protected override void Render(Ui ui, in GroupedListProps<TGroup, TItem> p)
     {
         var groups = p.Groups ?? throw Missing(nameof(p.Groups));
-        var groupKey = p.GroupKey ?? throw Missing(nameof(p.GroupKey));
-        var groupItems = p.GroupItems ?? throw Missing(nameof(p.GroupItems));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var groupKey = p.GroupKey.IsEmpty ? throw Missing(nameof(p.GroupKey)) : p.GroupKey;
+        var groupItems = p.GroupItems.IsEmpty ? throw Missing(nameof(p.GroupItems)) : p.GroupItems;
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
         var model = ui.Model<GroupedListModel<TGroup, TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
@@ -128,9 +128,9 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
 
 internal readonly record struct GroupedRowsContext<TGroup, TItem>(
     Slot<TGroup> Header,
-    TextOf<TGroup>? GroupText,
+    Query<TGroup, TextValue> GroupText,
     Slot<TItem> Item,
-    TextOf<TItem>? ItemText,
+    Query<TItem, TextValue> ItemText,
     ComponentSize Size
 );
 
@@ -182,8 +182,8 @@ internal sealed class GroupedListModel<TGroup, TItem>
                         if (!c.Header.IsEmpty)
                             using (ui.Box(grow: 1f))
                                 c.Header.Render(ui, entry.Group, 0);
-                        else if (c.GroupText is { } text)
-                            ui.Text(text(entry.Group), grow: 1f);
+                        else if (c.GroupText is { IsEmpty: false } text)
+                            ui.Text(text.Ask(entry.Group, default), grow: 1f);
                         var turn = ui.Animate(entry.Open ? 1f : 0f);
                         using (
                             ui.Box(
@@ -204,8 +204,8 @@ internal sealed class GroupedListModel<TGroup, TItem>
                 {
                     if (!c.Item.IsEmpty)
                         c.Item.Render(ui, entry.Item, 0);
-                    else if (c.ItemText is { } text)
-                        ui.Text(text(entry.Item));
+                    else if (c.ItemText is { IsEmpty: false } text)
+                        ui.Text(text.Ask(entry.Item, default));
                 }
             }
         );
@@ -332,7 +332,9 @@ internal sealed class GroupedRows<TGroup, TItem>
     : IItemsSource<GroupedEntry<TGroup, TItem>>,
         IItemsSourceListener
 {
-    internal static readonly KeyOf<GroupedEntry<TGroup, TItem>> ById = static entry => entry.Id;
+    internal static readonly KeyOf<GroupedEntry<TGroup, TItem>> ById = KeyOf<
+        GroupedEntry<TGroup, TItem>
+    >.Of(static entry => entry.Id);
 
     readonly List<GroupedEntry<TGroup, TItem>> _rows = [];
     readonly Dictionary<
@@ -342,15 +344,24 @@ internal sealed class GroupedRows<TGroup, TItem>
     readonly Dictionary<long, GroupedEntry<TGroup, TItem>> _byId = [];
     readonly Queue<(GroupedEntry<TGroup, TItem> Entry, int DroppedAt)> _dropped = new();
     readonly Stack<GroupedEntry<TGroup, TItem>> _free = new();
+    readonly List<(
+        TGroup Group,
+        UiKey Key,
+        bool Open,
+        IItemsSource<TItem>? Items,
+        int First
+    )> _readGroups = [];
+    readonly List<(TItem Item, UiKey Key)> _readItems = [];
     List<IItemsSource> _held = [];
     List<IItemsSource> _holding = [];
     ItemsSourceListeners _listeners;
     IItemsSource<TGroup>? _groups;
-    KeyOf<TGroup>? _groupKey;
-    Func<TGroup, IItemsSource<TItem>?>? _groupItems;
-    KeyOf<TItem>? _itemKey;
+    KeyOf<TGroup> _groupKey;
+    Query<TGroup, IItemsSource<TItem>?> _groupItems;
+    KeyOf<TItem> _itemKey;
     ISelection? _folds;
     int _foldVersion;
+    bool _built;
     UiView? _view;
     long _nextId;
     int _stamp;
@@ -383,7 +394,7 @@ internal sealed class GroupedRows<TGroup, TItem>
         UiView view,
         IItemsSource<TGroup> groups,
         KeyOf<TGroup> groupKey,
-        Func<TGroup, IItemsSource<TItem>?> groupItems,
+        Query<TGroup, IItemsSource<TItem>?> groupItems,
         KeyOf<TItem> itemKey,
         ISelection folds,
         int foldVersion
@@ -391,10 +402,11 @@ internal sealed class GroupedRows<TGroup, TItem>
     {
         _view = view;
         if (
-            ReferenceEquals(groups, _groups)
-            && ReferenceEquals(groupKey, _groupKey)
-            && ReferenceEquals(groupItems, _groupItems)
-            && ReferenceEquals(itemKey, _itemKey)
+            _built
+            && ReferenceEquals(groups, _groups)
+            && groupKey == _groupKey
+            && groupItems == _groupItems
+            && itemKey == _itemKey
             && ReferenceEquals(folds, _folds)
             && foldVersion == _foldVersion
         )
@@ -449,35 +461,66 @@ internal sealed class GroupedRows<TGroup, TItem>
         }
     }
 
+    // Everything the app answers is read before any row changes, so a read that throws leaves the rows as they were.
     void Rebuild()
     {
         if (
             _groups is not { } groups
-            || _groupKey is not { } groupKey
-            || _groupItems is not { } groupItems
-            || _itemKey is not { } itemKey
+            || _groupKey.IsEmpty
+            || _groupItems.IsEmpty
+            || _itemKey.IsEmpty
             || _folds is not { } folds
         )
             return;
+        _built = false;
+        try
+        {
+            for (var g = 0; g < groups.Count; g++)
+            {
+                var group = groups.ItemAt(g);
+                var key = _groupKey.Read(group);
+                var items = _groupItems.Ask(group, null);
+                _readGroups.Add(
+                    (group, key, !Selections.Holds(folds, key), items, _readItems.Count)
+                );
+                if (items is null)
+                    continue;
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var item = items.ItemAt(i);
+                    _readItems.Add((item, _itemKey.Read(item)));
+                }
+            }
+            Commit();
+        }
+        finally
+        {
+            _readGroups.Clear();
+            _readItems.Clear();
+        }
+        _built = true;
+    }
+
+    void Commit()
+    {
         _stamp++;
         _rows.Clear();
         _holding.Clear();
-        for (var g = 0; g < groups.Count; g++)
+        for (var g = 0; g < _readGroups.Count; g++)
         {
-            var group = groups.ItemAt(g);
-            var key = groupKey(group);
-            var open = !Selections.Holds(folds, key);
+            var (group, key, open, items, first) = _readGroups[g];
             var header = Entry(key, default, header: true, group, default, shown: true);
             header.Open = open;
             _rows.Add(header);
-            if (groupItems(group) is not { } items)
+            if (items is null)
                 continue;
             if (!_holding.Contains(items))
                 _holding.Add(items);
-            for (var i = 0; i < items.Count; i++)
+            var end = g + 1 < _readGroups.Count ? _readGroups[g + 1].First : _readItems.Count;
+            for (var i = first; i < end; i++)
             {
-                var item = items.ItemAt(i);
-                var entry = Entry(key, itemKey(item), header: false, group, item, shown: open);
+                var (item, itemKey) = _readItems[i];
+                var entry = Entry(key, itemKey, header: false, group, item, shown: open);
                 if (open)
                     _rows.Add(entry);
             }
@@ -568,9 +611,10 @@ internal sealed class GroupedRows<TGroup, TItem>
         _groups = null;
         for (var i = 0; i < _held.Count; i++)
             _held[i].RemoveListener(this);
-        _groupKey = null;
-        _groupItems = null;
-        _itemKey = null;
+        _groupKey = default;
+        _groupItems = default;
+        _itemKey = default;
+        _built = false;
         _folds = null;
         _foldVersion = 0;
         _view = null;
@@ -592,5 +636,7 @@ internal sealed class GroupedRows<TGroup, TItem>
         _held.TrimExcess();
         _holding.Clear();
         _holding.TrimExcess();
+        _readGroups.TrimExcess();
+        _readItems.TrimExcess();
     }
 }

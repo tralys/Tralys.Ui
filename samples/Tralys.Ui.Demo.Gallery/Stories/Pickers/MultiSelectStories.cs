@@ -103,10 +103,13 @@ static class Permissions
         }
     );
 
-    public static readonly KeyOf<Permission> ByFlag = static flag => (int)flag;
+    public static readonly KeyOf<Permission> ByFlag = KeyOf<Permission>.Of(static flag =>
+        (int)flag
+    );
 
-    public static readonly TextOf<Permission> Named = static flag =>
-        Names[Array.IndexOf(Values, flag)];
+    public static readonly Query<Permission, TextValue> Named = Query<Permission, TextValue>.Of(
+        static flag => Names[Array.IndexOf(Values, flag)]
+    );
 
     public static SelectionSet Of(params ReadOnlySpan<Permission> flags)
     {
@@ -135,9 +138,14 @@ sealed record PermissionOption(Permission Flag, string Label)
         }
     );
 
-    public static readonly KeyOf<PermissionOption> ByFlag = static option => (int)option.Flag;
+    public static readonly KeyOf<PermissionOption> ByFlag = KeyOf<PermissionOption>.Of(
+        static option => (int)option.Flag
+    );
 
-    public static readonly TextOf<PermissionOption> Labelled = static option => option.Label;
+    public static readonly Query<PermissionOption, TextValue> Labelled = Query<
+        PermissionOption,
+        TextValue
+    >.Of(static option => option.Label);
 
     public static SelectionSet Of(params ReadOnlySpan<Permission> flags)
     {

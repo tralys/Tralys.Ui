@@ -309,8 +309,8 @@ public sealed class CollectionPickerTests
                 using (ui.Box(align: Align.Start))
                     ui.CollectionPicker(
                         items: holed,
-                        itemKey: static name => name,
-                        itemText: static name => name,
+                        itemKey: KeyOf<string?>.Of(static name => name),
+                        itemText: Query<string?, TextValue>.Of(static name => name),
                         value: picked.Value,
                         onValueChange: picked.OnValueChange,
                         onOpenChange: picked.OnOpenChange,
@@ -364,5 +364,7 @@ public sealed class CollectionPickerTests
             .IsEqualTo((UiKey)"Linen Robe");
     }
 
-    static readonly TextOf<string> Shouted = static name => name.ToUpperInvariant();
+    static readonly Query<string, TextValue> Shouted = Query<string, TextValue>.Of(static name =>
+        name.ToUpperInvariant()
+    );
 }

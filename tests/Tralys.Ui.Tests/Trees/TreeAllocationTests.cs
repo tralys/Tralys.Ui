@@ -108,7 +108,7 @@ public sealed class TreeAllocationTests
         var grove = new Grove(branches) { Logs = false };
         var scores = new Threshold();
         grove.Rows.Comparer = Comparer<Leaf>.Create(static (a, b) => a.Score.CompareTo(b.Score));
-        var filter = new RowFilter<Leaf>(scores.Passes);
+        var filter = new RowFilter<Leaf>(Query<Leaf, bool>.Of(scores.Passes));
         grove.Rows.Filter = filter;
         var row = Slot<Leaf>.Of(static (ui, leaf, _) => ui.Text(leaf.Name));
         using var driver = UiDriver.Render(

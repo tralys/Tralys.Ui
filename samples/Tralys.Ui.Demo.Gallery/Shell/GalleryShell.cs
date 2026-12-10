@@ -560,5 +560,5 @@ readonly record struct GalleryStoryProps
 
 sealed class GalleryStory : Component<GalleryStoryProps>
 {
-    protected override void Render(Ui ui, in GalleryStoryProps p) => p.Story.Render(ui);
+    protected override void Render(Ui ui, in GalleryStoryProps p) => p.Story.Render.Render(ui);
 }

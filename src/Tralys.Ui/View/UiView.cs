@@ -275,6 +275,12 @@ public sealed partial class UiView : IRenderedView, IDisposable, ITextureResolve
             }
             _deferred.Clear();
         }
+        // A throw cuts a layout short of updating the caches it measured, so the next update lays everything out.
+        catch
+        {
+            RelayoutAll();
+            throw;
+        }
         finally
         {
             Builder.Reset();

@@ -17,6 +17,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Query<TResult>` and `Query<TArg, TResult>`: a delegate an app answers a question with and its state, compared as a
   `Callback` is. `Ask` takes the answer to fall back on when the query is empty, its state has moved on, or it throws;
   a throw goes to `OnFault`.
+- `Order<TItem>`: how a table column orders its rows, as a struct made with `Order<TItem>.Of`. An order, like a key,
+  has no answer to fall back on, so a throw in it reaches the code that sorted.
+- `SuggestionReply<TReply>`: a `RemoteSuggestions` reply and the rows to write it into.
+- TRL3028 keeps a delegate an app hands over out of everything but a `[Seam]` type such as `Callback` or `Query`: a
+  delegate parameter is only called, compared or handed on to a delegate parameter of Tralys code, and no member an
+  app can set or override, nor a record's parameter, carries a raw delegate or a collection of them. TRL3029 rejects
+  turning a value back into a delegate, by a cast, `as`, a pattern, `Unsafe.As` or `DynamicInvoke`, outside a
+  `[Seam]` type. TRL3030 holds a field-like event's handlers to being handed to `UserCode.Raise`. TRL3031 reports a
+  packable library that references Tralys.Ui.Core but can't reach its seam, rather than skipping it. Each rule judges
+  one declaration or expression on its own. A `[Trusted]` member, or an assembly marked `[Trusted]` as a test library
+  is, keeps its delegates raw by design.
 
 ### Changed
 
@@ -27,7 +38,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Observation.Watch` reacts through a `Callback<T>`, and `Observation.Defers` writes through one.
   `ObservableList<T>.Subscribe` and `IReadOnlyObservableList<T>.Subscribe` take a `Handler<ListChange<T>>`, and
   `ListChangedHandler<T>` is gone. `LocalSuggestions` fills its names through a `Callback<List<string>>`,
-  `Inspector.OpenSource` is a `Callback<string>`, and `McpThread.OnEveryDrain` and `McpThread.Run` take a `Callback`.
+  `Inspector.OpenSource` is a `Callback<string>`, and `McpThread.OnEveryDrain` takes a `Callback`.
   Make one from a method group, as `new Command(Callback.Of(Save))`, or from a lambda, as
   `new Command(Callback.Of(() => Save(draft)))`.
 - **Breaking:** what Tralys.Ui asks an app outside a render arrives as a query, so a throw in it can't leave the
@@ -43,12 +54,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   a `Command<T>`'s conversion to a callback is declared on the command.
 - A write `Observation.Defers` posts for an owner that is a pooled object does nothing once the object has been
   reused, as a callback over it does.
-- TRL3023 follows a delegate an app handed in through a delegate made from it, as `new Action(d)`, the method group
-  `d.Invoke`, either side of `+` or the left of `-` make, and through an assignment's value, and holds a method group
-  over a `[UserCode]` method to the same rule. It reaches every call the frame-path rules do: a held delegate handed to
-  a property or indexer accessor, an extension property, an event accessor, an operator or a conversion of the same
-  assembly, as an argument, an operand, the value set or the receiver, is reported as one handed to a method is, and a
-  `[UserCode]` accessor or operator is reported however the code calls it.
+- TRL3023 holds a call to a `[UserCode]` member to the seam, however the code calls it: a method, a property or
+  indexer accessor, an event accessor or an operator. It no longer traces delegates an app handed in from where they
+  are held to where they are called; TRL3028, TRL3029 and TRL3030 keep such a delegate out of anything but a seam type.
+- **Breaking:** what Tralys.Ui keeps of an app's to ask later arrives as a seam type, so no list, table or view holds
+  an app's raw delegate. `KeyOf<TItem>` is a struct made with `KeyOf<TItem>.Of`, and `TextOf<TItem>` is gone: an
+  item's text is a `Query<TItem, TextValue>`, on every list's `ItemText`, `GroupedList.GroupText`,
+  `CheckList.ItemGroup`, a table column's `Text` and `ui.VirtualList`'s `typeahead`, and an item it throws for has none.
+  A table column's `Compare` is an `Order<TItem>`. `Table.IsFullRow`, `IsRowDisabled` and `RowLook`, and
+  `DataTable.Filter`, are queries: a row they throw for shows its cells, is disabled, draws as the rest, or is hidden.
+  `GroupedList.GroupItems` is a `Query<TGroup, IItemsSource<TItem>?>`, and a group it throws for shows no items.
+  `RowFilter<TRow>` takes a `Query<TRow, bool>`. `ObservableList<T>.ToView` makes its rows with a `Query<TItem, TRow>`,
+  and a transform that makes no row faults the view as one that throws does; `ObservableListView.Filter` takes a
+  `Query<TItem, bool>`. `Observation.Watch` selects through a `Query<T>`, and one whose state has moved on reacts to
+  nothing. `RemoteSuggestions` fetches through a `Query<string, ValueTask<TReply>>` and writes through a
+  `Query<SuggestionReply<TReply>, bool>`. A `Story`'s `Render` is a `Slot`. Declare one once, as
+  `static readonly KeyOf<Row> ById = KeyOf<Row>.Of(static row => row.Id);`, and hand it over as before.
 - TRL3024 asks `[UserCode]`, or `[Trusted]` for one Tralys calls raw by design, of every member an app can implement
   or override, a query as well as a method returning nothing, as TRL3023 honours the mark on every one: a method, a
   property or indexer accessor, an event's `add` and `remove`, and an instance compound-assignment or increment
@@ -70,6 +91,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   table. An `IDockSource` whose `DefaultPosition` throws docks where its type does by default. A `RemoteSuggestions`
   whose `write` throws refuses the reply rather than leaving its rows half written, and one whose `fetch` throws before
   it returns asks nothing.
+- A key or text that throws partway through a change no longer leaves what Tralys.Ui was changing half done. A
+  `SelectionSet` selecting all or a range reads every key before it changes, so it keeps its keys and its version. A
+  grouped list reads every group's key, items and folding and every item's key before it rebuilds its rows, so it
+  keeps the rows it had, and builds them again at its next render. A searched list's matches keep those found before
+  the throw.
+- A command bound to a pooled object or a ui handle with `With` neither runs nor can run once the object has been
+  reused or the handle has gone, as a callback over it does.
 - With `UiContext.SmoothScrolling` off, an animated `ScrollHandle.ScrollToIndex` showed the item at once but left a
   glide already running, which carried the list away from it; it stops the glide, as any scroll that moves at once
   does.

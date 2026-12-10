@@ -39,9 +39,15 @@ sealed record AssetKind(string Label, string Group)
         }
     );
 
-    public static readonly KeyOf<AssetKind> ByLabel = static kind => kind.Label;
+    public static readonly KeyOf<AssetKind> ByLabel = KeyOf<AssetKind>.Of(static kind =>
+        kind.Label
+    );
 
-    public static readonly TextOf<AssetKind> Labelled = static kind => kind.Label;
+    public static readonly Query<AssetKind, TextValue> Labelled = Query<AssetKind, TextValue>.Of(
+        static kind => kind.Label
+    );
 
-    public static readonly TextOf<AssetKind> Grouped = static kind => kind.Group;
+    public static readonly Query<AssetKind, TextValue> Grouped = Query<AssetKind, TextValue>.Of(
+        static kind => kind.Group
+    );
 }

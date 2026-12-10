@@ -12,14 +12,20 @@ sealed record TeamHeading(string Team, string Summary);
 
 static class TeamRows
 {
-    public static readonly KeyOf<TeamMember> ByName = static m => m.Name;
+    public static readonly KeyOf<TeamMember> ByName = KeyOf<TeamMember>.Of(static m => m.Name);
 
-    public static readonly TextOf<TeamMember> Name = static m => m.Name;
+    public static readonly Query<TeamMember, TextValue> Name = Query<TeamMember, TextValue>.Of(
+        static m => m.Name
+    );
 
-    public static readonly TextOf<TeamMember> Role = static m => m.Role;
+    public static readonly Query<TeamMember, TextValue> Role = Query<TeamMember, TextValue>.Of(
+        static m => m.Role
+    );
 
-    public static readonly Comparison<TeamMember> Levels = static (a, b) =>
+    public static readonly Comparison<TeamMember> LevelOrder = static (a, b) =>
         a.Level.CompareTo(b.Level);
+
+    public static readonly Order<TeamMember> Levels = Order<TeamMember>.Of(LevelOrder);
 
     public static readonly Slot<TeamMember> NameText = Slot<TeamMember>.Of(
         static (ui, m, _) =>
@@ -115,7 +121,7 @@ sealed class TeamRoster(TeamMember[] members)
                 .Sort(
                     sort.Key == (UiKey)"Name" ? Names
                     : sort.Key == (UiKey)"Role" ? Roles
-                    : TeamRows.Levels
+                    : TeamRows.LevelOrder
                 );
             if (sort.Direction == SortDirection.Descending)
                 _sorted.AsSpan().Reverse();

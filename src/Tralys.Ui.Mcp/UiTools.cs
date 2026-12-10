@@ -75,16 +75,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
     Task<string> ClickWith(string @ref, MouseButton button, string? modifiers)
     {
         var held = McpArgs.Modifiers(modifiers);
-        return Interact(
-            @ref,
-            press: true,
-            (input, aim) =>
-            {
-                input.Move(aim.ViewPixel);
-                input.Press(button, held);
-                input.Release(button, held);
-            }
-        );
+        return Interact(@ref, press: true, new Gesture(button, button, held, null));
     }
 
     [
@@ -92,37 +83,21 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
         Description("Moves the pointer over the node identified by ref.")
     ]
     public Task<string> Hover([Description("ref id")] string @ref) =>
-        Interact(@ref, press: false, (input, aim) => input.Move(aim.ViewPixel));
+        Interact(@ref, press: false, default);
 
     [
         McpServerTool(Name = UiToolNames.MouseDown),
         Description("Presses the left button at the node identified by ref, and holds it.")
     ]
     public Task<string> MouseDown([Description("ref id")] string @ref) =>
-        Interact(
-            @ref,
-            press: false,
-            (input, aim) =>
-            {
-                input.Move(aim.ViewPixel);
-                input.Press(MouseButton.Left, ModifierKeys.None);
-            }
-        );
+        Interact(@ref, press: false, new Gesture(MouseButton.Left, null, ModifierKeys.None, null));
 
     [
         McpServerTool(Name = UiToolNames.MouseUp),
         Description("Releases the left button at the node identified by ref.")
     ]
     public Task<string> MouseUp([Description("ref id")] string @ref) =>
-        Interact(
-            @ref,
-            press: false,
-            (input, aim) =>
-            {
-                input.Move(aim.ViewPixel);
-                input.Release(MouseButton.Left, ModifierKeys.None);
-            }
-        );
+        Interact(@ref, press: false, new Gesture(null, MouseButton.Left, ModifierKeys.None, null));
 
     [
         McpServerTool(Name = UiToolNames.Wheel),
@@ -136,11 +111,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
         Interact(
             @ref,
             press: false,
-            (input, aim) =>
-            {
-                input.Move(aim.ViewPixel);
-                input.Wheel(new Vector2(dx, dy));
-            }
+            new Gesture(null, null, ModifierKeys.None, new Vector2(dx, dy))
         );
 
     [
@@ -164,13 +135,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
             "up" => (false, true),
             _ => throw new McpException("mode must be one of: press, down, up"),
         };
-        return Send(input =>
-        {
-            if (down)
-                input.Key(parsed, down: true, held);
-            if (up)
-                input.Key(parsed, down: false, held);
-        });
+        return Send(new Typing(parsed, down, up, held, null));
     }
 
     [
@@ -178,7 +143,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
         Description("Types the given text into the main view's focus.")
     ]
     public Task<string> Type([Description("Text to type")] string text) =>
-        Send(input => input.Text(text));
+        Send(new Typing(default, false, false, ModifierKeys.None, text));
 
     List<McpView> Views()
     {
@@ -191,7 +156,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
             );
     }
 
-    async Task<string> Interact(string @ref, bool press, Action<IMcpInput, PressAim> act)
+    async Task<string> Interact(string @ref, bool press, Gesture gesture)
     {
         var frames = await thread.Run(() =>
         {
@@ -213,7 +178,7 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
                 throw new McpException(
                     $"{cover.Id ?? cover.Component?.Name ?? cover.Kind.ToString()} is over it at {aim.ViewPixel.X:0},{aim.ViewPixel.Y:0} — close that first, then take a fresh ui_snapshot"
                 );
-            act(view.Input, aim);
+            gesture.Apply(view.Input, aim.ViewPixel);
             _refsValid = false;
             return view.Input.FramesToLand;
         });
@@ -221,16 +186,48 @@ sealed class UiTools(McpThread thread, IMcpUiHost host)
         return "ok";
     }
 
-    async Task<string> Send(Action<IMcpInput> act)
+    async Task<string> Send(Typing typing)
     {
         var frames = await thread.Run(() =>
         {
             var input = Views()[0].Input;
-            act(input);
+            typing.Apply(input);
             _refsValid = false;
             return input.FramesToLand;
         });
         await thread.WaitFrames(frames);
         return "ok";
+    }
+
+    readonly record struct Gesture(
+        MouseButton? Press,
+        MouseButton? Release,
+        ModifierKeys Held,
+        Vector2? Wheel
+    )
+    {
+        public void Apply(IMcpInput input, Vector2 at)
+        {
+            input.Move(at);
+            if (Press is { } down)
+                input.Press(down, Held);
+            if (Release is { } up)
+                input.Release(up, Held);
+            if (Wheel is { } notches)
+                input.Wheel(notches);
+        }
+    }
+
+    readonly record struct Typing(Key Key, bool Down, bool Up, ModifierKeys Held, string? Text)
+    {
+        public void Apply(IMcpInput input)
+        {
+            if (Text is { } text)
+                input.Text(text);
+            if (Down)
+                input.Key(Key, down: true, Held);
+            if (Up)
+                input.Key(Key, down: false, Held);
+        }
     }
 }

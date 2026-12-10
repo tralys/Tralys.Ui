@@ -6,6 +6,7 @@ using Bx = Bgfx.Net.Bgfx;
 namespace Tralys.Ui.Bgfx;
 
 /// <summary>A <see cref="RenderTexture"/> <see cref="BgfxViewRenderer"/> can bind.</summary>
+[Trusted]
 public interface IBgfxTexture
 {
     /// <summary>Read once per frame by each batch drawing the texture. While it is invalid, such as while the pixels

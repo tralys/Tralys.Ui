@@ -28,14 +28,18 @@ public sealed class McpServerHost(McpHostOptions options) : IAsyncDisposable
     /// <summary>Where tools run their work on the app's thread.</summary>
     public McpThread Thread { get; } = new();
 
-    /// <summary>Adds services the tools the server constructs take, such as an app's own objects.</summary>
+    /// <summary>Adds services the tools the server constructs take, such as an app's own objects; runs at
+    /// <see cref="Start"/>, which a throw from it leaves unstarted.</summary>
+    [Trusted]
     public McpServerHost ConfigureServices(Action<IServiceCollection> configure)
     {
         _services.Add(configure);
         return this;
     }
 
-    /// <summary>Configures the MCP server itself, for what the other methods don't cover.</summary>
+    /// <summary>Configures the MCP server itself, for what the other methods don't cover; runs at
+    /// <see cref="Start"/>, which a throw from it leaves unstarted.</summary>
+    [Trusted]
     public McpServerHost ConfigureMcp(Action<IMcpServerBuilder> configure)
     {
         _mcp.Add(configure);

@@ -79,7 +79,7 @@ public sealed class Item(int id)
 
     public string Label { get; } = "Item " + id;
 
-    public static readonly KeyOf<Item> ById = static item => item.Id;
+    public static readonly KeyOf<Item> ById = KeyOf<Item>.Of(static item => item.Id);
 
     public static Item[] Many(int count)
     {

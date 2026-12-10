@@ -7,9 +7,11 @@ namespace Tralys.Ui.Tests;
 /// <summary>A row of a test's tree.</summary>
 public sealed class Leaf(int id, string name, params Leaf[] children) : TreeRow
 {
-    public static readonly KeyOf<Leaf> Key = static leaf => leaf.Id;
+    public static readonly KeyOf<Leaf> Key = KeyOf<Leaf>.Of(static leaf => leaf.Id);
 
-    public static readonly TextOf<Leaf> Named = static leaf => leaf.Name;
+    public static readonly Query<Leaf, TextValue> Named = Query<Leaf, TextValue>.Of(static leaf =>
+        leaf.Name
+    );
 
     public static readonly Slot<Leaf> Locking = Slot<Leaf>.Of(
         static (ui, leaf, _) => ui.TreeItem(text: leaf.Name, disabled: leaf.Locked, id: leaf.Name)

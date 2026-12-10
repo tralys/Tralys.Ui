@@ -78,7 +78,11 @@ public sealed partial class ObservableListTests
         var flags = new ObservableList<Flag> { a, b };
         using var rows = flags
             .ToView()
-            .Filter(flag => !(gate.OwnedOnly && !flag.On) && gate.Query.Length == 0);
+            .Filter(
+                Query<Flag, bool>.Of(flag =>
+                    !(gate.OwnedOnly && !flag.On) && gate.Query.Length == 0
+                )
+            );
 
         b.On = false;
         gate.Query = "zzz";
@@ -94,7 +98,11 @@ public sealed partial class ObservableListTests
         var flags = new ObservableList<Flag> { parent, child };
         using var rows = flags
             .ToView()
-            .Filter(flag => ReferenceEquals(flag, parent) || (parent.On && flag.On));
+            .Filter(
+                Query<Flag, bool>.Of(flag =>
+                    ReferenceEquals(flag, parent) || (parent.On && flag.On)
+                )
+            );
 
         parent.On = true;
         var expanded = rows.IsShown(child);
@@ -110,7 +118,9 @@ public sealed partial class ObservableListTests
     {
         var first = new Flag();
         var flags = new ObservableList<Flag> { first };
-        using var rows = flags.ToView().Filter(flag => flags.IndexOf(flag) % 2 == 0);
+        using var rows = flags
+            .ToView()
+            .Filter(Query<Flag, bool>.Of(flag => flags.IndexOf(flag) % 2 == 0));
 
         var added = new Flag();
         flags.Insert(0, added);
@@ -123,7 +133,9 @@ public sealed partial class ObservableListTests
     {
         var first = new Flag();
         var flags = new ObservableList<Flag> { first };
-        var rows = flags.ToView().Filter(flag => flags.IndexOf(flag) % 2 == 0);
+        var rows = flags
+            .ToView()
+            .Filter(Query<Flag, bool>.Of(flag => flags.IndexOf(flag) % 2 == 0));
         rows.Changed += static (_, in _) => throw new InvalidOperationException();
 
         await Assert.That(() => flags.Insert(0, new Flag())).Throws<InvalidOperationException>();
@@ -139,9 +151,15 @@ public sealed partial class ObservableListTests
         var flags = new ObservableList<Flag> { first, second };
         using var rows = flags
             .ToView()
-            .Filter(flag =>
-                gate.Query.Length == 0
-                || (ReferenceEquals(flag, second) ? throw new InvalidOperationException() : false)
+            .Filter(
+                Query<Flag, bool>.Of(flag =>
+                    gate.Query.Length == 0
+                    || (
+                        ReferenceEquals(flag, second)
+                            ? throw new InvalidOperationException()
+                            : false
+                    )
+                )
             );
 
         await Assert.That(() => gate.Query = "zzz").Throws<InvalidOperationException>();
@@ -153,8 +171,12 @@ public sealed partial class ObservableListTests
     {
         var items = new ObservableList<string> { "a" };
         using var view = items
-            .ToView(static item => new Row(item))
-            .Filter(static item => item == "x" ? throw new InvalidOperationException() : true);
+            .ToView(Query<string, Row>.Of(static item => new Row(item)))
+            .Filter(
+                Query<string, bool>.Of(static item =>
+                    item == "x" ? throw new InvalidOperationException() : true
+                )
+            );
 
         await Assert
             .That(() => items.InsertRange(0, ["x", "y"]))
@@ -168,10 +190,14 @@ public sealed partial class ObservableListTests
     public async Task A_filter_set_that_throws_with_no_sink_leaves_the_last_one_filtering()
     {
         var items = new ObservableList<string> { "a", "b" };
-        using var view = items.ToView().Filter(static item => item == "a");
+        using var view = items.ToView().Filter(Query<string, bool>.Of(static item => item == "a"));
 
         await Assert
-            .That(() => view.Filter(static _ => throw new InvalidOperationException()))
+            .That(() =>
+                view.Filter(
+                    Query<string, bool>.Of(static _ => throw new InvalidOperationException())
+                )
+            )
             .Throws<InvalidOperationException>();
         items.Add("a");
 
@@ -182,7 +208,7 @@ public sealed partial class ObservableListTests
     public async Task An_observer_of_the_rows_throwing_with_no_sink_leaves_them_in_step_and_disposed()
     {
         var items = new ObservableList<string> { "a", "b" };
-        using var view = items.ToView(static item => new Row(item));
+        using var view = items.ToView(Query<string, Row>.Of(static item => new Row(item)));
         var (a, b) = (view.Rows[0], view.Rows[1]);
         var heard = 0;
         view.Changed += (_, in _) => heard++;
@@ -202,7 +228,7 @@ public sealed partial class ObservableListTests
     public async Task Disposing_a_view_whose_handler_and_first_row_throw_with_no_sink_disposes_every_row()
     {
         var items = new ObservableList<string> { "!", "b" };
-        var view = items.ToView(static item => new Row(item));
+        var view = items.ToView(Query<string, Row>.Of(static item => new Row(item)));
         var b = view.Rows[1];
         view.Changed += static (_, in _) => throw new InvalidOperationException();
 
@@ -255,7 +281,7 @@ public sealed partial class ObservableListTests
     public async Task Replacing_every_item_keeps_the_rows_of_the_items_that_stay()
     {
         var items = new ObservableList<string> { "a", "b" };
-        using var view = items.ToView(static item => new Row(item));
+        using var view = items.ToView(Query<string, Row>.Of(static item => new Row(item)));
         var (a, b) = (view.Rows[0], view.Rows[1]);
 
         items.ReplaceAll(["c", "a"]);
@@ -272,7 +298,7 @@ public sealed partial class ObservableListTests
     public async Task Replacing_every_item_keeps_a_row_for_each_repeat_of_an_item_that_stays()
     {
         var items = new ObservableList<string> { "a", "a" };
-        using var view = items.ToView(static item => new Row(item));
+        using var view = items.ToView(Query<string, Row>.Of(static item => new Row(item)));
         var (first, second) = (view.Rows[0], view.Rows[1]);
 
         items.ReplaceAll(["a", "a", "a"]);

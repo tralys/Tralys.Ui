@@ -7,22 +7,18 @@ namespace Tralys.Ui.Gallery;
 /// there, so a story whose root grows or stretches itself fills the view.</summary>
 public static class StoryFrame
 {
-    static readonly Action<Ui, Action<Ui>> Frame = static (ui, render) =>
+    static readonly Action<Ui, Windowed> Frame = static (ui, story) =>
     {
+        if (story.Windows is { } windows)
+            ui.Provide(StoryWindows.Key, new StoryWindows(windows));
         using (ui.Box(direction: Direction.Column, align: Align.Start))
-            render(ui);
-    };
-
-    static readonly Action<Ui, Windowed> FrameWithWindows = static (ui, story) =>
-    {
-        ui.Provide(StoryWindows.Key, new StoryWindows(story.Windows));
-        Frame(ui, story.Render);
+            story.Render.Render(ui);
     };
 
     static readonly Action<Ui, HeldStory> FrameHeld = static (ui, held) =>
     {
         using (ui.Held(story: held.Story, state: held.State))
-            held.Story.Render(ui);
+            held.Story.Render.Render(ui);
     };
 
     /// <summary>The content a view mounts to show <paramref name="story"/> with its components held in
@@ -33,9 +29,7 @@ public static class StoryFrame
     /// <summary>The content a view mounts to show <paramref name="story"/>, whose docks tear panels out into
     /// <paramref name="windows"/>' windows, or into floats of their own without them.</summary>
     public static Slot Of(Story story, IDockWindowHost? windows = null) =>
-        windows is null
-            ? Slot.Of(story.Render, Frame)
-            : Slot.Of(new Windowed(story.Render, windows), FrameWithWindows);
+        Slot.Of(new Windowed(story.Render, windows), Frame);
 
     /// <summary>A column at the start of its parent in which <paramref name="story"/>'s components show
     /// <paramref name="state"/> over their real states, for the story written inside it.</summary>
@@ -62,7 +56,7 @@ public static class StoryFrame
             line: line
         );
 
-    sealed record Windowed(Action<Ui> Render, IDockWindowHost Windows);
+    sealed record Windowed(Slot Render, IDockWindowHost? Windows);
 
     sealed record HeldStory(Story Story, StoryState State);
 }

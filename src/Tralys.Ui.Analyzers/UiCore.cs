@@ -24,6 +24,8 @@ sealed class UiCore
         MetadataNames.AsyncCallbackOfT,
         MetadataNames.Query,
         MetadataNames.QueryOfArg,
+        MetadataNames.KeyOf,
+        MetadataNames.Order,
         MetadataNames.Slot,
         MetadataNames.SlotOfT,
     ];

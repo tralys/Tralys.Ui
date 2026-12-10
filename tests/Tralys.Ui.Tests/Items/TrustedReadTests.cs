@@ -47,8 +47,6 @@ public sealed class TrustedReadTests
     }
 }
 
-/// <summary>A source whose every read is a call of user code the fault sweep can throw in place of, as an app's own
-/// source may throw: the framework trusts these reads, so the throw goes unclaimed.</summary>
 internal sealed class ThrowingItems<T>(T[] items) : IItemsSource<T>
     where T : class
 {
@@ -69,7 +67,7 @@ internal sealed class ThrowingItems<T>(T[] items) : IItemsSource<T>
     TValue Read<TValue>(TValue value)
     {
         Reads++;
-        UserCode.Count();
+        UserCode.CountTrusted();
         return value;
     }
 }

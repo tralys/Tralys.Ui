@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Tralys.Ui.Components;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Rendering;
@@ -408,7 +409,9 @@ public sealed class SelectTests
         await Assert.That(FocusedRow(driver)).IsEqualTo("pick 3000");
     }
 
-    static readonly TextOf<Pick> PickName = static pick => pick.Name;
+    static readonly Query<Pick, TextValue> PickName = Query<Pick, TextValue>.Of(static pick =>
+        pick.Name
+    );
 
     [Test]
     public async Task End_then_home_in_one_frame_focuses_the_first_row_and_end_as_an_item_is_inserted_focuses_the_last_item()
@@ -475,6 +478,45 @@ public sealed class SelectTests
         await Assert.That((back, twice)).IsEqualTo(("Town 9999", "Town 9998"));
         await Assert.That(FocusedRow(driver)).IsEqualTo("Town 9999");
         await Assert.That(driver.View.Layers.Length).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task An_item_text_that_throws_as_the_items_change_under_a_search_shows_the_matches_found_before_it()
+    {
+        var picked = new Picked();
+        var items = new ObservableList<string>();
+        items.AddRange(Greek);
+        var broken = new StrongBox<bool>();
+        var text = Query<string, TextValue>.Of(
+            broken,
+            static (broken, item) =>
+                broken.Value && item == "Theta" ? throw new InvalidOperationException("text") : item
+        );
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Select(
+                    items: ItemsSource.From(items),
+                    itemKey: Fruits.ByName,
+                    itemText: text,
+                    searchable: true,
+                    value: picked.Value,
+                    onValueChange: picked.OnValueChange,
+                    onOpenChange: picked.OnOpenChange,
+                    width: 200
+                ),
+            context: TestIcons.Use
+        );
+        driver.Focus(Box(driver));
+        driver.Press(Key.F4);
+        driver.Type("eta");
+
+        broken.Value = true;
+        await Assert.That(() => items.RemoveAt(0)).Throws<InvalidOperationException>();
+        driver.Settle();
+
+        await Assert
+            .That(Rows(driver))
+            .IsEquivalentTo(["Beta", "Zeta", "Eta"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -735,7 +777,9 @@ public sealed class SelectTests
             .IsEquivalentTo(["APPLE", "BANANA", "CHERRY", "GRAPE", "MANGO", "ORANGE"]);
     }
 
-    static readonly TextOf<string> Shouted = static name => name.ToUpperInvariant();
+    static readonly Query<string, TextValue> Shouted = Query<string, TextValue>.Of(static name =>
+        name.ToUpperInvariant()
+    );
 
     static Node ButtonIn(UiDriver driver, string row) =>
         Item(driver, row).Single(static n => n.Component == typeof(IconButton));

@@ -98,16 +98,26 @@ public sealed class StorySweepAllocationTests
         try
         {
             for (var frame = 0; frame < Math.Max(60, 2 * sweep.Cycle); frame++)
-                sweep.Frame();
+                Survived(sweep.Frame);
             stage.View.Mount(Slot.Of(static _ => { }));
-            stage.Show(story);
+            Survived(() => stage.Show(story));
             for (var frame = 0; frame < 60; frame++)
-                stage.Frame();
+                Survived(() => stage.Frame());
         }
         finally
         {
             UserCode.Inject(0, 0);
         }
+    }
+
+    // A trusted read's fault goes unclaimed to the host, whose next frames must find the framework whole.
+    static void Survived(Action frame)
+    {
+        try
+        {
+            frame();
+        }
+        catch (InjectedFault fault) when (fault.Trusted) { }
     }
 
     [Test]

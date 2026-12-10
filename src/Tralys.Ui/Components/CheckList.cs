@@ -7,13 +7,14 @@ public readonly record struct CheckListProps<TItem>
 {
     public IItemsSource<TItem>? Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public KeyOf<TItem> ItemKey { get; init; }
 
-    /// <summary>An item's check box label.</summary>
-    public TextOf<TItem>? ItemText { get; init; }
+    /// <summary>An item's check box label; none for an item it throws for.</summary>
+    public Query<TItem, TextValue> ItemText { get; init; }
 
-    /// <summary>The group an item belongs to: the first item of each group shows a muted caption naming it.</summary>
-    public TextOf<TItem>? ItemGroup { get; init; }
+    /// <summary>The group an item belongs to: the first item of each group shows a muted caption naming it. An item it
+    /// throws for is in no group.</summary>
+    public Query<TItem, TextValue> ItemGroup { get; init; }
 
     /// <summary>The checked items' keys.</summary>
     public ISelection? Value { get; init; }
@@ -95,7 +96,7 @@ public sealed partial class CheckList<TItem> : Component<CheckListProps<TItem>>
     protected override void Render(Ui ui, in CheckListProps<TItem> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
         var model = ui.Model<CheckListModel<TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
@@ -131,12 +132,12 @@ public sealed partial class CheckList<TItem> : Component<CheckListProps<TItem>>
                 for (var i = 0; i < items.Count; i++)
                 {
                     var item = items.ItemAt(i);
-                    var key = itemKey(item);
-                    var group = p.ItemGroup is { } of ? of(item) : default;
+                    var key = itemKey.Read(item);
+                    var group = p.ItemGroup.Ask(item, default);
                     ui.CheckListItem(
                         value: key,
-                        label: p.ItemText is { } text ? text(item) : default,
-                        @checked: p.Value?.Contains(key) == true,
+                        label: p.ItemText.Ask(item, default),
+                        @checked: p.Value is { } value && Selections.Holds(value, key),
                         group: !group.IsNull && !group.Span.SequenceEqual(previous.Span)
                             ? group
                             : default,

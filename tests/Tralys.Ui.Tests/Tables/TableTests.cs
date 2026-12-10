@@ -58,14 +58,15 @@ public sealed class TableTests
                 items: Five,
                 itemKey: Team.ByName,
                 columns: Team.Columns(),
-                rowLook: static m =>
+                rowLook: Query<Member, TableRowLook>.Of(static m =>
                     m.Name == "Bram"
                         ? new TableRowLook
                         {
                             Background = Color.FromArgb(255, 30, 40, 50),
                             Opacity = 0.4f,
                         }
-                        : default,
+                        : default
+                ),
                 width: 380
             )
         );
@@ -1085,7 +1086,7 @@ public sealed class TableTests
                 itemKey: Team.ByName,
                 columns: Team.Columns(100, 80, 60),
                 fullRow: Slot<Member>.Of(static (ui, m, _) => ui.Text(m.Role, id: "spanning")),
-                isFullRow: static m => m.Name == "Bram",
+                isFullRow: Query<Member, bool>.Of(static m => m.Name == "Bram"),
                 fullRowInset: inset.Count < 0 ? null : new Thickness(inset.Count, 0, 0, 0),
                 width: 380
             )

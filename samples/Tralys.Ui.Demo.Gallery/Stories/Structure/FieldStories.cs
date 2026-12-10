@@ -10,9 +10,11 @@ static class FieldStories
 
     static readonly IItemsSource<string> QualityItems = ItemsSource.From(Qualities);
 
-    static readonly KeyOf<string> ByName = static name => name;
+    static readonly KeyOf<string> ByName = KeyOf<string>.Of(static name => name);
 
-    static readonly TextOf<string> Named = static name => name;
+    static readonly Query<string, TextValue> Named = Query<string, TextValue>.Of(static name =>
+        name
+    );
 
     [FramePath]
     public static void Default(Ui ui)

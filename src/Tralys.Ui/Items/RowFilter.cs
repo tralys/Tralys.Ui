@@ -22,13 +22,15 @@ public abstract class RowFilter
     }
 }
 
-/// <summary>A <see cref="RowFilter"/> showing the <typeparamref name="TRow"/> rows <c>matches</c> accepts.</summary>
-public sealed class RowFilter<TRow>(Func<TRow, bool> matches) : RowFilter
+/// <summary>A <see cref="RowFilter"/> showing the <typeparamref name="TRow"/> rows <c>matches</c> accepts; one it
+/// throws for is hidden.</summary>
+public sealed class RowFilter<TRow>(Query<TRow, bool> matches) : RowFilter
     where TRow : class
 {
-    readonly Func<TRow, bool> _matches =
-        matches ?? throw new ArgumentNullException(nameof(matches));
+    readonly Query<TRow, bool> _matches = matches.IsEmpty
+        ? throw new ArgumentException("A row filter matches with something.", nameof(matches))
+        : matches;
 
     [FramePath]
-    public override bool Matches(object? row) => row is TRow typed && _matches(typed);
+    public override bool Matches(object? row) => row is TRow typed && _matches.Ask(typed, false);
 }

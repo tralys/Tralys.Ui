@@ -38,7 +38,7 @@ internal struct Typeahead
 
     internal readonly int Find<TItem>(
         IItemsSource<TItem> source,
-        TextOf<TItem> text,
+        Query<TItem, TextValue> text,
         int from,
         INavigableRows<TItem> rows
     )
@@ -63,7 +63,8 @@ internal struct Typeahead
             var item = source.ItemAt(i);
             if (
                 rows.Navigable(item, i)
-                && text(item).Span.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && text.Ask(item, default)
+                    .Span.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             )
                 return i;
         }

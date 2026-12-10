@@ -318,7 +318,7 @@ internal static class ItemKeys
     }
 
     static bool Is<TItem>(TItem item, UiKey key, KeyOf<TItem> itemKey) =>
-        item is not null && itemKey(item) == key;
+        item is not null && itemKey.Read(item) == key;
 }
 
 /// <summary>The items of a source whose text contains a query, ignoring case, in the source's order; every item for an
@@ -328,7 +328,7 @@ internal static class ItemKeys
 internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceListener, IObservable
 {
     IItemsSource<TItem>? _source;
-    TextOf<TItem>? _text;
+    Query<TItem, TextValue> _text;
     char[]? _query;
     int _queryLength;
     int[]? _map;
@@ -379,9 +379,9 @@ internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceList
         return shown >= 0 ? shown : -1;
     }
 
-    public void Bind(IItemsSource<TItem> source, TextOf<TItem> text)
+    public void Bind(IItemsSource<TItem> source, Query<TItem, TextValue> text)
     {
-        if (ReferenceEquals(source, _source) && ReferenceEquals(text, _text))
+        if (ReferenceEquals(source, _source) && text == _text)
             return;
         if (!ReferenceEquals(source, _source))
         {
@@ -403,6 +403,7 @@ internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceList
         Refilter();
     }
 
+    // The count follows what was written, so a text that throws leaves the matches found before it.
     void Refilter()
     {
         var source = _source;
@@ -411,25 +412,29 @@ internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceList
         SharedArrays<int>.Grow(ref _map, count, 0);
         var shown = 0;
         var query = _query.AsSpan(0, _queryLength);
-        if (source is not null)
+        try
         {
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < count && source is not null; i++)
             {
                 var item = source.ItemAt(i);
                 if (
                     item is not null
                     && (
                         query.IsEmpty
-                        || text is not null
-                            && text(item).Span.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || !text.IsEmpty
+                            && text.Ask(item, default)
+                                .Span.Contains(query, StringComparison.OrdinalIgnoreCase)
                     )
                 )
                     _map[shown++] = i;
             }
         }
-        _count = shown;
-        _listeners.Raise(this, ItemsChange.Reset);
-        _observers.Notify(this, 0);
+        finally
+        {
+            _count = shown;
+            _listeners.Raise(this, ItemsChange.Reset);
+            _observers.Notify(this, 0);
+        }
     }
 
     public void AddListener(IItemsSourceListener listener) => _listeners.Add(listener);
@@ -443,7 +448,7 @@ internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceList
     {
         _source?.RemoveListener(this);
         _source = null;
-        _text = null;
+        _text = default;
         _count = 0;
         _queryLength = 0;
         SharedArrays<char>.Release(ref _query);

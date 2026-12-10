@@ -128,7 +128,7 @@ public sealed class StoryRegistryGenerator : IIncrementalGenerator
                         .OrderBy(s => s.Key, StringComparer.Ordinal)
                 )
                     w.Line(
-                        $"new({Literals.Quote(story.Key)}, {Literals.Quote(story.Class.Category)}, typeof({story.Class.Subject}), {story.Class.Type}.{story.Story.Member}){Initializer(story.Story, root)},"
+                        $"new({Literals.Quote(story.Key)}, {Literals.Quote(story.Class.Category)}, typeof({story.Class.Subject}), global::Tralys.Ui.Slot.Of({story.Class.Type}.{story.Story.Member})){Initializer(story.Story, root)},"
                     );
             }
             w.Line("];");

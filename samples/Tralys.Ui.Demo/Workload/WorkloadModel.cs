@@ -20,7 +20,7 @@ sealed partial class FeedRow : ObservableObject
 {
     static int _made;
 
-    public static readonly KeyOf<FeedRow> ById = static row => row.Id;
+    public static readonly KeyOf<FeedRow> ById = KeyOf<FeedRow>.Of(static row => row.Id);
 
     public FeedRow() => Text = "";
 

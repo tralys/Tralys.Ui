@@ -3,9 +3,11 @@ namespace Tralys.Ui.Gallery.Stories;
 /// <summary>A row of a story's tree: a name, the rows within it, whether it is locked, and what it counts.</summary>
 sealed class Branch(int id, string name, Branch[] children) : TreeRow
 {
-    public static readonly KeyOf<Branch> Key = static b => b.Id;
+    public static readonly KeyOf<Branch> Key = KeyOf<Branch>.Of(static b => b.Id);
 
-    public static readonly TextOf<Branch> Named = static b => b.Name;
+    public static readonly Query<Branch, TextValue> Named = Query<Branch, TextValue>.Of(static b =>
+        b.Name
+    );
 
     public int Id { get; } = id;
 

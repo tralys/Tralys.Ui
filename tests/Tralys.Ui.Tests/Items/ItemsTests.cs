@@ -135,7 +135,7 @@ public sealed class ItemsTests
         var flags = new ObservableList<Flag>();
         foreach (var on in (bool[])[true, false, true, true, false, true])
             flags.Add(new Flag { On = on });
-        using var rows = flags.ToView().Filter(static flag => flag.On);
+        using var rows = flags.ToView().Filter(Query<Flag, bool>.Of(static flag => flag.On));
         var shown = ItemsSource.Matching<Flag>(rows);
         var heard = new Recorder();
         shown.AddListener(heard);
@@ -160,7 +160,7 @@ public sealed class ItemsTests
         var flags = new ObservableList<Flag>();
         foreach (var on in (bool[])[true, true])
             flags.Add(new Flag { On = on });
-        var rows = flags.ToView().Filter(static flag => flag.On);
+        var rows = flags.ToView().Filter(Query<Flag, bool>.Of(static flag => flag.On));
         var shown = ItemsSource.Matching<Flag>(rows);
 
         rows.Dispose();
@@ -175,7 +175,7 @@ public sealed class ItemsTests
         var flags = new ObservableList<Flag>();
         foreach (var on in (bool[])[true, false, true, false, true])
             flags.Add(new Flag { On = on });
-        using var rows = flags.ToView().Filter(static flag => flag.On);
+        using var rows = flags.ToView().Filter(Query<Flag, bool>.Of(static flag => flag.On));
         var shown = ItemsSource.Matching<Flag>(rows);
         var wrong = new List<string>();
         void Check(string step)

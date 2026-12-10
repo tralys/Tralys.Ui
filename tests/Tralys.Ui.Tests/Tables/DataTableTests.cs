@@ -325,9 +325,9 @@ public sealed partial class DataTableTests
 
     sealed partial class Roles : ObservableObject
     {
-        public Roles() => Shows = Matches;
+        public Roles() => Shows = Query<Member, bool>.Of(Matches);
 
-        public Predicate<Member> Shows { get; }
+        public Query<Member, bool> Shows { get; }
 
         [ObservableProperty]
         public partial bool HideDesigners { get; set; }

@@ -67,6 +67,7 @@ internal abstract class CanvasPayload : NodePayload, Mvvm.IChangeObserver
 }
 
 [FramePath]
+[Seam]
 internal sealed class CanvasPayload<TState> : CanvasPayload
 {
     HeldValue<TState> _state;

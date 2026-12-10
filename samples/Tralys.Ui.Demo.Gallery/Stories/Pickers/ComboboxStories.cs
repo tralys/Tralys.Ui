@@ -257,9 +257,11 @@ static class ComboboxItemStories
 
 static class Choices
 {
-    public static readonly KeyOf<string> ByName = static name => name;
+    public static readonly KeyOf<string> ByName = KeyOf<string>.Of(static name => name);
 
-    public static readonly TextOf<string> Named = static name => name;
+    public static readonly Query<string, TextValue> Named = Query<string, TextValue>.Of(
+        static name => name
+    );
 
     public static readonly IItemsSource<string> Options = ItemsSource.From(
         (string[])["Option A", "Option B", "Option C"]
@@ -317,11 +319,15 @@ sealed class Server
             ]
     );
 
-    public static readonly KeyOf<Server> ByName = static s => s.Name;
+    public static readonly KeyOf<Server> ByName = KeyOf<Server>.Of(static s => s.Name);
 
-    public static readonly TextOf<Server> Named = static s => s.Name;
+    public static readonly Query<Server, TextValue> Named = Query<Server, TextValue>.Of(static s =>
+        s.Name
+    );
 
-    public static readonly TextOf<Server> PingOf = static s => Pings[Math.Clamp(s.Ping, 0, 999)];
+    public static readonly Query<Server, TextValue> PingOf = Query<Server, TextValue>.Of(static s =>
+        Pings[Math.Clamp(s.Ping, 0, 999)]
+    );
 
     Server(string name, int ping)
     {
@@ -353,9 +359,11 @@ sealed class SavedAccount(SavedAccounts owner, string name, bool isAnother = fal
 
     public Callback Forget => Callback.Of(this, static a => a.Owner.Accounts.Remove(a));
 
-    public static readonly KeyOf<SavedAccount> ByName = static a => a.Name;
+    public static readonly KeyOf<SavedAccount> ByName = KeyOf<SavedAccount>.Of(static a => a.Name);
 
-    public static readonly TextOf<SavedAccount> Named = static a => a.Name;
+    public static readonly Query<SavedAccount, TextValue> Named = Query<SavedAccount, TextValue>.Of(
+        static a => a.Name
+    );
 }
 
 /// <summary>The accounts a sign-in form's picker lists.</summary>

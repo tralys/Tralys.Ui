@@ -374,9 +374,11 @@ static class Words
 
     public static readonly IItemsSource<string> None = ItemsSource.From(Array.Empty<string>());
 
-    public static readonly KeyOf<string> ByText = static text => text;
+    public static readonly KeyOf<string> ByText = KeyOf<string>.Of(static text => text);
 
-    public static readonly TextOf<string> Text = static text => text;
+    public static readonly Query<string, TextValue> Text = Query<string, TextValue>.Of(
+        static text => text
+    );
 
     public static ObservableList<string> Of(ReadOnlySpan<string> words)
     {
@@ -400,9 +402,11 @@ sealed record Role(string Name, bool IsLocked)
         }
     );
 
-    public static readonly KeyOf<Role> ByName = static role => role.Name;
+    public static readonly KeyOf<Role> ByName = KeyOf<Role>.Of(static role => role.Name);
 
-    public static readonly TextOf<Role> Named = static role => role.Name;
+    public static readonly Query<Role, TextValue> Named = Query<Role, TextValue>.Of(static role =>
+        role.Name
+    );
 
     public static readonly Query<Role, bool> Locked = Query<Role, bool>.Of(static role =>
         role.IsLocked
@@ -417,9 +421,11 @@ sealed record SizedRow(int Id, string Text)
     public static readonly IItemsSource<SizedRow> Md = Two("Md row");
     public static readonly IItemsSource<SizedRow> Lg = Two("Lg row");
 
-    public static readonly KeyOf<SizedRow> ById = static row => row.Id;
+    public static readonly KeyOf<SizedRow> ById = KeyOf<SizedRow>.Of(static row => row.Id);
 
-    public static readonly TextOf<SizedRow> Named = static row => row.Text;
+    public static readonly Query<SizedRow, TextValue> Named = Query<SizedRow, TextValue>.Of(
+        static row => row.Text
+    );
 
     static IItemsSource<SizedRow> Two(string text) =>
         ItemsSource.From(new SizedRow[] { new(0, text), new(1, text) });
@@ -443,9 +449,13 @@ sealed record Holding(string Name, string Kind, int Count)
 
     public static readonly IItemsSource<Holding> Many = ItemsSource.From(Holdings(10_000));
 
-    public static readonly KeyOf<Holding> ByName = static holding => holding.Name;
+    public static readonly KeyOf<Holding> ByName = KeyOf<Holding>.Of(static holding =>
+        holding.Name
+    );
 
-    public static readonly TextOf<Holding> Named = static holding => holding.Name;
+    public static readonly Query<Holding, TextValue> Named = Query<Holding, TextValue>.Of(
+        static holding => holding.Name
+    );
 
     static Holding[] Holdings(int count)
     {
@@ -692,9 +702,13 @@ sealed record GridEntry(string Name, IconGlyph Icon)
         Array.Empty<GridEntry>()
     );
 
-    public static readonly KeyOf<GridEntry> ByName = static entry => entry.Name;
+    public static readonly KeyOf<GridEntry> ByName = KeyOf<GridEntry>.Of(static entry =>
+        entry.Name
+    );
 
-    public static readonly TextOf<GridEntry> Named = static entry => entry.Name;
+    public static readonly Query<GridEntry, TextValue> Named = Query<GridEntry, TextValue>.Of(
+        static entry => entry.Name
+    );
 
     static GridEntry[] Entries(int count)
     {
@@ -738,7 +752,9 @@ sealed partial class FilteredWords : ObservableObject, IDisposable
             "Eta",
             "Theta",
         ]);
-        _view = words.ToView().Filter(word => !ShortOnly || word.Length <= 4);
+        _view = words
+            .ToView()
+            .Filter(Query<string, bool>.Of(word => !ShortOnly || word.Length <= 4));
         Shown = ItemsSource.Matching<string>(_view);
         Toggled = Callback<bool>.Of(this, static (model, on) => model.ShortOnly = on);
     }

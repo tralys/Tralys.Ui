@@ -34,7 +34,7 @@ public sealed partial class Line : ObservableObject
         return lines;
     }
 
-    public static readonly KeyOf<Line> ById = static line => line.Id;
+    public static readonly KeyOf<Line> ById = KeyOf<Line>.Of(static line => line.Id);
 }
 
 public readonly record struct LineRowProps
@@ -178,7 +178,7 @@ internal sealed class MillionRows
                 Scroll = ui.ScrollHandle();
                 ui.VirtualList(
                     items: Items,
-                    itemKey: static i => i,
+                    itemKey: KeyOf<int>.Of(static i => i),
                     item: Row,
                     scroll: Scroll,
                     height: 200
@@ -341,7 +341,7 @@ internal sealed class Pick(int id)
 
     public string Name { get; } = "pick " + id;
 
-    public static readonly KeyOf<Pick> ById = static pick => pick.Id;
+    public static readonly KeyOf<Pick> ById = KeyOf<Pick>.Of(static pick => pick.Id);
 }
 
 internal sealed class PickSource : IFilteredRows

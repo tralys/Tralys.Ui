@@ -182,6 +182,7 @@ public sealed class Dispatcher : IUiDispatcher
 
         public override SynchronizationContext CreateCopy() => this;
 
+        [Seam]
         readonly struct Continuation(SendOrPostCallback callback, object? state) : IPost
         {
             public void Run() => UserCode.Run(callback, state, static (run, on) => run(on));

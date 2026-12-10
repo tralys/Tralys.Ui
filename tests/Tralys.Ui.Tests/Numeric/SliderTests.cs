@@ -275,7 +275,7 @@ public sealed class SliderTests
         using var driver = UiDriver.Render(ui =>
             ui.VirtualList(
                 items: rows.Items,
-                itemKey: static item => item,
+                itemKey: KeyOf<int>.Of(static item => item),
                 item: Slot<int>.Of(
                     log,
                     static (ui, log, item, _) =>

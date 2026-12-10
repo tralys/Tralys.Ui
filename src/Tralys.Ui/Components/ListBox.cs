@@ -36,10 +36,11 @@ public readonly record struct ListBoxProps<TItem>
 {
     public IItemsSource<TItem>? Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public KeyOf<TItem> ItemKey { get; init; }
 
-    /// <summary>What a row shows while <see cref="Item"/> is empty, and the text typing finds an item by.</summary>
-    public TextOf<TItem>? ItemText { get; init; }
+    /// <summary>What a row shows while <see cref="Item"/> is empty, and the text typing finds an item by; an item it
+    /// throws for has none.</summary>
+    public Query<TItem, TextValue> ItemText { get; init; }
 
     /// <summary>What a row shows inside the row's look.</summary>
     public Slot<TItem> Item { get; init; }
@@ -296,7 +297,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
     protected override void Render(Ui ui, in ListBoxProps<TItem> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
         var t = ui.Theme;
         var size = p.Size ?? ComponentSize.Md;
         var model = ui.Model<ListBoxModel<TItem>>();
@@ -438,7 +439,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
 internal readonly record struct ListBoxRows<TItem>(
     Slot<TItem> Item,
     Slot<TItem> Card,
-    TextOf<TItem>? Text,
+    Query<TItem, TextValue> Text,
     Query<TItem, bool> Disabled,
     ComponentSize Size,
     float RowHeight,
@@ -491,7 +492,7 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
                 if (c.Reorder is { } reorder)
                 {
                     spot = ui.Model<RowSpot>();
-                    spot.Bind(reorder, c.Key(item), index);
+                    spot.Bind(reorder, c.Key.Read(item), index);
                 }
                 using (
                     ui.ListBoxRow(
@@ -508,8 +509,8 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
                 {
                     if (!c.Item.IsEmpty)
                         c.Item.Render(ui, item, index);
-                    else if (c.Text is { } text)
-                        ui.Text(text(item));
+                    else if (c.Text is { IsEmpty: false } text)
+                        ui.Text(text.Ask(item, default));
                 }
             }
         );

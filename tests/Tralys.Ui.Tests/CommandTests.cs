@@ -81,4 +81,21 @@ public sealed class CommandTests
         await Assert.That(faults.Select(f => f.Message)).IsEquivalentTo(["late"]);
         await Assert.That(command.CanRun).IsTrue();
     }
+
+    [Test]
+    public async Task A_command_bound_to_a_pooled_parameter_reused_since_neither_runs_nor_can_run()
+    {
+        var ran = new List<Lease>();
+        var command = new Command<Lease>(
+            Callback<Lease>.Of(ran, static (r, lease) => r.Add(lease))
+        );
+        var lease = new Lease();
+        var click = command.With(lease);
+
+        lease.Expire();
+        click.Invoke();
+
+        await Assert.That(ran).IsEmpty();
+        await Assert.That(click.CanRun).IsFalse();
+    }
 }

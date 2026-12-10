@@ -7,9 +7,10 @@ namespace Tralys.Ui.Gallery.Stories;
 [Stories<ListBox<int>>("Data")]
 static class ScrollToLastStories
 {
-    static readonly KeyOf<int> ByNumber = static n => n;
-    static readonly TextOf<int> Entry = static n =>
-        n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    static readonly KeyOf<int> ByNumber = KeyOf<int>.Of(static n => n);
+    static readonly Query<int, TextValue> Entry = Query<int, TextValue>.Of(static n =>
+        n.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    );
     static readonly Slot<int> Row = Slot<int>.Of(static (ui, n, _) => ui.Text($"Entry {n}"));
 
     sealed class Log

@@ -9,8 +9,9 @@ public readonly record struct MultiSelectProps<TItem>
 
     public required KeyOf<TItem> ItemKey { get; init; }
 
-    /// <summary>What a row and the closed field show of an item while <see cref="Item"/> is empty.</summary>
-    public TextOf<TItem>? ItemText { get; init; }
+    /// <summary>What a row and the closed field show of an item while <see cref="Item"/> is empty; an item it throws
+    /// for shows none.</summary>
+    public Query<TItem, TextValue> ItemText { get; init; }
 
     /// <summary>What a row shows after its tick, and the closed field of its first ticked item.</summary>
     public Slot<TItem> Item { get; init; }
@@ -66,7 +67,9 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
     protected override void Render(Ui ui, in MultiSelectProps<TItem> p)
     {
         var items = p.Items;
-        var itemKey = p.ItemKey;
+        var itemKey = p.ItemKey.IsEmpty
+            ? throw new ArgumentException("A multi-select needs its ItemKey.", nameof(p.ItemKey))
+            : p.ItemKey;
         var size = p.Size ?? ComponentSize.Md;
         var disabled = ui.IsDisabled;
         var disclosure = ui.Model<Disclosure>();
@@ -93,7 +96,7 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         {
             for (var i = 0; i < items.Count; i++)
             {
-                if (!value.Contains(itemKey(items.ItemAt(i))))
+                if (!Selections.Holds(value, itemKey.Read(items.ItemAt(i))))
                     continue;
                 if (first < 0)
                     first = i;
@@ -135,7 +138,7 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
 
 internal readonly record struct MultiSelectRows<TItem>(
     Slot<TItem> Item,
-    TextOf<TItem>? Text,
+    Query<TItem, TextValue> Text,
     Query<TItem, bool> Disabled
 );
 
@@ -246,8 +249,12 @@ internal sealed class MultiSelectModel<TItem>
                     if (!c.Item.IsEmpty)
                         using (ui.Box(align: Align.Center, grow: 1f))
                             c.Item.Render(ui, item, index);
-                    else if (c.Text is { } text)
-                        ui.Text(text(item), grow: 1f, trimming: TextTrimming.CharacterEllipsis);
+                    else if (c.Text is { IsEmpty: false } text)
+                        ui.Text(
+                            text.Ask(item, default),
+                            grow: 1f,
+                            trimming: TextTrimming.CharacterEllipsis
+                        );
                 }
             }
         );
@@ -266,8 +273,8 @@ internal sealed class MultiSelectModel<TItem>
                 {
                     if (!p.Item.IsEmpty)
                         p.Item.Render(ui, item, d.First);
-                    else if (p.ItemText is { } text)
-                        ui.Text(text(item), trimming: TextTrimming.CharacterEllipsis);
+                    else if (p.ItemText is { IsEmpty: false } text)
+                        ui.Text(text.Ask(item, default), trimming: TextTrimming.CharacterEllipsis);
                 }
                 if (d.Ticked > 1)
                     ui.Text(

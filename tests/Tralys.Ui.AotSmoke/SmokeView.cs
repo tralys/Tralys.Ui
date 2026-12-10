@@ -72,15 +72,21 @@ sealed class SmokeRoot : Component<SmokeProps>
 
     static readonly SelectionSet Picked = new();
 
-    static readonly KeyOf<string> ByName = static name => name;
+    static readonly KeyOf<string> ByName = KeyOf<string>.Of(static name => name);
 
-    static readonly TextOf<string> Named = static name => name;
+    static readonly Query<string, TextValue> Named = Query<string, TextValue>.Of(static name =>
+        name
+    );
 
     static readonly SmokeForest Forest = new();
 
-    static readonly KeyOf<SmokeBranch> BranchKey = static branch => branch.Name;
+    static readonly KeyOf<SmokeBranch> BranchKey = KeyOf<SmokeBranch>.Of(static branch =>
+        branch.Name
+    );
 
-    static readonly TextOf<SmokeBranch> BranchName = static branch => branch.Name;
+    static readonly Query<SmokeBranch, TextValue> BranchName = Query<SmokeBranch, TextValue>.Of(
+        static branch => branch.Name
+    );
 
     static readonly Slot FileRows = Slot.Of(static ui =>
     {

@@ -110,6 +110,11 @@ internal sealed class Counter
     public int Value;
 }
 
+internal sealed class Lease : Pooled
+{
+    public Switches Switches { get; } = new();
+}
+
 /// <summary>A switch nothing tracks, so setting it re-renders and repaints nothing.</summary>
 public sealed class Tripwire
 {
@@ -229,9 +234,11 @@ internal static class Fruits
 
     public static readonly IItemsSource<string> Items = ItemsSource.From(Names);
 
-    public static readonly KeyOf<string> ByName = static name => name;
+    public static readonly KeyOf<string> ByName = KeyOf<string>.Of(static name => name);
 
-    public static readonly TextOf<string> Named = static name => name;
+    public static readonly Query<string, TextValue> Named = Query<string, TextValue>.Of(
+        static name => name
+    );
 }
 
 public sealed partial class Switches : ObservableObject

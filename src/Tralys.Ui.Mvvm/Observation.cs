@@ -87,16 +87,17 @@ public static class Observation
     /// fault in either goes to <paramref name="onFault"/>, and the watch keeps watching; without one it goes to the
     /// context's <c>OnFault</c> while the framework runs the change, and unwinds the change's writer otherwise.</summary>
     /// <returns>The watch; disposing it unlinks it from everything it read.</returns>
-    /// <exception cref="ArgumentException"><paramref name="react"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="select"/> or <paramref name="react"/> is empty.</exception>
     public static IDisposable Watch<T>(
-        Func<T> select,
+        Query<T> select,
         Callback<T> react,
         IUiDispatcher? dispatcher = null,
         bool now = true,
         Action<Exception>? onFault = null
     )
     {
-        ArgumentNullException.ThrowIfNull(select);
+        if (select.IsEmpty)
+            throw new ArgumentException("A watch selects with something.", nameof(select));
         if (react.IsEmpty)
             throw new ArgumentException("A watch reacts with something.", nameof(react));
         return new Watcher<T>(select, react, dispatcher, now, onFault);

@@ -6,6 +6,7 @@ namespace Tralys.Ui;
 /// compared as a <see cref="Callback"/> is. One whose state is a handle or pooled object reused since renders
 /// nothing.</summary>
 [FramePath]
+[Seam]
 public readonly struct Slot : IEquatable<Slot>
 {
     readonly CallbackCore _core;
@@ -57,6 +58,7 @@ public readonly struct Slot : IEquatable<Slot>
 
 /// <summary>A <see cref="Slot"/> rendered once per item, with the item and its index.</summary>
 [FramePath]
+[Seam]
 public readonly struct Slot<TItem> : IEquatable<Slot<TItem>>
 {
     readonly CallbackCore _core;

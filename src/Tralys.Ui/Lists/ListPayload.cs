@@ -170,7 +170,7 @@ internal sealed class ListPayload<TItem>
 
     static RowHost<TItem> HostOf(Node row) => row.HostOf<RowHost<TItem>>();
 
-    UiKey KeyAt(int index) => _props.ItemKey(_props.Items.ItemAt(index));
+    UiKey KeyAt(int index) => _props.ItemKey.Read(_props.Items.ItemAt(index));
 
     double MainOffset() => Horizontal ? Cell.Current.X : Cell.Current.Y;
 
@@ -715,7 +715,7 @@ internal sealed class ListPayload<TItem>
     Node Claim(Dictionary<UiKey, Node> byKey, int index)
     {
         var item = _props.Items.ItemAt(index);
-        var key = _props.ItemKey(item);
+        var key = _props.ItemKey.Read(item);
         byKey.Remove(key, out var row);
         return Show(index, item, key, row);
     }
@@ -1207,7 +1207,7 @@ internal sealed class ListPayload<TItem>
         var count = items.Count;
         for (var i = 0; i < count; i++)
         {
-            if (_props.ItemKey(items.ItemAt(i)) == key)
+            if (_props.ItemKey.Read(items.ItemAt(i)) == key)
                 return i;
         }
         return -1;
@@ -1788,8 +1788,8 @@ internal sealed class ListPayload<TItem>
     }
 
     int Typeahead(Key key, int current) =>
-        _props.Typeahead is { } text && _typeahead.Type(key, View.Context.Now)
-            ? _typeahead.Find(_props.Items, text, current, this)
+        !_props.Typeahead.IsEmpty && _typeahead.Type(key, View.Context.Now)
+            ? _typeahead.Find(_props.Items, _props.Typeahead, current, this)
             : -1;
 
     void MoveTo(int target, bool rowFocused)

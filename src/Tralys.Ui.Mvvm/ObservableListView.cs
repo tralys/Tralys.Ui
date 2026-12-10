@@ -8,12 +8,13 @@ public static class ObservableListView
     /// thread of <paramref name="dispatcher"/>, posted there from any other.</summary>
     public static ObservableListView<TItem, TRow> ToView<TItem, TRow>(
         this ObservableList<TItem> items,
-        Func<TItem, TRow> transform,
+        Query<TItem, TRow> transform,
         IUiDispatcher? dispatcher = null
     )
         where TRow : class
     {
-        ArgumentNullException.ThrowIfNull(transform);
+        if (transform.IsEmpty)
+            throw new ArgumentException("A view makes its rows with something.", nameof(transform));
         return new ObservableListView<TItem, TRow>(items, transform, dispatcher);
     }
 
@@ -23,7 +24,7 @@ public static class ObservableListView
         this ObservableList<T> items,
         IUiDispatcher? dispatcher = null
     )
-        where T : class => new(items, null, dispatcher);
+        where T : class => new(items, default, dispatcher);
 }
 
 /// <summary>The rows of an <see cref="ObservableList{T}"/>, kept in step with its items, which a filter shows or hides
@@ -32,6 +33,7 @@ public static class ObservableListView
 /// query changes. Each change names only the rows it touched, and reading which rows it shows is tracked too.</summary>
 public sealed class ObservableListView<TItem, TRow>
     : IFilteredRows,
+        IListMirror<TItem>,
         IChangeObserver,
         IObservable,
         IDisposable
@@ -48,7 +50,7 @@ public sealed class ObservableListView<TItem, TRow>
         && (!typeof(TItem).IsSealed || typeof(IObservable).IsAssignableFrom(typeof(TItem)));
 
     readonly ObservableList<TItem> _items;
-    readonly Func<TItem, TRow>? _transform;
+    readonly Query<TItem, TRow> _transform;
     readonly ObservableList<TRow> _rows;
     readonly RowsView _rowsView;
     readonly IDisposable _subscription;
@@ -56,7 +58,7 @@ public sealed class ObservableListView<TItem, TRow>
     bool[] _matches = [];
     int _shownCount;
     TRow[] _made = [];
-    Func<TItem, bool>? _filter;
+    Query<TItem, bool> _filter;
     Dependencies _dependencies;
     ObserverSet _observers;
     Dictionary<object, int>? _indexes;
@@ -73,7 +75,7 @@ public sealed class ObservableListView<TItem, TRow>
 
     internal ObservableListView(
         ObservableList<TItem> items,
-        Func<TItem, TRow>? transform,
+        Query<TItem, TRow> transform,
         IUiDispatcher? dispatcher
     )
     {
@@ -81,11 +83,11 @@ public sealed class ObservableListView<TItem, TRow>
         _items = items;
         _transform = transform;
         _dependencies = new Dependencies(dispatcher);
-        _rows = transform is null
+        _rows = transform.IsEmpty
             ? (ObservableList<TRow>)(object)items
             : new ObservableList<TRow>();
         _rowsView = new RowsView(_rows);
-        _subscription = items.Mirror(OnItemsChanged);
+        _subscription = items.Mirror(this);
         var held = default(HeldFault);
         Rebuild([], ref held);
         held.Rethrow();
@@ -137,9 +139,9 @@ public sealed class ObservableListView<TItem, TRow>
         return false;
     }
 
-    /// <summary>Shows only the rows whose item <paramref name="filter"/> accepts, every row when it is null. A
+    /// <summary>Shows only the rows whose item <paramref name="filter"/> accepts, every row when it is empty. A
     /// <paramref name="filter"/> that throws with no <c>OnFault</c> to take it leaves the last one in place.</summary>
-    public ObservableListView<TItem, TRow> Filter(Func<TItem, bool>? filter)
+    public ObservableListView<TItem, TRow> Filter(Query<TItem, bool> filter)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         MatchAll(filter);
@@ -157,7 +159,7 @@ public sealed class ObservableListView<TItem, TRow>
         ShowMatched();
     }
 
-    void MatchAll(Func<TItem, bool>? filter)
+    void MatchAll(Query<TItem, bool> filter)
     {
         var items = _items.Items;
         Grow(ref _matches, items.Length);
@@ -204,7 +206,7 @@ public sealed class ObservableListView<TItem, TRow>
 
     void IChangeObserver.OnChanged(object source, int property)
     {
-        if (_disposed || _filter is null)
+        if (_disposed || _filter.IsEmpty)
             return;
 
         // The filter read the items' shape, which only the structural change that follows brings up to date.
@@ -314,11 +316,11 @@ public sealed class ObservableListView<TItem, TRow>
         _shownCount = 0;
         Raise(RowChange.Reset, ref held);
         Changed = null;
-        if (_transform is not null)
+        if (!_transform.IsEmpty)
             DisposeRows(_rows.Items, ref held);
     }
 
-    void OnItemsChanged(ObservableList<TItem> _, in ListChange<TItem> change)
+    void IListMirror<TItem>.Mirror(ObservableList<TItem> _, in ListChange<TItem> change)
     {
         if (_disposed)
             return;
@@ -352,10 +354,7 @@ public sealed class ObservableListView<TItem, TRow>
 
         Raise(rows, ref held);
         // A full pass drops the links to departed items, so it runs once a quarter of the rows have left.
-        if (
-            _readsItems
-            || (_filter is not null && _departed > Math.Max(16, _items.Items.Length / 4))
-        )
+        if (_readsItems || (!_filter.IsEmpty && _departed > Math.Max(16, _items.Items.Length / 4)))
         {
             _readsItems = false;
             try
@@ -373,12 +372,12 @@ public sealed class ObservableListView<TItem, TRow>
     void Inserted(int index, ReadOnlySpan<TItem> items, ref HeldFault held)
     {
         var count = items.Length;
-        var size = _rows.Items.Length + (_transform is null ? 0 : count);
+        var size = _rows.Items.Length + (_transform.IsEmpty ? 0 : count);
         Grow(ref _shown, size);
         Array.Copy(_shown, index, _shown, index + count, size - count - index);
         MatchRange(index, items, ref held);
 
-        if (_transform is not { } transform || !MakeRows(transform, items, ref held))
+        if (_transform.IsEmpty || !MakeRows(items, ref held))
             return;
         try
         {
@@ -399,10 +398,10 @@ public sealed class ObservableListView<TItem, TRow>
             if (_shown[i])
                 _shownCount--;
         }
-        var size = _rows.Items.Length - (_transform is null ? 0 : count);
+        var size = _rows.Items.Length - (_transform.IsEmpty ? 0 : count);
         Array.Copy(_shown, index + count, _shown, index, size - index);
 
-        if (_transform is null)
+        if (_transform.IsEmpty)
             return;
         Grow(ref _made, count);
         _rows.Items.Slice(index, count).CopyTo(_made);
@@ -430,7 +429,7 @@ public sealed class ObservableListView<TItem, TRow>
         }
         MatchRange(index, items, ref held);
 
-        if (_transform is not { } transform || !MakeRows(transform, items, ref held))
+        if (_transform.IsEmpty || !MakeRows(items, ref held))
             return;
         for (var i = 0; i < count; i++)
         {
@@ -458,7 +457,7 @@ public sealed class ObservableListView<TItem, TRow>
             Array.Copy(_shown, to, _shown, to + 1, from - to);
         _shown[to] = shown;
 
-        if (_transform is null)
+        if (_transform.IsEmpty)
             return;
         try
         {
@@ -481,11 +480,11 @@ public sealed class ObservableListView<TItem, TRow>
         _departed = 0;
         MatchRange(0, items, ref held);
 
-        if (_transform is not { } transform)
+        if (_transform.IsEmpty)
             return;
         var rows = _rows.Items;
         KeepRows(departed, items);
-        if (!MakeRows(transform, items, ref held, _kept.AsSpan(0, items.Length)))
+        if (!MakeRows(items, ref held, _kept.AsSpan(0, items.Length)))
             return;
 
         var leaving = items.Length;
@@ -541,7 +540,7 @@ public sealed class ObservableListView<TItem, TRow>
 
     void MatchRange(int index, ReadOnlySpan<TItem> items, ref HeldFault held)
     {
-        if (_filter is null)
+        if (_filter.IsEmpty)
         {
             for (var i = 0; i < items.Length; i++)
                 _shown[index + i] = true;
@@ -603,14 +602,14 @@ public sealed class ObservableListView<TItem, TRow>
         }
     }
 
-    bool Matches(Func<TItem, bool>? filter, TItem item)
+    bool Matches(Query<TItem, bool> filter, TItem item)
     {
-        if (filter is null)
+        if (filter.IsEmpty)
             return true;
         var from = ItemsObservable ? _dependencies.Split() : -1;
         try
         {
-            return UserCode.Run((Filter: filter, Item: item), static m => m.Filter(m.Item), false);
+            return filter.Ask(item, false);
         }
         finally
         {
@@ -648,27 +647,22 @@ public sealed class ObservableListView<TItem, TRow>
 
     // A transform that throws leaves its item with no row, so the view stops following its list rather than show rows
     // out of step with the items.
-    bool MakeRows(
-        Func<TItem, TRow> transform,
-        ReadOnlySpan<TItem> items,
-        ref HeldFault held,
-        ReadOnlySpan<int> kept = default
-    )
+    bool MakeRows(ReadOnlySpan<TItem> items, ref HeldFault held, ReadOnlySpan<int> kept = default)
     {
         Grow(ref _made, items.Length);
-        var made = 0;
-        try
+        for (var made = 0; made < items.Length; made++)
         {
-            UserCode.Count();
-            for (; made < items.Length; made++)
+            if (!kept.IsEmpty && kept[made] >= 0)
+                continue;
+            if (!_transform.TryAsk(items[made], out var row, out var fault) || row is null)
+                fault ??= new InvalidOperationException(
+                    "A view's transform made no row for an item, or its state is gone."
+                );
+            else
             {
-                if (kept.IsEmpty || kept[made] < 0)
-                    _made[made] = transform(items[made]);
+                _made[made] = row;
+                continue;
             }
-            return true;
-        }
-        catch (Exception fault)
-        {
             DisposeRows(_made.AsSpan(0, made), ref held);
             Array.Clear(_made, 0, made);
             Dispose(ref held);
@@ -676,6 +670,7 @@ public sealed class ObservableListView<TItem, TRow>
                 held.Hold(fault);
             return false;
         }
+        return true;
     }
 
     bool SetShown(int index, bool shown)

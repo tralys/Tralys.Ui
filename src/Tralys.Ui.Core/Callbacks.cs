@@ -8,6 +8,7 @@ namespace Tralys.Ui;
 /// states, so props carrying one compare without re-rendering, and nothing boxes. One made from a <c>Command</c>
 /// runs only while the command can run, and a component handed it greys while it can't.</summary>
 [FramePath]
+[Seam]
 public readonly struct Callback : IEquatable<Callback>
 {
     readonly CallbackCore _core;
@@ -108,6 +109,7 @@ public readonly struct Callback : IEquatable<Callback>
 /// <summary>A <see cref="Callback"/> that takes an argument, such as the value a change reports. One made from a
 /// <c>Command&lt;T&gt;</c> runs it with the argument only while it can run with it.</summary>
 [FramePath]
+[Seam]
 public readonly struct Callback<TArg> : IEquatable<Callback<TArg>>
 {
     readonly CallbackCore _core;
@@ -212,6 +214,7 @@ public delegate void RefAction<T1, T2, TEvent>(T1 a, T2 b, ref TEvent e)
 /// <summary>A static handler of an event passed by reference, and the state it runs on; compared as a
 /// <see cref="Callback"/> is.</summary>
 [FramePath]
+[Seam]
 public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
     where TEvent : allows ref struct
 {
@@ -294,6 +297,7 @@ public readonly struct Handler<TEvent> : IEquatable<Handler<TEvent>>
 }
 
 /// <summary>An asynchronous delegate and the state it runs on, compared as a <see cref="Callback"/> is.</summary>
+[Seam]
 public readonly struct AsyncCallback : IEquatable<AsyncCallback>
 {
     readonly CallbackCore _core;
@@ -360,6 +364,7 @@ public readonly struct AsyncCallback : IEquatable<AsyncCallback>
 }
 
 /// <summary>An <see cref="AsyncCallback"/> that takes an argument, such as the row it acts on.</summary>
+[Seam]
 public readonly struct AsyncCallback<TArg> : IEquatable<AsyncCallback<TArg>>
 {
     readonly CallbackCore _core;
@@ -433,6 +438,7 @@ public readonly struct AsyncCallback<TArg> : IEquatable<AsyncCallback<TArg>>
 /// <see cref="Callback"/> is. Tralys asks it only with an answer to fall back on, so a throw in it can't leave the
 /// framework halfway through what it asked for.</summary>
 [FramePath]
+[Seam]
 public readonly struct Query<TArg, TResult> : IEquatable<Query<TArg, TResult>>
 {
     readonly CallbackCore _core;
@@ -473,6 +479,14 @@ public readonly struct Query<TArg, TResult> : IEquatable<Query<TArg, TResult>>
         return fallback;
     }
 
+    internal bool TryAsk(TArg arg, [MaybeNullWhen(false)] out TResult result, out Exception? fault)
+    {
+        var call = new QueryCall<TArg, TResult> { Arg = arg };
+        var answered = _core.TryInvoke(null, ref call, out fault) && call.Answered;
+        result = call.Result;
+        return answered;
+    }
+
     public bool Equals(Query<TArg, TResult> other) => _core.Equals(other._core);
 
     public override bool Equals(object? obj) => obj is Query<TArg, TResult> other && Equals(other);
@@ -497,11 +511,13 @@ public readonly struct Query<TArg, TResult> : IEquatable<Query<TArg, TResult>>
             ref QueryCall<TArg, TResult> call
         )
         {
-            if (CallbackState.Live<T>(a, value))
-                call.Result = Unsafe.As<Func<T, TArg, TResult>>(fn)(
-                    CallbackState.Unpack<T>(a, value),
-                    call.Arg
-                );
+            if (!CallbackState.Live<T>(a, value))
+                return;
+            call.Result = Unsafe.As<Func<T, TArg, TResult>>(fn)(
+                CallbackState.Unpack<T>(a, value),
+                call.Arg
+            );
+            call.Answered = true;
         }
     }
 }
@@ -509,6 +525,7 @@ public readonly struct Query<TArg, TResult> : IEquatable<Query<TArg, TResult>>
 /// <summary>A <see cref="Query{TArg, TResult}"/> that takes no argument, such as whether a command can run
 /// now.</summary>
 [FramePath]
+[Seam]
 public readonly struct Query<TResult> : IEquatable<Query<TResult>>
 {
     readonly CallbackCore _core;
@@ -546,6 +563,14 @@ public readonly struct Query<TResult> : IEquatable<Query<TResult>>
         return fallback;
     }
 
+    internal bool TryAsk([MaybeNullWhen(false)] out TResult result, out Exception? fault)
+    {
+        var call = new QueryCall<NoArg, TResult>();
+        var answered = _core.TryInvoke(null, ref call, out fault) && call.Answered;
+        result = call.Result;
+        return answered;
+    }
+
     public bool Equals(Query<TResult> other) => _core.Equals(other._core);
 
     public override bool Equals(object? obj) => obj is Query<TResult> other && Equals(other);
@@ -570,8 +595,10 @@ public readonly struct Query<TResult> : IEquatable<Query<TResult>>
             ref QueryCall<NoArg, TResult> call
         )
         {
-            if (CallbackState.Live<T>(a, value))
-                call.Result = Unsafe.As<Func<T, TResult>>(fn)(CallbackState.Unpack<T>(a, value));
+            if (!CallbackState.Live<T>(a, value))
+                return;
+            call.Result = Unsafe.As<Func<T, TResult>>(fn)(CallbackState.Unpack<T>(a, value));
+            call.Answered = true;
         }
     }
 }
@@ -588,6 +615,7 @@ internal struct QueryCall<TArg, TResult>
 {
     public TArg Arg;
     public TResult Result;
+    public bool Answered;
 }
 
 [FramePath]
@@ -663,6 +691,16 @@ internal readonly struct CallbackCore : IEquatable<CallbackCore>
             fault = thrown;
             return false;
         }
+    }
+
+    // A trusted read, with no answer to fall back on: counted, so fault injection reaches it, and thrown to the reader.
+    public void Read<TArg>(ref TArg arg)
+        where TArg : allows ref struct
+    {
+        if (_fn is not { } fn)
+            return;
+        UserCode.CountTrusted();
+        Invokers<CallbackInvoker<TArg>>.At(Invoker).Invoke(fn, A, null, Value, ref arg);
     }
 
     // Only from render code, whose own seam claims what this throws.

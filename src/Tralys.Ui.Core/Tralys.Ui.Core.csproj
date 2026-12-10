@@ -22,6 +22,8 @@
     <InternalsVisibleTo Include="Tralys.Ui.Docking" />
     <InternalsVisibleTo Include="Tralys.Ui.DevTools" />
     <InternalsVisibleTo Include="Tralys.Ui.Testing" />
+    <InternalsVisibleTo Include="Tralys.Ui.Mcp" />
+    <InternalsVisibleTo Include="Tralys.Ui.Bgfx" />
     <InternalsVisibleTo Include="Tralys.Ui.Tests" />
     <InternalsVisibleTo Include="Tralys.Ui.Demo.Tests" />
   </ItemGroup>

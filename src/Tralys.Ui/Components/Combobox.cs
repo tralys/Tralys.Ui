@@ -21,7 +21,8 @@ public readonly record struct ComboboxProps<TItem>
 
     public required KeyOf<TItem> ItemKey { get; init; }
 
-    public required TextOf<TItem> ItemText { get; init; }
+    /// <summary>What a row and the field show of an item; an item it throws for shows none.</summary>
+    public required Query<TItem, TextValue> ItemText { get; init; }
 
     public Slot<TItem> Item { get; init; }
 
@@ -144,6 +145,8 @@ public sealed partial class Combobox<TItem> : Component<ComboboxProps<TItem>>
 {
     protected override void Render(Ui ui, in ComboboxProps<TItem> p)
     {
+        if (p.ItemKey.IsEmpty)
+            throw new ArgumentException("A combobox needs its ItemKey.", nameof(p.ItemKey));
         var size = p.Size ?? ComponentSize.Md;
         var m = ui.Theme.Metrics(size);
         var disabled = ui.IsDisabled;
@@ -297,7 +300,7 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
             static (ui, m, item, _) =>
             {
                 ref readonly var p = ref m.Props;
-                ui.ComboboxItem(value: p.ItemKey(item), text: p.ItemText(item));
+                ui.ComboboxItem(value: p.ItemKey.Read(item), text: p.ItemText.Ask(item, default));
             }
         );
 
@@ -345,7 +348,7 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
         if (p.Items is not { } items)
             return default;
         d.Selected = items.IndexOfKey(p.Value, p.ItemKey, d.Selected);
-        return d.Selected >= 0 ? p.ItemText(items.ItemAt(d.Selected)) : default;
+        return d.Selected >= 0 ? p.ItemText.Ask(items.ItemAt(d.Selected), default) : default;
     }
 
     void Type()
@@ -436,7 +439,7 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
     {
         ref var d = ref Data;
         d.Lit = index;
-        d.Active.Value = index >= 0 ? Props.ItemKey(Shown.ItemAt(index)) : default;
+        d.Active.Value = index >= 0 ? Props.ItemKey.Read(Shown.ItemAt(index)) : default;
         if (index >= 0)
             d.Scroll.ScrollToIndex(index);
     }

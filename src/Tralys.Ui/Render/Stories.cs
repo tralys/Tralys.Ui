@@ -14,7 +14,7 @@ public sealed class StoriesAttribute<T>(string category) : Attribute
 
 /// <summary>A registered story: its key, the category it's listed under, the type it shows, and the render a gallery
 /// mounts as its root.</summary>
-public readonly record struct Story(string Key, string Category, Type Component, Action<Ui> Render)
+public readonly record struct Story(string Key, string Category, Type Component, Slot Render)
 {
     /// <summary>What the story shows: the summary of its method's doc comment as plain text, or null without
     /// one.</summary>

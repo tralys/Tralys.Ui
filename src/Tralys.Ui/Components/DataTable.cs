@@ -7,7 +7,7 @@ public readonly record struct DataTableProps<TItem>
 {
     public IItemsSource<TItem>? Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public KeyOf<TItem> ItemKey { get; init; }
 
     public TableColumn<TItem>[]? Columns { get; init; }
 
@@ -36,9 +36,9 @@ public readonly record struct DataTableProps<TItem>
     /// one shows <see cref="NoMatchText"/>.</summary>
     public TextValue SearchText { get; init; }
 
-    /// <summary>Shows only the rows it accepts, while the table holds its rows. What it reads as it runs is tracked, so a
-    /// change there filters again.</summary>
-    public Predicate<TItem>? Filter { get; init; }
+    /// <summary>Shows only the rows it accepts, while the table holds its rows, and hides one it throws for. What it
+    /// reads as it runs is tracked, so a change there filters again.</summary>
+    public Query<TItem, bool> Filter { get; init; }
 
     /// <summary>Whether rows are still arriving: a table with none isn't empty yet, and one with too few for
     /// <see cref="Page"/> stays there, showing what it has.</summary>
@@ -84,7 +84,7 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
     protected override void Render(Ui ui, in DataTableProps<TItem> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
         var columns = p.Columns ?? throw Missing(nameof(p.Columns));
         var model = ui.Model<DataTableModel<TItem>>();
         ref var d = ref model.Data;
@@ -194,14 +194,14 @@ internal sealed class DataTableModel<TItem>
     }
 
     /// <summary>The query's number, which moves on whenever what the rows are drawn from, or how, changes.</summary>
-    internal int Query(object items, TextValue search, object? filter, TableSort sort)
+    internal int Query(object items, TextValue search, Query<TItem, bool> filter, TableSort sort)
     {
         ref var d = ref Data;
         var text = search.Span;
         var searched = search.IsNull ? -1 : text.Length;
         if (
             ReferenceEquals(items, d.Items)
-            && ReferenceEquals(filter, d.Filter)
+            && filter == d.Filter
             && sort == d.Sort
             && searched == d.SearchLength
             && text.SequenceEqual(_search.AsSpan(0, Math.Max(0, searched)))
@@ -249,7 +249,7 @@ internal sealed class DataTableModel<TItem>
         public ScrollHandle Scroll;
         public ItemsSubscription Listening;
         public object? Items;
-        public object? Filter;
+        public Query<TItem, bool> Filter;
         public TableSort Sort;
         public int SearchLength;
         public int Query;
@@ -324,7 +324,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         IItemsSource<TItem> source,
         TableColumn<TItem>[] columns,
         TextValue search,
-        Predicate<TItem>? filter,
+        Query<TItem, bool> filter,
         TableSort sort
     )
     {
@@ -338,7 +338,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         for (var i = 0; i < count; i++)
         {
             var row = source.ItemAt(i);
-            if (filter is not null && !filter(row))
+            if (!filter.IsEmpty && !filter.Ask(row, false))
                 continue;
             if (!text.IsEmpty && !Holds(row, columns, text))
                 continue;
@@ -373,8 +373,8 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         for (var i = 0; i < columns.Length; i++)
         {
             if (
-                columns[i].Text is { } shown
-                && shown(row).Span.Contains(text, StringComparison.OrdinalIgnoreCase)
+                columns[i].Text is { IsEmpty: false } shown
+                && shown.Ask(row, default).Span.Contains(text, StringComparison.OrdinalIgnoreCase)
             )
                 return true;
         }
@@ -424,7 +424,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         {
             var a = source.ItemAt(x);
             var b = source.ItemAt(y);
-            var by = column.Compare is { } compare ? compare(a, b) : CompareText(a, b);
+            var by = column.Compare.IsEmpty ? CompareText(a, b) : column.Compare.Read(a, b);
             if (by == 0)
                 return x.CompareTo(y);
             return descending ? -by : by;
@@ -432,10 +432,8 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
 
         int CompareText(TItem a, TItem b)
         {
-            if (column.Text is not { } text)
-                return 0;
-            var left = text(a).Span;
-            var right = text(b).Span;
+            var left = column.Text.Ask(a, default).Span;
+            var right = column.Text.Ask(b, default).Span;
             var folded = left.CompareTo(right, StringComparison.OrdinalIgnoreCase);
             return folded != 0 ? folded : left.CompareTo(right, StringComparison.Ordinal);
         }

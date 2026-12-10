@@ -21,8 +21,8 @@ public readonly record struct SelectProps<TItem>
     public required KeyOf<TItem> ItemKey { get; init; }
 
     /// <summary>What a row and the closed box show of an item while <see cref="Item"/> is empty, and the text typing
-    /// and the search find it by; without it, they find no item.</summary>
-    public TextOf<TItem>? ItemText { get; init; }
+    /// and the search find it by; without it, they find no item, nor an item it throws for.</summary>
+    public Query<TItem, TextValue> ItemText { get; init; }
 
     /// <summary>A row of the dropdown, a slot of <c>ui.SelectItem</c>, through which the closed box also shows the
     /// selected item while <see cref="ValueContent"/> is empty.</summary>
@@ -91,7 +91,7 @@ internal readonly record struct SelectRowContext(bool Disabled, bool Face);
 internal readonly record struct SelectRows<TItem>(
     Slot<TItem> Item,
     KeyOf<TItem> Key,
-    TextOf<TItem>? Text,
+    Query<TItem, TextValue> Text,
     Query<TItem, bool> Disabled
 );
 
@@ -192,7 +192,9 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
     protected override void Render(Ui ui, in SelectProps<TItem> p)
     {
         var items = p.Items;
-        if (p.ItemText is null && p.Item.IsEmpty)
+        if (p.ItemKey.IsEmpty)
+            throw new ArgumentException("A select needs its ItemKey.", nameof(p.ItemKey));
+        if (p.ItemText.IsEmpty && p.Item.IsEmpty)
             throw new ArgumentException("A select needs its ItemText.", nameof(p.ItemText));
         var size = p.Size ?? ComponentSize.Md;
         var disabled = ui.IsDisabled;
@@ -206,7 +208,7 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         d.Changes = ui.State(0);
         d.Scroll = ui.ScrollHandle();
         d.Items.Switch(items, model);
-        model.Shown.Bind(items, p.ItemText ?? SelectModel<TItem>.NoText);
+        model.Shown.Bind(items, p.ItemText);
         model.Follow(open);
         var selected = model.SelectedIndex();
         ui.Provide(
@@ -222,8 +224,8 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         var field = ui.Ref();
         ui.PickerBox(
             open: open,
-            text: selected >= 0 && !face && p.ItemText is { } itemText
-                ? itemText(items.ItemAt(selected))
+            text: selected >= 0 && !face && p.ItemText is { IsEmpty: false } itemText
+                ? itemText.Ask(items.ItemAt(selected), default)
                 : default,
             placeholder: p.Placeholder,
             sublabel: p.Sublabel,
@@ -338,8 +340,6 @@ internal sealed class SelectModel<TItem>
 {
     const int NotTyped = -2;
 
-    internal static readonly TextOf<TItem> NoText = static _ => "";
-
     internal static readonly ContextKey<SelectRows<TItem>> Rows = new("Select.Rows", default);
 
     internal static readonly Slot<TItem> Row = Slot<TItem>.Of(
@@ -352,8 +352,8 @@ internal sealed class SelectModel<TItem>
             );
             if (!rows.Item.IsEmpty)
                 rows.Item.Render(ui, item, index);
-            else if (rows.Text is { } text)
-                ui.SelectItem(value: rows.Key(item), text: text(item));
+            else if (rows.Text is { IsEmpty: false } text)
+                ui.SelectItem(value: rows.Key.Read(item), text: text.Ask(item, default));
         }
     );
 
@@ -414,7 +414,7 @@ internal sealed class SelectModel<TItem>
             at = Navigable(listed, 0, 1);
         if (at < 0)
             return;
-        d.Target = Props.ItemKey(listed.ItemAt(at));
+        d.Target = Props.ItemKey.Read(listed.ItemAt(at));
         d.Scroll.ScrollToShown(at);
     }
 
@@ -463,7 +463,7 @@ internal sealed class SelectModel<TItem>
         if (to == NotTyped)
             return;
         if (to >= 0 && to != from)
-            Choose(Props.ItemKey(items.ItemAt(to)));
+            Choose(Props.ItemKey.Read(items.ItemAt(to)));
         e.Take();
     }
 
@@ -572,7 +572,7 @@ internal sealed class SelectModel<TItem>
         var only = Navigable(Shown, 0, 1);
         if (only >= 0 && Navigable(Shown, only + 1, 1) < 0)
         {
-            Choose(Props.ItemKey(Shown.ItemAt(only)));
+            Choose(Props.ItemKey.Read(Shown.ItemAt(only)));
             SetOpen(false);
         }
     }
@@ -608,7 +608,9 @@ internal sealed class SelectModel<TItem>
     {
         if (!_typeahead.Type(key, View?.Context.Now ?? default))
             return NotTyped;
-        return Props.ItemText is { } text ? _typeahead.Find(source, text, from, this) : -1;
+        return Props.ItemText is { IsEmpty: false } text
+            ? _typeahead.Find(source, text, from, this)
+            : -1;
     }
 
     int LitIndex() =>
@@ -620,7 +622,7 @@ internal sealed class SelectModel<TItem>
             return;
         ref var d = ref Data;
         d.Scroll.ScrollToShown(index, ScrollAlign.Nearest);
-        var key = Props.ItemKey(listed.ItemAt(index));
+        var key = Props.ItemKey.Read(listed.ItemAt(index));
         if (key == d.Lit)
             return;
         d.Target = key;

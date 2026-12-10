@@ -60,9 +60,11 @@ sealed class Garment(string name)
 
     public static readonly UiKey Worn = Garments[7].Name;
 
-    public static readonly KeyOf<Garment> ByName = static g => g.Name;
+    public static readonly KeyOf<Garment> ByName = KeyOf<Garment>.Of(static g => g.Name);
 
-    public static readonly TextOf<Garment> Named = static g => g.Name;
+    public static readonly Query<Garment, TextValue> Named = Query<Garment, TextValue>.Of(
+        static g => g.Name
+    );
 
     public string Name { get; } = name;
 

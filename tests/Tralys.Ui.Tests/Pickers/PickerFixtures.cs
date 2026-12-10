@@ -5,9 +5,11 @@ namespace Tralys.Ui.Tests;
 
 internal static class Towns
 {
-    public static readonly KeyOf<string> ByName = static name => name;
+    public static readonly KeyOf<string> ByName = KeyOf<string>.Of(static name => name);
 
-    public static readonly TextOf<string> Named = static name => name;
+    public static readonly Query<string, TextValue> Named = Query<string, TextValue>.Of(
+        static name => name
+    );
 
     public static IItemsSource<string> Make(int count, string stem = "Town") =>
         ItemsSource.From(Names(count, stem));
@@ -53,11 +55,15 @@ internal sealed partial class Server : ObservableObject
     [ObservableProperty]
     public partial int Ping { get; set; }
 
-    public static readonly KeyOf<Server> ByName = static s => s.Name;
+    public static readonly KeyOf<Server> ByName = KeyOf<Server>.Of(static s => s.Name);
 
-    public static readonly TextOf<Server> Named = static s => s.Name;
+    public static readonly Query<Server, TextValue> Named = Query<Server, TextValue>.Of(static s =>
+        s.Name
+    );
 
-    public static readonly TextOf<Server> PingOf = static s => Pings[s.Ping];
+    public static readonly Query<Server, TextValue> PingOf = Query<Server, TextValue>.Of(static s =>
+        Pings[s.Ping]
+    );
 
     static string[] Spell()
     {
@@ -76,9 +82,11 @@ internal sealed class Account(Forgets owner, string name)
 
     public Callback Forget => Callback.Of(this, static a => a.Owner.Accounts.Remove(a));
 
-    public static readonly KeyOf<Account> ByName = static a => a.Name;
+    public static readonly KeyOf<Account> ByName = KeyOf<Account>.Of(static a => a.Name);
 
-    public static readonly TextOf<Account> Named = static a => a.Name;
+    public static readonly Query<Account, TextValue> Named = Query<Account, TextValue>.Of(
+        static a => a.Name
+    );
 }
 
 internal sealed class Forgets

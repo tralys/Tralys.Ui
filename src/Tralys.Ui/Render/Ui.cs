@@ -129,8 +129,11 @@ public readonly ref partial struct Ui
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
-        where T : class =>
-        Remembered(default(NoDep), create, static (_, create) => create(), key, file, line);
+        where T : class
+    {
+        var hook = Recall<NoDep, T>(default, key, file, line, out var kept);
+        return kept ?? Keep(hook, default, create());
+    }
 
     /// <summary>A value made from <paramref name="dep"/>, made again when it changes.</summary>
     public T Remember<[Held(Holding.Kept | Holding.Compared)] TDep, [Held(Holding.Kept)] T>(
@@ -140,23 +143,23 @@ public readonly ref partial struct Ui
         [CallerFilePath] string file = "",
         [CallerLineNumber] int line = 0
     )
-        where T : class =>
-        Remembered(dep, create, static (dep, create) => create(dep), key, file, line);
+        where T : class
+    {
+        var hook = Recall<TDep, T>(dep, key, file, line, out var kept);
+        return kept ?? Keep(hook, dep, create(dep));
+    }
 
-    T Remembered<TDep, TCreate, T>(
-        TDep dep,
-        TCreate create,
-        Func<TDep, TCreate, T> make,
-        UiKey key,
-        string file,
-        int line
-    )
+    RememberHook<TDep, T> Recall<TDep, T>(TDep dep, UiKey key, string file, int line, out T? kept)
         where T : class
     {
         var hook = Builder.UseHook<RememberHook<TDep, T>>(key, file, line, out _);
-        if (hook.Value is { } kept && hook.Dep.Is(dep))
-            return kept;
-        var made = make(dep, create);
+        kept = hook.Value is { } value && hook.Dep.Is(dep) ? value : null;
+        return hook;
+    }
+
+    static T Keep<TDep, T>(RememberHook<TDep, T> hook, TDep dep, T made)
+        where T : class
+    {
         var old = hook.Value;
         hook.Dep.Hold(dep);
         hook.Value = made;

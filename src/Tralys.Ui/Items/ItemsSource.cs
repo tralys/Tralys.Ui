@@ -184,16 +184,16 @@ sealed class ListItemsSource<T>(IReadOnlyList<T> items) : ItemsSourceAdapter<T>(
     public override void RemoveListener(IItemsSourceListener listener) { }
 }
 
-sealed class TrackedItemsSource<T> : ChangingItemsSource<T>
+sealed class TrackedItemsSource<T> : ChangingItemsSource<T>, IShapeMirror
 {
     public TrackedItemsSource(IReadOnlyList<T> items, IMirroredList list)
-        : base(items) => list.Mirror(OnChanged);
+        : base(items) => list.Mirror(this);
 
     [FramePath]
     protected override void Track() { }
 
     [FramePath]
-    void OnChanged(ListChangeKind kind, int oldIndex, int newIndex, int count)
+    void IShapeMirror.Reshaped(ListChangeKind kind, int oldIndex, int newIndex, int count)
     {
         switch (kind)
         {

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.ExceptionServices;
 
 namespace Tralys.Ui.Mvvm;
 
@@ -7,7 +8,7 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
     static readonly Action<(Watcher<T> Watcher, T Value)> React = static reacting =>
         reacting.Watcher.Reacted(reacting.Value);
 
-    readonly Func<T> _select;
+    readonly Query<T> _select;
     readonly Callback<T> _react;
     readonly Action<Exception>? _onFault;
     Dependencies _dependencies;
@@ -15,8 +16,9 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
     bool _hasValue;
     bool _disposed;
 
+    [Trusted]
     public Watcher(
-        Func<T> select,
+        Query<T> select,
         Callback<T> react,
         IUiDispatcher? dispatcher,
         bool now,
@@ -72,21 +74,16 @@ sealed class Watcher<T> : IChangeObserver, IDisposable
     bool TrySelect([MaybeNullWhen(false)] out T value)
     {
         var scope = Observation.Track(this);
-        try
+        if (_select.TryAsk(out value, out var fault))
         {
-            UserCode.Count();
-            value = _select();
+            scope.Dispose();
+            return true;
         }
-        catch (Exception e)
-        {
-            scope.Complete(keepDropped: true);
-            if (!Reported(e) && !UserCode.Claim(e))
-                throw;
-            value = default;
-            return false;
-        }
-        scope.Dispose();
-        return true;
+        scope.Complete(keepDropped: true);
+        if (fault is not null && !Reported(fault) && !UserCode.Claim(fault))
+            ExceptionDispatchInfo.Throw(fault);
+        value = default;
+        return false;
     }
 
     void RunReact(T value) => Observation.Untracked((this, value), React);

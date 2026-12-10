@@ -13,20 +13,21 @@ internal sealed class FakeServer
 
     public ISuggestionSource Source(Handler<SuggestionQuery> local = default) =>
         new RemoteSuggestions<string[]>(
-            query =>
+            Query<string, ValueTask<string[]>>.Of(query =>
             {
                 Queries.Add(query);
                 var reply = new TaskCompletionSource<string[]>();
                 Asks.Add(reply);
                 return new ValueTask<string[]>(reply.Task);
-            },
-            (reply, rows) =>
+            }),
+            Query<SuggestionReply<string[]>, bool>.Of(answer =>
             {
+                var (reply, rows) = (answer.Reply, answer.Rows);
                 Writer = Environment.CurrentManagedThreadId;
                 for (var i = 0; i < reply.Length; i++)
                     rows.AddRow(reply[i], i == 0 ? Header : "");
                 return reply.Length > 0;
-            },
+            }),
             local
         );
 

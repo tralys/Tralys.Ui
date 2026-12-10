@@ -2,14 +2,6 @@ using System.Numerics;
 
 namespace Tralys.Ui;
 
-/// <summary>An item's identity in a list: its row keeps its host, state and focus while the key stays.</summary>
-[FramePath]
-public delegate UiKey KeyOf<in TItem>(TItem item);
-
-/// <summary>The text an item is found by, as typeahead does.</summary>
-[FramePath]
-public delegate TextValue TextOf<in TItem>(TItem item);
-
 public enum SelectionMode : byte
 {
     None,
@@ -96,7 +88,7 @@ public static partial class ListPrimitives
         ISelection? selection = null,
         Callback<SelectionChange> onSelectionChange = default,
         Callback<UiKey> onAction = default,
-        TextOf<TItem>? typeahead = null,
+        Query<TItem, TextValue> typeahead = default,
         Slot empty = default,
         bool autoFocus = false,
         int tabIndex = 0,
@@ -120,7 +112,8 @@ public static partial class ListPrimitives
     )
     {
         ArgumentNullException.ThrowIfNull(items);
-        ArgumentNullException.ThrowIfNull(itemKey);
+        if (itemKey.IsEmpty)
+            throw new ArgumentException("A list keys its items with something.", nameof(itemKey));
         var b = ui.Builder;
         if (b.Discarding)
             return;
@@ -213,7 +206,7 @@ internal record struct ListProps<TItem>
     public ISelection? Selection;
     public Callback<SelectionChange> OnSelectionChange;
     public Callback<UiKey> OnAction;
-    public TextOf<TItem>? Typeahead;
+    public Query<TItem, TextValue> Typeahead;
     public Query<TItem, bool> ItemDisabled;
     public Slot Empty;
 }

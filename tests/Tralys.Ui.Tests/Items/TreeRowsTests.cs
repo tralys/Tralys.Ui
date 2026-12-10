@@ -12,7 +12,7 @@ public sealed class TreeRowsTests
     {
         var forest = Forest.Fleet();
         var rows = forest.Rows();
-        rows.Filter = new RowFilter<Node>(static node => node.Name == "Ace");
+        rows.Filter = new RowFilter<Node>(Query<Node, bool>.Of(static node => node.Name == "Ace"));
 
         await Assert
             .That(Names(rows))
@@ -79,7 +79,7 @@ public sealed class TreeRowsTests
     {
         var rows = Forest.Fleet().Rows();
         var shown = "Ace";
-        var filter = new RowFilter<Node>(node => node.Name == shown);
+        var filter = new RowFilter<Node>(Query<Node, bool>.Of(node => node.Name == shown));
         rows.Filter = filter;
 
         shown = "Crate";
@@ -100,7 +100,7 @@ public sealed class TreeRowsTests
     {
         var rows = Forest.Fleet().Rows();
         var shown = new HashSet<string> { "Ace" };
-        var filter = new RowFilter<Node>(node => shown.Contains(node.Name));
+        var filter = new RowFilter<Node>(Query<Node, bool>.Of(node => shown.Contains(node.Name)));
         rows.Filter = filter;
         rows.AddListener(new Deaf());
 
@@ -146,7 +146,9 @@ public sealed class TreeRowsTests
 
         await Assert
             .That(() =>
-                rows.Filter = new RowFilter<Node>(static node => node.Name is "Wing" or "Tanker")
+                rows.Filter = new RowFilter<Node>(
+                    Query<Node, bool>.Of(static node => node.Name is "Wing" or "Tanker")
+                )
             )
             .Throws<InvalidOperationException>();
         rows.Refresh();
@@ -159,7 +161,7 @@ public sealed class TreeRowsTests
     [Test]
     public async Task ATreeNoLongerListenedTo_IsNotKeptAliveByAFilterThatOutlivesIt()
     {
-        var filter = new RowFilter<Node>(static _ => true);
+        var filter = new RowFilter<Node>(Query<Node, bool>.Of(static _ => true));
         var tree = FilteredThenLeft(filter);
 
         GC.Collect();

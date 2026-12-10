@@ -9,9 +9,11 @@ public sealed partial class ListsAllocationTests
 {
     static readonly string[] Names = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"];
 
-    static readonly KeyOf<int> ById = static id => id;
+    static readonly KeyOf<int> ById = KeyOf<int>.Of(static id => id);
 
-    static readonly TextOf<int> Named = static id => Names[id % Names.Length];
+    static readonly Query<int, TextValue> Named = Query<int, TextValue>.Of(static id =>
+        Names[id % Names.Length]
+    );
 
     static readonly Slot<int> Card = Slot<int>.Of(
         static (ui, id, _) => ui.Text(Names[id % Names.Length])

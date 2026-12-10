@@ -352,13 +352,14 @@ static class TableGroupStories
 
     static readonly IItemsSource<object> Items = ItemsSource.From(Rows);
 
-    static readonly KeyOf<object> ByName = static row =>
+    static readonly KeyOf<object> ByName = KeyOf<object>.Of(static row =>
         row switch
         {
             TeamHeading heading => heading.Team,
             TeamMember member => member.Name,
             _ => default,
-        };
+        }
+    );
 
     static readonly TableColumn<object>[] Columns =
     [
@@ -366,17 +367,19 @@ static class TableGroupStories
         {
             Header = "Name",
             Width = 160,
-            Text = static row => (row as TeamMember)?.Name,
+            Text = Query<object, TextValue>.Of(static row => (row as TeamMember)?.Name),
         },
         new()
         {
             Header = "Role",
             Width = 120,
-            Text = static row => (row as TeamMember)?.Role,
+            Text = Query<object, TextValue>.Of(static row => (row as TeamMember)?.Role),
         },
     ];
 
-    static readonly Predicate<object> IsHeading = static row => row is TeamHeading;
+    static readonly Query<object, bool> IsHeading = Query<object, bool>.Of(static row =>
+        row is TeamHeading
+    );
 
     static readonly Slot<object> Heading = Slot<object>.Of(
         static (ui, row, _) =>
@@ -545,7 +548,9 @@ static class TableRowStories
 
     static readonly IItemsSource<TeamMember> Five = ItemsSource.From(TeamRows.Ranked);
 
-    static readonly Predicate<TeamMember> Junior = static m => m.Level < 100;
+    static readonly Query<TeamMember, bool> Junior = Query<TeamMember, bool>.Of(static m =>
+        m.Level < 100
+    );
 
     [FramePath]
     public static void PooledTable(Ui ui)

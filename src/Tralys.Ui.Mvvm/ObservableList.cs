@@ -59,7 +59,10 @@ public readonly ref struct ListChange<T>
         };
 }
 
-internal delegate void ListChangedHandler<T>(ObservableList<T> list, in ListChange<T> change);
+internal interface IListMirror<T>
+{
+    void Mirror(ObservableList<T> list, in ListChange<T> change);
+}
 
 /// <summary>An <see cref="ObservableList{T}"/> as its owner hands it out: read, and heard changing, but changed only by
 /// the owner.</summary>
@@ -83,19 +86,13 @@ public sealed class ObservableList<T>
 {
     const int Shape = 0;
 
-    static readonly Action<ListChangedHandler<T>, ObservableList<T>, ListChange<T>> Tell = static (
-        handler,
-        list,
-        change
-    ) => handler(list, in change);
-
     T[] _items;
     int _count;
     int _version;
     T[] _removed = [];
     T[] _incoming = [];
     Subscription[] _changed = [];
-    ListChangedHandler<T>? _mirrors;
+    IListMirror<T>[] _mirrors = [];
     bool _raising;
     ObserverSet _observers;
     int[] _targets = [];
@@ -158,19 +155,16 @@ public sealed class ObservableList<T>
         return subscription;
     }
 
-    /// <summary>Tells <paramref name="handler"/>, a framework view of this list, of every change once the list's
+    /// <summary>Tells <paramref name="mirror"/>, a framework view of this list, of every change once the list's
     /// observers have heard and before anything an app subscribed does, so no app handler that throws keeps it from
     /// the change.</summary>
-    internal IDisposable Mirror(ListChangedHandler<T> handler)
+    internal IDisposable Mirror(IListMirror<T> mirror)
     {
-        _mirrors += handler;
-        return new Mirrored(this, handler);
+        _mirrors = [.. _mirrors, mirror];
+        return new Mirrored(this, mirror);
     }
 
-    IDisposable IMirroredList.Mirror(ListShapeChanged handler) =>
-        Mirror(
-            (_, in change) => handler(change.Kind, change.OldIndex, change.NewIndex, change.Count)
-        );
+    IDisposable IMirroredList.Mirror(IShapeMirror mirror) => Mirror(new Reshaped(mirror));
 
     public void Add(T item) => Insert(_count, item);
 
@@ -709,7 +703,18 @@ public sealed class ObservableList<T>
             var change = new ListChange<T>(kind, oldIndex, newIndex, oldItems, newItems);
             var held = default(HeldFault);
             _observers.Notify(this, Shape, ref held);
-            held.Raise(_mirrors, this, change, Tell);
+            var mirrors = _mirrors;
+            for (var i = 0; i < mirrors.Length; i++)
+            {
+                try
+                {
+                    mirrors[i].Mirror(this, in change);
+                }
+                catch (Exception fault)
+                {
+                    held.Hold(fault);
+                }
+            }
             var subscriptions = _changed;
             for (var i = 0; i < subscriptions.Length; i++)
             {
@@ -787,17 +792,28 @@ public sealed class ObservableList<T>
         }
     }
 
-    sealed class Mirrored(ObservableList<T> list, ListChangedHandler<T> handler) : IDisposable
+    sealed class Mirrored(ObservableList<T> list, IListMirror<T> mirror) : IDisposable
     {
         ObservableList<T>? _list = list;
 
         public void Dispose()
         {
-            if (_list is null)
+            if (_list is not { } list)
                 return;
-            _list._mirrors -= handler;
+            var mirrors = list._mirrors;
+            var at = Array.IndexOf(mirrors, mirror);
+            var kept = new IListMirror<T>[mirrors.Length - 1];
+            Array.Copy(mirrors, kept, at);
+            Array.Copy(mirrors, at + 1, kept, at, kept.Length - at);
+            list._mirrors = kept;
             _list = null;
         }
+    }
+
+    sealed class Reshaped(IShapeMirror mirror) : IListMirror<T>
+    {
+        public void Mirror(ObservableList<T> list, in ListChange<T> change) =>
+            mirror.Reshaped(change.Kind, change.OldIndex, change.NewIndex, change.Count);
     }
 
     static class SyncKeys<TKey>

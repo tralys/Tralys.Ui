@@ -73,15 +73,22 @@ sealed class Team(string name, string[] members)
 
     public static readonly IItemsSource<Team> Many = ItemsSource.From(Teams(20));
 
-    public static readonly KeyOf<Team> ByName = static team => team.Name;
+    public static readonly KeyOf<Team> ByName = KeyOf<Team>.Of(static team => team.Name);
 
-    public static readonly TextOf<Team> Named = static team => team.Name;
+    public static readonly Query<Team, TextValue> Named = Query<Team, TextValue>.Of(static team =>
+        team.Name
+    );
 
-    public static readonly Func<Team, IItemsSource<string>?> Members = static team => team.People;
+    public static readonly Query<Team, IItemsSource<string>?> Members = Query<
+        Team,
+        IItemsSource<string>?
+    >.Of(static team => team.People);
 
-    public static readonly KeyOf<string> Member = static name => name;
+    public static readonly KeyOf<string> Member = KeyOf<string>.Of(static name => name);
 
-    public static readonly TextOf<string> MemberText = static name => name;
+    public static readonly Query<string, TextValue> MemberText = Query<string, TextValue>.Of(
+        static name => name
+    );
 
     static Team[] Teams(int count)
     {

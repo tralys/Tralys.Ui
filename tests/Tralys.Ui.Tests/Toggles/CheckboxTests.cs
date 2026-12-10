@@ -173,7 +173,7 @@ public sealed class CheckboxTests
             scroll.Value = handle;
             ui.VirtualList(
                 items: Rows,
-                itemKey: static item => item,
+                itemKey: KeyOf<int>.Of(static item => item),
                 item: Row,
                 rowHeight: 24,
                 scroll: handle,

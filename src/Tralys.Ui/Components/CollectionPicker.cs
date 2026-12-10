@@ -8,11 +8,11 @@ public readonly record struct CollectionPickerProps<TItem>
 {
     public IItemsSource<TItem>? Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public KeyOf<TItem> ItemKey { get; init; }
 
     /// <summary>What the field shows of the picked item, what the search matches, and what a row or tile shows while
-    /// its slot is empty.</summary>
-    public TextOf<TItem>? ItemText { get; init; }
+    /// its slot is empty; an item it throws for has none.</summary>
+    public Query<TItem, TextValue> ItemText { get; init; }
 
     /// <summary>What a row of the <see cref="ListLayout.Rows"/> layout shows inside the row's look.</summary>
     public Slot<TItem> Item { get; init; }
@@ -78,8 +78,8 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
     protected override void Render(Ui ui, in CollectionPickerProps<TItem> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
-        var itemText = p.ItemText ?? throw Missing(nameof(p.ItemText));
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
+        var itemText = p.ItemText.IsEmpty ? throw Missing(nameof(p.ItemText)) : p.ItemText;
         var disabled = ui.IsDisabled;
         var disclosure = ui.Model<Disclosure>();
         var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
@@ -152,7 +152,7 @@ internal readonly record struct CollectionPickerPopupProps<TItem>
 
     public required KeyOf<TItem> ItemKey { get; init; }
 
-    public required TextOf<TItem> ItemText { get; init; }
+    public required Query<TItem, TextValue> ItemText { get; init; }
 
     public UiKey Value { get; init; }
 
@@ -170,7 +170,7 @@ internal readonly record struct CollectionPickerPopupProps<TItem>
 internal readonly record struct CollectionPickerEntries<TItem>(
     Slot<TItem> Item,
     Slot<TItem> Card,
-    TextOf<TItem>? Text
+    Query<TItem, TextValue> Text
 );
 
 internal sealed partial class CollectionPickerPopup<TItem>
@@ -274,9 +274,9 @@ internal sealed partial class CollectionPickerEntry<TItem>
         {
             if (!slot.IsEmpty)
                 slot.Render(ui, p.Item, p.Index);
-            else if (entries.Text is { } itemText)
+            else if (entries.Text is { IsEmpty: false } itemText)
                 ui.Text(
-                    itemText(p.Item),
+                    itemText.Ask(p.Item, default),
                     grow: p.Tile ? 0f : 1f,
                     textAlign: p.Tile ? TextAlign.Center : default,
                     trimming: TextTrimming.CharacterEllipsis
@@ -357,17 +357,17 @@ internal sealed class CollectionPickerModel<TItem>
     {
         ref readonly var p = ref Props;
         ref var d = ref Data;
-        if (p.Items is not { } items || p.ItemKey is not { } key || p.ItemText is not { } text)
+        if (p.Items is not { } items || p.ItemKey.IsEmpty)
             return default;
-        d.Picked = items.IndexOfKey(p.Value, key, d.Picked);
-        return d.Picked >= 0 ? text(items.ItemAt(d.Picked)) : default;
+        d.Picked = items.IndexOfKey(p.Value, p.ItemKey, d.Picked);
+        return d.Picked >= 0 ? p.ItemText.Ask(items.ItemAt(d.Picked), default) : default;
     }
 
     internal void Pick(TItem item)
     {
-        if (Props.ItemKey is { } itemKey)
+        if (Props.ItemKey is { IsEmpty: false } itemKey)
         {
-            var key = itemKey(item);
+            var key = itemKey.Read(item);
             if (key != Props.Value)
                 Props.OnValueChange.Invoke(key);
         }

@@ -210,7 +210,7 @@ public sealed partial class PickersAllocationTests
         await Assert.That(bytes).IsEqualTo(0L);
         await Assert
             .That(driver.TextOf<Combobox<Server>>("ping").Text.ToString())
-            .IsEqualTo(Server.PingOf(servers[4]).ToString());
+            .IsEqualTo(Server.PingOf.Ask(servers[4], default).ToString());
     }
 
     [Test]

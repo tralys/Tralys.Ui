@@ -140,7 +140,7 @@ internal sealed class InspectorToolbar : Component<InspectorProps>
 
 internal sealed class ElementTreePane : Component<InspectorProps>
 {
-    static readonly KeyOf<InspectorRow> Key = static row => row.Key;
+    static readonly KeyOf<InspectorRow> Key = KeyOf<InspectorRow>.Of(static row => row.Key);
 
     protected override void Render(Ui ui, in InspectorProps p)
     {

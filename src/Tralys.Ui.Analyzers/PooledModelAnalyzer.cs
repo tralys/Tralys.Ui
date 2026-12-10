@@ -56,6 +56,8 @@ public sealed class PooledModelAnalyzer : DiagnosticAnalyzer
         MetadataNames.AsyncCallbackOfT,
         MetadataNames.Query,
         MetadataNames.QueryOfArg,
+        MetadataNames.KeyOf,
+        MetadataNames.Order,
         MetadataNames.SlotOfT,
         MetadataNames.CommandOfT,
     ];

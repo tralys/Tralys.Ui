@@ -481,7 +481,9 @@ public sealed class MultiSelectTests
         await Assert.That((Of(driver, "B").States & InputStates.Disabled) != 0).IsTrue();
     }
 
-    static readonly TextOf<string> Shouted = static text => text.ToUpperInvariant();
+    static readonly Query<string, TextValue> Shouted = Query<string, TextValue>.Of(static text =>
+        text.ToUpperInvariant()
+    );
 
     static readonly Query<string, bool> IsB = Query<string, bool>.Of(static text => text == "b");
 

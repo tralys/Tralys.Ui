@@ -99,7 +99,7 @@ public sealed class InspectorPanelTests
                 scroll = ui.ScrollHandle();
                 ui.VirtualList(
                     items: ItemsSource.From(items),
-                    itemKey: static i => i,
+                    itemKey: KeyOf<int>.Of(static i => i),
                     item: Slot<int>.Of(
                         static (ui, i, _) =>
                         {

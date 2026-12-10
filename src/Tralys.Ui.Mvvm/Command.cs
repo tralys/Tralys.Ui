@@ -147,10 +147,14 @@ public sealed class Command<T>
 
         public override bool IsGated => true;
 
-        public override void Invoke(object fn, object? a, object? b, long value, ref NoArg arg) =>
-            Unsafe.As<Command<T>>(fn).Run(CallbackState.Unpack<T>(a, value));
+        public override void Invoke(object fn, object? a, object? b, long value, ref NoArg arg)
+        {
+            if (CallbackState.Live<T>(a, value))
+                Unsafe.As<Command<T>>(fn).Run(CallbackState.Unpack<T>(a, value));
+        }
 
         public override bool CanRun(object fn, object? a, long value) =>
-            Unsafe.As<Command<T>>(fn).CanRun(CallbackState.Unpack<T>(a, value));
+            CallbackState.Live<T>(a, value)
+            && Unsafe.As<Command<T>>(fn).CanRun(CallbackState.Unpack<T>(a, value));
     }
 }

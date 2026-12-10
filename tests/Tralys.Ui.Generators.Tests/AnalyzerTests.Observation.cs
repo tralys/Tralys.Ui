@@ -37,7 +37,10 @@ public sealed partial class AnalyzerTests
                         _feed = feed;
                         feed.Subscribe(static () => { });
                         _held = feed.Subscribe(static () => { });
-                        Observation.Watch(static () => 0, Callback<int>.Of(static _ => { }));
+                        Observation.Watch(
+                            Query<int>.Of(static () => 0),
+                            Callback<int>.Of(static _ => { })
+                        );
                         feed.Ticked += Tick;
                         feed.Kept += Tick;
                         feed.Query.Changed += Tick;

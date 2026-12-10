@@ -4,6 +4,7 @@ namespace Tralys.Ui.Mcp;
 
 /// <summary>Where the UI tools send one view's input: straight to the view, or into the host's own input, so whatever
 /// else reads it, such as a game's hotkeys, sees it as it sees a player's. Positions are in the view's pixels.</summary>
+[Trusted]
 public interface IMcpInput
 {
     /// <summary>How many of the host's drains pass before input sent now has reached the view and the view has updated

@@ -179,7 +179,7 @@ sealed class RoleFilter : ObservableObject
 
     public RoleFilter()
     {
-        Matches = Shows;
+        Matches = Query<TeamMember, bool>.Of(Shows);
         for (var i = 0; i < Roles.Length; i++)
             _ticks[i] = Callback<bool>.Of(
                 this,
@@ -203,7 +203,7 @@ sealed class RoleFilter : ObservableObject
         );
     }
 
-    public Predicate<TeamMember> Matches { get; }
+    public Query<TeamMember, bool> Matches { get; }
 
     public Slot Boxes { get; }
 

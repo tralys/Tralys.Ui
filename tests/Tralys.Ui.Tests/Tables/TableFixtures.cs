@@ -9,13 +9,19 @@ internal sealed record Member(string Name, string Role, int Level);
 
 internal static class Team
 {
-    public static readonly KeyOf<Member> ByName = static m => m.Name;
+    public static readonly KeyOf<Member> ByName = KeyOf<Member>.Of(static m => m.Name);
 
-    public static readonly TextOf<Member> Name = static m => m.Name;
+    public static readonly Query<Member, TextValue> Name = Query<Member, TextValue>.Of(static m =>
+        m.Name
+    );
 
-    public static readonly TextOf<Member> Role = static m => m.Role;
+    public static readonly Query<Member, TextValue> Role = Query<Member, TextValue>.Of(static m =>
+        m.Role
+    );
 
-    public static readonly Comparison<Member> Levels = static (a, b) => a.Level.CompareTo(b.Level);
+    public static readonly Order<Member> Levels = Order<Member>.Of(
+        static (a, b) => a.Level.CompareTo(b.Level)
+    );
 
     public static readonly Slot<Member> Level = Slot<Member>.Of(
         static (ui, m, _) => ui.Text(ui.Format($"{m.Level}"))
@@ -147,7 +153,7 @@ internal sealed partial class DataTableState : TableState
     public partial string? Search { get; set; }
 
     [ObservableProperty]
-    public partial Predicate<Member>? Filter { get; set; }
+    public partial Query<Member, bool> Filter { get; set; }
 
     [ObservableProperty]
     public partial bool Loading { get; set; }

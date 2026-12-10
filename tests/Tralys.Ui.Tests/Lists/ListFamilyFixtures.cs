@@ -63,9 +63,11 @@ public sealed partial class ListPick : ObservableObject
 
 internal static class Words
 {
-    public static readonly KeyOf<string> ByText = static text => text;
+    public static readonly KeyOf<string> ByText = KeyOf<string>.Of(static text => text);
 
-    public static readonly TextOf<string> Text = static text => text;
+    public static readonly Query<string, TextValue> Text = Query<string, TextValue>.Of(
+        static text => text
+    );
 
     public static ObservableList<string> List(params string[] words)
     {
@@ -217,9 +219,14 @@ internal sealed class Crew(string name, IItemsSource<string> members)
 
     public IItemsSource<string> People { get; } = members;
 
-    public static readonly KeyOf<Crew> ByName = static crew => crew.Name;
+    public static readonly KeyOf<Crew> ByName = KeyOf<Crew>.Of(static crew => crew.Name);
 
-    public static readonly TextOf<Crew> Named = static crew => crew.Name;
+    public static readonly Query<Crew, TextValue> Named = Query<Crew, TextValue>.Of(static crew =>
+        crew.Name
+    );
 
-    public static readonly Func<Crew, IItemsSource<string>?> Members = static crew => crew.People;
+    public static readonly Query<Crew, IItemsSource<string>?> Members = Query<
+        Crew,
+        IItemsSource<string>?
+    >.Of(static crew => crew.People);
 }

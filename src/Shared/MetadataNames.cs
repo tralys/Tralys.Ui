@@ -34,6 +34,8 @@ static class MetadataNames
     public const string AsyncCallbackOfT = "Tralys.Ui.AsyncCallback`1";
     public const string Query = "Tralys.Ui.Query`1";
     public const string QueryOfArg = "Tralys.Ui.Query`2";
+    public const string KeyOf = "Tralys.Ui.KeyOf`1";
+    public const string Order = "Tralys.Ui.Order`1";
     public const string Slot = "Tralys.Ui.Slot";
     public const string SlotOfT = "Tralys.Ui.Slot`1";
     public const string CommandExtensions = "Tralys.Ui.CommandExtensions";
@@ -44,6 +46,7 @@ static class MetadataNames
     public const string UserCodeAttribute = "Tralys.Ui.UserCodeAttribute";
     public const string TrustedAttribute = "Tralys.Ui.TrustedAttribute";
     public const string HeldFault = "Tralys.Ui.HeldFault";
+    public const string SeamAttribute = "Tralys.Ui.SeamAttribute";
 
     public const string CommandOfT = "Tralys.Ui.Mvvm.Command`1";
     public const string ObservableObject = "Tralys.Ui.Mvvm.ObservableObject";

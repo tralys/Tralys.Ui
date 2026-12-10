@@ -39,15 +39,16 @@ public sealed class TableColumn<TItem>
     public bool Fill { get; init; }
 
     /// <summary>The text each row shows in the column while it has no <see cref="Cell"/>; also what a
-    /// <see cref="DataTable{TItem}"/> searches, and sorts by without <see cref="Compare"/>.</summary>
-    public TextOf<TItem>? Text { get; init; }
+    /// <see cref="DataTable{TItem}"/> searches, and sorts by without <see cref="Compare"/>. A row it throws for has
+    /// none.</summary>
+    public Query<TItem, TextValue> Text { get; init; }
 
     /// <summary>What each row shows in the column.</summary>
     public Slot<TItem> Cell { get; init; }
 
     /// <summary>How a <see cref="DataTable{TItem}"/> holding its rows orders them by the column; by
     /// <see cref="Text"/>, ignoring case, without it.</summary>
-    public Comparison<TItem>? Compare { get; init; }
+    public Order<TItem> Compare { get; init; }
 }
 
 /// <summary>How one row of a <see cref="Table{TItem}"/> draws where it differs from the rest.</summary>
@@ -65,7 +66,7 @@ public readonly record struct TableProps<TItem>
 {
     public IItemsSource<TItem>? Items { get; init; }
 
-    public KeyOf<TItem>? ItemKey { get; init; }
+    public KeyOf<TItem> ItemKey { get; init; }
 
     public TableColumn<TItem>[]? Columns { get; init; }
 
@@ -113,16 +114,19 @@ public readonly record struct TableProps<TItem>
     /// <summary>What a row <see cref="IsFullRow"/> accepts shows across every column, in place of its cells.</summary>
     public Slot<TItem> FullRow { get; init; }
 
-    public Predicate<TItem>? IsFullRow { get; init; }
+    /// <summary>Rows it accepts show <see cref="FullRow"/>; one it throws for shows its cells.</summary>
+    public Query<TItem, bool> IsFullRow { get; init; }
 
     /// <summary>The inset of what a full row shows; the cells' own, 6 each side, by default.</summary>
     public Thickness? FullRowInset { get; init; }
 
-    /// <summary>Rows it accepts are disabled: greyed out, and never selected or focused.</summary>
-    public Predicate<TItem>? IsRowDisabled { get; init; }
+    /// <summary>Rows it accepts are disabled: greyed out, and never selected or focused. One it throws for is
+    /// disabled.</summary>
+    public Query<TItem, bool> IsRowDisabled { get; init; }
 
-    /// <summary>How each row draws where it differs from the rest: a band under it, a dimmed opacity.</summary>
-    public Func<TItem, TableRowLook>? RowLook { get; init; }
+    /// <summary>How each row draws where it differs from the rest: a band under it, a dimmed opacity. One it throws
+    /// for draws as the rest.</summary>
+    public Query<TItem, TableRowLook> RowLook { get; init; }
 
     /// <summary>The rows' scroll position; the table's own while it is none.</summary>
     public ScrollHandle Scroll { get; init; }
@@ -157,7 +161,7 @@ public readonly record struct TableRowProps<TItem>
 
     public Slot<TItem> FullRow { get; init; }
 
-    public Predicate<TItem>? IsFullRow { get; init; }
+    public Query<TItem, bool> IsFullRow { get; init; }
 
     public Thickness? FullRowInset { get; init; }
 
@@ -271,7 +275,7 @@ public static partial class Table
                 disabled: ui.IsDisabled
             );
             var lit = ui.Animate(paint.Fill.Color);
-            var full = p.IsFullRow is { } spans && spans(p.Item);
+            var full = p.IsFullRow.Ask(p.Item, false);
             using (
                 ui.Box(
                     minHeight: m.Height,
@@ -371,8 +375,8 @@ public static partial class Table
             using var _ = ui.Fragment(key: key, file: file, line: line);
             if (!column.Cell.IsEmpty)
                 column.Cell.Render(ui, item, index);
-            else if (column.Text is { } text)
-                ui.Text(text(item));
+            else if (column.Text is { IsEmpty: false } text)
+                ui.Text(text.Ask(item, default));
         }
     }
 }
@@ -383,10 +387,10 @@ internal readonly record struct TableRowShape<TItem>(
     TableColumn<TItem>[]? Columns,
     ComponentSize? Size,
     Slot<TItem> FullRow,
-    Predicate<TItem>? IsFullRow,
+    Query<TItem, bool> IsFullRow,
     Thickness? FullRowInset,
-    Predicate<TItem>? IsRowDisabled,
-    Func<TItem, TableRowLook>? RowLook
+    Query<TItem, bool> IsRowDisabled,
+    Query<TItem, TableRowLook> RowLook
 );
 
 /// <summary>A scrolling table of <see cref="TableProps{TItem}.Items"/>, a row each, under a header row of its
@@ -406,7 +410,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
     protected override void Render(Ui ui, in TableProps<TItem> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
         var columns = p.Columns ?? throw Missing(nameof(p.Columns));
         var t = ui.Theme;
         var model = ui.Model<TableModel<TItem>>();
@@ -545,8 +549,8 @@ internal sealed class TableModel<TItem> : UiModel<TableModel<TItem>.Values>, IIt
                     fullRow: shape.FullRow,
                     isFullRow: shape.IsFullRow,
                     fullRowInset: shape.FullRowInset,
-                    look: shape.RowLook is { } look ? look(item) : default,
-                    disabled: shape.IsRowDisabled is { } disabled && disabled(item)
+                    look: shape.RowLook.Ask(item, default),
+                    disabled: shape.IsRowDisabled.Disables(item)
                 );
             }
         );

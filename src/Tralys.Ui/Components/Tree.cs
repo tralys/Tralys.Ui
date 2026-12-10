@@ -10,11 +10,11 @@ public readonly record struct TreeProps<TRow>
     /// is expanded, filtered and sorted as it says.</summary>
     public TreeRows<TRow>? Items { get; init; }
 
-    public KeyOf<TRow>? ItemKey { get; init; }
+    public KeyOf<TRow> ItemKey { get; init; }
 
     /// <summary>The text a row shows when <see cref="Item"/> is unset, and that typing a row's first letters finds it
-    /// by.</summary>
-    public TextOf<TRow>? ItemText { get; init; }
+    /// by; a row it throws for has none.</summary>
+    public Query<TRow, TextValue> ItemText { get; init; }
 
     /// <summary>Renders a row, as a <c>ui.TreeItem</c> that takes its depth, children and expansion from the tree;
     /// a <c>ui.TreeItem</c> of <see cref="ItemText"/> by default.</summary>
@@ -208,7 +208,7 @@ public sealed partial class Tree<TRow> : Component<TreeProps<TRow>>
     protected override void Render(Ui ui, in TreeProps<TRow> p)
     {
         var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey ?? throw Missing(nameof(p.ItemKey));
+        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
         var t = ui.Theme;
         var size = p.Size ?? ComponentSize.Md;
         var model = ui.Model<TreeModel<TRow>>();
@@ -306,8 +306,8 @@ internal sealed class TreeDisclosure : Component<TreeDisclosureProps>
 
 internal readonly record struct TreeRowsContext<TRow>(
     Slot<TRow> Item,
-    TextOf<TRow>? ItemText,
-    KeyOf<TRow>? ItemKey
+    Query<TRow, TextValue> ItemText,
+    KeyOf<TRow> ItemKey
 );
 
 [FramePath]
@@ -549,8 +549,8 @@ internal sealed class TreeModel<TRow> : TreeModel
     internal override int IndexOf(TreeRow row) => Props.Items?.IndexOf(row) ?? -1;
 
     internal override UiKey KeyOf(TreeRow row) =>
-        Props.ItemKey is { } itemKey
-            ? itemKey((TRow)row)
+        Props.ItemKey is { IsEmpty: false } itemKey
+            ? itemKey.Read((TRow)row)
             : throw new InvalidOperationException(
                 "A tree keys its rows only while it has its ItemKey."
             );
@@ -575,17 +575,13 @@ internal sealed class TreeModel<TRow> : TreeModel
     )
     {
         var rows = ui.Use(Rows);
-        if (rows.ItemKey is not { } itemKey)
+        if (rows.ItemKey.IsEmpty)
             return;
-        ui.Provide(Tree.RowContext, new TreeRowContext(row, itemKey(row)));
+        ui.Provide(Tree.RowContext, new TreeRowContext(row, rows.ItemKey.Read(row)));
         if (!rows.Item.IsEmpty)
             rows.Item.Render(ui, row, index);
         else
-            ui.TreeItem(
-                text: rows.ItemText is { } text ? text(row) : default,
-                file: file,
-                line: line
-            );
+            ui.TreeItem(text: rows.ItemText.Ask(row, default), file: file, line: line);
     }
 }
 

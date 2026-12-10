@@ -444,7 +444,7 @@ public sealed class GroupedListTests
         var a = new Counted<string>(Words.List("x", "y"));
         var b = new Counted<string>(Words.List("x", "y"));
         var groups = Words.List("A", "B");
-        Func<string, IItemsSource<string>?> itemsOf = name => name == "A" ? a : b;
+        var itemsOf = Query<string, IItemsSource<string>?>.Of(name => name == "A" ? a : b);
         var shown = true;
         using var driver = UiDriver.Render(ui =>
         {
@@ -482,7 +482,7 @@ public sealed class GroupedListTests
             new Model { Name = "staying", Count = 2 },
         };
         var items = ItemsSource.From(members);
-        Func<string, IItemsSource<Model>?> itemsOf = _ => items;
+        var itemsOf = Query<string, IItemsSource<Model>?>.Of(_ => items);
         var rendered = new List<string>();
         using var driver = UiDriver.Render(ui =>
             ui.GroupedList(
@@ -490,7 +490,7 @@ public sealed class GroupedListTests
                 groupKey: Words.ByText,
                 groupItems: itemsOf,
                 groupText: Words.Text,
-                itemKey: static model => model.Count,
+                itemKey: KeyOf<Model>.Of(static model => model.Count),
                 item: Slot<Model>.Of(
                     rendered,
                     static (ui, rendered, model, _) =>

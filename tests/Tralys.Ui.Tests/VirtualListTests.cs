@@ -1171,7 +1171,7 @@ public sealed class VirtualListTests
     )
     {
         if (numbers)
-            Show(ui, Digits, static n => n, file, line);
+            Show(ui, Digits, KeyOf<int>.Of(static n => n), file, line);
         else
             Show(ui, Letters, Words.ByText, file, line);
     }
@@ -1308,7 +1308,7 @@ public sealed class VirtualListTests
         await Assert.That(faults.Count).IsEqualTo(1);
     }
 
-    static readonly KeyOf<Line> Paired = static line => line.Id / 2;
+    static readonly KeyOf<Line> Paired = KeyOf<Line>.Of(static line => line.Id / 2);
 
     [Test]
     public async Task A_single_selection_reports_no_click_or_space_on_its_selected_row_nor_a_modified_arrow_and_an_arrow_on_the_focused_list_keeps_the_focus_there()
@@ -1567,7 +1567,7 @@ public sealed class VirtualListTests
                 scroll = ui.ScrollHandle();
                 ui.VirtualList(
                     items: items,
-                    itemKey: static i => i,
+                    itemKey: KeyOf<int>.Of(static i => i),
                     item: Slot<int>.Of(
                         revealed,
                         static (ui, revealed, i, _) =>

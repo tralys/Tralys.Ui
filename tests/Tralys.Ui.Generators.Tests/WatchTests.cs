@@ -10,11 +10,11 @@ public sealed class WatchTests
         var gauge = new Gauge();
         var selects = 0;
         using var watch = Observation.Watch(
-            () =>
+            Query<int>.Of(() =>
             {
                 selects++;
                 return gauge.Value;
-            },
+            }),
             Callback<int>.Of(_ => _ = gauge.Limit)
         );
 
@@ -28,7 +28,10 @@ public sealed class WatchTests
     {
         var gauge = new Gauge { Value = 6 };
         var seen = new List<bool>();
-        using var watch = Observation.Watch(() => gauge.Value > 5, Callback<bool>.Of(seen.Add));
+        using var watch = Observation.Watch(
+            Query<bool>.Of(() => gauge.Value > 5),
+            Callback<bool>.Of(seen.Add)
+        );
 
         gauge.Value = 7;
         gauge.Value = 2;
@@ -45,7 +48,7 @@ public sealed class WatchTests
         var left = new Gauge();
         var right = new Gauge();
         using var watch = Observation.Watch(
-            () => gate.Value > 0 ? left.Value : right.Value,
+            Query<int>.Of(() => gate.Value > 0 ? left.Value : right.Value),
             Callback<int>.Of(_ => { })
         );
 
@@ -61,18 +64,18 @@ public sealed class WatchTests
         var gauge = new Gauge();
         IDisposable? first = null;
         first = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(_ => first?.Dispose()),
             now: false
         );
         var seen = new List<int>();
         using var second = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(seen.Add),
             now: false
         );
         using var third = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(seen.Add),
             now: false
         );
@@ -90,12 +93,12 @@ public sealed class WatchTests
         var seen = new List<int>();
         var faults = new List<Exception>();
         using var recorder = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(seen.Add),
             now: false
         );
         using var faulting = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(_ => throw new InvalidOperationException()),
             now: false,
             onFault: faults.Add
@@ -113,12 +116,12 @@ public sealed class WatchTests
         var gauge = new Gauge();
         var seen = new List<int>();
         using var recorder = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(seen.Add),
             now: false
         );
         using var faulting = Observation.Watch(
-            () => gauge.Value,
+            Query<int>.Of(() => gauge.Value),
             Callback<int>.Of(static _ => throw new InvalidOperationException()),
             now: false
         );
@@ -135,7 +138,9 @@ public sealed class WatchTests
         await Assert
             .That(() =>
                 Observation.Watch(
-                    () => gauge.Value > 0 ? 0 : throw new InvalidOperationException(),
+                    Query<int>.Of(() =>
+                        gauge.Value > 0 ? 0 : throw new InvalidOperationException()
+                    ),
                     Callback<int>.Of(static _ => { })
                 )
             )
@@ -147,7 +152,10 @@ public sealed class WatchTests
     public async Task Disposing_UnlinksTheWatchFromEverythingItRead()
     {
         var gauge = new Gauge();
-        var watch = Observation.Watch(() => gauge.Value + gauge.Limit, Callback<int>.Of(_ => { }));
+        var watch = Observation.Watch(
+            Query<int>.Of(() => gauge.Value + gauge.Limit),
+            Callback<int>.Of(_ => { })
+        );
 
         watch.Dispose();
 

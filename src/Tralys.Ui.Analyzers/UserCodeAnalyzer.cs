@@ -6,24 +6,19 @@ using Tralys.Ui.CodeGen;
 
 namespace Tralys.Ui.Analyzers;
 
-/// <summary>In a packable assembly that can reach the user-code seam, calls what an app's code does only through it, so
-/// a throw in it goes to <c>OnFault</c> instead of unwinding the framework mid-change: a <c>[UserCode]</c> method or
-/// accessor, however the code calls it, or a delegate returning nothing that a field, property, event, local or captured
-/// primary-constructor parameter holds, alone, in an array or an inline array, or that a method group over a
-/// <c>[UserCode]</c> method makes, and seen through a cast, <c>Unsafe.As</c>, <c>?.</c>, an assignment, a delegate made
-/// from it, as <c>new Action(d)</c>, the method group <c>d.Invoke</c>, either side of <c>+</c> or the left of <c>-</c>
-/// make, or any operand of <c>??</c>, <c>?:</c> or a <c>switch</c> expression, is called inside a <c>try</c> whose catch
-/// claims its fault with <c>UserCode.Claim</c>, inside a lambda <c>UserCode.Run</c> takes, or in render code, which the
-/// render's own seam covers (TRL3023); a call in a lambda or local function is judged by that function alone, since it
-/// may run after the code around it. Such a delegate handed, as an argument, an operand, the value set or the receiver
-/// of an extension block member, to a method, accessor, operator or conversion of the same compilation that calls that
-/// parameter outside the seam, directly or through the members it hands it on to, is reported where it is handed over,
-/// naming those members: a call is what the frame path counts as one, and only calls reach, so a lambda or a delegate
-/// carries none, and a call through an interface or a virtual member reaches only that member's own body. Every method,
-/// accessor or operator, of whatever kind, that an app can implement or override carries <c>[UserCode]</c> on it, its
-/// property or its event, as TRL3023 holds a call to any of them to the seam, or <c>[Trusted]</c> on it, its property,
-/// its event or its type, for one the framework calls raw by design (TRL3024); an override of <c>object</c>'s own
-/// members is trusted.</summary>
+/// <summary>In a packable library that can reach the user-code seam, calls what an app's code does only through it,
+/// so a throw in it goes to <c>OnFault</c> instead of unwinding the framework mid-change. A <c>[UserCode]</c> method or
+/// accessor, however the code calls it, is called inside a <c>try</c> whose catch claims its fault with
+/// <c>UserCode.Claim</c>, inside a lambda <c>UserCode.Run</c> takes, or in render code, which the render's own seam
+/// covers (TRL3023); a call in a lambda or local function is judged by that function alone, since it may run after the
+/// code around it. Every method, accessor or operator that an app can implement or override carries
+/// <c>[UserCode]</c> on it, its property or its event, or <c>[Trusted]</c> on it, its property, its event or its type,
+/// for one the framework calls raw by design (TRL3024); an override of <c>object</c>'s own members is trusted. An app's
+/// delegate is kept only in a <c>[Seam]</c> type, which calls it through the seam: elsewhere a delegate parameter is
+/// only called, compared or handed on to a delegate parameter of Tralys code, and no member an app can set or override
+/// carries a raw delegate (TRL3028); nothing turns a value back into a delegate (TRL3029); and an event's handlers are
+/// read only to hand them to the seam (TRL3030). A packable library that references the seam but can't reach it is
+/// reported (TRL3031).</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
 {
@@ -33,13 +28,6 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
         "'{0}' is an app's code; call it inside a try whose filter is UserCode.Claim, or through UserCode.Run, so a throw in it reaches OnFault rather than unwinding the framework"
     );
 
-    static readonly DiagnosticDescriptor Handed = Descriptors.Correctness(
-        "TRL3023",
-        "User code is called outside the user-code seam",
-        "'{0}' is an app's code, which {1} calls; hand it over or call it inside a try whose filter is UserCode.Claim, or through UserCode.Run, so a throw in it reaches OnFault rather than unwinding the framework",
-        compilationEnd: true
-    );
-
     static readonly DiagnosticDescriptor Unmarked = Descriptors.Correctness(
         "TRL3024",
         "An app-implemented member isn't marked as user code",
@@ -47,7 +35,7 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-    [Unguarded, Handed, Unmarked];
+    [Unguarded, Unmarked, Kept, Taken, Recovered, Read, Unreached];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -55,41 +43,53 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            if (
-                !start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(
-                    "build_property.IsPackable",
-                    out var packable
-                ) || !string.Equals(packable, "true", StringComparison.OrdinalIgnoreCase)
-            )
+            var options = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
+            if (!Set(options, "build_property.IsPackable"))
                 return;
             var compilation = start.Compilation;
             if (
                 compilation.GetTypeByMetadataName(MetadataNames.UserCodeAttribute)
                     is not { } attribute
                 || compilation.GetTypeByMetadataName(MetadataNames.UserCode) is not { } seam
-                || !compilation.IsSymbolAccessibleWithin(attribute, compilation.Assembly)
-                || !compilation.IsSymbolAccessibleWithin(seam, compilation.Assembly)
             )
                 return;
+            if (
+                !compilation.IsSymbolAccessibleWithin(attribute, compilation.Assembly)
+                || !compilation.IsSymbolAccessibleWithin(seam, compilation.Assembly)
+            )
+            {
+                if (!Set(options, "build_property.PackAsTool"))
+                    start.RegisterCompilationEndAction(end =>
+                        end.ReportDiagnostic(
+                            Diagnostic.Create(Unreached, Location.None, compilation.AssemblyName)
+                        )
+                    );
+                return;
+            }
             var types = new Types(
                 attribute,
                 seam,
                 UiCore.From(compilation),
                 compilation.GetTypeByMetadataName(MetadataNames.TrustedAttribute),
                 compilation.GetTypeByMetadataName(MetadataNames.HeldFault),
-                compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.Unsafe")
+                compilation.GetTypeByMetadataName(MetadataNames.SeamAttribute),
+                compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.Unsafe"),
+                compilation.Assembly
             );
             var calls = new Calls(compilation);
-            var reach = new Reach(compilation.Assembly, types);
-            start.RegisterOperationBlockAction(c => Analyze(c, calls, reach, types));
+            start.RegisterOperationBlockAction(c => Analyze(c, calls, types));
             start.RegisterSymbolAction(
                 c => Declared(c, types),
                 SymbolKind.Method,
                 SymbolKind.Event
             );
-            start.RegisterCompilationEndAction(reach.Report);
+            RegisterKept(start, types);
         });
     }
+
+    static bool Set(AnalyzerConfigOptions options, string property) =>
+        options.TryGetValue(property, out var value)
+        && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
     sealed record Types(
         INamedTypeSymbol Attribute,
@@ -97,15 +97,12 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
         UiCore? Core,
         INamedTypeSymbol? Trusted,
         INamedTypeSymbol? Held,
-        INamedTypeSymbol? Unsafe
+        INamedTypeSymbol? Holder,
+        INamedTypeSymbol? Unsafe,
+        IAssemblySymbol Assembly
     );
 
-    static void Analyze(
-        OperationBlockAnalysisContext context,
-        Calls calls,
-        Reach reach,
-        Types types
-    )
+    static void Analyze(OperationBlockAnalysisContext context, Calls calls, Types types)
     {
         var container = context.OwningSymbol;
         var pending = new Stack<IOperation>(context.OperationBlocks);
@@ -116,175 +113,29 @@ public sealed partial class UserCodeAnalyzer : DiagnosticAnalyzer
                 continue;
             foreach (var child in operation.ChildOperations)
                 pending.Push(child);
-            ISymbol? function = null;
-            var reported = false;
+            var guarded = (bool?)null;
             foreach (var call in calls.Of(operation))
             {
-                if (function is null)
-                {
-                    if (Guarded(operation, container, types))
-                        break;
-                    function = Reach.Function(operation, container);
-                }
-                if (!reported && User(call, container, types) is { } user)
-                {
-                    reported = true;
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Unguarded,
-                            operation.Syntax.GetLocation(),
-                            user.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)
+                if (call.Method.MethodKind == MethodKind.DelegateInvoke)
+                    continue;
+                if (!IsUserCode(call.Method, types))
+                    continue;
+                guarded ??= Guarded(operation, container, types);
+                if (guarded.Value)
+                    break;
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Unguarded,
+                        operation.Syntax.GetLocation(),
+                        call.Method.ToDisplayString(
+                            SymbolDisplayFormat.CSharpShortErrorMessageFormat
                         )
-                    );
-                }
-                reach.Add(function, call, operation, container);
+                    )
+                );
+                break;
             }
         }
     }
-
-    static ISymbol? User(Call call, ISymbol container, Types types)
-    {
-        if (call.Method.MethodKind != MethodKind.DelegateInvoke)
-            return IsUserCode(call.Method, types) ? call.Method : null;
-        return call.Method.ReturnsVoid ? HeldIn(call.Receiver, container, types) : null;
-    }
-
-    static ISymbol? HeldIn(IOperation? target, ISymbol container, Types types)
-    {
-        foreach (var holder in Holders(target, types))
-            if (Held(holder, container, types) is { } held)
-                return held;
-        return null;
-    }
-
-    // A parameter's delegate is its caller's unless a primary constructor keeps it; a static readonly field's is ours.
-    static ISymbol? Held(IOperation holder, ISymbol container, Types types) =>
-        holder switch
-        {
-            IFieldReferenceOperation { Field: { IsStatic: true, IsReadOnly: true } } => null,
-            IFieldReferenceOperation f => f.Field,
-            IPropertyReferenceOperation p => p.Property,
-            IEventReferenceOperation e => e.Event,
-            ILocalReferenceOperation l => l.Local,
-            IParameterReferenceOperation p when Captured(p.Parameter, container) => p.Parameter,
-            IMethodReferenceOperation m when IsUserCode(m.Method, types) => m.Method,
-            _ => null,
-        };
-
-    static IEnumerable<IParameterSymbol> HandedIn(
-        IOperation? target,
-        ISymbol container,
-        Types types
-    )
-    {
-        foreach (var holder in Holders(target, types))
-            if (holder is IParameterReferenceOperation p && !Captured(p.Parameter, container))
-                yield return p.Parameter;
-    }
-
-    static IEnumerable<IOperation> Holders(IOperation? target, Types types)
-    {
-        while (true)
-        {
-            switch (target)
-            {
-                case null:
-                    return [];
-                case IConditionalAccessInstanceOperation instance:
-                    target = Accessed(instance);
-                    break;
-                case IConditionalAccessOperation access:
-                    target = access.WhenNotNull;
-                    break;
-                case IConversionOperation conversion:
-                    target = conversion.Operand;
-                    break;
-                case IDelegateCreationOperation creation:
-                    target = creation.Target;
-                    break;
-                case IMethodReferenceOperation
-                {
-                    Method.MethodKind: MethodKind.DelegateInvoke
-                } invoke:
-                    target = invoke.Instance;
-                    break;
-                case ISimpleAssignmentOperation assignment:
-                    target = assignment.Value;
-                    break;
-                case IInvocationOperation { Arguments.Length: 1 } cast
-                    when cast.TargetMethod.Name == "As"
-                        && SymbolEqualityComparer.Default.Equals(
-                            cast.TargetMethod.ContainingType,
-                            types.Unsafe
-                        ):
-                    target = cast.Arguments[0].Value;
-                    break;
-                case IArrayElementReferenceOperation element:
-                    target = element.ArrayReference;
-                    break;
-                case IInlineArrayAccessOperation element:
-                    target = element.Instance;
-                    break;
-                case ICoalesceOperation coalesce:
-                    return Holders(coalesce.Value, types).Concat(Holders(coalesce.WhenNull, types));
-                case ICoalesceAssignmentOperation coalesce:
-                    return Holders(coalesce.Target, types).Concat(Holders(coalesce.Value, types));
-                case IBinaryOperation
-                {
-                    OperatorMethod: null,
-                    Type.TypeKind: TypeKind.Delegate
-                } combined:
-                    return Combined(
-                        combined.OperatorKind,
-                        combined.LeftOperand,
-                        combined.RightOperand,
-                        types
-                    );
-                case ICompoundAssignmentOperation
-                {
-                    OperatorMethod: null,
-                    Type.TypeKind: TypeKind.Delegate,
-                } combined:
-                    return Combined(combined.OperatorKind, combined.Target, combined.Value, types);
-                case IConditionalOperation choice:
-                    return Holders(choice.WhenTrue, types).Concat(Holders(choice.WhenFalse, types));
-                case ISwitchExpressionOperation choice:
-                    return choice.Arms.SelectMany(arm => Holders(arm.Value, types));
-                default:
-                    return [target];
-            }
-        }
-    }
-
-    // A delegate less another still runs the first's own.
-    static IEnumerable<IOperation> Combined(
-        BinaryOperatorKind kind,
-        IOperation left,
-        IOperation right,
-        Types types
-    ) =>
-        kind == BinaryOperatorKind.Subtract
-            ? Holders(left, types)
-            : Holders(left, types).Concat(Holders(right, types));
-
-    static IOperation? Accessed(IConditionalAccessInstanceOperation instance)
-    {
-        for (
-            IOperation? at = instance, parent = instance.Parent;
-            parent is not null;
-            at = parent, parent = parent.Parent
-        )
-        {
-            if (parent is IConditionalAccessOperation access && access.WhenNotNull == at)
-                return access.Operation;
-        }
-        return null;
-    }
-
-    static bool Captured(IParameterSymbol parameter, ISymbol container) =>
-        container is IMethodSymbol method
-        && !SymbolEqualityComparer.Default.Equals(method, parameter.ContainingSymbol)
-        && UiCore.OfPrimaryConstructor(parameter);
 
     static bool IsUserCode(IMethodSymbol method, Types types)
     {

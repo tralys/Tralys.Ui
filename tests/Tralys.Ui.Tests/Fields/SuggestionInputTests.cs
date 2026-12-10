@@ -575,16 +575,17 @@ public sealed class SuggestionInputTests
         var owner = new SuggestOwner
         {
             Source = new RemoteSuggestions<string[][]>(
-                static _ => new ValueTask<string[][]>([
+                Query<string, ValueTask<string[][]>>.Of(static _ => new ValueTask<string[][]>([
                     ["Dover"],
                     ["Drake"],
-                ]),
-                static (reply, rows) =>
+                ])),
+                Query<SuggestionReply<string[][]>, bool>.Of(static answer =>
                 {
+                    var (reply, rows) = (answer.Reply, answer.Rows);
                     rows.AddGroup(reply[0], "", static (_, _) => true, Row, static _ => "Towns", 5);
                     rows.AddGroup(reply[1], "", static (_, _) => true, Row, static _ => "", 5);
                     return true;
-                }
+                })
             ),
         };
         using var driver = owner.Render();
@@ -631,19 +632,23 @@ public sealed class SuggestionInputTests
     }
 
     [Test]
-    public async Task A_remote_answer_whose_writer_throws_on_the_views_thread_throws_there()
+    public async Task A_remote_answer_whose_writer_throws_on_the_views_thread_throws_there_and_shows_none_of_its_rows()
     {
         var asks = new List<TaskCompletionSource<string[]>>();
         var owner = new SuggestOwner
         {
             Source = new RemoteSuggestions<string[]>(
-                _ =>
+                Query<string, ValueTask<string[]>>.Of(_ =>
                 {
                     var reply = new TaskCompletionSource<string[]>();
                     asks.Add(reply);
                     return new ValueTask<string[]>(reply.Task);
-                },
-                static (_, _) => throw new InvalidOperationException("written")
+                }),
+                Query<SuggestionReply<string[]>, bool>.Of(static answer =>
+                {
+                    answer.Rows.AddRow(answer.Reply[0]);
+                    throw new InvalidOperationException("written");
+                })
             ),
         };
         using var driver = owner.Render();
@@ -654,9 +659,11 @@ public sealed class SuggestionInputTests
         driver.Frame(0f);
         asks[0].SetResult(["Dreamland"]);
         var thrown = Assert.Throws<InvalidOperationException>(() => driver.Frame(0f));
+        driver.Frame(0f);
 
         var failure = await Assert.That(thrown).IsNotNull();
         await Assert.That(failure.Message).IsEqualTo("written");
+        await Assert.That(Suggests.Rows(driver).Count).IsEqualTo(0);
     }
 
     [Test]

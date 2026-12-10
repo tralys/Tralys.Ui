@@ -41,15 +41,16 @@ static class VirtualListStories
 
     static readonly IItemsSource<Holding> Many = ItemsSource.From(Holdings(10_000));
 
-    static readonly KeyOf<string> ByText = static s => s;
-    static readonly KeyOf<Holding> ByName = static h => h.Name;
-    static readonly KeyOf<object> ByItemName = static item =>
+    static readonly KeyOf<string> ByText = KeyOf<string>.Of(static s => s);
+    static readonly KeyOf<Holding> ByName = KeyOf<Holding>.Of(static h => h.Name);
+    static readonly KeyOf<object> ByItemName = KeyOf<object>.Of(static item =>
         item switch
         {
             Book book => book.Name,
             Film film => film.Name,
             _ => (string)item,
-        };
+        }
+    );
 
     static readonly Slot<string> Plain = Slot<string>.Of(
         static (ui, name, _) => ui.Text(name, fontWeight: ui.Theme.Weight(WeightToken.Content))

@@ -63,7 +63,8 @@ public sealed class SelectionSet : ObservableObject, ISelection
     public void Apply<TItem>(in SelectionChange change, IItemsSource<TItem> items, KeyOf<TItem> key)
     {
         ArgumentNullException.ThrowIfNull(items);
-        ArgumentNullException.ThrowIfNull(key);
+        if (key.IsEmpty)
+            throw new ArgumentException("A selection keys its items with something.", nameof(key));
         var changed = false;
         switch (change.Action)
         {
@@ -79,9 +80,7 @@ public sealed class SelectionSet : ObservableObject, ISelection
                 changed = Range(change.Anchor, change.Key, items, key);
                 break;
             case SelectionAction.All:
-                var count = items.Count;
-                for (var i = 0; i < count; i++)
-                    changed |= _keys.Add(key(items.ItemAt(i)));
+                changed = Add(items, key, 0, items.Count);
                 break;
             case SelectionAction.Clear:
                 changed = _keys.Count > 0;
@@ -113,7 +112,7 @@ public sealed class SelectionSet : ObservableObject, ISelection
         var count = items.Count;
         for (var i = 0; i < count && (from < 0 || end < 0); i++)
         {
-            var at = key(items.ItemAt(i));
+            var at = key.Read(items.ItemAt(i));
             if (at == anchor)
                 from = i;
             if (at == to)
@@ -123,10 +122,35 @@ public sealed class SelectionSet : ObservableObject, ISelection
             return Replace(to);
         if (from > end)
             (from, end) = (end, from);
-        _keys.Clear();
-        for (var i = from; i <= end; i++)
-            _keys.Add(key(items.ItemAt(i)));
+        Add(items, key, from, end - from + 1, clear: true);
         return true;
+    }
+
+    // Every key is read before the set changes, so a read that throws leaves it as it was.
+    bool Add<TItem>(
+        IItemsSource<TItem> items,
+        KeyOf<TItem> key,
+        int from,
+        int count,
+        bool clear = false
+    )
+    {
+        var keys = SharedArrays<UiKey>.Rent(count);
+        try
+        {
+            for (var i = 0; i < count; i++)
+                keys[i] = key.Read(items.ItemAt(from + i));
+            if (clear)
+                _keys.Clear();
+            var changed = false;
+            for (var i = 0; i < count; i++)
+                changed |= _keys.Add(keys[i]);
+            return changed;
+        }
+        finally
+        {
+            SharedArrays<UiKey>.Return(keys);
+        }
     }
 
     /// <summary>Walks the keys without allocating.</summary>

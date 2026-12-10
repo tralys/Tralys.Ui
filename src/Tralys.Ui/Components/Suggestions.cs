@@ -161,6 +161,15 @@ public sealed class SuggestionList : IObservable
     [FramePath]
     public void CountMore(int count) => _matches += count;
 
+    internal int Matches => _matches;
+
+    [FramePath]
+    internal void Cut(int count, int matches)
+    {
+        _count = count;
+        _matches = matches;
+    }
+
     /// <summary>One group's matches, matched once each: the first <paramref name="perGroup"/> as rows, the first of
     /// them under the header <paramref name="header"/> gives for the count of them all, the rest only towards
     /// <see cref="MoreCount"/>.</summary>
@@ -309,6 +318,14 @@ public readonly ref struct SuggestionQuery(ReadOnlySpan<char> text, SuggestionLi
     public SuggestionList Rows { get; } = rows;
 }
 
+/// <summary>A server's reply to a <see cref="RemoteSuggestions{TReply}"/> fetch, and the rows to write it into.</summary>
+public readonly struct SuggestionReply<TReply>(TReply reply, SuggestionList rows)
+{
+    public TReply Reply { get; } = reply;
+
+    public SuggestionList Rows { get; } = rows;
+}
+
 /// <summary>Names the server holds, asked once typing pauses, after any the client holds, which show on every
 /// keystroke. Until the answer lands, the server's rows shown narrow to those still holding the text, and an answer to
 /// text since changed is dropped. The pause runs on the frame clock of the context the rows show in; rows shown in no
@@ -321,8 +338,8 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
 {
     static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(250);
 
-    readonly Func<string, ValueTask<TReply>> _fetch;
-    readonly Func<TReply, SuggestionList, bool> _write;
+    readonly Query<string, ValueTask<TReply>> _fetch;
+    readonly Query<SuggestionReply<TReply>, bool> _write;
     readonly Handler<SuggestionQuery> _local;
     Held[] _held = [];
     int _serverStart;
@@ -336,16 +353,22 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
     bool _waiting;
     bool _disposed;
 
-    /// <param name="fetch">Asks the server for the text; called once per pause, not per keystroke.</param>
+    /// <param name="fetch">Asks the server for the text; called once per pause, not per keystroke. One that throws
+    /// asks nothing.</param>
     /// <param name="write">Adds the reply's rows between the list's own begin and end; false refuses the reply, so
-    /// the list never opens empty on it, as a throw does.</param>
+    /// the list never opens empty on it. A throw refuses it too, and drops the rows it added.</param>
     /// <param name="local">Adds the rows the client holds, ahead of the server's.</param>
+    /// <exception cref="ArgumentException"><paramref name="fetch"/> or <paramref name="write"/> is empty.</exception>
     public RemoteSuggestions(
-        Func<string, ValueTask<TReply>> fetch,
-        Func<TReply, SuggestionList, bool> write,
+        Query<string, ValueTask<TReply>> fetch,
+        Query<SuggestionReply<TReply>, bool> write,
         Handler<SuggestionQuery> local = default
     )
     {
+        if (fetch.IsEmpty)
+            throw new ArgumentException("Remote suggestions fetch with something.", nameof(fetch));
+        if (write.IsEmpty)
+            throw new ArgumentException("Remote suggestions write with something.", nameof(write));
         _fetch = fetch;
         _write = write;
         _local = local;
@@ -462,16 +485,10 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         if (!query.SequenceEqual(_asked))
             _asked = new string(query);
         var generation = _generation;
-        ValueTask<TReply> reply;
-        try
+        if (!_fetch.TryAsk(_asked, out var reply, out var fault))
         {
-            UserCode.Count();
-            reply = _fetch(_asked);
-        }
-        catch (Exception fault)
-        {
-            if (!UserCode.Claim(fault))
-                throw;
+            if (fault is not null && !UserCode.Claim(fault))
+                ExceptionDispatchInfo.Throw(fault);
             return;
         }
         if (reply.IsCompleted)
@@ -554,14 +571,14 @@ public sealed class RemoteSuggestions<TReply> : ISuggestionSource, IDisposable
         }
         rows.BeginRows();
         WriteLocal(_asked, rows);
-        var answered = UserCode.Run(
-            (write: _write, reply, rows),
-            static w => w.write(w.reply, w.rows),
-            false
-        );
-        rows.EndRows(final: answered);
+        var local = rows.Matches;
+        if (!_write.TryAsk(new SuggestionReply<TReply>(reply, rows), out var final, out var fault))
+            rows.Cut(_serverStart, local);
+        rows.EndRows(final);
         if (litText is not null)
             Relight(rows, litText, litValue);
+        if (fault is not null && !UserCode.Claim(fault))
+            ExceptionDispatchInfo.Throw(fault);
     }
 
     static void Relight(SuggestionList rows, string text, object? value)

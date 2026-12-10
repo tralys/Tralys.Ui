@@ -299,6 +299,7 @@ internal abstract class EffectHook : Hook
 }
 
 [FramePath]
+[Seam]
 internal sealed class EffectHook<TState, TDep> : EffectHook
 {
     public TState? State;

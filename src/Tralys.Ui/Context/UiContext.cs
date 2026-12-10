@@ -47,6 +47,7 @@ public sealed partial class UiContext : IDisposable, IFaultSink
     /// <summary>Reports a fault in a render, a handler, posted work or an effect, and lets what it interrupted carry
     /// on; without one, the first fault goes to the caller once the update, input or other call it came from has
     /// finished.</summary>
+    [Trusted]
     public Action<Exception>? OnFault { get; set; }
 
     /// <summary>The theme; a change re-renders every mounted host that read it.</summary>

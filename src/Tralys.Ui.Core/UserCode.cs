@@ -53,7 +53,10 @@ internal static class UserCode
     // A fault injected here throws out through the render that called back, as one it threw midway would.
     public static void CountReentry() => Tick(retried: true);
 
-    static void Tick(bool retried)
+    // No seam claims a trusted read's fault, so one injected there is marked for a sweep to tell from a missed claim.
+    public static void CountTrusted() => Tick(retried: false, trusted: true);
+
+    static void Tick(bool retried, bool trusted = false)
     {
         t_calls++;
         if (retried)
@@ -65,7 +68,7 @@ internal static class UserCode
         if (call == 0 || call != t_faultAt)
             return;
         t_faultAt = t_faultEvery > 0 ? t_faultAt + t_faultEvery : 0;
-        throw new InjectedFault(call);
+        throw new InjectedFault(call, trusted);
     }
 
     /// <summary>Hands <paramref name="fault"/> to the thread's sink and claims it, or leaves it to the caller when
@@ -291,10 +294,14 @@ internal static class UserCode
 }
 
 /// <summary>The fault <see cref="UserCode.Inject"/> throws in place of a call of user code.</summary>
-internal sealed class InjectedFault(long call)
-    : Exception($"A fault injected at call {call} of user code.")
+internal sealed class InjectedFault(long call, bool trusted = false)
+    : Exception(
+        $"A fault injected at call {call} of user code{(trusted ? ", a trusted read" : "")}."
+    )
 {
     public long Call { get; } = call;
+
+    public bool Trusted { get; } = trusted;
 }
 
 // No fault sink claims it, so an app's OnFault can't swallow a check that found the framework wrong.
@@ -302,6 +309,7 @@ internal sealed class CheckFailure(string message) : InvalidOperationException(m
 
 /// <summary>A sink that holds the first fault until <see cref="Rethrow"/>, for an operation with no app to report
 /// faults to.</summary>
+[Seam]
 internal struct HeldFault
 {
     ExceptionDispatchInfo? _first;

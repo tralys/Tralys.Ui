@@ -96,16 +96,17 @@ sealed class ProjectNames
     );
 
     public readonly ISuggestionSource Server = new RemoteSuggestions<string>(
-        static query => new(query),
-        static (query, rows) =>
+        Query<string, ValueTask<string>>.Of(static query => new(query)),
+        Query<SuggestionReply<string>, bool>.Of(static answer =>
         {
+            var (query, rows) = (answer.Reply, answer.Rows);
             foreach (var project in Projects)
             {
                 if (project.Contains(query, StringComparison.OrdinalIgnoreCase))
                     rows.AddRow(project);
             }
             return true;
-        }
+        })
     );
 }
 

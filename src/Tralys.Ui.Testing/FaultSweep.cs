@@ -63,7 +63,7 @@ internal static class FaultSweep
                     faulty.Settled(UiDriver.MostFrames);
                 }
                 // A trusted read's fault goes unclaimed to the host, whose next frames must find the view whole.
-                catch (InjectedFault)
+                catch (InjectedFault fault) when (fault.Trusted)
                 {
                     UserCode.Inject(0, 0);
                     faulty.Settled(UiDriver.MostFrames);
