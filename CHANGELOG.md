@@ -5,6 +5,40 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `BgfxReadback` reads a `BgfxRenderTarget`'s colour, or one of its mips, back to the CPU: `Read(view)` copies the
+  target on a view that runs after those drawing into it and asks bgfx for the copy, and `TryLand` puts it in `Pixels`,
+  RGBA rows from the top, once it arrives some frames later. A read bgfx refuses throws Bgfx.Net's
+  `BgfxRefusedException`, and one the renderer can't perform `InvalidOperationException`.
+- `BgfxViewRenderer.DefaultLayerViews`, the layer views to give each view's renderer unless its views need more.
+- Windows arm64, Linux arm64 and iOS, for which Bgfx.Net 0.14 ships bgfx, as experimental platforms nothing tests yet.
+
+### Changed
+
+- **Breaking:** Tralys.Ui.Bgfx is built on Bgfx.Net 0.14, whose API is new, so an app moves to Bgfx.Net 0.14 with it:
+  `IBgfxTexture.Handle`, `BgfxImage.CreateTexture`, `BgfxRenderTarget.Color` and `BgfxRenderTarget.FrameBuffer` are its
+  handles, in its `BgfxNet` namespace, which replaced `Bgfx.Net`. Code compiled against an earlier Tralys.Ui.Bgfx has
+  to be rebuilt.
+- **Breaking:** When bgfx refuses a texture or frame buffer they create, `BgfxRenderTarget`'s, `BgfxTextureArray`'s and
+  `BgfxWritableTexture`'s constructors and `BgfxImage.CreateTexture` throw Bgfx.Net's `BgfxRefusedException`, whose
+  `Reason` and message say why, instead of `InvalidOperationException`. `BgfxRenderDevice`'s constructor throws it too,
+  where it went on with what bgfx never made.
+- **Breaking:** `BgfxRenderTarget` implements `IBgfxTexture.Handle` explicitly, so it has no public `Handle`: read
+  `Color`, the same texture.
+- A `BgfxRenderTarget`'s frame buffer owns its colour and depth textures, which bgfx releases with it, so destroying
+  `Color` throws `InvalidOperationException`, as Bgfx.Net does for any texture a frame buffer owns.
+
+### Fixed
+
+- Once bgfx refused to grow a `BgfxViewRenderer`'s vertex or index buffer, every later submit and `Dispose` used the
+  buffer bgfx never made, which Bgfx.Net 0.14 throws on; the renderer skips that frame's draw and tries again on the
+  next submit, which `RenderTo` makes even when nothing changed.
+- A `BgfxTextureArray` 16384 texels wide, which bgfx makes, threw `OverflowException` instead of being created or
+  written.
+
 ## [0.7.0] - 2026-12-10
 
 ### Added

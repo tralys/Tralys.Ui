@@ -1,5 +1,5 @@
 using System.Numerics;
-using Bgfx.Net;
+using BgfxNet;
 using Tralys.Ui.Rendering;
 using static Tralys.Ui.Bgfx.Tests.TestColors;
 
@@ -160,7 +160,7 @@ public sealed class LayerGpuTests
             1,
             TextureFormat.RGBA8,
             [255, 255, 255, 255, 255, 255, 255, 0],
-            flags: (ulong)(SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp
         );
 
         var frame = gpu.RenderList(

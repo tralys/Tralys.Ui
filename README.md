@@ -83,7 +83,12 @@ view.Mount<Counter, CounterProps>(new CounterProps { Model = model });
 context.Advance(now);
 view.Update();
 device.BeginFrame();
-renderer.Render(view, viewId: 8, firstLayerView: 0, layerViews: 8);
+renderer.Render(
+    view,
+    viewId: BgfxViewRenderer.DefaultLayerViews,
+    firstLayerView: 0,
+    layerViews: BgfxViewRenderer.DefaultLayerViews
+);
 ```
 
 - Your game owns bgfx: it starts bgfx through Bgfx.Net before making the device, and calls `Frame` after every view
@@ -182,6 +187,7 @@ A `BgfxRenderTarget` works both ways:
 - To put a view on a surface in your world, draw the view into a target and sample `target.Color`:
 
 ```csharp
+const ushort layerViews = BgfxViewRenderer.DefaultLayerViews;
 var target = new BgfxRenderTarget(512, 512, mips: true);
 var renderer = new BgfxViewRenderer(device);
 var view = new UiView(context, host) { Size = new Size(target.Width, target.Height) };
@@ -189,15 +195,15 @@ view.Mount<Panel, PanelProps>(props);
 
 // Each frame, after device.BeginFrame(), on view ids that sort before the one sampling the target:
 view.Update();
-if (renderer.RenderTo(view, target, (ushort)(nextView + LayerViews), nextView, LayerViews))
-    nextView += LayerViews + 1;
+if (renderer.RenderTo(view, target, (ushort)(nextView + layerViews), nextView, layerViews))
+    nextView += layerViews + 1;
 ```
 
 - **Shared device:**
   - Make one `BgfxRenderDevice` after bgfx starts; every view's renderer shares it.
   - Call its `BeginFrame` once a frame, before any view renders.
 - **View ids:**
-  - The view's layers take the `LayerViews` ids from `nextView`, and the view takes the id after them.
+  - The view's layers take the `layerViews` ids from `nextView`, and the view takes the id after them.
 - **Redraws:**
   - `RenderTo` draws only when the view changed, so an idle panel costs no draw calls and no view ids.
   - Pass `force: true` when a texture the view draws has new pixels.
@@ -217,11 +223,13 @@ if (renderer.RenderTo(view, target, (ushort)(nextView + LayerViews), nextView, L
 | Windows x64 | Direct3D 11, Vulkan | Tested in CI |
 | Linux x64 | Vulkan | Tested in CI |
 | macOS arm64, x64 | Metal | Tested in CI |
+| Windows arm64 | Direct3D 11, Vulkan | Experimental: untested |
+| Linux arm64 | Vulkan | Experimental: untested |
+| iOS arm64 | Metal | Experimental: untested |
 | Android arm64, x64 | Vulkan | Experimental: untested |
 | Browser (WebAssembly) | WebGPU | The gallery only |
 
 - bgfx's other renderers, OpenGL and OpenGL ES included, throw `NotSupportedException`.
-- Bgfx.Net ships no native bgfx for iOS, Linux arm64 or Windows arm64.
 - The browser gallery's [project](https://github.com/tralys/Tralys.Ui/tree/master/samples/Tralys.Ui.Gallery.Web)
   builds on a .NET 12 daily SDK.
 

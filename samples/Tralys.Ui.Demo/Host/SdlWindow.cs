@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
-using Bgfx.Net;
+using BgfxNet;
 using SDL;
 using static SDL.SDL_EventType;
 using static SDL.SDL3;

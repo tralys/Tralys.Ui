@@ -1,21 +1,19 @@
-using Bgfx.Net;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Rendering;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Gallery.Textures;
 
+using BgfxNet;
+
 /// <summary>An image file with a texture of its own, its size known from the header. Its pixels load when it is first
 /// drawn.</summary>
-sealed unsafe class FileTexture(AssetTextures owner, string path, ImageHeader header)
+sealed class FileTexture(AssetTextures owner, string path, ImageHeader header)
     : RenderTexture,
         IBgfxTexture,
         IImageLoad,
         IDisposable
 {
-    static readonly TextureHandle Invalid = new(ushort.MaxValue);
-
-    TextureHandle _handle = Invalid;
+    TextureHandle _handle;
     bool _requested;
 
     public override int Width => header.Width;
@@ -30,7 +28,7 @@ sealed unsafe class FileTexture(AssetTextures owner, string path, ImageHeader he
     {
         get
         {
-            if (!_handle.Valid && !_requested)
+            if (!_handle.IsValid && !_requested)
             {
                 _requested = true;
                 owner.Request(this);
@@ -42,31 +40,28 @@ sealed unsafe class FileTexture(AssetTextures owner, string path, ImageHeader he
     /// <summary>Reads, decodes and uploads the file; a file that fails to stays undrawn.</summary>
     public void Load()
     {
-        if (_handle.Valid)
+        if (_handle.IsValid)
             return;
 
         var bytes = File.ReadAllBytes(path);
         if (header.IsDds)
         {
-            _handle = Bx.CreateTexture(Bx.Copy<byte>(bytes), AssetTextures.Sampling, 0, null);
+            _handle = Bgfx.CreateTexture(bytes, TextureFlags.None, AssetTextures.Sampling);
         }
         else
         {
             var image = header.Decode(bytes);
             _handle = BgfxImage.CreateTexture(image.Width, image.Height, image.Data);
         }
-
-        if (!_handle.Valid)
-            throw new InvalidDataException($"bgfx could not create a texture from {path}.");
     }
 
     public void Dispose()
     {
         _requested = true;
-        if (!_handle.Valid)
+        if (!_handle.IsValid)
             return;
 
-        Bx.DestroyTexture(_handle);
-        _handle = Invalid;
+        Bgfx.Destroy(_handle);
+        _handle = default;
     }
 }

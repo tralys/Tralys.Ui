@@ -1,5 +1,5 @@
 using System.Globalization;
-using Bgfx.Net;
+using BgfxNet;
 using Tralys.Ui.Gallery;
 using Tralys.Ui.Theming;
 

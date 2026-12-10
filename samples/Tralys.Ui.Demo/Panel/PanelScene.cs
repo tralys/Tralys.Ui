@@ -1,4 +1,5 @@
 using System.Numerics;
+using BgfxNet;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Components;
 using Tralys.Ui.Rendering;
@@ -22,7 +23,7 @@ sealed class PanelScene : IScene
         {
             _target = new BgfxRenderTarget(PanelWidth, PanelHeight);
         }
-        catch (InvalidOperationException e)
+        catch (BgfxRefusedException e)
         {
             _renderer.Dispose();
             throw new DemoException(e.Message);

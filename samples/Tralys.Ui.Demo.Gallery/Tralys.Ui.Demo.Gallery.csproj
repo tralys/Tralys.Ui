@@ -2,7 +2,6 @@
   <PropertyGroup>
     <RootNamespace>Tralys.Ui.Gallery</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TralysIconFonts>lucide=lucide</TralysIconFonts>
     <TralysStoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', '..'))</TralysStoryRoot>
   </PropertyGroup>

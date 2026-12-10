@@ -1,24 +1,24 @@
 using System.Numerics;
-using Bgfx.Net;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Tralys.Ui.Rendering;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx;
+
+using BgfxNet;
 
 /// <summary>Draws one <see cref="IRenderedView"/> a frame through bgfx: the view's draw list and the buffers holding its
 /// geometry, drawn with what its <see cref="BgfxRenderDevice"/> shares. A renderer serves one view id, once a frame,
 /// after the device's <see cref="BgfxRenderDevice.BeginFrame"/>, so each view takes a renderer of its own. The host
 /// points the view id at its target, again after a bgfx reset, which points every view back at the back buffer, and
 /// clears it, except through <see cref="RenderTo"/>, which does both.</summary>
-public sealed unsafe class BgfxViewRenderer : IDisposable
+public sealed class BgfxViewRenderer : IDisposable
 {
-    const ulong PremultipliedOver =
-        (ulong)StateFlags.BlendOne | ((ulong)StateFlags.BlendInvSrcAlpha << 4);
-    const ulong DrawState =
-        (ulong)StateFlags.WriteRgb
-        | (ulong)StateFlags.WriteA
-        | PremultipliedOver
-        | (PremultipliedOver << 8);
+    /// <summary>The layer views a host gives each view's renderer unless its views need more: a shadow blurred at a
+    /// coarser resolution takes three passes, and each clip, mask or fade around it one more.</summary>
+    public const ushort DefaultLayerViews = 8;
+
+    const StateFlags DrawState = StateFlags.WriteRgb | StateFlags.WriteA | Bgfx.StateBlendNormal;
 
     readonly BgfxRenderDevice _device;
     DynamicVertexBufferHandle _vertexBuffer;
@@ -32,6 +32,7 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
     Vector2[] _layerOrigins = new Vector2[4];
     BgfxRenderTarget? _drawnTarget;
     bool _missingPixels;
+    bool _missingGeometry;
     int _unboundBatches;
     bool _disposed;
 
@@ -107,16 +108,22 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(target);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ObjectDisposedException.ThrowIf(!target.FrameBuffer.Valid, target);
+        ObjectDisposedException.ThrowIf(!target.FrameBuffer.IsValid, target);
         if (view.PixelWidth != target.Width || view.PixelHeight != target.Height)
             throw new ArgumentException("The view's pixel size is not the target's.", nameof(view));
 
         var rebuilt = view.Render(DrawList);
-        if (!rebuilt && !force && !PixelsArrived() && ReferenceEquals(target, _drawnTarget))
+        if (
+            !rebuilt
+            && !force
+            && !_missingGeometry
+            && !PixelsArrived()
+            && ReferenceEquals(target, _drawnTarget)
+        )
             return false;
 
-        Bx.SetViewFrameBuffer(viewId, target.FrameBuffer);
-        Bx.SetViewClear(viewId, (ushort)ClearFlags.Color, 0, 1f, 0);
+        Bgfx.SetViewFrameBuffer(viewId, target.FrameBuffer);
+        Bgfx.SetViewClear(viewId, ClearFlags.Color, 0, 1f, 0);
         Submit(viewId, target.Width, target.Height, firstLayerView, layerViews);
         _drawnTarget = target;
         return true;
@@ -130,7 +137,8 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
     /// grow with how deeply its layers nest. A layer whose pass is beyond them draws straight into its parent, without
     /// its effect, and counts in <see cref="DroppedLayers"/>. Clips other than axis-aligned rectangles are layers too,
     /// so one that is dropped clips only to its bounding box. The geometry stays in the renderer's own buffers, so a
-    /// list resubmitted as it was uploads nothing.</remarks>
+    /// list resubmitted as it was uploads nothing. A frame whose buffers bgfx refuses to grow draws nothing, and the
+    /// next submit tries again.</remarks>
     /// <exception cref="InvalidOperationException">The renderer already submitted since the device's last
     /// <see cref="BgfxRenderDevice.BeginFrame"/>.</exception>
     [FramePath]
@@ -153,12 +161,13 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
         var list = DrawList;
         var view = Matrix4x4.Identity;
         var projection = Matrix4x4.CreateOrthographicOffCenter(0f, width, height, 0f, 0f, -1f);
-        Bx.SetViewRect(viewId, 0, 0, (ushort)width, (ushort)height, 0f, 1f);
-        Bx.SetViewTransform(viewId, &view, &projection);
-        Bx.SetViewMode(viewId, ViewMode.Sequential);
-        Bx.Touch(viewId);
+        Bgfx.SetViewRect(viewId, 0, 0, (ushort)width, (ushort)height, 0f, 1f);
+        Bgfx.SetViewTransform(viewId, view, projection);
+        Bgfx.SetViewMode(viewId, ViewMode.Sequential);
+        Bgfx.Touch(viewId);
         _device.UploadRamps();
         _missingPixels = false;
+        _missingGeometry = false;
 
         var layers = list.Layers;
         if (_layerTargets.Length < layers.Length)
@@ -192,12 +201,20 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
                 0f,
                 -1f
             );
-            Bx.SetViewFrameBuffer(layerView, surface.FrameBuffer);
-            Bx.SetViewRect(layerView, 0, 0, (ushort)surface.Width, (ushort)surface.Height, 0f, 1f);
-            Bx.SetViewClear(layerView, (ushort)ClearFlags.Color, 0, 1f, 0);
-            Bx.SetViewTransform(layerView, &view, &layerProjection);
-            Bx.SetViewMode(layerView, ViewMode.Sequential);
-            Bx.Touch(layerView);
+            Bgfx.SetViewFrameBuffer(layerView, surface.FrameBuffer);
+            Bgfx.SetViewRect(
+                layerView,
+                0,
+                0,
+                (ushort)surface.Width,
+                (ushort)surface.Height,
+                0f,
+                1f
+            );
+            Bgfx.SetViewClear(layerView, ClearFlags.Color, 0, 1f, 0);
+            Bgfx.SetViewTransform(layerView, view, layerProjection);
+            Bgfx.SetViewMode(layerView, ViewMode.Sequential);
+            Bgfx.Touch(layerView);
         }
 
         var fallen = false;
@@ -217,7 +234,11 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
             return;
         if (fallen)
             ResolveFallbacks(layers, list.Batches);
-        Upload(list);
+        if (!Upload(list))
+        {
+            _missingGeometry = true;
+            return;
+        }
 
         var device = _device;
         foreach (var batch in list.Batches)
@@ -255,7 +276,7 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
                     origin.Y - layers[target].Y,
                     0f
                 );
-                Bx.SetTransform(&model, 1);
+                Bgfx.SetTransform(model);
             }
 
             var layerTexture = device.White;
@@ -271,34 +292,29 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
                     layers[batch.Source].Width,
                     layers[batch.Source].Height
                 );
-                Bx.SetUniform(device.LayerUniform, &scale, 1);
-                Bx.SetUniform(device.LayerRegionUniform, &region, 1);
+                Bgfx.SetUniform(device.LayerUniform, scale);
+                Bgfx.SetUniform(device.LayerRegionUniform, region);
             }
 
-            Bx.SetDynamicVertexBuffer(
+            Bgfx.SetVertexBuffer(
                 0,
                 _vertexBuffer,
                 (uint)batch.FirstVertex,
                 (uint)batch.VertexCount
             );
-            Bx.SetDynamicIndexBuffer(_indexBuffer, (uint)batch.FirstIndex, (uint)batch.IndexCount);
-            Bx.SetTexture(0, device.TextureSampler, texture, uint.MaxValue);
-            Bx.SetTexture(2, device.ArraySampler, array, uint.MaxValue);
-            Bx.SetTexture(6, device.GlyphSampler, glyphs, uint.MaxValue);
+            Bgfx.SetIndexBuffer(_indexBuffer, (uint)batch.FirstIndex, (uint)batch.IndexCount);
+            Bgfx.SetTexture(0, device.TextureSampler, texture);
+            Bgfx.SetTexture(2, device.ArraySampler, array);
+            Bgfx.SetTexture(6, device.GlyphSampler, glyphs);
             if (batch.Rare)
             {
-                Bx.SetTexture(1, device.RampSampler, device.RampTexture, uint.MaxValue);
-                Bx.SetTexture(3, device.LayerSampler, layerTexture, uint.MaxValue);
-                Bx.SetTexture(4, device.PaintSampler, paint, uint.MaxValue);
-                Bx.SetTexture(5, device.PaintArraySampler, paintArray, uint.MaxValue);
+                Bgfx.SetTexture(1, device.RampSampler, device.RampTexture);
+                Bgfx.SetTexture(3, device.LayerSampler, layerTexture);
+                Bgfx.SetTexture(4, device.PaintSampler, paint);
+                Bgfx.SetTexture(5, device.PaintArraySampler, paintArray);
             }
-            Bx.SetState(DrawState, 0);
-            Bx.Submit(
-                submitView,
-                batch.Rare ? device.RareProgram : device.Program,
-                0,
-                byte.MaxValue
-            );
+            Bgfx.SetState(DrawState);
+            Bgfx.Submit(submitView, batch.Rare ? device.RareProgram : device.Program);
             DrawCalls++;
         }
         if (_missingPixels)
@@ -306,12 +322,12 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
     }
 
     [FramePath]
-    void Upload(DrawList list)
+    bool Upload(DrawList list)
     {
         if (list.Generation == _uploadedGeneration)
         {
             UploadPatches(list);
-            return;
+            return true;
         }
 
         list.ClearPatchedRanges();
@@ -319,28 +335,38 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
         var indices = list.Indices;
         if ((uint)vertices.Length > _vertexCapacity)
         {
-            if (_vertexCapacity > 0)
-                Bx.DestroyDynamicVertexBuffer(_vertexBuffer);
-            _vertexCapacity = Grown(_vertexCapacity, (uint)vertices.Length);
-            fixed (VertexLayout* layout = &_device.Layout)
-                _vertexBuffer = Bx.CreateDynamicVertexBuffer(
-                    _vertexCapacity,
-                    layout,
-                    (ushort)BufferFlags.None
-                );
+            var capacity = Grown(_vertexCapacity, (uint)vertices.Length);
+            if (
+                !Bgfx.TryCreateDynamicVertexBuffer(
+                    capacity,
+                    _device.Layout,
+                    BufferFlags.None,
+                    out var grown
+                )
+            )
+                return false;
+            if (_vertexBuffer.IsValid)
+                Bgfx.Destroy(_vertexBuffer);
+            _vertexBuffer = grown;
+            _vertexCapacity = capacity;
         }
         if ((uint)indices.Length > _indexCapacity)
         {
-            if (_indexCapacity > 0)
-                Bx.DestroyDynamicIndexBuffer(_indexBuffer);
-            _indexCapacity = Grown(_indexCapacity, (uint)indices.Length);
-            _indexBuffer = Bx.CreateDynamicIndexBuffer(_indexCapacity, (ushort)BufferFlags.None);
+            var capacity = Grown(_indexCapacity, (uint)indices.Length);
+            if (!Bgfx.TryCreateDynamicIndexBuffer(capacity, BufferFlags.None, out var grown))
+                return false;
+            if (_indexBuffer.IsValid)
+                Bgfx.Destroy(_indexBuffer);
+            _indexBuffer = grown;
+            _indexCapacity = capacity;
         }
 
-        Bx.UpdateDynamicVertexBuffer(_vertexBuffer, 0, Bx.Copy(vertices));
-        Bx.UpdateDynamicIndexBuffer(_indexBuffer, 0, Bx.Copy(indices));
+        Bgfx.Update(_vertexBuffer, 0, MemoryMarshal.AsBytes(vertices));
+        Bgfx.Update(_indexBuffer, 0, MemoryMarshal.AsBytes(indices));
         _uploadedGeneration = list.Generation;
-        UploadedBytes = vertices.Length * sizeof(UiVertex) + indices.Length * sizeof(ushort);
+        UploadedBytes =
+            vertices.Length * Unsafe.SizeOf<UiVertex>() + indices.Length * sizeof(ushort);
+        return true;
     }
 
     // One update per range: a single one spanning scattered leaves would resend most of the frame.
@@ -350,12 +376,12 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
         var vertices = list.Vertices;
         foreach (var range in list.PatchedRanges)
         {
-            Bx.UpdateDynamicVertexBuffer(
+            Bgfx.Update(
                 _vertexBuffer,
                 (uint)range.First,
-                Bx.Copy(vertices.Slice(range.First, range.Count))
+                MemoryMarshal.AsBytes(vertices.Slice(range.First, range.Count))
             );
-            UploadedBytes += range.Count * sizeof(UiVertex);
+            UploadedBytes += range.Count * Unsafe.SizeOf<UiVertex>();
         }
         list.ClearPatchedRanges();
     }
@@ -374,10 +400,10 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
         foreach (ref readonly var batch in batches)
         {
             if (
-                batch.Texture is IBgfxTexture { Handle.Valid: false }
-                || batch.ArrayTexture is IBgfxTexture { Handle.Valid: false }
-                || batch.GlyphTexture is IBgfxTexture { Handle.Valid: false }
-                || batch.PaintTexture is IBgfxTexture { Handle.Valid: false }
+                batch.Texture is IBgfxTexture { Handle.IsValid: false }
+                || batch.ArrayTexture is IBgfxTexture { Handle.IsValid: false }
+                || batch.GlyphTexture is IBgfxTexture { Handle.IsValid: false }
+                || batch.PaintTexture is IBgfxTexture { Handle.IsValid: false }
             )
                 count++;
         }
@@ -394,7 +420,7 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
             throw NotBindable(texture);
         var isArray = texture is RenderTextureArray;
         var handle = bound.Handle;
-        if (!handle.Valid)
+        if (!handle.IsValid)
         {
             _missingPixels = true;
             handle = isArray ? _device.ClearArray : _device.Clear;
@@ -495,9 +521,9 @@ public sealed unsafe class BgfxViewRenderer : IDisposable
             return;
 
         _disposed = true;
-        if (_indexCapacity > 0)
-            Bx.DestroyDynamicIndexBuffer(_indexBuffer);
-        if (_vertexCapacity > 0)
-            Bx.DestroyDynamicVertexBuffer(_vertexBuffer);
+        if (_indexBuffer.IsValid)
+            Bgfx.Destroy(_indexBuffer);
+        if (_vertexBuffer.IsValid)
+            Bgfx.Destroy(_vertexBuffer);
     }
 }

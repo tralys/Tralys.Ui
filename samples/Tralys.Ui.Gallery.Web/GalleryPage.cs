@@ -3,27 +3,25 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
-using Bgfx.Net;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Gallery.Textures;
 using Tralys.Ui.Theming;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Gallery.Web;
 
+using BgfxNet;
+
 [SupportedOSPlatform("browser")]
-static unsafe partial class GalleryPage
+static partial class GalleryPage
 {
-    // A shadow blurred at a coarser resolution takes three passes, and each clip, mask or fade around it one more.
-    const ushort LayerViews = 8;
-    const ushort ViewId = LayerViews;
+    const ushort ViewId = BgfxViewRenderer.DefaultLayerViews;
     const double LongestFrameSeconds = 0.1;
 
     static readonly BrowserHost Host = new();
+    static readonly ThemeClear Clear = new(ViewId);
     static SwapChain _swapChain;
-    static uint _resetFlags;
+    static ResetFlags _resetFlags;
     static Session? _session;
-    static Theme? _cleared;
     static int _addressed = -1;
     static TimeSpan _now;
     static double _previousFrame;
@@ -79,9 +77,9 @@ static unsafe partial class GalleryPage
         session.Images.Pump();
         session.View.Update();
         session.Device.BeginFrame();
-        Clear(session.Context);
-        session.Renderer.Render(session.View, ViewId, 0, LayerViews);
-        Bx.Frame(0);
+        Clear.Apply(session.Context.Theme);
+        session.Renderer.Render(session.View, ViewId, 0, BgfxViewRenderer.DefaultLayerViews);
+        Bgfx.Frame();
         if (session.Model.Shown != _addressed)
         {
             _addressed = session.Model.Shown;
@@ -95,8 +93,7 @@ static unsafe partial class GalleryPage
     {
         _swapChain.Width = (uint)width;
         _swapChain.Height = (uint)height;
-        fixed (SwapChain* swapChain = &_swapChain)
-            Bx.Reset(_resetFlags, swapChain);
+        Bgfx.Reset(_resetFlags, _swapChain);
         var view = Started.View;
         view.Scale = (float)scale;
         view.Size = new Size(width / (float)scale, height / (float)scale);
@@ -251,23 +248,6 @@ static unsafe partial class GalleryPage
         | ((buttons & 2) != 0 ? MouseButtons.Right : 0)
         | ((buttons & 4) != 0 ? MouseButtons.Middle : 0);
 
-    [FramePath]
-    static void Clear(UiContext context)
-    {
-        if (ReferenceEquals(_cleared, context.Theme))
-            return;
-
-        _cleared = context.Theme;
-        var color = _cleared.Color(ColorToken.Bg);
-        Bx.SetViewClear(
-            ViewId,
-            (ushort)ClearFlags.Color,
-            (uint)(color.R << 24 | color.G << 16 | color.B << 8 | color.A),
-            1f,
-            0
-        );
-    }
-
     sealed class Session(
         BgfxRenderDevice device,
         BgfxViewRenderer renderer,
@@ -296,17 +276,29 @@ static unsafe partial class GalleryPage
     static void StartRenderer(int width, int height)
     {
         // Rendering before init keeps bgfx on this thread instead of starting its render thread.
-        Bx.RenderFrame(0);
-        Init init;
-        Bx.InitCtor(&init);
-        init.Type = RendererType.WebGPU;
-        init.Fallback = 0;
-        init.Reset = (uint)ResetFlags.Vsync;
-        init.SwapChain.Nwh = (void*)Marshal.StringToHGlobalAnsi("#canvas");
+        Bgfx.RenderFrame(0);
+        var init = new Init
+        {
+            Type = RendererType.WebGPU,
+            Fallback = false,
+            Reset = ResetFlags.Vsync,
+        };
+        init.SwapChain.Nwh = Marshal.StringToHGlobalAnsi("#canvas");
         init.SwapChain.Width = (uint)width;
         init.SwapChain.Height = (uint)height;
-        init.PlatformData.Context = Bx.ImportPageWebGpuDevice();
-        if (!Bx.Init(&init) || Bx.GetRendererType() != RendererType.WebGPU)
+        init.PlatformData.Context = Bgfx.ImportPageWebGpuDevice();
+        try
+        {
+            Bgfx.Init(init);
+        }
+        catch (BgfxRefusedException e)
+        {
+            throw new InvalidOperationException(
+                $"bgfx could not start its WebGPU renderer: {e.Message}",
+                e
+            );
+        }
+        if (Bgfx.GetRendererType() != RendererType.WebGPU)
             throw new InvalidOperationException("bgfx could not start its WebGPU renderer.");
 
         _swapChain = init.SwapChain;

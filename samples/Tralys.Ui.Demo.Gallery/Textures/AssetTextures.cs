@@ -1,4 +1,4 @@
-using Bgfx.Net;
+using BgfxNet;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Rendering;
 
@@ -9,7 +9,7 @@ namespace Tralys.Ui.Gallery.Textures;
 /// images share a <see cref="BgfxTextureArray"/> per size; the rest, DDS included, get a texture each.</summary>
 public sealed class AssetTextures : ITextureProvider, IDisposable
 {
-    internal const ulong Sampling = (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp);
+    internal const SamplerFlags Sampling = SamplerFlags.UClamp | SamplerFlags.VClamp;
 
     const int LoadsPerFrame = 8;
     const int IconBytes = 64 * 1024;
@@ -118,6 +118,7 @@ public sealed class AssetTextures : ITextureProvider, IDisposable
                         or InvalidDataException
                         or InvalidOperationException
                         or ArgumentException
+                        or BgfxRefusedException
             )
         {
             var error = Console.Error;

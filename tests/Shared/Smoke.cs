@@ -1,11 +1,9 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
-using Bgfx.Net;
+using BgfxNet;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.DevTools;
 using Tralys.Ui.Docking;
 using Tralys.Ui.Fonts;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui;
 
@@ -41,22 +39,11 @@ sealed class Smoke : IDisposable
 
     public TimeSpan Now { get; private set; }
 
-    public static unsafe bool TryStart(Size size, float scale, [NotNullWhen(true)] out Smoke? smoke)
+    public static Smoke Start(Size size, float scale)
     {
-        Bx.RenderFrame(0);
-        Init init;
-        Bx.InitCtor(&init);
-        init.Type = RendererType.Noop;
-        init.SwapChain.Width = 0;
-        init.SwapChain.Height = 0;
-        if (!Bx.Init(&init))
-        {
-            Console.Error.WriteLine("bgfx could not start its no-op renderer.");
-            smoke = null;
-            return false;
-        }
-        smoke = new Smoke(size, scale);
-        return true;
+        BgfxNet.Bgfx.RenderFrame(0);
+        BgfxNet.Bgfx.Init(new Init { Type = RendererType.Noop });
+        return new Smoke(size, scale);
     }
 
     public void Advance()
@@ -69,7 +56,7 @@ sealed class Smoke : IDisposable
     {
         _device.BeginFrame();
         Renderer.Render(View, 0);
-        Bx.Frame(0);
+        BgfxNet.Bgfx.Frame();
     }
 
     public void Frame()
@@ -138,7 +125,7 @@ sealed class Smoke : IDisposable
         _fonts.Dispose();
         Renderer.Dispose();
         _device.Dispose();
-        Bx.Shutdown();
+        BgfxNet.Bgfx.Shutdown();
     }
 
     sealed class NoHost : IViewHost

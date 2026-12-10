@@ -1,19 +1,20 @@
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx;
+
+using BgfxNet;
 
 /// <summary>An offscreen RGBA8 colour target, clamped and bilinear when sampled. A view draws into it through
 /// <see cref="FrameBuffer"/>, and an image draws it as a texture. Its size is fixed: another size takes a new target,
 /// and a new source for the images showing it.</summary>
-public sealed unsafe class BgfxRenderTarget : RenderTexture, IBgfxTexture, IDisposable
+public sealed class BgfxRenderTarget : RenderTexture, IBgfxTexture, IDisposable
 {
+    const SamplerFlags Sampling = SamplerFlags.UClamp | SamplerFlags.VClamp;
+
     readonly bool _premultiplied = true;
+    readonly int _width;
+    readonly int _height;
     TextureHandle _color;
-    TextureHandle _depth;
-    int _width;
-    int _height;
 
     /// <param name="width">The width in pixels, up to 65535.</param>
     /// <param name="height">The height in pixels, up to 65535.</param>
@@ -24,7 +25,8 @@ public sealed unsafe class BgfxRenderTarget : RenderTexture, IBgfxTexture, IDisp
     /// <param name="premultiplied">Whether its colour is premultiplied, as a view draws it; false for a scene drawn with
     /// straight alpha.</param>
     /// <exception cref="ArgumentOutOfRangeException">A size is not from 1 to 65535.</exception>
-    /// <exception cref="InvalidOperationException">bgfx could not create the target.</exception>
+    /// <exception cref="BgfxRefusedException">bgfx refused a texture or the frame buffer;
+    /// <see cref="BgfxRefusedException.Reason"/> says why.</exception>
     public BgfxRenderTarget(
         int width,
         int height,
@@ -37,14 +39,57 @@ public sealed unsafe class BgfxRenderTarget : RenderTexture, IBgfxTexture, IDisp
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(width, ushort.MaxValue);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(height, ushort.MaxValue);
+        _width = width;
+        _height = height;
         _premultiplied = premultiplied;
-        if (!TryOpen((ushort)width, (ushort)height, mips, depth))
-            throw new InvalidOperationException(
-                $"bgfx could not create a {width}x{height} render target."
+        var color = Bgfx.CreateTexture2D(
+            (ushort)width,
+            (ushort)height,
+            mips,
+            1,
+            TextureFormat.RGBA8,
+            TextureFlags.Rt,
+            Sampling
+        );
+        var depthStencil = default(TextureHandle);
+        try
+        {
+            if (depth)
+                depthStencil = Bgfx.CreateTexture2D(
+                    (ushort)width,
+                    (ushort)height,
+                    false,
+                    1,
+                    TextureFormat.D24S8,
+                    TextureFlags.RtWriteOnly
+                );
+            ReadOnlySpan<TextureHandle> attachments = [color, depthStencil];
+            FrameBuffer = Bgfx.CreateFrameBuffer(
+                attachments[..(depth ? 2 : 1)],
+                destroyTexture: true
             );
+        }
+        catch
+        {
+            Bgfx.Destroy(color);
+            BgfxTexels.Destroy(ref depthStencil);
+            throw;
+        }
+        _color = color;
     }
 
-    BgfxRenderTarget() { }
+    BgfxRenderTarget(
+        ushort width,
+        ushort height,
+        TextureHandle color,
+        FrameBufferHandle frameBuffer
+    )
+    {
+        _width = width;
+        _height = height;
+        _color = color;
+        FrameBuffer = frameBuffer;
+    }
 
     public override int Width => _width;
 
@@ -52,7 +97,7 @@ public sealed unsafe class BgfxRenderTarget : RenderTexture, IBgfxTexture, IDisp
 
     public override bool IsPremultiplied => _premultiplied;
 
-    public TextureHandle Handle => _color;
+    TextureHandle IBgfxTexture.Handle => _color;
 
     public FrameBufferHandle FrameBuffer { get; private set; }
 
@@ -62,70 +107,34 @@ public sealed unsafe class BgfxRenderTarget : RenderTexture, IBgfxTexture, IDisp
     [FramePath]
     internal static BgfxRenderTarget? TryCreate(ushort width, ushort height)
     {
-        var target = new BgfxRenderTarget();
-        return target.TryOpen(width, height, false, false) ? target : null;
-    }
-
-    [FramePath]
-    bool TryOpen(ushort width, ushort height, bool mips, bool depth)
-    {
-        _width = width;
-        _height = height;
-        _color = Bx.CreateTexture2d(
-            width,
-            height,
-            mips,
-            1,
-            TextureFormat.RGBA8,
-            (ulong)TextureFlags.Rt | (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp),
-            null,
-            0
-        );
-
-        _depth = depth
-            ? Bx.CreateTexture2d(
+        if (
+            !Bgfx.TryCreateTexture2D(
                 width,
                 height,
                 false,
                 1,
-                TextureFormat.D24S8,
-                (ulong)TextureFlags.RtWriteOnly,
-                null,
-                0
+                TextureFormat.RGBA8,
+                TextureFlags.Rt,
+                Sampling,
+                out var color
             )
-            : new TextureHandle(ushort.MaxValue);
+        )
+            return null;
+        if (Bgfx.TryCreateFrameBuffer([color], destroyTexture: true, out var frameBuffer))
+            return new BgfxRenderTarget(width, height, color, frameBuffer);
 
-        var frameBuffer = new FrameBufferHandle(ushort.MaxValue);
-        if (_color.Valid && (_depth.Valid || !depth))
-        {
-            // bgfx takes a framebuffer's textures on some failures and not others, so the target keeps them itself.
-            var attachments = stackalloc TextureHandle[2];
-            attachments[0] = _color;
-            attachments[1] = _depth;
-            frameBuffer = Bx.CreateFrameBufferFromHandles(
-                (byte)(depth ? 2 : 1),
-                attachments,
-                false
-            );
-        }
-        FrameBuffer = frameBuffer;
-        if (frameBuffer.Valid)
-            return true;
-
-        BgfxTexels.Destroy(ref _color);
-        BgfxTexels.Destroy(ref _depth);
-        return false;
+        Bgfx.Destroy(color);
+        return null;
     }
 
     [FramePath]
     public void Dispose()
     {
-        if (!FrameBuffer.Valid)
+        if (!FrameBuffer.IsValid)
             return;
 
-        Bx.DestroyFrameBuffer(FrameBuffer);
-        FrameBuffer = new FrameBufferHandle(ushort.MaxValue);
-        BgfxTexels.Destroy(ref _color);
-        BgfxTexels.Destroy(ref _depth);
+        Bgfx.Destroy(FrameBuffer);
+        FrameBuffer = default;
+        _color = default;
     }
 }

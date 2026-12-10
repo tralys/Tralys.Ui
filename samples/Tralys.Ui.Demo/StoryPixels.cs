@@ -1,10 +1,11 @@
-using Bgfx.Net;
 using Tralys.Ui.Bgfx;
+using Tralys.Ui.Gallery;
 using Tralys.Ui.Gallery.Textures;
 using Tralys.Ui.Theming;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Demo;
+
+using BgfxNet;
 
 /// <summary>Draws stories on a renderer without a window, from the same <see cref="StoryStage"/> the layout capture
 /// reads, over the theme's background, once every image it asked for has loaded, one pixel to a layout unit: as RGBA
@@ -13,7 +14,7 @@ namespace Tralys.Ui.Demo;
 sealed class StoryPixels : IDisposable
 {
     const ushort FirstLayerView = 0;
-    const ushort ViewId = FirstLayerView + BgfxDevice.LayerViews;
+    const ushort ViewId = FirstLayerView + BgfxViewRenderer.DefaultLayerViews;
     const ushort ReadBackView = ViewId + 1;
 
     readonly SdlWindow _window;
@@ -22,8 +23,8 @@ sealed class StoryPixels : IDisposable
     readonly OffscreenTarget _target;
     readonly BgfxTextureFactory _glyphs = new();
     readonly AssetTextures _images = new();
+    readonly ThemeClear _clear = new(ViewId);
     readonly Action<UiView> _draw;
-    uint _frameNumber;
 
     StoryPixels(SdlWindow window, BgfxDevice device)
     {
@@ -32,7 +33,7 @@ sealed class StoryPixels : IDisposable
         _renderer = new BgfxViewRenderer(device.Rendering);
         _target = new OffscreenTarget(StoryStage.Width, StoryStage.Height);
         _draw = Present;
-        Bx.SetViewFrameBuffer(ViewId, _target.FrameBuffer);
+        Bgfx.SetViewFrameBuffer(ViewId, _target.FrameBuffer);
     }
 
     /// <summary>Writes each story's layout and frame under <paramref name="directory"/>, drawn on
@@ -104,7 +105,7 @@ sealed class StoryPixels : IDisposable
         stage.Layout().Save(path + LayoutDump.FileExtension);
         if (_renderer.DroppedLayers > 0)
             Console.Error.WriteLine(
-                $"{story.Key} drew {_renderer.DroppedLayers} layers without their effect, past its {BgfxDevice.LayerViews} layer views or out of room in a target."
+                $"{story.Key} drew {_renderer.DroppedLayers} layers without their effect, past its {BgfxViewRenderer.DefaultLayerViews} layer views or out of room in a target."
             );
 
         ReadBack();
@@ -113,7 +114,7 @@ sealed class StoryPixels : IDisposable
 
     StoryStage Settle(Story story, Theme theme, Density density)
     {
-        BgfxDevice.ClearView(ViewId, theme.Color(ColorToken.Bg));
+        _clear.Apply(theme);
         var stage = new StoryStage(_glyphs, _images, _draw);
         try
         {
@@ -133,9 +134,16 @@ sealed class StoryPixels : IDisposable
 
     void ReadBack()
     {
-        var ready = _target.Read(ReadBackView);
-        while (_frameNumber < ready)
-            _frameNumber = Bx.Frame(0);
+        const int MostFrames = 16;
+        _target.Read(ReadBackView);
+        for (var frames = 0; !_target.Land(); frames++)
+        {
+            if (frames == MostFrames)
+                throw new DemoException(
+                    $"The story's pixels had not landed after {MostFrames} frames."
+                );
+            _device.Frame();
+        }
     }
 
     [FramePath]
@@ -143,8 +151,8 @@ sealed class StoryPixels : IDisposable
     {
         _images.Pump();
         _device.Rendering.BeginFrame();
-        _renderer.Render(view, ViewId, FirstLayerView, BgfxDevice.LayerViews);
-        _frameNumber = Bx.Frame(0);
+        _renderer.Render(view, ViewId, FirstLayerView, BgfxViewRenderer.DefaultLayerViews);
+        _device.Frame();
     }
 
     public void Dispose()

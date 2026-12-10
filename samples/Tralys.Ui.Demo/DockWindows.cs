@@ -1,19 +1,19 @@
 using System.Numerics;
-using Bgfx.Net;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Docking;
+using Tralys.Ui.Gallery;
 using Tralys.Ui.Mcp;
-using Tralys.Ui.Theming;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Demo;
+
+using BgfxNet;
 
 sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, float? scale)
     : IDockWindowHost,
         IDisposable
 {
     const ushort FirstViewId = DemoHost.ReadBackView + 1;
-    const ushort ViewsPerWindow = BgfxDevice.LayerViews + 1;
+    const ushort ViewsPerWindow = BgfxViewRenderer.DefaultLayerViews + 1;
 
     readonly List<Window> _windows = [];
     readonly List<SdlWindow> _closed = [];
@@ -115,7 +115,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         readonly FrameBufferHandle _target;
         readonly UiView _view;
         readonly ViewInput _input = new();
-        Theme? _cleared;
+        readonly ThemeClear _clear;
         bool _closed;
 
         public Window(DockWindows host, SdlWindow sdl, ushort firstView, Slot content)
@@ -125,6 +125,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             Sdl = sdl;
             Input = new WindowInput(sdl);
             FirstView = firstView;
+            _clear = new ThemeClear(ViewId);
             _target = host._device.CreateWindowTarget(sdl);
             _view = new UiView(host._context, new SdlViewHost(sdl));
             ApplySize();
@@ -141,7 +142,7 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
 
         public ushort FirstView { get; }
 
-        ushort ViewId => (ushort)(FirstView + BgfxDevice.LayerViews);
+        ushort ViewId => (ushort)(FirstView + BgfxViewRenderer.DefaultLayerViews);
 
         public Vector2 Position
         {
@@ -188,19 +189,9 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
         public void Render()
         {
             // Resetting the main window points every view back at its back buffer.
-            Bx.SetViewFrameBuffer(ViewId, _target);
-            Clear();
-            _renderer.Render(_view, ViewId, FirstView, BgfxDevice.LayerViews);
-        }
-
-        [FramePath]
-        void Clear()
-        {
-            if (ReferenceEquals(_cleared, _host._context.Theme))
-                return;
-
-            _cleared = _host._context.Theme;
-            BgfxDevice.ClearView(ViewId, _cleared.Color(ColorToken.Bg));
+            Bgfx.SetViewFrameBuffer(ViewId, _target);
+            _clear.Apply(_host._context.Theme);
+            _renderer.Render(_view, ViewId, FirstView, BgfxViewRenderer.DefaultLayerViews);
         }
 
         [FramePath]
@@ -214,8 +205,8 @@ sealed class DockWindows(SdlWindow main, BgfxDevice device, UiContext context, f
             _closed = true;
             _host._windows.Remove(this);
             _view.Dispose();
-            Bx.SetViewFrameBuffer(ViewId, new FrameBufferHandle(ushort.MaxValue));
-            Bx.DestroyFrameBuffer(_target);
+            Bgfx.SetViewFrameBuffer(ViewId, default);
+            Bgfx.Destroy(_target);
             _renderer.Dispose();
             _host._closed.Add(Sdl);
         }

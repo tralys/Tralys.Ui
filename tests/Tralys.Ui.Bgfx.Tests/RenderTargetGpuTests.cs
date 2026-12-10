@@ -1,10 +1,10 @@
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using static Tralys.Ui.Bgfx.Tests.TestColors;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx.Tests;
+
+using BgfxNet;
 
 [NotInParallel(GpuDevice.Key)]
 public sealed class RenderTargetGpuTests
@@ -51,10 +51,10 @@ public sealed class RenderTargetGpuTests
         );
 
         renderer.Submit(GpuDevice.RenderView, Stripes, Stripes, GpuDevice.FirstLayerView, 0);
-        Bx.SetViewFrameBuffer(SamplingView, sampling.FrameBuffer);
-        Bx.SetViewRect(SamplingView, 0, 0, Stripes, Stripes, 0f, 1f);
-        Bx.Touch(SamplingView);
-        Bx.Frame(0);
+        Bgfx.SetViewFrameBuffer(SamplingView, sampling.FrameBuffer);
+        Bgfx.SetViewRect(SamplingView, 0, 0, Stripes, Stripes, 0f, 1f);
+        Bgfx.Touch(SamplingView);
+        Bgfx.Frame();
         var mip = gpu.ReadBack(target, mip: 1);
 
         await Assert.That(mip[0, 0].DistanceTo(Pixel.Half)).IsLessThanOrEqualTo(2);
@@ -71,10 +71,10 @@ public sealed class RenderTargetGpuTests
 
         gpu.Rendering.BeginFrame();
         var first = renderer.RenderTo(panel.View, target, PanelView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         gpu.Rendering.BeginFrame();
         var second = renderer.RenderTo(panel.View, target, PanelView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         var frame = gpu.ReadBack(target);
 
         await Assert.That(first).IsTrue();
@@ -97,14 +97,14 @@ public sealed class RenderTargetGpuTests
 
         gpu.Rendering.BeginFrame();
         renderer.RenderTo(panel.View, target, PanelView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         gpu.Rendering.BeginFrame();
         var waiting = renderer.RenderTo(panel.View, target, PanelView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         loading.Handle = pixels.Handle;
         gpu.Rendering.BeginFrame();
         var arrived = renderer.RenderTo(panel.View, target, PanelView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         gpu.Rendering.BeginFrame();
         var settled = renderer.RenderTo(panel.View, target, PanelView);
         var frame = gpu.ReadBack(target);
@@ -122,8 +122,21 @@ public sealed class RenderTargetGpuTests
         using var plain = new BgfxRenderTarget(Size, Size);
         using var deep = new BgfxRenderTarget(Size, Size, depth: true);
 
-        await Assert.That(Bx.GetTexture(plain.FrameBuffer, 1).Valid).IsFalse();
-        await Assert.That(Bx.GetTexture(deep.FrameBuffer, 1).Valid).IsTrue();
+        await Assert.That(Bgfx.GetTexture(plain.FrameBuffer, 1).IsValid).IsFalse();
+        await Assert.That(Bgfx.GetTexture(deep.FrameBuffer, 1).IsValid).IsTrue();
+    }
+
+    [Test]
+    public async Task ADisposedTarget_FreesItsTextures()
+    {
+        using var gpu = new GpuDevice();
+        Bgfx.Frame();
+        var before = Bgfx.GetStats().NumTextures;
+
+        new BgfxRenderTarget(Size, Size, depth: true).Dispose();
+        Bgfx.Frame();
+
+        await Assert.That(Bgfx.GetStats().NumTextures).IsEqualTo(before);
     }
 
     internal sealed class LoadingTexture : RenderTexture, IBgfxTexture
@@ -132,6 +145,6 @@ public sealed class RenderTargetGpuTests
 
         public override int Height => Size;
 
-        public TextureHandle Handle { get; set; } = new(ushort.MaxValue);
+        public TextureHandle Handle { get; set; }
     }
 }

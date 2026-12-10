@@ -1,4 +1,4 @@
-using Bgfx.Net;
+using BgfxNet;
 using Tralys.Ui.Rendering;
 using static Tralys.Ui.Bgfx.Tests.TestColors;
 
@@ -16,7 +16,7 @@ public sealed class ImageBrushGpuTests
             1,
             TextureFormat.RGBA8,
             [255, 0, 0, 255, 0, 255, 0, 255],
-            flags: (ulong)(SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp
         );
 
         var fill = Paint.FromImage(

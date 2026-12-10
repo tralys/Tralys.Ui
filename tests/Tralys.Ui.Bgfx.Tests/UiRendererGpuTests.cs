@@ -1,12 +1,12 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
 using static Tralys.Ui.Bgfx.Tests.TestColors;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx.Tests;
+
+using BgfxNet;
 
 [NotInParallel(GpuDevice.Key)]
 public sealed class UiRendererGpuTests
@@ -186,12 +186,12 @@ public sealed class UiRendererGpuTests
         using var target = gpu.OpenTarget(8, 8);
         Rebuild(gpu, renderer, Red);
         renderer.Submit(GpuDevice.RenderView, 8, 8, 0, 0);
-        Bx.Frame(0);
+        Bgfx.Frame();
 
         gpu.Rendering.BeginFrame();
         renderer.Submit(GpuDevice.RenderView, 8, 8, 0, 0);
         var resubmitted = renderer.UploadedBytes;
-        Bx.Frame(0);
+        Bgfx.Frame();
         Rebuild(gpu, renderer, Green);
         renderer.Submit(GpuDevice.RenderView, 8, 8, 0, 0);
         var rebuilt = renderer.UploadedBytes;
@@ -213,12 +213,12 @@ public sealed class UiRendererGpuTests
         var view = driver.View;
         gpu.Rendering.BeginFrame();
         renderer.Render(view, GpuDevice.RenderView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         swatch.Background = Blue;
         view.Update();
         gpu.Rendering.BeginFrame();
         renderer.Render(view, GpuDevice.RenderView);
-        Bx.Frame(0);
+        Bgfx.Frame();
 
         swatch.Background = Green;
         view.Update();
@@ -248,8 +248,8 @@ public sealed class UiRendererGpuTests
         using var second = new BgfxViewRenderer(gpu.Rendering);
         using var firstTarget = gpu.OpenTarget(8, 8);
         using var secondTarget = new BgfxRenderTarget(8, 8);
-        Bx.SetViewFrameBuffer(SecondView, secondTarget.FrameBuffer);
-        Bx.SetViewClear(SecondView, (ushort)ClearFlags.Color, 0x000000ff, 1f, 0);
+        Bgfx.SetViewFrameBuffer(SecondView, secondTarget.FrameBuffer);
+        Bgfx.SetViewClear(SecondView, ClearFlags.Color, 0x000000ff, 1f, 0);
 
         gpu.Rendering.BeginFrame();
         FillWithGradient(first, Red);
@@ -387,7 +387,7 @@ public sealed class UiRendererGpuTests
             1,
             TextureFormat.R8,
             [224, 192, 160, 128, 96, 64, 32, 0],
-            flags: (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.UClamp | SamplerFlags.VClamp
         );
 
         var frame = gpu.Render(
@@ -414,7 +414,7 @@ public sealed class UiRendererGpuTests
             64,
             TextureFormat.R8,
             new byte[64 * 64],
-            flags: (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.UClamp | SamplerFlags.VClamp
         );
 
         var frame = gpu.Render(
@@ -441,7 +441,7 @@ public sealed class UiRendererGpuTests
             1,
             TextureFormat.R8,
             [255, 0],
-            flags: (ulong)(SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp
         );
 
         var frame = gpu.Render(
@@ -471,7 +471,7 @@ public sealed class UiRendererGpuTests
             1,
             TextureFormat.R8,
             [255, 0],
-            flags: (ulong)(SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp
         );
         var loading = new RenderTargetGpuTests.LoadingTexture();
 
@@ -606,7 +606,7 @@ public sealed class UiRendererGpuTests
             1,
             TextureFormat.RGBA8,
             [255, 0, 0, 255, 0, 255, 0, 255],
-            flags: (ulong)(SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp)
+            flags: SamplerFlags.Point | SamplerFlags.UClamp | SamplerFlags.VClamp
         );
 
     [Test]
@@ -621,12 +621,12 @@ public sealed class UiRendererGpuTests
 
         gpu.Rendering.BeginFrame();
         renderer.RenderTo(painted.View, target, GpuDevice.RenderView);
-        Bx.Frame(0);
+        Bgfx.Frame();
         var drawn = renderer.DrawCalls;
         var batches = renderer.DrawList.Batches.Length;
         gpu.Rendering.BeginFrame();
         renderer.RenderTo(bare.View, target, GpuDevice.RenderView);
-        Bx.Frame(0);
+        Bgfx.Frame();
 
         await Assert.That(drawn).IsEqualTo(batches);
         await Assert.That(drawn).IsGreaterThan(0);

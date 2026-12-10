@@ -1,11 +1,11 @@
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx.Tests;
 
+using BgfxNet;
+
 /// <summary>A texture created from pixels and owned by this object.</summary>
-sealed unsafe class BgfxTexture2D : RenderTexture, IBgfxTexture, IDisposable
+sealed class BgfxTexture2D : RenderTexture, IBgfxTexture, IDisposable
 {
     readonly int _width;
     readonly int _height;
@@ -36,27 +36,22 @@ sealed unsafe class BgfxTexture2D : RenderTexture, IBgfxTexture, IDisposable
         TextureFormat format,
         ReadOnlySpan<byte> pixels,
         bool premultiplied = false,
-        ulong flags = (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp)
+        SamplerFlags flags = SamplerFlags.UClamp | SamplerFlags.VClamp
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
-        var handle = Bx.CreateTexture2d(
+        var handle = Bgfx.CreateTexture2D(
             checked((ushort)width),
             checked((ushort)height),
             false,
             1,
             format,
+            TextureFlags.None,
             flags,
-            Bx.Copy(pixels),
-            0
+            pixels
         );
-        if (!handle.Valid)
-            throw new InvalidOperationException(
-                $"bgfx could not create a {width}x{height} {format} texture."
-            );
-
         return new BgfxTexture2D(width, height, premultiplied, handle);
     }
 
@@ -66,10 +61,10 @@ sealed unsafe class BgfxTexture2D : RenderTexture, IBgfxTexture, IDisposable
 
     public void Dispose()
     {
-        if (!_handle.Valid)
+        if (!_handle.IsValid)
             return;
 
-        Bx.DestroyTexture(_handle);
-        _handle = new TextureHandle(ushort.MaxValue);
+        Bgfx.Destroy(_handle);
+        _handle = default;
     }
 }

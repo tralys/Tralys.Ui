@@ -1,10 +1,10 @@
 using System.Numerics;
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx.Tests;
+
+using BgfxNet;
 
 [NotInParallel(GpuDevice.Key)]
 public sealed class SubmitAllocationTests
@@ -36,7 +36,7 @@ public sealed class SubmitAllocationTests
                 drawn++;
             else
                 skipped++;
-            Bx.Frame(0);
+            Bgfx.Frame();
         }
 
         var worst = AllocationGate.WorstFrameBytes(Frame);
@@ -64,7 +64,7 @@ public sealed class SubmitAllocationTests
             view.Update();
             gpu.Rendering.BeginFrame();
             renderer.RenderTo(view, target, GpuDevice.RenderView);
-            Bx.Frame(0);
+            Bgfx.Frame();
         }
 
         var worst = AllocationGate.WorstFrameBytes(Frame);
@@ -195,9 +195,9 @@ public sealed class SubmitAllocationTests
                 Width,
                 Height,
                 GpuDevice.FirstLayerView,
-                GpuDevice.LayerViews
+                BgfxViewRenderer.DefaultLayerViews
             );
-            Bx.Frame(0);
+            Bgfx.Frame();
         }
 
         var worst = AllocationGate.WorstFrameBytes(Frame);

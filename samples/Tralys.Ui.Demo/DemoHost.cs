@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Bgfx.Net;
 using SDL;
 using Tralys.Ui.Bgfx;
 using Tralys.Ui.Demo.Panel;
@@ -8,22 +7,22 @@ using Tralys.Ui.DevTools;
 using Tralys.Ui.Gallery;
 using Tralys.Ui.Gallery.Textures;
 using Tralys.Ui.Mcp;
-using Tralys.Ui.Theming;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Demo;
 
+using BgfxNet;
+
 /// <summary>A window, or without one a target of its own, showing one scene across the whole view over the theme's
 /// background, drawn through bgfx each frame, with the windows its docks tear panels out into.</summary>
-sealed unsafe class DemoHost : IDisposable, IMcpUiHost
+sealed class DemoHost : IDisposable, IMcpUiHost
 {
     // bgfx runs views in id order, so each view's id must follow the ids of the views it composites.
     const ushort FirstPanelLayerView = 0;
-    const ushort PanelViewId = FirstPanelLayerView + BgfxDevice.LayerViews;
+    const ushort PanelViewId = FirstPanelLayerView + BgfxViewRenderer.DefaultLayerViews;
     const ushort FirstLayerView = PanelViewId + 1;
-    const ushort ViewId = FirstLayerView + BgfxDevice.LayerViews;
+    const ushort ViewId = FirstLayerView + BgfxViewRenderer.DefaultLayerViews;
     const ushort FirstInspectorLayerView = ViewId + 1;
-    const ushort InspectorViewId = FirstInspectorLayerView + BgfxDevice.LayerViews;
+    const ushort InspectorViewId = FirstInspectorLayerView + BgfxViewRenderer.DefaultLayerViews;
     internal const ushort ReadBackView = InspectorViewId + 1;
     const double HeadlessFrameSeconds = 1.0 / 60.0;
     const double LongestFrameSeconds = 0.1;
@@ -43,13 +42,12 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
     readonly bool _headless;
     readonly string _rendererName;
     readonly WindowInput _windowInput;
+    readonly ThemeClear _clear = new(ViewId);
     McpServerHost? _mcp;
     InspectorPane? _inspector;
-    Theme? _cleared;
     TimeSpan _now;
     long _previousFrame;
     FrameTiming _last;
-    uint _frameNumber;
     int _droppedInPanel;
     int _droppedInView;
     bool _disposed;
@@ -82,8 +80,8 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         if (options.Headless && device.Renderer != RendererType.Noop)
         {
             _target = new OffscreenTarget(window.PixelWidth, window.PixelHeight);
-            Bx.SetViewFrameBuffer(ViewId, _target.FrameBuffer);
-            Bx.SetViewFrameBuffer(InspectorViewId, _target.FrameBuffer);
+            Bgfx.SetViewFrameBuffer(ViewId, _target.FrameBuffer);
+            Bgfx.SetViewFrameBuffer(InspectorViewId, _target.FrameBuffer);
         }
         if (options.DevTools)
             OpenInspector();
@@ -196,20 +194,20 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         _device.Rendering.BeginFrame();
         if (_scene is PanelScene panel)
         {
-            panel.Draw(PanelViewId, FirstPanelLayerView, BgfxDevice.LayerViews);
+            panel.Draw(PanelViewId, FirstPanelLayerView, BgfxViewRenderer.DefaultLayerViews);
             ReportDropped(panel.Renderer, ref _droppedInPanel, "panel");
         }
         var rebuilt = _view.Render(_renderer.DrawList);
         _inspector?.Inspector.Render(_inspector.Renderer.DrawList);
         var rendered = Stopwatch.GetTimestamp();
 
-        Clear();
+        _clear.Apply(_context.Theme);
         _renderer.Submit(
             ViewId,
             _view.PixelWidth,
             _view.PixelHeight,
             FirstLayerView,
-            BgfxDevice.LayerViews
+            BgfxViewRenderer.DefaultLayerViews
         );
         ReportDropped(_renderer, ref _droppedInView, "view");
         if (_inspector is { Inspector.View: var inspectorView } pane)
@@ -218,12 +216,12 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
                 inspectorView.PixelWidth,
                 inspectorView.PixelHeight,
                 FirstInspectorLayerView,
-                BgfxDevice.LayerViews
+                BgfxViewRenderer.DefaultLayerViews
             );
         _dockWindows?.Render();
         var submitted = Stopwatch.GetTimestamp();
 
-        _frameNumber = Bx.Frame(0);
+        _device.Frame();
         var presented = Stopwatch.GetTimestamp();
         _dockWindows?.DestroyClosed();
 
@@ -233,7 +231,7 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
             rendered - updated,
             submitted - rendered,
             presented - submitted,
-            Bx.GetStats()->NumDraw,
+            Bgfx.GetStats().NumDraw,
             _renderer.DrawList.QuadCount,
             rebuilt
         );
@@ -284,16 +282,6 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         ApplySize();
     }
 
-    [FramePath]
-    void Clear()
-    {
-        if (ReferenceEquals(_cleared, _context.Theme))
-            return;
-
-        _cleared = _context.Theme;
-        BgfxDevice.ClearView(ViewId, _cleared.Color(ColorToken.Bg));
-    }
-
     [ColdPath]
     void Retitle() => _window.SetTitle($"{_scene.Title(_context)} · {_rendererName}");
 
@@ -308,7 +296,7 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         if (
             dropped > 0
             && line.TryWrite(
-                $"The {drawn} drew {dropped} layers without their effect, past its {BgfxDevice.LayerViews} layer views or out of room in a target.",
+                $"The {drawn} drew {dropped} layers without their effect, past its {BgfxViewRenderer.DefaultLayerViews} layer views or out of room in a target.",
                 out var written
             )
         )
@@ -339,18 +327,17 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         File.Delete(written);
         if (_target is { } target)
         {
-            var ready = target.Read(ReadBackView);
-            for (var i = 0; i < MostFrames && _frameNumber < ready; i++)
+            // A read an earlier shot gave up on must land before another may be issued.
+            if (Land(target))
             {
-                if (!Frame())
-                    break;
+                target.Read(ReadBackView);
+                if (Land(target))
+                    target.Save(written);
             }
-            if (_frameNumber >= ready)
-                target.Save(written);
         }
         else
         {
-            Bx.RequestScreenShot(new FrameBufferHandle(ushort.MaxValue), path);
+            Bgfx.RequestScreenShot(default, path);
             for (var i = 0; i < MostFrames && !File.Exists(written); i++)
             {
                 if (!Frame())
@@ -360,6 +347,18 @@ sealed unsafe class DemoHost : IDisposable, IMcpUiHost
         if (!File.Exists(written))
             throw new DemoException($"bgfx wrote no screenshot to {written}.");
         Console.WriteLine($"Wrote {written}.");
+
+        bool Land(OffscreenTarget target)
+        {
+            var landed = target.Land();
+            for (var i = 0; i < MostFrames && !landed; i++)
+            {
+                if (!Frame())
+                    break;
+                landed = target.Land();
+            }
+            return landed;
+        }
     }
 
     [FramePath]

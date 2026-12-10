@@ -47,8 +47,7 @@ static class Program
 {
     static int Main()
     {
-        if (!Smoke.TryStart(new Size(320, 120), 1f, out var smoke))
-            return 1;
+        var smoke = Smoke.Start(new Size(320, 120), 1f);
         string shown;
         using (smoke)
             shown = ShownAfterOneClick(smoke);

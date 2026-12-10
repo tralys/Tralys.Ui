@@ -10,8 +10,7 @@ static class Program
 
     static int Main()
     {
-        if (!Smoke.TryStart(new Size(Width / Scale, Height / Scale), Scale, out var smoke))
-            return 1;
+        var smoke = Smoke.Start(new Size(Width / Scale, Height / Scale), Scale);
         var view = smoke.View;
         var model = new SmokeModel();
         view.Mount<SmokeRoot, SmokeProps>(new SmokeProps { Model = model });

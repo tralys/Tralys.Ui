@@ -1,9 +1,9 @@
 using System.Numerics;
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx;
+
+using BgfxNet;
 
 /// <summary>A <see cref="RenderTexture"/> <see cref="BgfxViewRenderer"/> can bind.</summary>
 [Trusted]
@@ -15,7 +15,7 @@ public interface IBgfxTexture
     TextureHandle Handle { get; }
 }
 
-static unsafe class BgfxTexels
+static class BgfxTexels
 {
     public static TextureHandle CreateZeroed(
         int width,
@@ -29,20 +29,14 @@ static unsafe class BgfxTexels
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
 
-        var handle = Bx.CreateTexture2d(
+        var handle = Bgfx.CreateTexture2D(
             checked((ushort)width),
             checked((ushort)height),
             hasMips,
             layers,
             format,
-            (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp),
-            null,
-            0
+            samplerFlags: SamplerFlags.UClamp | SamplerFlags.VClamp
         );
-        if (!handle.Valid)
-            throw new InvalidOperationException(
-                $"bgfx could not create a {width}x{height}x{layers} {format} texture."
-            );
 
         // bgfx makes a texture created with memory immutable, so the zeros go in as the first updates.
         var levels = hasMips ? MipLevels(width, height) : 1;
@@ -50,12 +44,9 @@ static unsafe class BgfxTexels
         {
             for (byte level = 0; level < levels; level++)
             {
-                var levelWidth = Math.Max(width >> level, 1);
-                var levelHeight = Math.Max(height >> level, 1);
-                var stride = levelWidth * bytesPerTexel;
-                var zeros = Bx.Alloc(checked((uint)(stride * levelHeight)));
-                new Span<byte>(zeros->Data, (int)zeros->Size).Clear();
-                Bx.UpdateTexture2d(
+                var levelWidth = MipSize(width, level);
+                var levelHeight = MipSize(height, level);
+                Bgfx.UpdateTexture2D(
                     handle,
                     layer,
                     level,
@@ -63,8 +54,9 @@ static unsafe class BgfxTexels
                     0,
                     (ushort)levelWidth,
                     (ushort)levelHeight,
-                    zeros,
-                    checked((ushort)stride)
+                    checked((uint)(levelWidth * bytesPerTexel * levelHeight)),
+                    static (zeros, _) => zeros.Clear(),
+                    0
                 );
             }
         }
@@ -73,6 +65,47 @@ static unsafe class BgfxTexels
 
     public static int MipLevels(int width, int height) =>
         1 + BitOperations.Log2((uint)Math.Max(width, height));
+
+    public static int MipSize(int size, int level) => Math.Max(size >> level, 1);
+
+    public static long ChainBytes(int width, int height)
+    {
+        var bytes = 0L;
+        var levels = MipLevels(width, height);
+        for (var level = 0; level < levels; level++)
+            bytes += (long)MipSize(width, level) * MipSize(height, level) * 4;
+        return bytes;
+    }
+
+    public static void FillChain(
+        ReadOnlySpan<byte> straight,
+        int stride,
+        int width,
+        int height,
+        Span<byte> chain
+    )
+    {
+        Premultiply(straight, stride, width, height, chain);
+        var at = 0;
+        var levels = MipLevels(width, height);
+        for (var level = 1; level < levels; level++)
+        {
+            var fromWidth = MipSize(width, level - 1);
+            var fromHeight = MipSize(height, level - 1);
+            var fromSize = fromWidth * fromHeight * 4;
+            var toWidth = MipSize(width, level);
+            var toHeight = MipSize(height, level);
+            ShrinkRgba(
+                chain.Slice(at, fromSize),
+                fromWidth,
+                fromHeight,
+                chain.Slice(at + fromSize, toWidth * toHeight * 4),
+                toWidth,
+                toHeight
+            );
+            at += fromSize;
+        }
+    }
 
     public static void ThrowUnlessImage(int width, int height, int stride, int length)
     {
@@ -87,33 +120,35 @@ static unsafe class BgfxTexels
         int stride,
         int width,
         int height,
-        byte* to
+        Span<byte> to
     )
     {
+        var at = 0;
         for (var y = 0; y < height; y++)
         {
             var row = straight.Slice(y * stride, width * 4);
             for (var x = 0; x < row.Length; x += 4)
             {
                 int alpha = row[x + 3];
-                *to++ = (byte)((row[x] * alpha + 127) / 255);
-                *to++ = (byte)((row[x + 1] * alpha + 127) / 255);
-                *to++ = (byte)((row[x + 2] * alpha + 127) / 255);
-                *to++ = (byte)alpha;
+                to[at++] = (byte)((row[x] * alpha + 127) / 255);
+                to[at++] = (byte)((row[x + 1] * alpha + 127) / 255);
+                to[at++] = (byte)((row[x + 2] * alpha + 127) / 255);
+                to[at++] = (byte)alpha;
             }
         }
     }
 
     // Each texel averages the share of the level above that it covers, so an odd size shrinks without shifting the image.
     public static void ShrinkRgba(
-        byte* from,
+        ReadOnlySpan<byte> from,
         int fromWidth,
         int fromHeight,
-        byte* to,
+        Span<byte> to,
         int toWidth,
         int toHeight
     )
     {
+        var at = 0;
         var total = (long)fromWidth * fromHeight;
         for (var y = 0; y < toHeight; y++)
         {
@@ -137,17 +172,17 @@ static unsafe class BgfxTexels
                             Math.Min(right, (fromX + 1) * toWidth)
                             - Math.Max(left, fromX * toWidth);
                         var weight = (long)wide * tall;
-                        var texel = from + (fromY * fromWidth + fromX) * 4;
+                        var texel = from.Slice((fromY * fromWidth + fromX) * 4, 4);
                         r += texel[0] * weight;
                         g += texel[1] * weight;
                         b += texel[2] * weight;
                         a += texel[3] * weight;
                     }
                 }
-                *to++ = (byte)((r + total / 2) / total);
-                *to++ = (byte)((g + total / 2) / total);
-                *to++ = (byte)((b + total / 2) / total);
-                *to++ = (byte)((a + total / 2) / total);
+                to[at++] = (byte)((r + total / 2) / total);
+                to[at++] = (byte)((g + total / 2) / total);
+                to[at++] = (byte)((b + total / 2) / total);
+                to[at++] = (byte)((a + total / 2) / total);
             }
         }
     }
@@ -166,7 +201,7 @@ static unsafe class BgfxTexels
         int stride
     )
     {
-        ObjectDisposedException.ThrowIf(!handle.Valid, texture);
+        ObjectDisposedException.ThrowIf(!handle.IsValid, texture);
         ArgumentOutOfRangeException.ThrowIfNegative(x);
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -176,7 +211,7 @@ static unsafe class BgfxTexels
         ArgumentOutOfRangeException.ThrowIfLessThan(stride, width * bytesPerTexel);
         ArgumentOutOfRangeException.ThrowIfLessThan(texels.Length, stride * height);
 
-        Bx.UpdateTexture2d(
+        Bgfx.UpdateTexture2D(
             handle,
             layer,
             0,
@@ -184,7 +219,7 @@ static unsafe class BgfxTexels
             (ushort)y,
             (ushort)width,
             (ushort)height,
-            Bx.Copy(texels[..(stride * height)]),
+            texels[..(stride * height)],
             checked((ushort)stride)
         );
     }
@@ -192,11 +227,11 @@ static unsafe class BgfxTexels
     [FramePath]
     public static void Destroy(ref TextureHandle handle)
     {
-        if (!handle.Valid)
+        if (!handle.IsValid)
             return;
 
-        Bx.DestroyTexture(handle);
-        handle = new TextureHandle(ushort.MaxValue);
+        Bgfx.Destroy(handle);
+        handle = default;
     }
 }
 
@@ -235,12 +270,13 @@ public sealed class BgfxWritableTexture : WritableTexture, IBgfxTexture
 }
 
 /// <summary>Uploads decoded images with the mip levels that let them shrink without stair-stepping.</summary>
-public static unsafe class BgfxImage
+public static class BgfxImage
 {
     /// <summary>A clamped, bilinear RGBA8 texture with every mip level of <paramref name="straightRgba"/>, tightly packed
     /// straight-alpha texels. Its texels are stored premultiplied, so the <see cref="RenderTexture"/> over it reports
     /// <see cref="RenderTexture.IsPremultiplied"/>. The caller destroys it.</summary>
-    /// <exception cref="InvalidOperationException">bgfx could not create it.</exception>
+    /// <exception cref="BgfxRefusedException">bgfx refused it; <see cref="BgfxRefusedException.Reason"/> says
+    /// why.</exception>
     public static TextureHandle CreateTexture(
         int width,
         int height,
@@ -249,51 +285,32 @@ public static unsafe class BgfxImage
     {
         BgfxTexels.ThrowUnlessImage(width, height, width * 4, straightRgba.Length);
 
-        var bytes = 0L;
-        var levels = BgfxTexels.MipLevels(width, height);
-        for (var level = 0; level < levels; level++)
-            bytes += (long)Math.Max(width >> level, 1) * Math.Max(height >> level, 1) * 4;
-
-        var chain = Bx.Alloc(checked((uint)bytes));
-        var at = chain->Data;
-        BgfxTexels.Premultiply(straightRgba, width * 4, width, height, at);
-        for (var level = 1; level < levels; level++)
-        {
-            var fromWidth = Math.Max(width >> (level - 1), 1);
-            var fromHeight = Math.Max(height >> (level - 1), 1);
-            var next = at + (long)fromWidth * fromHeight * 4;
-            BgfxTexels.ShrinkRgba(
-                at,
-                fromWidth,
-                fromHeight,
-                next,
-                Math.Max(width >> level, 1),
-                Math.Max(height >> level, 1)
-            );
-            at = next;
-        }
-
-        var handle = Bx.CreateTexture2d(
+        return Bgfx.CreateTexture2D(
             checked((ushort)width),
             checked((ushort)height),
             true,
             1,
             TextureFormat.RGBA8,
-            (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp),
-            chain,
-            0
+            TextureFlags.None,
+            SamplerFlags.UClamp | SamplerFlags.VClamp,
+            checked((uint)BgfxTexels.ChainBytes(width, height)),
+            static (chain, image) => image.FillChain(chain),
+            new StraightImage(straightRgba, width, height)
         );
-        if (!handle.Valid)
-            throw new InvalidOperationException(
-                $"bgfx could not create a {width}x{height} RGBA8 texture."
-            );
-        return handle;
+    }
+
+    readonly ref struct StraightImage(ReadOnlySpan<byte> rgba, int width, int height)
+    {
+        readonly ReadOnlySpan<byte> _rgba = rgba;
+
+        public void FillChain(scoped Span<byte> chain) =>
+            BgfxTexels.FillChain(_rgba, width * 4, width, height, chain);
     }
 }
 
 /// <summary>A clamped, bilinear RGBA8 texture array with mip levels, whose layers are written whole after it is created.
 /// They are written straight-alpha and stored premultiplied.</summary>
-public sealed unsafe class BgfxTextureArray : RenderTextureArray, IBgfxTexture, IDisposable
+public sealed class BgfxTextureArray : RenderTextureArray, IBgfxTexture, IDisposable
 {
     // Direct3D 11 views a one-layer texture as plain 2D, which an array sampler cannot read.
     internal const ushort MinLayers = 2;
@@ -334,49 +351,77 @@ public sealed unsafe class BgfxTextureArray : RenderTextureArray, IBgfxTexture, 
     /// <paramref name="texels"/>, <paramref name="stride"/> bytes per row; they draw from the next frame submitted.</summary>
     public void Write(int layer, ReadOnlySpan<byte> texels, int stride)
     {
-        ObjectDisposedException.ThrowIf(!_handle.Valid, this);
+        ObjectDisposedException.ThrowIf(!_handle.IsValid, this);
         ArgumentOutOfRangeException.ThrowIfNegative(layer);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(layer, _layers);
         BgfxTexels.ThrowUnlessImage(_width, _height, stride, texels.Length);
 
-        var image = Bx.Alloc(checked((uint)(_width * _height * BytesPerTexel)));
-        BgfxTexels.Premultiply(texels, stride, _width, _height, image->Data);
         var levels = BgfxTexels.MipLevels(_width, _height);
-        for (byte level = 0; level < levels; level++)
+        var next = SharedArrays<byte>.Rent(
+            BgfxTexels.MipSize(_width, 1) * BgfxTexels.MipSize(_height, 1) * BytesPerTexel
+        );
+        try
         {
-            var width = Math.Max(_width >> level, 1);
-            var height = Math.Max(_height >> level, 1);
-            Memory* next = null;
-            if (level + 1 < levels)
+            for (byte level = 0; level < levels; level++)
             {
-                var nextWidth = Math.Max(_width >> (level + 1), 1);
-                var nextHeight = Math.Max(_height >> (level + 1), 1);
-                next = Bx.Alloc(checked((uint)(nextWidth * nextHeight * BytesPerTexel)));
-                BgfxTexels.ShrinkRgba(
-                    image->Data,
-                    width,
-                    height,
-                    next->Data,
-                    nextWidth,
-                    nextHeight
+                var width = BgfxTexels.MipSize(_width, level);
+                var height = BgfxTexels.MipSize(_height, level);
+                Bgfx.UpdateTexture2D(
+                    _handle,
+                    (ushort)layer,
+                    level,
+                    0,
+                    0,
+                    (ushort)width,
+                    (ushort)height,
+                    (uint)(width * height * BytesPerTexel),
+                    static (block, chain) => chain.Fill(block),
+                    new ChainLevel(texels, stride, _width, _height, level, levels, next)
                 );
             }
-            Bx.UpdateTexture2d(
-                _handle,
-                (ushort)layer,
-                level,
-                0,
-                0,
-                (ushort)width,
-                (ushort)height,
-                image,
-                checked((ushort)(width * BytesPerTexel))
-            );
-            image = next;
+        }
+        finally
+        {
+            SharedArrays<byte>.Return(next);
         }
     }
 
     public void Dispose() => BgfxTexels.Destroy(ref _handle);
+
+    // bgfx's block is readable only while it is filled, so each level leaves the one below it in next.
+    readonly ref struct ChainLevel(
+        ReadOnlySpan<byte> straight,
+        int stride,
+        int width,
+        int height,
+        byte level,
+        int levels,
+        Span<byte> next
+    )
+    {
+        readonly ReadOnlySpan<byte> _straight = straight;
+        readonly Span<byte> _next = next;
+
+        public void Fill(scoped Span<byte> block)
+        {
+            var levelWidth = BgfxTexels.MipSize(width, level);
+            var levelHeight = BgfxTexels.MipSize(height, level);
+            if (level == 0)
+                BgfxTexels.Premultiply(_straight, stride, width, height, block);
+            else
+                _next[..block.Length].CopyTo(block);
+
+            if (level + 1 < levels)
+                BgfxTexels.ShrinkRgba(
+                    block,
+                    levelWidth,
+                    levelHeight,
+                    _next,
+                    BgfxTexels.MipSize(width, level + 1),
+                    BgfxTexels.MipSize(height, level + 1)
+                );
+        }
+    }
 }
 
 /// <summary>Creates <see cref="BgfxWritableTexture"/>s on the bgfx device.</summary>

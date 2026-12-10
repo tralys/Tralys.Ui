@@ -1,14 +1,15 @@
-using Bgfx.Net;
+using System.Runtime.CompilerServices;
 using Tralys.Ui.Rendering;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx;
+
+using BgfxNet;
 
 /// <summary>What every <see cref="BgfxViewRenderer"/> on one bgfx device shares: the Tralys.Ui programs, the gradient
 /// ramps and their texture, the textures a texture without pixels draws as, and the targets layers render into. The
 /// host makes one after bgfx starts, calls <see cref="BeginFrame"/> once a frame before any view renders, and disposes
 /// it after its renderers and before bgfx shuts down.</summary>
-public sealed unsafe class BgfxRenderDevice : IDisposable
+public sealed class BgfxRenderDevice : IDisposable
 {
     const long EvictAfter = 600;
 
@@ -21,84 +22,67 @@ public sealed unsafe class BgfxRenderDevice : IDisposable
 
     /// <param name="rampRows">How many gradients one frame of every view together can draw.</param>
     /// <exception cref="NotSupportedException">No shaders ship for the running renderer.</exception>
+    /// <exception cref="BgfxRefusedException">bgfx refused a program, uniform or texture it shares.</exception>
     public BgfxRenderDevice(int rampRows = GradientRampAtlas.DefaultRows)
     {
         _ramps = new GradientRampAtlas(rampRows);
         var rows = checked((ushort)rampRows);
 
-        fixed (VertexLayout* layout = &_layout)
-        {
-            Bx.VertexLayoutBegin(layout, Bx.GetRendererType());
-            Bx.VertexLayoutAdd(layout, Attrib.Position, 2, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord0, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord1, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord2, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord3, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord4, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord5, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord6, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.TexCoord7, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.Color2, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.Color0, 4, AttribType.Uint8, true, false);
-            Bx.VertexLayoutAdd(layout, Attrib.Color1, 4, AttribType.Uint8, true, false);
-            Bx.VertexLayoutAdd(layout, Attrib.Color3, 4, AttribType.Float, false, false);
-            Bx.VertexLayoutAdd(layout, Attrib.Tangent, 3, AttribType.Float, false, false);
-            Bx.VertexLayoutEnd(layout);
-        }
-        if (_layout.Stride != sizeof(UiVertex))
+        _layout
+            .Begin(Bgfx.GetRendererType())
+            .Add(Attrib.Position, 2, AttribType.Float)
+            .Add(Attrib.TexCoord0, 4, AttribType.Float)
+            .Add(Attrib.TexCoord1, 4, AttribType.Float)
+            .Add(Attrib.TexCoord2, 4, AttribType.Float)
+            .Add(Attrib.TexCoord3, 4, AttribType.Float)
+            .Add(Attrib.TexCoord4, 4, AttribType.Float)
+            .Add(Attrib.TexCoord5, 4, AttribType.Float)
+            .Add(Attrib.TexCoord6, 4, AttribType.Float)
+            .Add(Attrib.TexCoord7, 4, AttribType.Float)
+            .Add(Attrib.Color2, 4, AttribType.Float)
+            .Add(Attrib.Color0, 4, AttribType.Uint8, true)
+            .Add(Attrib.Color1, 4, AttribType.Uint8, true)
+            .Add(Attrib.Color3, 4, AttribType.Float)
+            .Add(Attrib.Tangent, 3, AttribType.Float)
+            .End();
+        if (_layout.Stride != Unsafe.SizeOf<UiVertex>())
             throw new InvalidOperationException(
-                $"The vertex layout is {_layout.Stride} bytes but UiVertex is {sizeof(UiVertex)}."
+                $"The vertex layout is {_layout.Stride} bytes but UiVertex is {Unsafe.SizeOf<UiVertex>()}."
             );
 
-        Program = CreateProgram("tralys");
-        RareProgram = CreateProgram("tralys_rare");
-        TextureSampler = Bx.CreateUniform("s_texture", UniformType.Sampler, 1);
-        RampSampler = Bx.CreateUniform("s_ramp", UniformType.Sampler, 1);
-        ArraySampler = Bx.CreateUniform("s_textureArray", UniformType.Sampler, 1);
-        GlyphSampler = Bx.CreateUniform("s_glyph", UniformType.Sampler, 1);
-        LayerSampler = Bx.CreateUniform("s_layer", UniformType.Sampler, 1);
-        PaintSampler = Bx.CreateUniform("s_paint", UniformType.Sampler, 1);
-        PaintArraySampler = Bx.CreateUniform("s_paintArray", UniformType.Sampler, 1);
-        LayerUniform = Bx.CreateUniform("u_layer", UniformType.Vec4, 1);
-        LayerRegionUniform = Bx.CreateUniform("u_layerRegion", UniformType.Vec4, 1);
-        _maxTargetSize = (ushort)Math.Clamp(Bx.GetCaps()->limits.MaxTextureSize, 64u, 16384u);
+        try
+        {
+            Program = CreateProgram("tralys");
+            RareProgram = CreateProgram("tralys_rare");
+            TextureSampler = Bgfx.CreateUniform("s_texture", UniformType.Sampler);
+            RampSampler = Bgfx.CreateUniform("s_ramp", UniformType.Sampler);
+            ArraySampler = Bgfx.CreateUniform("s_textureArray", UniformType.Sampler);
+            GlyphSampler = Bgfx.CreateUniform("s_glyph", UniformType.Sampler);
+            LayerSampler = Bgfx.CreateUniform("s_layer", UniformType.Sampler);
+            PaintSampler = Bgfx.CreateUniform("s_paint", UniformType.Sampler);
+            PaintArraySampler = Bgfx.CreateUniform("s_paintArray", UniformType.Sampler);
+            LayerUniform = Bgfx.CreateUniform("u_layer", UniformType.Vec4);
+            LayerRegionUniform = Bgfx.CreateUniform("u_layerRegion", UniformType.Vec4);
+            _maxTargetSize = (ushort)Math.Clamp(Bgfx.GetCaps().Limits.MaxTextureSize, 64u, 16384u);
 
-        ReadOnlySpan<byte> white = [255, 255, 255, 255];
-        White = Bx.CreateTexture2d(1, 1, false, 1, TextureFormat.RGBA8, 0, Bx.Copy(white), 0);
-        ReadOnlySpan<byte> whiteLayers = [255, 255, 255, 255, 255, 255, 255, 255];
-        WhiteArray = Bx.CreateTexture2d(
-            1,
-            1,
-            false,
-            BgfxTextureArray.MinLayers,
-            TextureFormat.RGBA8,
-            0,
-            Bx.Copy(whiteLayers),
-            0
-        );
-        ReadOnlySpan<byte> clear = [0, 0, 0, 0];
-        Clear = Bx.CreateTexture2d(1, 1, false, 1, TextureFormat.RGBA8, 0, Bx.Copy(clear), 0);
-        ReadOnlySpan<byte> clearLayers = [0, 0, 0, 0, 0, 0, 0, 0];
-        ClearArray = Bx.CreateTexture2d(
-            1,
-            1,
-            false,
-            BgfxTextureArray.MinLayers,
-            TextureFormat.RGBA8,
-            0,
-            Bx.Copy(clearLayers),
-            0
-        );
-        RampTexture = Bx.CreateTexture2d(
-            GradientRampAtlas.Width,
-            rows,
-            false,
-            1,
-            TextureFormat.RGBA8,
-            (ulong)(SamplerFlags.UClamp | SamplerFlags.VClamp),
-            null,
-            0
-        );
+            White = Solid(255, 1);
+            WhiteArray = Solid(255, BgfxTextureArray.MinLayers);
+            Clear = Solid(0, 1);
+            ClearArray = Solid(0, BgfxTextureArray.MinLayers);
+            RampTexture = Bgfx.CreateTexture2D(
+                GradientRampAtlas.Width,
+                rows,
+                false,
+                1,
+                TextureFormat.RGBA8,
+                samplerFlags: SamplerFlags.UClamp | SamplerFlags.VClamp
+            );
+        }
+        catch
+        {
+            DestroyShared();
+            throw;
+        }
     }
 
     internal long Frame { get; private set; }
@@ -164,9 +148,25 @@ public sealed unsafe class BgfxRenderDevice : IDisposable
         }
     }
 
+    static TextureHandle Solid(byte value, ushort layers)
+    {
+        Span<byte> texels = stackalloc byte[4 * layers];
+        texels.Fill(value);
+        return Bgfx.CreateTexture2D(
+            1,
+            1,
+            false,
+            layers,
+            TextureFormat.RGBA8,
+            TextureFlags.None,
+            SamplerFlags.None,
+            texels
+        );
+    }
+
     static ProgramHandle CreateProgram(string name)
     {
-        var profile = Bx.GetRendererType() switch
+        var profile = Bgfx.GetRendererType() switch
         {
             RendererType.Vulkan or RendererType.Noop => "spirv",
             RendererType.Direct3D11 => "s_5_0",
@@ -176,9 +176,20 @@ public sealed unsafe class BgfxRenderDevice : IDisposable
                 $"Tralys.Ui ships no shaders for the {renderer} renderer."
             ),
         };
-        var vertex = Bx.CreateShader(Bx.Copy<byte>(ShippedShader(profile, $"vs_{name}.bin")));
-        var fragment = Bx.CreateShader(Bx.Copy<byte>(ShippedShader(profile, $"fs_{name}.bin")));
-        return Bx.CreateProgram(vertex, fragment, true);
+        var vertex = Bgfx.CreateShader(ShippedShader(profile, $"vs_{name}.bin"));
+        var fragment = default(ShaderHandle);
+        try
+        {
+            fragment = Bgfx.CreateShader(ShippedShader(profile, $"fs_{name}.bin"));
+            return Bgfx.CreateProgram(vertex, fragment, true);
+        }
+        catch
+        {
+            // bgfx takes the shaders over only with a program it made.
+            DestroyIfValid(fragment);
+            Bgfx.Destroy(vertex);
+            throw;
+        }
     }
 
     static byte[] ShippedShader(string profile, string name)
@@ -199,7 +210,7 @@ public sealed unsafe class BgfxRenderDevice : IDisposable
 
         const int rowBytes = GradientRampAtlas.Width * 4;
         var texels = _ramps.Pixels.Slice(firstRow * rowBytes, rowCount * rowBytes);
-        Bx.UpdateTexture2d(
+        Bgfx.UpdateTexture2D(
             RampTexture,
             0,
             0,
@@ -207,7 +218,7 @@ public sealed unsafe class BgfxRenderDevice : IDisposable
             (ushort)firstRow,
             GradientRampAtlas.Width,
             (ushort)rowCount,
-            Bx.Copy(texels),
+            texels,
             rowBytes
         );
     }
@@ -265,22 +276,34 @@ public sealed unsafe class BgfxRenderDevice : IDisposable
         for (var i = 0; i < _targetCount; i++)
             _targets[i].Surface.Dispose();
         _targetCount = 0;
-        Bx.DestroyTexture(RampTexture);
-        Bx.DestroyTexture(ClearArray);
-        Bx.DestroyTexture(Clear);
-        Bx.DestroyTexture(WhiteArray);
-        Bx.DestroyTexture(White);
-        Bx.DestroyUniform(LayerRegionUniform);
-        Bx.DestroyUniform(LayerUniform);
-        Bx.DestroyUniform(PaintArraySampler);
-        Bx.DestroyUniform(PaintSampler);
-        Bx.DestroyUniform(LayerSampler);
-        Bx.DestroyUniform(GlyphSampler);
-        Bx.DestroyUniform(ArraySampler);
-        Bx.DestroyUniform(RampSampler);
-        Bx.DestroyUniform(TextureSampler);
-        Bx.DestroyProgram(RareProgram);
-        Bx.DestroyProgram(Program);
+        DestroyShared();
+    }
+
+    void DestroyShared()
+    {
+        DestroyIfValid(RampTexture);
+        DestroyIfValid(ClearArray);
+        DestroyIfValid(Clear);
+        DestroyIfValid(WhiteArray);
+        DestroyIfValid(White);
+        DestroyIfValid(LayerRegionUniform);
+        DestroyIfValid(LayerUniform);
+        DestroyIfValid(PaintArraySampler);
+        DestroyIfValid(PaintSampler);
+        DestroyIfValid(LayerSampler);
+        DestroyIfValid(GlyphSampler);
+        DestroyIfValid(ArraySampler);
+        DestroyIfValid(RampSampler);
+        DestroyIfValid(TextureSampler);
+        DestroyIfValid(RareProgram);
+        DestroyIfValid(Program);
+    }
+
+    static void DestroyIfValid<THandle>(THandle handle)
+        where THandle : struct, IBgfxHandle<THandle>
+    {
+        if (handle.IsValid)
+            THandle.Destroy(handle);
     }
 
     struct LayerTarget

@@ -1,13 +1,13 @@
-using Bgfx.Net;
 using Tralys.Ui.Rendering;
 using Tralys.Ui.Testing;
-using Bx = Bgfx.Net.Bgfx;
 
 namespace Tralys.Ui.Bgfx.Tests;
 
+using BgfxNet;
+
 /// <summary>A real device with no surface, on the OS's own renderer: Direct3D 11 on Windows, Metal on macOS, Vulkan
 /// elsewhere. bgfx is one process-global device, so every test holding one runs under <see cref="Key"/>.</summary>
-sealed unsafe class GpuDevice : IDisposable
+sealed class GpuDevice : IDisposable
 {
     static readonly RendererType Renderer =
         OperatingSystem.IsWindows() ? RendererType.Direct3D11
@@ -16,24 +16,26 @@ sealed unsafe class GpuDevice : IDisposable
 
     public const string Key = "bgfx";
     public const ushort FirstLayerView = 0;
-    public const ushort LayerViews = 8;
-    public const ushort RenderView = FirstLayerView + LayerViews;
+    public const ushort RenderView = FirstLayerView + BgfxViewRenderer.DefaultLayerViews;
     const ushort BlitView = RenderView + 1;
 
     public GpuDevice(int rampRows = GradientRampAtlas.DefaultRows)
     {
-        Bx.RenderFrame(0);
-        Init init;
-        Bx.InitCtor(&init);
-        init.Type = Renderer;
-        // bgfx creates a headless device only for a 0x0 back buffer.
-        init.SwapChain.Width = 0;
-        init.SwapChain.Height = 0;
-        if (!Bx.Init(&init) || Bx.GetRendererType() != Renderer)
-            throw new InvalidOperationException(
-                $"bgfx could not start {Renderer} without a surface."
-            );
-        Rendering = new BgfxRenderDevice(rampRows);
+        Bgfx.RenderFrame(0);
+        Bgfx.Init(new Init { Type = Renderer, Fallback = false });
+        try
+        {
+            if (Bgfx.GetRendererType() != Renderer)
+                throw new InvalidOperationException(
+                    $"bgfx started {Bgfx.GetRendererType()} instead of {Renderer}."
+                );
+            Rendering = new BgfxRenderDevice(rampRows);
+        }
+        catch
+        {
+            Bgfx.Shutdown();
+            throw;
+        }
     }
 
     public BgfxRenderDevice Rendering { get; }
@@ -45,8 +47,8 @@ sealed unsafe class GpuDevice : IDisposable
     public BgfxRenderTarget OpenTarget(int width, int height, bool mips = false)
     {
         var target = new BgfxRenderTarget(width, height, mips);
-        Bx.SetViewFrameBuffer(RenderView, target.FrameBuffer);
-        Bx.SetViewClear(RenderView, (ushort)ClearFlags.Color, 0x000000ff, 1f, 0);
+        Bgfx.SetViewFrameBuffer(RenderView, target.FrameBuffer);
+        Bgfx.SetViewClear(RenderView, ClearFlags.Color, 0x000000ff, 1f, 0);
         return target;
     }
 
@@ -56,7 +58,7 @@ sealed unsafe class GpuDevice : IDisposable
         int width,
         int height,
         Action<DrawingContext> draw,
-        ushort layerViews = LayerViews,
+        ushort layerViews = BgfxViewRenderer.DefaultLayerViews,
         int shadowDownsample = 0
     )
     {
@@ -68,7 +70,7 @@ sealed unsafe class GpuDevice : IDisposable
         int width,
         int height,
         Action<DrawList> draw,
-        ushort layerViews = LayerViews,
+        ushort layerViews = BgfxViewRenderer.DefaultLayerViews,
         int shadowDownsample = 0
     )
     {
@@ -96,7 +98,7 @@ sealed unsafe class GpuDevice : IDisposable
         using var driver = UiDriver.Render(root, new Size(width, height));
         Rendering.BeginFrame();
         driver.View.Render(renderer.DrawList);
-        return Submit(renderer, width, height, LayerViews);
+        return Submit(renderer, width, height, BgfxViewRenderer.DefaultLayerViews);
     }
 
     Frame Submit(BgfxViewRenderer renderer, int width, int height, ushort layerViews)
@@ -109,56 +111,29 @@ sealed unsafe class GpuDevice : IDisposable
 
     public Frame ReadBack(BgfxRenderTarget target, byte mip = 0)
     {
-        var w = (ushort)(target.Width >> mip);
-        var h = (ushort)(target.Height >> mip);
-        var readback = Bx.CreateTexture2d(
-            w,
-            h,
-            false,
-            1,
-            TextureFormat.RGBA8,
-            (ulong)(TextureFlags.BlitDst | TextureFlags.ReadBack),
-            null,
-            0
-        );
-
-        var source = new TextureRegion
+        using var readback = new BgfxReadback(target, mip);
+        readback.Read(BlitView);
+        var frames = 0;
+        while (!readback.TryLand())
         {
-            Handle = target.Color,
-            Mip = mip,
-            Width = w,
-            Height = h,
-            Depth = 1,
-        };
-        var destination = new TextureRegion
-        {
-            Handle = readback,
-            Width = w,
-            Height = h,
-            Depth = 1,
-        };
-        Bx.Blit(BlitView, &destination, &source);
-
-        var pixels = new byte[w * h * 4];
-        fixed (byte* data = pixels)
-        {
-            var ready = Bx.ReadTexture(&destination, data);
-            var frames = 0;
-            while (Bx.Frame(0) < ready)
-            {
-                if (++frames == 16)
-                    throw new InvalidOperationException("The readback never landed.");
-            }
+            Bgfx.Frame();
+            if (++frames == 16)
+                throw new InvalidOperationException("The readback never landed.");
         }
 
-        Bx.DestroyTexture(readback);
-        return new Frame(w, pixels);
+        return new Frame(readback.Width, readback.Pixels.ToArray());
     }
 
     public void Dispose()
     {
-        Rendering.Dispose();
-        Bx.Shutdown();
+        try
+        {
+            Rendering.Dispose();
+        }
+        finally
+        {
+            Bgfx.Shutdown();
+        }
     }
 }
 
