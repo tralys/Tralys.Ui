@@ -2,14 +2,10 @@
 override Tralys.Ui.Mvvm.ObservableText.ToString() -> string!
 Tralys.Ui.Mvvm.Command
 Tralys.Ui.Mvvm.Command.CanRun.get -> bool
-Tralys.Ui.Mvvm.Command.Command(System.Action! run, System.Func<bool>? canRun = null) -> void
-Tralys.Ui.Mvvm.Command.Command(System.Func<System.Threading.Tasks.ValueTask>! run, System.Func<bool>? canRun = null) -> void
 Tralys.Ui.Mvvm.Command.IsRunning.get -> bool
 Tralys.Ui.Mvvm.Command.Run() -> void
 Tralys.Ui.Mvvm.Command<T>
 Tralys.Ui.Mvvm.Command<T>.CanRun(T parameter) -> bool
-Tralys.Ui.Mvvm.Command<T>.Command(System.Action<T>! run, System.Func<T, bool>? canRun = null) -> void
-Tralys.Ui.Mvvm.Command<T>.Command(System.Func<T, System.Threading.Tasks.ValueTask>! run, System.Func<T, bool>? canRun = null) -> void
 Tralys.Ui.Mvvm.Command<T>.IsRunning.get -> bool
 Tralys.Ui.Mvvm.Command<T>.Run(T parameter) -> void
 Tralys.Ui.Mvvm.DelegateCommandAttribute
@@ -33,10 +29,8 @@ Tralys.Ui.Mvvm.IFilteredRows.ShownCount.get -> int
 Tralys.Ui.Mvvm.IObservable
 Tralys.Ui.Mvvm.IObservable.Observers.get -> Tralys.Ui.Mvvm.ObserverSet
 Tralys.Ui.Mvvm.IReadOnlyObservableList<T>
-Tralys.Ui.Mvvm.IReadOnlyObservableList<T>.Subscribe(Tralys.Ui.Mvvm.ListChangedHandler<T>! handler) -> System.IDisposable!
 Tralys.Ui.Mvvm.IUiDispatcher
 Tralys.Ui.Mvvm.IUiDispatcher.CheckAccess() -> bool
-Tralys.Ui.Mvvm.IUiDispatcher.Post<TState>(TState state, System.Action<TState>! action) -> void
 Tralys.Ui.Mvvm.ListChange<T>
 Tralys.Ui.Mvvm.ListChange<T>.Count.get -> int
 Tralys.Ui.Mvvm.ListChange<T>.Kind.get -> Tralys.Ui.Mvvm.ListChangeKind
@@ -45,8 +39,6 @@ Tralys.Ui.Mvvm.ListChange<T>.NewIndex.get -> int
 Tralys.Ui.Mvvm.ListChange<T>.NewItems.get -> System.ReadOnlySpan<T>
 Tralys.Ui.Mvvm.ListChange<T>.OldIndex.get -> int
 Tralys.Ui.Mvvm.ListChange<T>.OldItems.get -> System.ReadOnlySpan<T>
-Tralys.Ui.Mvvm.ListChangedHandler<T>
-virtual Tralys.Ui.Mvvm.ListChangedHandler<T>.Invoke(Tralys.Ui.Mvvm.ObservableList<T>! list, in Tralys.Ui.Mvvm.ListChange<T> change) -> void
 Tralys.Ui.Mvvm.ListChangeKind
 Tralys.Ui.Mvvm.ListChangeKind.Add = 0 -> Tralys.Ui.Mvvm.ListChangeKind
 Tralys.Ui.Mvvm.ListChangeKind.Move = 3 -> Tralys.Ui.Mvvm.ListChangeKind
@@ -82,17 +74,14 @@ Tralys.Ui.Mvvm.ObservableList<T>.RemoveAt(int index) -> void
 Tralys.Ui.Mvvm.ObservableList<T>.RemoveRange(int index, int count) -> void
 Tralys.Ui.Mvvm.ObservableList<T>.ReplaceAll(System.Collections.Generic.IEnumerable<T>! items) -> void
 Tralys.Ui.Mvvm.ObservableList<T>.ReplaceAll(System.ReadOnlySpan<T> items) -> void
-Tralys.Ui.Mvvm.ObservableList<T>.Subscribe(Tralys.Ui.Mvvm.ListChangedHandler<T>! handler) -> System.IDisposable!
 Tralys.Ui.Mvvm.ObservableList<T>.Sync<TKey>(System.ReadOnlySpan<T> desired, System.Func<T, TKey>! keyOf, System.Action<T, T>? update = null) -> void
 Tralys.Ui.Mvvm.ObservableList<T>.this[int index].get -> T
 Tralys.Ui.Mvvm.ObservableList<T>.this[int index].set -> void
 Tralys.Ui.Mvvm.ObservableListView
 static Tralys.Ui.Mvvm.ObservableListView.ToView<T>(this Tralys.Ui.Mvvm.ObservableList<T!>! items, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null) -> Tralys.Ui.Mvvm.ObservableListView<T!, T!>!
-static Tralys.Ui.Mvvm.ObservableListView.ToView<TItem, TRow>(this Tralys.Ui.Mvvm.ObservableList<TItem>! items, System.Func<TItem, TRow!>! transform, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null) -> Tralys.Ui.Mvvm.ObservableListView<TItem, TRow!>!
 Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>
 Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.Changed -> Tralys.Ui.Mvvm.RowsChangedHandler?
 Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.Dispose() -> void
-Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.Filter(System.Func<TItem, bool>? filter) -> Tralys.Ui.Mvvm.ObservableListView<TItem, TRow!>!
 Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.IsShown(int index) -> bool
 Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.IsShown(TRow! row) -> bool
 Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.Refresh() -> void
@@ -111,11 +100,9 @@ Tralys.Ui.Mvvm.ObservableObject.SetProperty<T>(ref T field, T value, System.Read
 Tralys.Ui.Mvvm.ObservablePropertyAttribute
 Tralys.Ui.Mvvm.ObservablePropertyAttribute.ObservablePropertyAttribute() -> void
 Tralys.Ui.Mvvm.Observation
-static Tralys.Ui.Mvvm.Observation.Defers<TOwner, T>(TOwner! owner, T value, System.Action<TOwner!, T>! write) -> bool
 static Tralys.Ui.Mvvm.Observation.Read(Tralys.Ui.Mvvm.IObservable! source, int property) -> void
 static Tralys.Ui.Mvvm.Observation.Track(Tralys.Ui.Mvvm.IChangeObserver! observer) -> Tralys.Ui.Mvvm.ObservationScope
 static Tralys.Ui.Mvvm.Observation.Untracked<TState, T>(TState state, System.Func<TState, T>! read) -> T
-static Tralys.Ui.Mvvm.Observation.Watch<T>(System.Func<T>! select, System.Action<T>! react, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null, bool now = true, System.Action<System.Exception!>? onFault = null) -> System.IDisposable!
 Tralys.Ui.Mvvm.ObservableText
 Tralys.Ui.Mvvm.ObservableText.Caret.get -> System.Index?
 Tralys.Ui.Mvvm.ObservableText.Changed -> System.Action?
@@ -164,3 +151,16 @@ Tralys.Ui.Mvvm.ObservableObject.OnPropertyChanged(int property, System.Component
 Tralys.Ui.Mvvm.ObservedByHandAttribute
 Tralys.Ui.Mvvm.ObservedByHandAttribute.Count.get -> int
 Tralys.Ui.Mvvm.ObservedByHandAttribute.ObservedByHandAttribute(int count) -> void
+Tralys.Ui.Mvvm.IReadOnlyObservableList<T>.Subscribe(Tralys.Ui.Handler<Tralys.Ui.Mvvm.ListChange<T>> handler) -> System.IDisposable!
+Tralys.Ui.Mvvm.IUiDispatcher.Post(Tralys.Ui.Callback callback) -> void
+Tralys.Ui.Mvvm.ObservableList<T>.Subscribe(Tralys.Ui.Handler<Tralys.Ui.Mvvm.ListChange<T>> handler) -> System.IDisposable!
+static Tralys.Ui.Mvvm.Command.implicit operator Tralys.Ui.Callback(Tralys.Ui.Mvvm.Command? command) -> Tralys.Ui.Callback
+static Tralys.Ui.Mvvm.Command<T>.implicit operator Tralys.Ui.Callback<T>(Tralys.Ui.Mvvm.Command<T>? command) -> Tralys.Ui.Callback<T>
+static Tralys.Ui.Mvvm.Observation.Defers<TOwner, T>(TOwner! owner, T value, Tralys.Ui.Callback<T> write) -> bool
+Tralys.Ui.Mvvm.Command.Command(Tralys.Ui.AsyncCallback run, Tralys.Ui.Query<bool> canRun = default(Tralys.Ui.Query<bool>)) -> void
+Tralys.Ui.Mvvm.Command.Command(Tralys.Ui.Callback run, Tralys.Ui.Query<bool> canRun = default(Tralys.Ui.Query<bool>)) -> void
+Tralys.Ui.Mvvm.Command<T>.Command(Tralys.Ui.AsyncCallback<T> run, Tralys.Ui.Query<T, bool> canRun = default(Tralys.Ui.Query<T, bool>)) -> void
+Tralys.Ui.Mvvm.Command<T>.Command(Tralys.Ui.Callback<T> run, Tralys.Ui.Query<T, bool> canRun = default(Tralys.Ui.Query<T, bool>)) -> void
+Tralys.Ui.Mvvm.ObservableListView<TItem, TRow>.Filter(Tralys.Ui.Query<TItem, bool> filter) -> Tralys.Ui.Mvvm.ObservableListView<TItem, TRow!>!
+static Tralys.Ui.Mvvm.ObservableListView.ToView<TItem, TRow>(this Tralys.Ui.Mvvm.ObservableList<TItem>! items, Tralys.Ui.Query<TItem, TRow!> transform, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null) -> Tralys.Ui.Mvvm.ObservableListView<TItem, TRow!>!
+static Tralys.Ui.Mvvm.Observation.Watch<T>(Tralys.Ui.Query<T> select, Tralys.Ui.Callback<T> react, Tralys.Ui.Mvvm.IUiDispatcher? dispatcher = null, bool now = true, System.Action<System.Exception!>? onFault = null) -> System.IDisposable!

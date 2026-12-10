@@ -1,3 +1,1 @@
 #nullable enable
-*REMOVED*Tralys.Ui.DevTools.Inspector.OpenSource.get -> System.Action<string!>?
-Tralys.Ui.DevTools.Inspector.OpenSource.get -> Tralys.Ui.Callback<string!>

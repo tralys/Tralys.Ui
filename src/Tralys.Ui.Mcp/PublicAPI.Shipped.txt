@@ -61,7 +61,6 @@ Tralys.Ui.Mcp.McpServerHost.Thread.get -> Tralys.Ui.Mcp.McpThread!
 Tralys.Ui.Mcp.McpThread
 Tralys.Ui.Mcp.McpThread.Drain() -> void
 Tralys.Ui.Mcp.McpThread.McpThread() -> void
-Tralys.Ui.Mcp.McpThread.OnEveryDrain(System.Action! tick) -> void
 Tralys.Ui.Mcp.McpThread.Run(System.Action! work) -> System.Threading.Tasks.Task!
 Tralys.Ui.Mcp.McpThread.Run<T>(System.Func<T>! work) -> System.Threading.Tasks.Task<T>!
 Tralys.Ui.Mcp.McpThread.RunThenWait<T>(System.Func<T>! work, int frames) -> System.Threading.Tasks.Task<T>!
@@ -79,3 +78,4 @@ Tralys.Ui.Mcp.McpView.View.get -> Tralys.Ui.UiView!
 Tralys.Ui.Mcp.McpView.View.init -> void
 ~override Tralys.Ui.Mcp.McpView.Equals(object obj) -> bool
 ~override Tralys.Ui.Mcp.McpView.ToString() -> string
+Tralys.Ui.Mcp.McpThread.OnEveryDrain(Tralys.Ui.Callback tick) -> void
