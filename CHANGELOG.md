@@ -48,6 +48,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and `ui.VirtualList` its `itemDisabled`, as a `Query<TItem, bool>`, and an item it throws for is disabled.
   `ListBox.CanReorder` is a `Query<ListReorder, bool>`, and a move it throws for is refused. `RemoteSuggestions` takes
   the rows the client holds as a `Handler<SuggestionQuery>`, and `SuggestionWriter` is gone.
+- TRL2001 to TRL2006 leave alone what a `throw` builds, as its message, since only a failure runs it: a frame path
+  may throw `new InvalidOperationException($"...")` without moving the message into a helper.
 - TRL3002 asks a callback, handler, slot or draw lambda to be static only where a frame path builds it, as a
   component's `Render` does. One built once, as a command is in its view model's constructor, may capture.
 - **Breaking:** `Callback`, `Callback<TArg>`, `Handler<TEvent>`, the `RefAction` delegates and `Pooled` moved to

@@ -124,6 +124,8 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
 
     internal static void Check(IOperation operation, Action<Diagnostic> report)
     {
+        if (Thrown(operation))
+            return;
         switch (operation)
         {
             case IInvocationOperation invocation:
@@ -299,6 +301,16 @@ public sealed class FramePathAnalyzer : DiagnosticAnalyzer
             || handler.IsDefinition(StringHandler)
         )
             Report(interpolation, report, Concat, "Interpolating a string");
+    }
+
+    static bool Thrown(IOperation operation)
+    {
+        for (var at = operation.Parent; at is not null; at = at.Parent)
+        {
+            if (at is IThrowOperation)
+                return true;
+        }
+        return false;
     }
 
     // What string.Create interpolates into: it ends in a new string all the same.

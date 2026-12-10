@@ -32,8 +32,8 @@ consumer-facing, and relative links break there. This file covers working in the
 ## Zero allocation per frame
 
 - Code that runs every frame carries `[FramePath]`, on the member or its type. TRL2001–2006 then reject LINQ,
-  iterators, `params` arrays, string concatenation, capturing lambdas and boxing. Restructure: correctness rules can't
-  be suppressed (TRL0002).
+  iterators, `params` arrays, string concatenation, capturing lambdas and boxing, except in what a `throw` builds, which
+  only a failure runs. Restructure: correctness rules can't be suppressed (TRL0002).
 - The analyzers see marked code, every override and implementation of a marked member, and every member of the same
   compilation a frame path calls, directly or through others: a delegate, a handler or a lambda is no call, nor is what
   a `throw` builds, and a call through an interface or a virtual member reaches no implementation or override of it

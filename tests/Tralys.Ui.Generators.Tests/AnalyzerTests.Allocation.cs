@@ -60,6 +60,42 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
+    public async Task What_a_throw_builds_is_not_held_to_the_frame_path_bans_though_the_branch_beside_it_is()
+    {
+        const string source = """
+            namespace Sample
+            {
+                using System;
+                using System.Collections.Generic;
+                using System.Linq;
+
+                class Hud
+                {
+                    int _hp;
+                    List<int> _values = new();
+
+                    [Tralys.Ui.FramePath]
+                    int Frame(int slot)
+                    {
+                        if (slot < 0)
+                            throw new ArgumentOutOfRangeException(nameof(slot), $"slot {slot} of {_values.Where(v => v > _hp).Count()}");
+                        return slot < _values.Count ? _values.Count(v => v > slot) : throw new InvalidOperationException("past " + _hp);
+                    }
+                }
+            }
+            """;
+
+        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
+
+        await Assert
+            .That(reported)
+            .IsEquivalentTo([
+                ("TRL2001", Harness.LineOf(source, "return slot <")),
+                ("TRL2005", Harness.LineOf(source, "return slot <")),
+            ]);
+    }
+
+    [Test]
     public async Task AnAttributesArguments_AreOffTheFramePath_ThoughItsMemberIsOn()
     {
         const string source = """
