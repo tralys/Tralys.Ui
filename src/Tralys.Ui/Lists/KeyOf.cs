@@ -31,7 +31,9 @@ public readonly struct KeyOf<TItem> : IEquatable<KeyOf<TItem>>
 
     public bool IsEmpty => _core.IsEmpty;
 
-    internal UiKey Read(TItem item)
+    /// <summary>The key of <paramref name="item"/>, or the default key when it is empty or its state is gone; a throw
+    /// goes to the caller.</summary>
+    public UiKey Read(TItem item)
     {
         var call = new QueryCall<TItem, UiKey> { Arg = item };
         _core.Read(ref call);
@@ -103,7 +105,9 @@ public readonly struct Order<TItem> : IEquatable<Order<TItem>>
 
     public bool IsEmpty => _core.IsEmpty;
 
-    internal int Read(TItem a, TItem b)
+    /// <summary>How <paramref name="a"/> orders against <paramref name="b"/>, as a <see cref="Comparison{T}"/> answers;
+    /// 0 when it is empty or its state is gone, and a throw goes to the caller.</summary>
+    public int Compare(TItem a, TItem b)
     {
         var call = new Pair { A = a, B = b };
         _core.Read(ref call);

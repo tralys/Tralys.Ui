@@ -18,7 +18,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Callback` is. `Ask` takes the answer to fall back on when the query is empty, its state has moved on, or it throws;
   a throw goes to `OnFault`.
 - `Order<TItem>`: how a table column orders its rows, as a struct made with `Order<TItem>.Of`. An order, like a key,
-  has no answer to fall back on, so a throw in it reaches the code that sorted.
+  has no answer to fall back on, so a throw in it reaches the code that sorted. `Order<TItem>.Compare` and
+  `KeyOf<TItem>.Read` answer for an app's own code, so one definition serves a list and the app's lookups.
 - `SuggestionReply<TReply>`: a `RemoteSuggestions` reply and the rows to write it into.
 - TRL3028 keeps a delegate an app hands over out of everything but a `[Seam]` type such as `Callback` or `Query`: a
   delegate parameter is only called, compared or handed on to a delegate parameter of Tralys code, and no member an

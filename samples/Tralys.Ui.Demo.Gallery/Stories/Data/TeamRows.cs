@@ -22,10 +22,9 @@ static class TeamRows
         static m => m.Role
     );
 
-    public static readonly Comparison<TeamMember> LevelOrder = static (a, b) =>
-        a.Level.CompareTo(b.Level);
-
-    public static readonly Order<TeamMember> Levels = Order<TeamMember>.Of(LevelOrder);
+    public static readonly Order<TeamMember> Levels = Order<TeamMember>.Of(
+        static (a, b) => a.Level.CompareTo(b.Level)
+    );
 
     public static readonly Slot<TeamMember> NameText = Slot<TeamMember>.Of(
         static (ui, m, _) =>
@@ -121,7 +120,7 @@ sealed class TeamRoster(TeamMember[] members)
                 .Sort(
                     sort.Key == (UiKey)"Name" ? Names
                     : sort.Key == (UiKey)"Role" ? Roles
-                    : TeamRows.LevelOrder
+                    : static (a, b) => TeamRows.Levels.Compare(a, b)
                 );
             if (sort.Direction == SortDirection.Descending)
                 _sorted.AsSpan().Reverse();

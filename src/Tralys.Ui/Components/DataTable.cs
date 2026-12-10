@@ -424,7 +424,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         {
             var a = source.ItemAt(x);
             var b = source.ItemAt(y);
-            var by = column.Compare.IsEmpty ? CompareText(a, b) : column.Compare.Read(a, b);
+            var by = column.Compare.IsEmpty ? CompareText(a, b) : column.Compare.Compare(a, b);
             if (by == 0)
                 return x.CompareTo(y);
             return descending ? -by : by;

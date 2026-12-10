@@ -229,3 +229,5 @@ static Tralys.Ui.Order<TItem>.Of(System.Comparison<TItem>! fn) -> Tralys.Ui.Orde
 static Tralys.Ui.Order<TItem>.Of<TState>(TState state, System.Func<TState, TItem, TItem, int>! fn) -> Tralys.Ui.Order<TItem>
 static Tralys.Ui.Order<TItem>.operator !=(Tralys.Ui.Order<TItem> a, Tralys.Ui.Order<TItem> b) -> bool
 static Tralys.Ui.Order<TItem>.operator ==(Tralys.Ui.Order<TItem> a, Tralys.Ui.Order<TItem> b) -> bool
+Tralys.Ui.KeyOf<TItem>.Read(TItem item) -> Tralys.Ui.UiKey
+Tralys.Ui.Order<TItem>.Compare(TItem a, TItem b) -> int
