@@ -1,8 +1,4 @@
 #nullable enable
-Tralys.Ui.ColdPathAttribute
-Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void
-Tralys.Ui.FramePathAttribute
-Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void
 Tralys.Ui.AsyncCallback
 Tralys.Ui.AsyncCallback.AsyncCallback() -> void
 Tralys.Ui.AsyncCallback.Equals(Tralys.Ui.AsyncCallback other) -> bool

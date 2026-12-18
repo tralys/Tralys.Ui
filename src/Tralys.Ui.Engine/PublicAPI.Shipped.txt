@@ -1198,10 +1198,6 @@ Tralys.Ui.Thickness.Thickness(float uniform) -> void
 Tralys.Ui.Thickness.Top.get -> float
 Tralys.Ui.Thickness.Top.init -> void
 ~override Tralys.Ui.Thickness.ToString() -> string
-Tralys.Ui.FramePathAttribute (forwarded, contained in Tralys.Ui.Core)
-Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
-Tralys.Ui.ColdPathAttribute (forwarded, contained in Tralys.Ui.Core)
-Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
 Tralys.Ui.Fonts.FontCollection.Add(System.IO.Stream! fontData, int faceIndex = 0) -> Tralys.Ui.Fonts.Font!
 Tralys.Ui.TextInputKind.SignedNumber = 5 -> Tralys.Ui.TextInputKind
 override Tralys.Ui.Fonts.InstalledFace.GetHashCode() -> int

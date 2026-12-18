@@ -1,5 +1,1 @@
 #nullable enable
-*REMOVED*Tralys.Ui.FramePathAttribute (forwarded, contained in Tralys.Ui.Core)
-*REMOVED*Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
-*REMOVED*Tralys.Ui.ColdPathAttribute (forwarded, contained in Tralys.Ui.Core)
-*REMOVED*Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void (forwarded, contained in Tralys.Ui.Core)
