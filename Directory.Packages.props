@@ -2,7 +2,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <BgfxNetVersion>0.14.0-dev.phase0.13</BgfxNetVersion>
+    <BgfxNetVersion>0.14.0</BgfxNetVersion>
   </PropertyGroup>
 
   <ItemGroup>
