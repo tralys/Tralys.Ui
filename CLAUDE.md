@@ -39,6 +39,8 @@ consumer-facing, and relative links break there. This file covers working in the
 - These analyzers add what is the UI's own: TRL3002 makes a callback, handler, slot or draw lambda a frame path builds
   `static`, and TRL3005 marks every method taking a `Ui`. A component's `Render` is marked. A change on the frame path
   also gets a case in a `*AllocationTests.cs` that asserts `AllocationGate.WorstFrameBytes(...)` is 0.
+- A consumer may leave Tralys.Analyzers out, as `Tralys.Ui.PackageSmoke` does: a generator writes the mark only where
+  `FramePathMark.Declared` finds it in the compilation, and a rule that reads the mark stays silent where it doesn't.
 - `StorySweepAllocationTests` in `tests/Tralys.Ui.Demo.Tests` runs every story under every `Input`, so a component is
   swept once it has a story, and a new kind of input is a new `Input`. Nothing is exempt: a story that allocates is
   fixed. Its walk mounts every story twice on one stage, and the second must rent nothing a shared pool lacks: every

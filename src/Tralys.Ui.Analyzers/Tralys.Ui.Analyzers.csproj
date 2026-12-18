@@ -2,6 +2,7 @@
   <ItemGroup>
     <TralysSharedFile Include="Descriptors" />
     <TralysSharedFile Include="EquatableArray" />
+    <TralysSharedFile Include="FramePathMark" />
     <TralysSharedFile Include="IsExternalInitPolyfill" />
     <TralysSharedFile Include="LocationInfo" />
     <TralysSharedFile Include="MetadataNames" />

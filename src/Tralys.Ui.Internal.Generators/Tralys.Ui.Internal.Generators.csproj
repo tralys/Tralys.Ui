@@ -4,6 +4,7 @@
     <TralysSharedFile Include="CodeWriter" />
     <TralysSharedFile Include="Descriptors" />
     <TralysSharedFile Include="EquatableArray" />
+    <TralysSharedFile Include="FramePathMark" />
     <TralysSharedFile Include="IsExternalInitPolyfill" />
     <TralysSharedFile Include="Literals" />
     <TralysSharedFile Include="LocationInfo" />

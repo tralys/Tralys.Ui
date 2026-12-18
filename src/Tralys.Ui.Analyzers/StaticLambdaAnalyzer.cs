@@ -9,7 +9,8 @@ namespace Tralys.Ui.Analyzers;
 /// <summary>Requires a lambda that a frame path builds, converted to a <c>[FramePath]</c> delegate type or passed to a
 /// <c>[FramePath]</c> parameter (<c>Callback.Of</c>, <c>CanvasDraw</c>, ...), to be <c>static</c> (TRL3002): the compiler
 /// caches it then, and two callbacks holding it compare equal. Built anywhere else, it runs once and may capture. What a
-/// frame path is, and what it may not allocate, is Tralys.Analyzers'.</summary>
+/// frame path is, and what it may not allocate, is Tralys.Analyzers', so a project that doesn't reference it has no frame
+/// path to hold.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class StaticLambdaAnalyzer : DiagnosticAnalyzer
 {
@@ -26,7 +27,11 @@ public sealed class StaticLambdaAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterOperationBlockStartAction(Start);
+        context.RegisterCompilationStartAction(static start =>
+        {
+            if (FramePathMark.Declared(start.Compilation))
+                start.RegisterOperationBlockStartAction(Start);
+        });
     }
 
     static void Start(OperationBlockStartAnalysisContext context)

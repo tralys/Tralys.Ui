@@ -315,6 +315,37 @@ public sealed class GeneratorTests
     }
 
     [Test]
+    public async Task A_project_without_Tralys_Analyzers_compiles_its_component_calls()
+    {
+        const string source = """
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            public readonly record struct BadgeProps
+            {
+                public int Count { get; init; }
+            }
+
+            public sealed class Badge : Component<BadgeProps>
+            {
+                protected override void Render(Ui ui, in BadgeProps p) { }
+            }
+
+            public sealed class Board : Component<BadgeProps>
+            {
+                protected override void Render(Ui ui, in BadgeProps p) => ui.Badge(count: p.Count);
+            }
+            """;
+
+        var compiled = Harness.Generate(source, out _, tralysAnalyzers: false);
+
+        await Assert
+            .That(compiled.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+            .IsEmpty();
+    }
+
+    [Test]
     public async Task A_component_whose_props_take_a_nullable_type_argument_compiles_its_call_without_a_warning()
     {
         const string source = """

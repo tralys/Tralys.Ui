@@ -426,6 +426,34 @@ public sealed partial class AnalyzerTests
     }
 
     [Test]
+    public async Task A_project_without_Tralys_Analyzers_is_asked_for_no_frame_path_mark_and_held_to_no_frame_path()
+    {
+        const string source =
+            Preamble
+            + """
+                static class Helpers
+                {
+                    static void Unmarked(Ui ui) { }
+                }
+
+                public sealed class Counter : Component<CardProps>
+                {
+                    readonly Model _model = new();
+
+                    protected override void Render(Ui ui, in CardProps p) =>
+                        _ = Callback.Of(_model, m => m.Count++);
+                }
+                """;
+
+        await Assert
+            .That(await Harness.Analyze(new UiFramePathAnalyzer(), source, tralysAnalyzers: false))
+            .IsEmpty();
+        await Assert
+            .That(await Harness.Analyze(new StaticLambdaAnalyzer(), source, tralysAnalyzers: false))
+            .IsEmpty();
+    }
+
+    [Test]
     public async Task The_frame_path_fix_marks_the_method()
     {
         const string source = """

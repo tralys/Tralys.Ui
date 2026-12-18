@@ -26,12 +26,20 @@ public sealed class PrimitiveCallGenerator : IIncrementalGenerator
             MetadataNames.PrimitiveAttribute,
             static (node, _) => node is MethodDeclarationSyntax,
             static (ctx, _) =>
-                Read((IMethodSymbol)ctx.TargetSymbol, (MethodDeclarationSyntax)ctx.TargetNode)
+                Read(
+                    (IMethodSymbol)ctx.TargetSymbol,
+                    (MethodDeclarationSyntax)ctx.TargetNode,
+                    ctx.SemanticModel.Compilation
+                )
         );
         context.RegisterSourceOutput(cores, static (spc, core) => Emit(spc, core));
     }
 
-    static Core Read(IMethodSymbol method, MethodDeclarationSyntax declaration)
+    static Core Read(
+        IMethodSymbol method,
+        MethodDeclarationSyntax declaration,
+        Compilation compilation
+    )
     {
         if (Misfit(method) is { } misfit)
             return default(Core) with
@@ -85,6 +93,7 @@ public sealed class PrimitiveCallGenerator : IIncrementalGenerator
             new([.. syntax.Skip(2).Take(own.Count).Select(p => p.ToString())]),
             new([.. own.Select(Argument)]),
             new([.. UiShapes.Members((INamedTypeSymbol)all[1].Type).Select(CallArg.Of)]),
+            FramePathMark.Declared(compilation),
             null
         );
     }
@@ -191,7 +200,8 @@ public sealed class PrimitiveCallGenerator : IIncrementalGenerator
         {
             foreach (var line in core.Docs.Items)
                 w.Line(line);
-            w.Line($"[global::{MetadataNames.FramePathAttribute}]");
+            if (core.FramePath)
+                w.Line(FramePathMark.Attribute);
             w.Line($"{core.Access} static {core.Returns} {core.Name}{core.TypeParameters}(");
             using (w.Indented())
             {
@@ -252,6 +262,7 @@ public sealed class PrimitiveCallGenerator : IIncrementalGenerator
         EquatableArray<string> Parameters,
         EquatableArray<string> Arguments,
         EquatableArray<CallArg> Placement,
+        bool FramePath,
         Problem? Problem
     );
 }

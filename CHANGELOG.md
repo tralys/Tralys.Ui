@@ -20,10 +20,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Breaking:** `[FramePath]`, `[ColdPath]` and the frame-path rules TRL2001–TRL2006 move to Tralys.Analyzers 0.3, as
   TRA0008–TRA0013 and `Tralys.Analyzers.FramePathAttribute` and `ColdPathAttribute`, which it generates into each
-  assembly. A project that uses Tralys.Ui references Tralys.Analyzers, and imports `Tralys.Analyzers` where it writes
-  either mark; the generated code names it. There the reach also follows a virtual call on `this` to its overrides, a
-  member carrying an attribute whose class is marked is a frame path, and `[ColdPath]` takes a frame-path member off it.
-  TRL3002 stays here, and holds what a frame path builds, no longer what it reaches.
+  assembly that references it. There the reach also follows a virtual call on `this` to its overrides, a member
+  carrying an attribute whose class is marked is a frame path, and `[ColdPath]` takes a frame-path member off it.
+  TRL3002 stays here, and holds what a frame path builds, no longer what it reaches. A project that references
+  Tralys.Analyzers imports `Tralys.Analyzers` where it writes either mark, and the generated code carries
+  `[FramePath]`; one that doesn't builds with its generated code unmarked, and TRL3002 and TRL3005, which read the mark,
+  stay silent there.
 - **Breaking:** Tralys.Ui.Bgfx is built on Bgfx.Net 0.14, whose API is new, so an app moves to Bgfx.Net 0.14 with it:
   `IBgfxTexture.Handle`, `BgfxImage.CreateTexture`, `BgfxRenderTarget.Color` and `BgfxRenderTarget.FrameBuffer` are its
   handles, in its `BgfxNet` namespace, which replaced `Bgfx.Net`. Code compiled against an earlier Tralys.Ui.Bgfx has

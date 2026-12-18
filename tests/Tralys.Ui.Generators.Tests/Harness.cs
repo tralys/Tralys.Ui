@@ -21,7 +21,9 @@ static class Harness
 
     static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
 
-    // Tralys.Analyzers generates these into every assembly a Tralys.Ui consumer builds.
+    const string FramePathAttributesFile = "FramePathAttributes.g.cs";
+
+    // Tralys.Analyzers generates these into each assembly that references it.
     const string FramePathAttributes = """
         global using Tralys.Analyzers;
 
@@ -63,11 +65,12 @@ static class Harness
         string source,
         out ImmutableArray<Diagnostic> reported,
         NullableContextOptions nullable = NullableContextOptions.Enable,
-        IEnumerable<MetadataReference>? references = null
+        IEnumerable<MetadataReference>? references = null,
+        bool tralysAnalyzers = true
     ) =>
         Run(
             [new ComponentCallGenerator(), new StoryRegistryGenerator()],
-            Compile(source)
+            (tralysAnalyzers ? Compile(source) : Compile(source).WithoutTralysAnalyzers())
                 .AddReferences(references ?? [])
                 .WithOptions(Options.WithNullableContextOptions(nullable)),
             out reported
@@ -137,10 +140,15 @@ static class Harness
             "Sample",
             [
                 .. files.Select(file => CSharpSyntaxTree.ParseText(file.Source, Parse, file.Path)),
-                CSharpSyntaxTree.ParseText(FramePathAttributes, Parse, "FramePathAttributes.g.cs"),
+                CSharpSyntaxTree.ParseText(FramePathAttributes, Parse, FramePathAttributesFile),
             ],
             References,
             Options
+        );
+
+    static CSharpCompilation WithoutTralysAnalyzers(this CSharpCompilation compilation) =>
+        compilation.RemoveSyntaxTrees(
+            compilation.SyntaxTrees.Where(tree => tree.FilePath == FramePathAttributesFile)
         );
 
     public static CSharpCompilation Compile(string source, string omitted) =>
@@ -172,18 +180,28 @@ static class Harness
         string source,
         Func<CompilationOptions, CompilationOptions>? options = null,
         IReadOnlyDictionary<string, string>? buildProperties = null,
-        IEnumerable<MetadataReference>? references = null
-    ) => (await Reported(analyzer, source, options, buildProperties, references)).Select(Located);
+        IEnumerable<MetadataReference>? references = null,
+        bool tralysAnalyzers = true
+    ) =>
+        (
+            await Reported(analyzer, source, options, buildProperties, references, tralysAnalyzers)
+        ).Select(Located);
 
     public static async Task<ImmutableArray<Diagnostic>> Reported(
         DiagnosticAnalyzer analyzer,
         string source,
         Func<CompilationOptions, CompilationOptions>? options = null,
         IReadOnlyDictionary<string, string>? buildProperties = null,
-        IEnumerable<MetadataReference>? references = null
+        IEnumerable<MetadataReference>? references = null,
+        bool tralysAnalyzers = true
     )
     {
-        var compilation = Generate(source, out _, references: references);
+        var compilation = Generate(
+            source,
+            out _,
+            references: references,
+            tralysAnalyzers: tralysAnalyzers
+        );
         if (options is not null)
             compilation = compilation.WithOptions(options(compilation.Options));
         var broken = compilation
@@ -226,7 +244,7 @@ static class Harness
         );
         workspace.AddDocument(
             project.Id,
-            "FramePathAttributes.g.cs",
+            FramePathAttributesFile,
             SourceText.From(FramePathAttributes)
         );
         var document = workspace.AddDocument(project.Id, "Sample.cs", SourceText.From(source));

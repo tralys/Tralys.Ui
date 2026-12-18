@@ -34,11 +34,11 @@ Every component's stories run [in the browser](https://tralys.github.io/Tralys.U
 ```sh
 dotnet add package Tralys.Ui
 dotnet add package Tralys.Ui.Bgfx
-dotnet add package Tralys.Analyzers
 ```
 
-Tralys.Analyzers generates the `[FramePath]` and `[ColdPath]` marks the generated code carries and holds frame code to
-them, so a project that uses Tralys.Ui references it too.
+To hold your frame code to allocating nothing, add Tralys.Analyzers too (`dotnet add package Tralys.Analyzers`); its
+other rules come with it. It generates the `[FramePath]` and `[ColdPath]` marks, which the generated code then carries.
+Without it, the generated code carries no mark, and TRL3002 and TRL3005, which read the mark, stay silent.
 
 ## Use
 

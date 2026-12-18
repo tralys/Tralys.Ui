@@ -4,6 +4,7 @@
     <TralysSharedFile Include="CodeWriter" />
     <TralysSharedFile Include="Descriptors" />
     <TralysSharedFile Include="EquatableArray" />
+    <TralysSharedFile Include="FramePathMark" />
     <TralysSharedFile Include="IconTable" />
     <TralysSharedFile Include="IsExternalInitPolyfill" />
     <TralysSharedFile Include="Json" />

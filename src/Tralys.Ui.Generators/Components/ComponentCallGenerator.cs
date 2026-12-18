@@ -172,7 +172,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
                 .Any(m => m is { Name: "Disabled", Type.SpecialType: SpecialType.System_Boolean }),
             genericProps,
             Literals.Identifier(type.Name),
-            declarations
+            declarations,
+            FramePathMark.Declared(compilation)
         );
     }
 
@@ -296,7 +297,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         using (w.Block($"{m.Access} static class {Literals.Identifier(className)}"))
         {
             w.Line($"/// <inheritdoc cref=\"{m.Cref}\"/>");
-            w.Line($"[global::{MetadataNames.FramePathAttribute}]");
+            if (m.FramePath)
+                w.Line(FramePathMark.Attribute);
             using (w.Block(Signature(m, typeParameters)))
             {
                 var lowering = m.Children ? "return ui.ComponentWithChildren" : "ui.Component";
@@ -441,7 +443,8 @@ public sealed class ComponentCallGenerator : IIncrementalGenerator
         bool Disabled,
         bool GenericProps,
         string TypeName,
-        EquatableArray<string> Declarations
+        EquatableArray<string> Declarations,
+        bool FramePath
     );
 
     readonly record struct CallClass(

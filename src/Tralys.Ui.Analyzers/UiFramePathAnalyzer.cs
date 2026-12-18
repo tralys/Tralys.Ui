@@ -7,7 +7,8 @@ using Tralys.Ui.CodeGen;
 namespace Tralys.Ui.Analyzers;
 
 /// <summary>Requires every method and local function that takes a <c>Ui</c>, stories included, to be on the frame path
-/// through <c>[FramePath]</c> on it, on a member it overrides or implements, or on its type (TRL3005).</summary>
+/// through <c>[FramePath]</c> on it, on a member it overrides or implements, or on its type (TRL3005). A project that
+/// doesn't reference Tralys.Analyzers has no <c>[FramePath]</c> to write, and is not asked for it.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UiFramePathAnalyzer : DiagnosticAnalyzer
 {
@@ -27,7 +28,10 @@ public sealed class UiFramePathAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            if (UiCore.From(start.Compilation) is not { } core)
+            if (
+                UiCore.From(start.Compilation) is not { } core
+                || !FramePathMark.Declared(start.Compilation)
+            )
                 return;
             start.RegisterSymbolAction(
                 c => Analyze(c.ReportDiagnostic, core, (IMethodSymbol)c.Symbol),

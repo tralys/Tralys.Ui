@@ -95,16 +95,19 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
             static (compilation, _) => Read(compilation)
         );
 
-        var hasUiTheme = context.CompilationProvider.Select(
+        var present = context.CompilationProvider.Select(
             static (compilation, _) =>
-                compilation.GetTypeByMetadataName("Tralys.Ui.UiTheme") is not null
+                new Present(
+                    compilation.GetTypeByMetadataName("Tralys.Ui.UiTheme") is not null,
+                    FramePathMark.Declared(compilation)
+                )
         );
 
         context.RegisterSourceOutput(
             files
                 .Combine(vocabulary)
                 .Combine(Output.RootNamespace(context))
-                .Combine(hasUiTheme)
+                .Combine(present)
                 .Combine(Output.BuildProperty(context, ThemeModel.ContextsProperty)),
             static (spc, input) =>
                 Emit(
@@ -139,7 +142,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         EquatableArray<TokenFile> files,
         EquatableArray<VocabularyEnum> vocabulary,
         string ns,
-        bool hasUiTheme,
+        Present present,
         string contexts
     )
     {
@@ -230,7 +233,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
             return;
         }
 
-        Output.Add(context, "Tralys.Ui.Themes.g.cs", Source(model, ns, hasUiTheme));
+        Output.Add(context, "Tralys.Ui.Themes.g.cs", Source(model, ns, present));
     }
 
     static List<string> Clashes(ThemeModel model, IEnumerable<string> vocabulary)
@@ -324,7 +327,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
     static void Fail(SourceProductionContext context, string path, string message) =>
         context.ReportDiagnostic(Diagnostic.Create(TokenError, Output.AtFile(path), message));
 
-    static string Source(ThemeModel model, string ns, bool hasUiTheme)
+    static string Source(ThemeModel model, string ns, Present present)
     {
         var w = new CodeWriter();
         Output.Header(w);
@@ -367,7 +370,8 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                 );
                 w.Line();
                 w.Line($"/// <summary>A {group.Type}, the same in every theme.</summary>");
-                w.Line("[global::Tralys.Analyzers.FramePath]");
+                if (present.FramePath)
+                    w.Line(FramePathMark.Attribute);
                 w.Line(
                     $"public static {type} {Accessor(group)}({group.Type} token) => {group.Type}Values[(int)token];"
                 );
@@ -413,17 +417,19 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                     var read = Accessor(group);
                     var type = ValueType(group);
                     w.Line($"/// <summary>A {group.Type} in <paramref name=\"theme\"/>.</summary>");
-                    w.Line("[global::Tralys.Analyzers.FramePath]");
+                    if (present.FramePath)
+                        w.Line(FramePathMark.Attribute);
                     w.Line(
                         $"public static {type} {read}(this {T}.Theme theme, {group.Type} token) => theme.Group(Themes.Groups.{group.Type})[(int)token];"
                     );
-                    if (hasUiTheme)
+                    if (present.UiTheme)
                     {
                         w.Line();
                         w.Line(
                             $"/// <summary>A {group.Type} in <paramref name=\"theme\"/>.</summary>"
                         );
-                        w.Line("[global::Tralys.Analyzers.FramePath]");
+                        if (present.FramePath)
+                            w.Line(FramePathMark.Attribute);
                         w.Line(
                             $"public static {type} {read}(this global::Tralys.Ui.UiTheme theme, {group.Type} token) => theme.Theme.{read}(token);"
                         );
@@ -522,4 +528,6 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
         var pascal = ThemeModel.Pascal(kebab);
         return char.ToLowerInvariant(pascal[0]) + pascal.Substring(1);
     }
+
+    readonly record struct Present(bool UiTheme, bool FramePath);
 }
