@@ -40,8 +40,8 @@ static class MetadataNames
     public const string SlotOfT = "Tralys.Ui.Slot`1";
     public const string CommandExtensions = "Tralys.Ui.CommandExtensions";
 
-    public const string FramePathAttribute = "Tralys.Ui.FramePathAttribute";
-    public const string ColdPathAttribute = "Tralys.Ui.ColdPathAttribute";
+    public const string FramePathAttribute = "Tralys.Analyzers.FramePathAttribute";
+    public const string ColdPathAttribute = "Tralys.Analyzers.ColdPathAttribute";
     public const string UserCode = "Tralys.Ui.UserCode";
     public const string UserCodeAttribute = "Tralys.Ui.UserCodeAttribute";
     public const string TrustedAttribute = "Tralys.Ui.TrustedAttribute";

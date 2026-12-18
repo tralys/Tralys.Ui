@@ -68,6 +68,10 @@
     />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Tralys.Analyzers" />
+  </ItemGroup>
+
   <!-- NuGet has no exact-version ProjectReference; ExactVersion="true" packs one as [its version]. -->
   <Target Name="PinExactProjectReferenceVersions" AfterTargets="_GetProjectReferenceVersions">
     <ItemGroup>

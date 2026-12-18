@@ -367,7 +367,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                 );
                 w.Line();
                 w.Line($"/// <summary>A {group.Type}, the same in every theme.</summary>");
-                w.Line("[global::Tralys.Ui.FramePath]");
+                w.Line("[global::Tralys.Analyzers.FramePath]");
                 w.Line(
                     $"public static {type} {Accessor(group)}({group.Type} token) => {group.Type}Values[(int)token];"
                 );
@@ -413,7 +413,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                     var read = Accessor(group);
                     var type = ValueType(group);
                     w.Line($"/// <summary>A {group.Type} in <paramref name=\"theme\"/>.</summary>");
-                    w.Line("[global::Tralys.Ui.FramePath]");
+                    w.Line("[global::Tralys.Analyzers.FramePath]");
                     w.Line(
                         $"public static {type} {read}(this {T}.Theme theme, {group.Type} token) => theme.Group(Themes.Groups.{group.Type})[(int)token];"
                     );
@@ -423,7 +423,7 @@ public sealed class ThemeTokenGenerator : IIncrementalGenerator
                         w.Line(
                             $"/// <summary>A {group.Type} in <paramref name=\"theme\"/>.</summary>"
                         );
-                        w.Line("[global::Tralys.Ui.FramePath]");
+                        w.Line("[global::Tralys.Analyzers.FramePath]");
                         w.Line(
                             $"public static {type} {read}(this global::Tralys.Ui.UiTheme theme, {group.Type} token) => theme.Theme.{read}(token);"
                         );

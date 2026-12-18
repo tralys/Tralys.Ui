@@ -21,6 +21,20 @@ static class Harness
 
     static readonly CSharpParseOptions Parse = new(LanguageVersion.Preview);
 
+    // Tralys.Analyzers generates these into every assembly a Tralys.Ui consumer builds.
+    const string FramePathAttributes = """
+        global using Tralys.Analyzers;
+
+        namespace Tralys.Analyzers
+        {
+            [global::System.AttributeUsage(global::System.AttributeTargets.All, Inherited = false)]
+            internal sealed class FramePathAttribute : global::System.Attribute;
+
+            [global::System.AttributeUsage(global::System.AttributeTargets.All, Inherited = false)]
+            internal sealed class ColdPathAttribute : global::System.Attribute;
+        }
+        """;
+
     static readonly CSharpCompilationOptions Options = new(
         OutputKind.DynamicallyLinkedLibrary,
         nullableContextOptions: NullableContextOptions.Enable
@@ -121,7 +135,10 @@ static class Harness
     public static CSharpCompilation Compile(params (string Path, string Source)[] files) =>
         CSharpCompilation.Create(
             "Sample",
-            files.Select(file => CSharpSyntaxTree.ParseText(file.Source, Parse, file.Path)),
+            [
+                .. files.Select(file => CSharpSyntaxTree.ParseText(file.Source, Parse, file.Path)),
+                CSharpSyntaxTree.ParseText(FramePathAttributes, Parse, "FramePathAttributes.g.cs"),
+            ],
             References,
             Options
         );
@@ -206,6 +223,11 @@ static class Harness
                 parseOptions: Parse,
                 metadataReferences: References
             )
+        );
+        workspace.AddDocument(
+            project.Id,
+            "FramePathAttributes.g.cs",
+            SourceText.From(FramePathAttributes)
         );
         var document = workspace.AddDocument(project.Id, "Sample.cs", SourceText.From(source));
         var compilation = await Assert

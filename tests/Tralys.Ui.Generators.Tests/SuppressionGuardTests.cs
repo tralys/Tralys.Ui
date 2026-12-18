@@ -10,35 +10,40 @@ public sealed class SuppressionGuardTests
     public async Task APragmaOrNoWarn_DoesNotSilenceACorrectnessRule()
     {
         const string source = """
-            namespace Sample
+            using Tralys.Ui;
+
+            namespace Sample;
+
+            sealed class Model
             {
-                using System.Collections.Generic;
-                using System.Linq;
+                public int Count;
+            }
 
-                class Hud
+            static class Wiring
+            {
+                [FramePath]
+                static void Wire(Model model)
                 {
-                    List<int> _values = new();
-
-                    #pragma warning disable TRL2001
-                    [Tralys.Ui.FramePath]
-                    bool Frame(string name) => _values.Any() && (name + name).Length > 0;
-                    #pragma warning restore TRL2001
+                    #pragma warning disable TRL3002
+                    var hushed = Callback.Of(model, m => m.Count++);
+                    #pragma warning restore TRL3002
+                    var plain = Callback.Of(model, m => m.Count--);
                 }
             }
             """;
 
         var reported = await Harness.Analyze(
-            new FramePathAnalyzer(),
+            new StaticLambdaAnalyzer(),
             source,
             options =>
-                options.WithSpecificDiagnosticOptions([new("TRL2004", ReportDiagnostic.Suppress)])
+                options.WithSpecificDiagnosticOptions([new("TRL3002", ReportDiagnostic.Suppress)])
         );
 
         await Assert
             .That(reported)
             .IsEquivalentTo([
-                ("TRL2001", Harness.LineOf(source, "_values.Any()")),
-                ("TRL2004", Harness.LineOf(source, "name + name")),
+                ("TRL3002", Harness.LineOf(source, "var hushed")),
+                ("TRL3002", Harness.LineOf(source, "var plain")),
             ]);
     }
 
@@ -50,16 +55,16 @@ public sealed class SuppressionGuardTests
 
             [assembly: UnconditionalSuppressMessage("Tralys.Ui", "TRL3005:Unmarked")]
 
-            #pragma warning disable TRL2005, TRL2101
+            #pragma warning disable TRL3002, TRL2101
             public sealed class Sample
             {
-                [SuppressMessage("Tralys.Ui", "TRL2001")]
-                public int Linq() => 0;
+                [SuppressMessage("Tralys.Ui", "TRL3007")]
+                public int Named() => 0;
 
                 [SuppressMessage("Tralys.Ui", "TRL2101")]
                 public int Hint() => 0;
             }
-            #pragma warning restore TRL2005
+            #pragma warning restore TRL3002
             """;
 
         var reported = Harness
@@ -71,8 +76,8 @@ public sealed class SuppressionGuardTests
             .That(reported)
             .IsEquivalentTo([
                 ("TRL0002", Harness.LineOf(source, "TRL3005:")),
-                ("TRL0002", Harness.LineOf(source, "disable TRL2005")),
-                ("TRL0002", Harness.LineOf(source, "\"TRL2001\")")),
+                ("TRL0002", Harness.LineOf(source, "disable TRL3002")),
+                ("TRL0002", Harness.LineOf(source, "\"TRL3007\")")),
             ]);
     }
 
@@ -90,13 +95,13 @@ public sealed class SuppressionGuardTests
                     new Severities(
                         global:
                         [
-                            ("TRL2006", ReportDiagnostic.Suppress),
+                            ("TRL3027", ReportDiagnostic.Suppress),
                             ("TRL2101", ReportDiagnostic.Suppress),
                         ],
                         local:
                         [
                             ("TRL3002", ReportDiagnostic.Warn),
-                            ("TRL2003", ReportDiagnostic.Error),
+                            ("TRL3004", ReportDiagnostic.Error),
                         ]
                     )
                 )
@@ -106,7 +111,7 @@ public sealed class SuppressionGuardTests
 
         await Assert
             .That(reported.Select(d => Regex.Match(d.GetMessage(), "TRL[0-9]{4}").Value))
-            .IsEquivalentTo(["TRL3005", "TRL2006", "TRL3002"]);
+            .IsEquivalentTo(["TRL3005", "TRL3027", "TRL3002"]);
     }
 
     sealed class Severities(

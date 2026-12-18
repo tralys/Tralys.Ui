@@ -237,219 +237,25 @@ public sealed partial class AnalyzerTests
                     static void Rewire(Model model) => _ = Callback.Of(() => model.Count++);
 
                     static Callback Once(Model model) => Callback.Of(() => model.Count++);
-                }
-                """;
 
-        var built = await Harness.Analyze(new FramePathAnalyzer(), source);
-        var reached = await Harness.Analyze(new FramePathReachAnalyzer(), source);
-
-        await Assert.That(built).IsEquivalentTo([("TRL3002", Harness.LineOf(source, "var loose"))]);
-        await Assert
-            .That(reached)
-            .IsEquivalentTo([
-                ("TRL3002", Harness.LineOf(source, "Rewire(Model model)")),
-                ("TRL2005", Harness.LineOf(source, "Rewire(Model model)")),
-            ]);
-    }
-
-    [Test]
-    public async Task A_lambda_carrying_the_frame_path_is_checked_wherever_it_is_written()
-    {
-        const string source =
-            Preamble
-            + """
-                static class Rows
-                {
-                    static readonly Slot<string> Row = Slot<string>.Of(static (ui, item, index) => ui.Text(item + "!"));
-                    static readonly Func<string, string> Shout = static text => text + "!";
-
-                    static void Shape([FramePath] Func<string, string> shape) { }
-
-                    static void Wire(bool loud, Func<string, string>? given, int mode)
+                    static void Start(Model model)
                     {
-                        Shape(loud ? (static text => text + "?") : (static text => text));
-                        Shape(given ?? (static text => text + "#"));
-                        Shape(mode switch { 0 => static text => text + "%", _ => static text => text });
+                        [FramePath]
+                        void Frame() => _ = Callback.Of(model, m => m.Count++);
+
+                        Frame();
                     }
                 }
                 """;
 
-        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
+        var reported = await Harness.Analyze(new StaticLambdaAnalyzer(), source);
 
         await Assert
             .That(reported)
             .IsEquivalentTo([
-                ("TRL2004", Harness.LineOf(source, "item + \"!\"")),
-                ("TRL2004", Harness.LineOf(source, "text + \"?\"")),
-                ("TRL2004", Harness.LineOf(source, "text + \"#\"")),
-                ("TRL2004", Harness.LineOf(source, "text + \"%\"")),
+                ("TRL3002", Harness.LineOf(source, "var loose")),
+                ("TRL3002", Harness.LineOf(source, "void Frame()")),
             ]);
-    }
-
-    [Test]
-    public async Task Each_frame_path_ban_is_reported_on_the_line_it_is_written_under_its_own_rule()
-    {
-        const string source = """
-            using System.Collections.Generic;
-            using System.Linq;
-            using Tralys.Ui;
-
-            namespace Sample;
-
-            class Hud
-            {
-                int _hp;
-                float? _shrink;
-                List<int> _values = new();
-                IEnumerable<int> _sequence = new List<int>();
-
-                [FramePath]
-                void Frame(string name)
-                {
-                    var any = _values.Any();
-                    foreach (var value in _sequence) { }
-                    Log("hp", 1, 2);
-                    var label = name + name;
-                    var made = string.Create(null, $"{_hp}");
-                    System.Action raise = () => _hp++;
-                    object boxed = _hp;
-                    var same = _shrink.Equals(_shrink);
-                    var hits = 0;
-                    void Hit() => hits++;
-                    System.Action strike = () => Hit();
-                    if (_hp is System.IComparable held) { }
-                    if (_hp is System.IComparable { }) { }
-                    Gather(1, 2);
-                    System.Func<int> size = name.Size;
-                    foreach (object item in _values) { }
-                }
-
-                [FramePath]
-                IEnumerable<int> Values()
-                {
-                    yield return _hp;
-                }
-
-                static void Log(string text, params int[] values) { }
-
-                static void Gather(params List<int> values) { }
-            }
-
-            static class Words
-            {
-                public static int Size(this string text) => text.Length;
-            }
-            """;
-
-        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
-
-        await Assert
-            .That(reported)
-            .IsEquivalentTo([
-                ("TRL2001", Harness.LineOf(source, "_values.Any()")),
-                ("TRL2002", Harness.LineOf(source, "foreach (var value")),
-                ("TRL2003", Harness.LineOf(source, "Log(\"hp\"")),
-                ("TRL2004", Harness.LineOf(source, "name + name")),
-                ("TRL2004", Harness.LineOf(source, "string.Create")),
-                ("TRL2005", Harness.LineOf(source, "() => _hp++")),
-                ("TRL2006", Harness.LineOf(source, "object boxed")),
-                ("TRL2006", Harness.LineOf(source, "_shrink.Equals(_shrink)")),
-                ("TRL2005", Harness.LineOf(source, "() => Hit()")),
-                ("TRL2006", Harness.LineOf(source, "IComparable held")),
-                ("TRL2006", Harness.LineOf(source, "IComparable { }")),
-                ("TRL2003", Harness.LineOf(source, "Gather(1, 2)")),
-                ("TRL2005", Harness.LineOf(source, "= name.Size;")),
-                ("TRL2006", Harness.LineOf(source, "foreach (object item")),
-                ("TRL2002", Harness.LineOf(source, "yield return")),
-            ]);
-    }
-
-    [Test]
-    public async Task Overrides_and_implementations_of_a_frame_path_member_are_on_the_frame_path()
-    {
-        const string source = """
-            using System.Linq;
-            using Tralys.Ui;
-
-            namespace Sample;
-
-            interface IScene
-            {
-                [FramePath]
-                int Frame();
-
-                [FramePath]
-                int Count { get; }
-            }
-
-            abstract class Element
-            {
-                [FramePath]
-                protected virtual int Measure() => 0;
-
-                protected virtual int Load() => 0;
-            }
-
-            class Panel : Element
-            {
-                int[] _items = new int[4];
-
-                protected override int Measure() => _items.Sum();
-
-                protected override int Load() => _items.Sum();
-            }
-
-            sealed class Grid : Panel
-            {
-                int[] _cells = new int[4];
-
-                protected override int Measure() => _cells.Max();
-            }
-
-            sealed class Scene : IScene
-            {
-                int[] _items = new int[4];
-
-                public int Frame() => _items.Min();
-
-                int IScene.Count => _items.Count();
-            }
-            """;
-
-        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
-
-        await Assert
-            .That(reported)
-            .IsEquivalentTo([
-                ("TRL2001", Harness.LineOf(source, "Measure() => _items.Sum()")),
-                ("TRL2001", Harness.LineOf(source, "_cells.Max()")),
-                ("TRL2001", Harness.LineOf(source, "_items.Min()")),
-                ("TRL2001", Harness.LineOf(source, "_items.Count()")),
-            ]);
-    }
-
-    [Test]
-    public async Task A_formatted_text_is_allowed_where_an_interpolated_string_is_not()
-    {
-        const string source =
-            Preamble
-            + """
-                public sealed class Counter : Component<CardProps>
-                {
-                    protected override void Render(Ui ui, in CardProps p)
-                    {
-                        ui.Text(ui.Format($"{p.Items!.Length} items"));
-                        string label = $"{p.Items!.Length} items";
-                        ui.Text(label);
-                    }
-                }
-                """;
-
-        var reported = await Harness.Analyze(new FramePathAnalyzer(), source);
-
-        await Assert
-            .That(reported)
-            .IsEquivalentTo([("TRL2004", Harness.LineOf(source, "string label"))]);
     }
 
     [Test]

@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*Tralys.Ui.ColdPathAttribute
+*REMOVED*Tralys.Ui.ColdPathAttribute.ColdPathAttribute() -> void
+*REMOVED*Tralys.Ui.FramePathAttribute
+*REMOVED*Tralys.Ui.FramePathAttribute.FramePathAttribute() -> void

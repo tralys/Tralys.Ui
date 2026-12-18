@@ -31,15 +31,14 @@ consumer-facing, and relative links break there. This file covers working in the
 
 ## Zero allocation per frame
 
-- Code that runs every frame carries `[FramePath]`, on the member or its type. TRL2001–2006 then reject LINQ,
-  iterators, `params` arrays, string concatenation, capturing lambdas and boxing, except in what a `throw` builds, which
-  only a failure runs. Restructure: correctness rules can't be suppressed (TRL0002).
-- The analyzers see marked code, every override and implementation of a marked member, and every member of the same
-  compilation a frame path calls, directly or through others: a delegate, a handler or a lambda is no call, nor is what
-  a `throw` builds, and a call through an interface or a virtual member reaches no implementation or override of it
-  unless that member is marked. A component's `Render` is marked, and TRL3005 makes every method taking a `Ui` marked. `[ColdPath]`
-  stops the reach at a member that runs once for what it makes, such as a box kept until its value changes. A change on
-  the frame path also gets a case in a `*AllocationTests.cs` that asserts `AllocationGate.WorstFrameBytes(...)` is 0.
+- Code that runs every frame carries `[FramePath]`, on the member or its type. It and `[ColdPath]` are Tralys.Analyzers'
+  (namespace `Tralys.Analyzers`, generated into every assembly), whose TRA0008–TRA0013 reject LINQ, iterators, `params`
+  arrays, string concatenation, capturing lambdas and boxing, except in what a `throw` builds, which only a failure
+  runs. Restructure: those rules can't be suppressed. That package decides what a frame path reaches, and
+  `FramePaths` in the analyzers here must give the same answers.
+- These analyzers add what is the UI's own: TRL3002 makes a callback, handler, slot or draw lambda a frame path builds
+  `static`, and TRL3005 marks every method taking a `Ui`. A component's `Render` is marked. A change on the frame path
+  also gets a case in a `*AllocationTests.cs` that asserts `AllocationGate.WorstFrameBytes(...)` is 0.
 - `StorySweepAllocationTests` in `tests/Tralys.Ui.Demo.Tests` runs every story under every `Input`, so a component is
   swept once it has a story, and a new kind of input is a new `Input`. Nothing is exempt: a story that allocates is
   fixed. Its walk mounts every story twice on one stage, and the second must rent nothing a shared pool lacks: every

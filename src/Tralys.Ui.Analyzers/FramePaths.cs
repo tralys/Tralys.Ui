@@ -16,6 +16,8 @@ static class FramePaths
     {
         for (var s = symbol; s is not null and not INamespaceSymbol; s = s.ContainingSymbol)
         {
+            if (IsCold(s))
+                return false;
             if (
                 MarkedOrInherited(s)
                 || s is IMethodSymbol { AssociatedSymbol: { } associated }
@@ -35,15 +37,31 @@ static class FramePaths
         operation switch
         {
             IAnonymousFunctionOperation lambda => IsCarrier(lambda),
-            ILocalFunctionOperation local => Marked(local.Symbol),
+            ILocalFunctionOperation local => Marked(local.Symbol) && !IsCold(local.Symbol),
             _ => false,
         };
 
-    public static bool Marked(ISymbol symbol) =>
-        symbol.HasAttribute(MetadataNames.FramePathAttribute);
+    public static bool Marked(ISymbol symbol)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (
+                attribute.AttributeClass is { } type
+                && (
+                    type.IsDefinition(MetadataNames.FramePathAttribute)
+                    || type.OriginalDefinition.HasAttribute(MetadataNames.FramePathAttribute)
+                )
+            )
+                return true;
+        }
+        return false;
+    }
 
+    // A marked attribute class roots what carries it, not its own members.
     static bool MarkedOrInherited(ISymbol symbol)
     {
+        if (symbol is INamedTypeSymbol type && type.DerivesFrom("System.Attribute"))
+            return false;
         for (var s = symbol; s is not null; s = Overridden(s))
         {
             if (Marked(s) || Implemented(s).Any(Marked))

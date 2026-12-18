@@ -12,7 +12,7 @@ Every component's stories run [in the browser](https://tralys.github.io/Tralys.U
 |---|---|
 | `Tralys.Ui` | The core: components, flex and grid layout, input, focus, text editing, virtual lists and their item sources, overlays, animation, theming and the built-in components. Carries the generators and analyzers. |
 | `Tralys.Ui.Engine` | What the core and renderers build on: draw lists, tessellation, fonts on FreeType and the installed ones, SVG paths, text layout, input contracts, popup placement, themes and their token compiler, and `AllocationGate`. |
-| `Tralys.Ui.Core` | What every other package builds on: `[FramePath]` and `[ColdPath]`, which the analyzers hold frame code to, and the pools and fault handling the runtime shares. Comes with any of them. |
+| `Tralys.Ui.Core` | What every other package builds on: the pools and fault handling the runtime shares. Comes with any of them. |
 | `Tralys.Ui.Bgfx` | The bgfx renderer, with SPIR-V, D3D11, Metal and WGSL shaders embedded. |
 | `Tralys.Ui.Mvvm` | `ObservableObject`, `[ObservableProperty]`, `[NotifyPropertyChangedFor]` and `[DelegateCommand]` with their generators, plus `Command`, `ObservableText`, `ObservableList` and `ObservableListView`. |
 | `Tralys.Ui.Docking` | Tab groups that split, float and tear out into windows, with layouts that save and load. |
@@ -34,7 +34,11 @@ Every component's stories run [in the browser](https://tralys.github.io/Tralys.U
 ```sh
 dotnet add package Tralys.Ui
 dotnet add package Tralys.Ui.Bgfx
+dotnet add package Tralys.Analyzers
 ```
+
+Tralys.Analyzers generates the `[FramePath]` and `[ColdPath]` marks the generated code carries and holds frame code to
+them, so a project that uses Tralys.Ui references it too.
 
 ## Use
 
@@ -163,8 +167,10 @@ test driver.
 - `dotnet tool exec Tralys.Ui.Compare -- compare --out <dir> --set <name> <before> <after>` compares two directories
   of captures, each a `.png` beside its `LayoutDump`, and writes a report page; `--noise <file>` sets what counts as
   GPU noise.
-- `[FramePath]` makes the analyzers reject allocation in your per-frame code and in everything of yours it calls.
+- `[FramePath]` (Tralys.Analyzers) makes the analyzers reject allocation in your per-frame code and in everything of
+  yours it calls. A component's `Render` and every method taking a `Ui` carry it.
   - `[ColdPath]` marks a callee that runs once for what it makes, such as a cache filled on first use.
+  - A callback, handler, slot or draw lambda a frame path builds is `static` (TRL3002), so two of them compare equal.
 
 ### Shipping builds
 
