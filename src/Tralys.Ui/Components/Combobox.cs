@@ -139,8 +139,8 @@ public static partial class Combobox
 /// gamepad East), Alt+Up, a press outside and the focus leaving close it without picking, putting the selected item's
 /// text back. Focus stays in the field throughout. Rows render through <see cref="ComboboxProps{TItem}.Item"/>, a slot
 /// of <c>ui.ComboboxItem</c>, or show <see cref="ComboboxProps{TItem}.ItemText"/> by default; the popup is a
-/// <c>VirtualList</c> of at most eight rows on the shared floating frame, in a <c>Positioner</c> as wide as the field,
-/// which fades out as it closes.</remarks>
+/// <c>VirtualList</c> of at most eight rows on the shared floating frame, in a <c>Positioner</c> as wide as the
+/// field.</remarks>
 public sealed partial class Combobox<TItem> : Component<ComboboxProps<TItem>>
 {
     protected override void Render(Ui ui, in ComboboxProps<TItem> p)
@@ -236,7 +236,6 @@ internal sealed partial class ComboboxPopup<TItem> : Component<ComboboxPopupProp
         using (
             ui.Box(
                 direction: Direction.Column,
-                opacity: ui.Presence(),
                 tabNavigation: Navigation.None,
                 arrowNavigation: Navigation.None
             )

@@ -290,9 +290,7 @@ internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TI
             - (p.Searchable ? m.Height : 0f);
         var rows = (count + p.Columns - 1) / p.Columns;
         var height = MathF.Min(extent > 0f ? extent : rows * m.Height, most);
-        using (
-            ui.Box(direction: Direction.Column, opacity: ui.Presence(), onKeyDown: model.PopupKey)
-        )
+        using (ui.Box(direction: Direction.Column, onKeyDown: model.PopupKey))
         using (ui.OverlayFrame(size: p.Size))
         {
             if (p.Searchable)

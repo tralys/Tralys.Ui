@@ -44,7 +44,7 @@ public sealed class ComboboxTests
             .Visual.Background;
 
     [Test]
-    public async Task Typing_filters_the_rows_and_enter_picks_the_lit_one_then_the_popup_fades_out()
+    public async Task Typing_filters_the_rows_and_enter_picks_the_lit_one_and_closes()
     {
         var picked = new Picked();
         using var driver = Render(picked);
@@ -54,17 +54,13 @@ public sealed class ComboboxTests
         driver.Type("an");
         var rows = Rows(driver);
         driver.Press(Key.Down);
-        driver.Press(Key.Enter, settle: false);
-        driver.Frame();
-        var fading = driver.View.Layers.Length;
-        driver.Settle();
+        driver.Press(Key.Enter);
 
         await Assert.That(rows).IsEquivalentTo(["Banana", "Mango", "Orange"]);
         await Assert.That(picked.Values).IsEquivalentTo(["Mango"]);
         await Assert.That(picked.Opens).IsEquivalentTo([true, false]);
         await Assert.That(driver.Focused).IsSameReferenceAs(text);
         await Assert.That(text.Text.ToString()).IsEqualTo("Mango");
-        await Assert.That(fading).IsEqualTo(1);
         await Assert.That(driver.View.Layers.Length).IsEqualTo(0);
     }
 

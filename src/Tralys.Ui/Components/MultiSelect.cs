@@ -180,7 +180,6 @@ internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPop
         using (
             ui.Box(
                 direction: Direction.Column,
-                opacity: ui.Presence(),
                 tabNavigation: Navigation.Contained,
                 onKeyDown: model.PopupKey
             )
