@@ -1,4 +1,4 @@
-RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]: clip 0,0 260x180
+RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]: clip 0,0 244x180
 RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[0]/Box[0]/Card[0]/Box[0]: box 0,0 66x66 radius 3,3,3,3 fill linear 0,0 0,1 0 #323841 1 #242a32 border 1,1,1,1 #3c434c
 RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[0]/Box[0]/Card[0]/Box[0]/Box[0]/Icon[0]/Box[0]/Text[0]: glyphs 1 in 0.89,0.19 22.22x25.78 #bfc7d2
 RootComponent[0]/Box[0]/Box[0]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[0]/Box[0]/Card[0]/Box[0]/Box[0]/Text[1]: glyphs 6 in -0.44,1.4 37.2x11.33 #bfc7d2

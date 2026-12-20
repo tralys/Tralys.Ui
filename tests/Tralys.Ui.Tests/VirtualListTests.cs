@@ -1036,6 +1036,165 @@ public sealed class VirtualListTests
     }
 
     [Test]
+    public async Task A_row_wider_than_the_grid_a_boxed_list_shares_a_column_with_widens_neither_once_scrolled_past()
+    {
+        var lines = Line.Many(1000, height: 100);
+        lines[500].Height = 900;
+        var state = new ListState(lines);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (
+                    ui.Grid(
+                        columns: new GridTracks(Track.Fr(1)),
+                        rows: new GridTracks(Track.Auto, Track.Fr(1)),
+                        width: 440,
+                        height: 300
+                    )
+                )
+                {
+                    using (ui.Box(height: 20, row: 1, id: "header")) { }
+                    using (ui.Box(direction: Direction.Column, row: 2, minHeight: 0))
+                    {
+                        var scroll = ui.ScrollHandle();
+                        state.Scroll = scroll;
+                        ui.VirtualList(
+                            items: state.Items,
+                            itemKey: Line.ById,
+                            item: Slot<Line>.Of(
+                                static (ui, line, _) =>
+                                {
+                                    using (ui.Box(width: line.Height, height: 20)) { }
+                                }
+                            ),
+                            scroll: scroll,
+                            grow: 1,
+                            basis: 0,
+                            id: "list"
+                        );
+                    }
+                }
+            },
+            new Size(600, 400)
+        );
+
+        state.Scroll.ScrollToShown(500);
+        driver.Settle();
+        state.Scroll.ScrollTo(null, 0);
+        driver.Settle();
+
+        await Assert
+            .That((driver.Get("header").ViewBounds.Width, driver.Get("list").ViewBounds.Width))
+            .IsEqualTo((440f, 440f));
+    }
+
+    [Test]
+    public async Task A_list_an_auto_column_fits_beside_a_share_of_the_rest_keeps_its_widest_row_clear_of_its_bar()
+    {
+        var lines = Line.Many(200, height: 100);
+        lines[3].Height = 220;
+        var state = new ListState(lines);
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (
+                    ui.Grid(
+                        columns: new GridTracks(Track.Auto, Track.Fr(1)),
+                        rows: new GridTracks(Track.Fr(1)),
+                        width: 500,
+                        height: 300
+                    )
+                )
+                {
+                    var scroll = ui.ScrollHandle();
+                    state.Scroll = scroll;
+                    ui.VirtualList(
+                        items: state.Items,
+                        itemKey: Line.ById,
+                        item: Slot<Line>.Of(
+                            static (ui, line, _) =>
+                            {
+                                using (ui.Box(width: line.Height, height: 20)) { }
+                            }
+                        ),
+                        scroll: scroll,
+                        gutter: ScrollAreaBar.Gutter(ScrollbarVisibility.Auto),
+                        column: 1
+                    );
+                    using (ui.Box(column: 2)) { }
+                }
+            },
+            new Size(600, 400)
+        );
+        driver.Settle();
+
+        await Assert.That(state.Scroll.Viewport.Width).IsEqualTo(220d);
+    }
+
+    [Test]
+    public async Task A_list_keeping_room_for_its_bar_lays_out_at_each_size_as_it_would_first_shown_there()
+    {
+        var five = ItemsSource.From(Line.Many(5));
+        var size = new Size(300, 90);
+        var row = Slot<Line>.Of(
+            static (ui, _, _) =>
+            {
+                using (ui.Box(width: 402, height: 30)) { }
+            }
+        );
+        UiDriver Render() =>
+            UiDriver.Render(
+                ui =>
+                {
+                    using (
+                        ui.Box(width: size.Width, height: size.Height, direction: Direction.Column)
+                    )
+                    using (
+                        ui.Box(
+                            direction: Direction.Column,
+                            grow: 1,
+                            basis: 0,
+                            overflow: Overflow.ScrollX,
+                            gutter: ScrollAreaBar.Gutter(
+                                ScrollbarVisibility.Hidden,
+                                ScrollbarVisibility.Auto
+                            )
+                        )
+                    )
+                        ui.VirtualList(
+                            items: five,
+                            itemKey: Line.ById,
+                            item: row,
+                            rowHeight: 30,
+                            fixedRowHeight: true,
+                            gutter: ScrollAreaBar.Gutter(ScrollbarVisibility.Auto),
+                            grow: 1,
+                            minWidth: Length.Full,
+                            id: "list"
+                        );
+                },
+                new Size(1200, 700)
+            );
+        var differ = new List<string>();
+        for (var w = 402f; w <= 414f; w += 12f)
+        {
+            for (var h = 146f; h <= 166f; h += 4f)
+            {
+                size = new Size(300, 90);
+                using var resized = Render();
+                size = new Size(w, h);
+                resized.Rerender();
+                resized.Settle();
+                using var fresh = Render();
+                if (resized.Get("list").ViewBounds != fresh.Get("list").ViewBounds)
+                    differ.Add($"{w}x{h}");
+            }
+        }
+
+        await Assert.That(differ).IsEmpty();
+    }
+
+    [Test]
     public async Task A_rows_own_height_stands_across_a_horizontal_list()
     {
         var lines = Line.Many(3, height: 40);

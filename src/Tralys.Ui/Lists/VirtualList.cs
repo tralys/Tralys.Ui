@@ -61,9 +61,17 @@ public static partial class ListPrimitives
 {
     /// <summary>A scrolling list that renders only the rows in view and within <c>cacheLength</c> of it, each from
     /// <c>item</c> during layout, keyed by <c>itemKey</c>. Its offset is <c>scroll</c>'s, or its own.
-    /// With more than one of <c>columns</c>, or a <c>columnWidth</c>, it is a grid: each column is
-    /// <c>columnWidth</c> across, what is left staying at the end, or an even share of the width, and it takes the
-    /// whole of any bounded width it is offered. Across a horizontal list a column is a band of the height.
+    /// With more than one of <c>columns</c>, or a <c>columnWidth</c>, it is a grid of <c>columns</c> columns, or with
+    /// none given, of as many <c>columnWidth</c> wide as its width holds, counted as it is laid out. Each column is
+    /// <c>columnWidth</c> across, what is left staying at the end, or with none given, or under <c>fillWidth</c>, an
+    /// even share of the width, which <c>fillWidth</c> takes in whole units; under <c>fixedRowHeight</c>, a row grows
+    /// by <c>rowGrowth</c> for each unit its column widens past <c>columnWidth</c>, to a whole unit. A grid takes the
+    /// whole of any bounded width it is offered. At its least a list asks for its padding, its border, and its
+    /// columns of <c>columnWidth</c> and the gaps between them, one column where it counts them; to fit its content,
+    /// the same, with a column given no width as wide as the widest row it has shown. Either counts the room its
+    /// <c>gutter</c> keeps: always, or under an auto gutter, while its rows overflow the length it is offered, or
+    /// with none offered, unless it builds every row.
+    /// Across a horizontal list a column is a band of the height.
     /// The keys and typing pass over an item <c>itemDisabled</c> holds disabled, built or not, as over a built row
     /// whose root is disabled.</summary>
     [Primitive]
@@ -77,6 +85,8 @@ public static partial class ListPrimitives
         bool fixedRowHeight = false,
         int columns = 0,
         float columnWidth = 0,
+        bool fillWidth = false,
+        float rowGrowth = 0,
         bool horizontal = false,
         float gap = 0,
         Thickness padding = default,
@@ -132,8 +142,10 @@ public static partial class ListPrimitives
                 Item = item,
                 RowHeight = rowHeight,
                 FixedRowHeight = fixedRowHeight,
-                Columns = Math.Max(1, columns),
-                ColumnWidth = columnWidth,
+                Columns = Math.Max(0, columns),
+                ColumnWidth = MathF.Max(0f, columnWidth),
+                FillWidth = fillWidth,
+                RowGrowth = MathF.Max(0f, rowGrowth),
                 Horizontal = horizontal,
                 RealizeAll = realizeAll,
                 CacheLength = cacheLength,
@@ -199,6 +211,8 @@ internal record struct ListProps<TItem>
     public bool FixedRowHeight;
     public int Columns;
     public float ColumnWidth;
+    public bool FillWidth;
+    public float RowGrowth;
     public bool Horizontal;
     public bool RealizeAll;
     public float? CacheLength;
@@ -209,6 +223,43 @@ internal record struct ListProps<TItem>
     public Query<TItem, TextValue> Typeahead;
     public Query<TItem, bool> ItemDisabled;
     public Slot Empty;
+}
+
+[FramePath]
+internal readonly record struct ListShape(int Columns, float Cell, float Row)
+{
+    internal static ListShape Of(
+        int columns,
+        float columnWidth,
+        bool fillWidth,
+        float rowHeight,
+        float rowGrowth,
+        float inner,
+        float gap
+    )
+    {
+        var known = float.IsFinite(inner);
+        var count =
+            columns > 0 ? columns
+            : columnWidth > 0f && known
+                ? Math.Max(1, (int)MathF.Floor((MathF.Max(0f, inner) + gap) / (columnWidth + gap)))
+            : 1;
+        float cell;
+        if (columnWidth > 0f && (!fillWidth || !known || inner <= 0f))
+            cell = columnWidth;
+        else if (!known)
+            cell = float.NaN;
+        else
+        {
+            var share = MathF.Max(0f, (inner - (count - 1) * gap) / count);
+            cell = fillWidth ? MathF.Floor(share) : share;
+        }
+        var row =
+            rowGrowth > 0f && columnWidth > 0f && float.IsFinite(cell)
+                ? MathF.Max(1f, MathF.Round(rowHeight + (cell - columnWidth) * rowGrowth))
+                : rowHeight;
+        return new ListShape(count, cell, row);
+    }
 }
 
 internal sealed class VirtualListRow;

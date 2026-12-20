@@ -308,21 +308,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         var grid = p.Layout == ListLayout.Grid;
         var sideways = p.Layout == ListLayout.Horizontal;
         var rowHeight = p.RowHeight > 0f ? MathF.Max(p.RowHeight, t.Metrics(size).Height) : 0f;
-        var full = grid ? ListBoxModel<TItem>.Fit(p, (float)scroll.Viewport.Width) : default;
-        var shows = grid
-            ? p.VerticalScrollbar == ScrollbarVisibility.Visible
-                || (
-                    p.VerticalScrollbar == ScrollbarVisibility.Auto
-                    && ListBoxModel<TItem>.Overflows(
-                        full,
-                        items.Count,
-                        (float)scroll.Viewport.Height
-                    )
-                )
-            : false;
-        var bar = shows ? ScrollAreaBar.Space : 0f;
-        var fit =
-            shows && grid ? ListBoxModel<TItem>.Fit(p, (float)scroll.Viewport.Width - bar) : full;
+        var slot = grid ? ListBoxModel<TItem>.SlotOf(p) : default;
         var reorders = p.Reorderable && !grid;
         d.Frame = reorders ? ui.Ref() : default;
         d.Sideways = sideways;
@@ -345,18 +331,22 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         ui.Provide(ListBoxModel<TItem>.EmptyText, p.EmptyText);
         ui.Provide(ListBoxModel<TItem>.EmptyEmblem, p.EmptyEmblem);
         var fixedHeight =
-            grid ? fit.SlotHeight
+            grid ? slot.Height
             : sideways ? 0f
             : rowHeight;
-        model.KeepFirst(scroll, grid ? fit.Columns : 1, fixedHeight);
         if (!p.OnVisibleRangeChange.IsEmpty)
+        {
+            var shape = grid
+                ? slot.Across((float)scroll.Viewport.Width)
+                : new ListShape(1, 0f, fixedHeight);
             ui.Effect(
                 model,
-                fixedHeight > 0f
-                    ? ShownRange(scroll, fixedHeight, grid ? fit.Columns : 1, items.Count)
+                shape.Row > 0f
+                    ? ShownRange(scroll, shape.Row, shape.Columns, items.Count)
                     : new ItemRange(0, -1),
                 static (m, range, _) => m.Report(range)
             );
+        }
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -375,13 +365,14 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
                 item: model.Row,
                 rowHeight: sideways ? p.ItemWidth : fixedHeight,
                 fixedRowHeight: sideways ? p.ItemWidth > 0f : fixedHeight > 0f,
-                columns: grid ? fit.Columns : 1,
-                columnWidth: grid ? fit.SlotWidth : 0f,
+                columns: grid ? slot.Columns : 1,
+                columnWidth: grid ? slot.Width : 0f,
+                fillWidth: grid && slot.Widens,
+                rowGrowth: grid ? slot.Growth : 0f,
                 horizontal: sideways,
-                padding: grid ? new Thickness(0f, 0f, bar, 0f) : default,
                 scroll: scroll,
-                gutter: grid ? default
-                    : sideways ? ListBarParts.SidewaysGutterFor(p.HorizontalScrollbar)
+                gutter: sideways
+                    ? ListBarParts.SidewaysGutterFor(p.HorizontalScrollbar)
                     : ListBarParts.GutterFor(p.VerticalScrollbar),
                 realizeAll: p.RealizeAll,
                 selectionMode: mode,
@@ -399,14 +390,7 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
             if (sideways)
                 ui.SidewaysListBar(scroll: scroll, visibility: p.HorizontalScrollbar);
             else
-                ui.ListBar(
-                    scroll: scroll,
-                    visibility: grid
-                        ? shows
-                            ? ScrollbarVisibility.Visible
-                            : ScrollbarVisibility.Hidden
-                        : p.VerticalScrollbar
-                );
+                ui.ListBar(scroll: scroll, visibility: p.VerticalScrollbar);
             if (d.Line.Value is { Shown: true } line)
                 ui.Canvas(
                     state: new ReorderLineLook(line, t.Color(ColorToken.BorderAccent)),
@@ -449,7 +433,18 @@ internal readonly record struct ListBoxRows<TItem>(
     bool FillsSelection
 );
 
-internal readonly record struct GridFit(int Columns, float SlotWidth, float SlotHeight);
+[FramePath]
+internal readonly record struct GridSlot(
+    int Columns,
+    float Width,
+    float Height,
+    bool Widens,
+    float Growth
+)
+{
+    internal ListShape Across(float width) =>
+        ListShape.Of(Columns, Width, Widens, Height, Growth, width, 0f);
+}
 
 [FramePath]
 internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.Values>
@@ -541,21 +536,6 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
             p.OnValueChange.Invoke(change.Key);
     }
 
-    /// <summary>Keeps the item first in view in the first row shown as the columns or the row height change, while
-    /// a row height says which item that is.</summary>
-    internal void KeepFirst(ScrollHandle scroll, int columns, float rowHeight)
-    {
-        ref var d = ref Data;
-        if (
-            (columns != d.Columns || rowHeight != d.RowHeight)
-            && d.RowHeight > 0f
-            && scroll.Offset.Y is > 0d and var offset
-        )
-            scroll.ScrollToShown((int)(offset / d.RowHeight) * d.Columns, ScrollAlign.Start);
-        d.Columns = columns;
-        d.RowHeight = rowHeight;
-    }
-
     internal void Report(ItemRange range)
     {
         ref var d = ref Data;
@@ -566,27 +546,18 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
         d.Host.Props.OnVisibleRangeChange.Invoke(range);
     }
 
-    // Cards that fit only once narrowed beside the bar keep it, so the bar never comes and goes with their size.
-    internal static bool Overflows(in GridFit full, int count, float viewport) =>
-        viewport > 0f && (count + full.Columns - 1) / full.Columns * full.SlotHeight > viewport;
-
-    internal static GridFit Fit(in ListBoxProps<TItem> p, float width)
+    // A card keeping its aspect grows by its height over its width for each unit it widens.
+    internal static GridSlot SlotOf(in ListBoxProps<TItem> p)
     {
         var around = ListBox.SlotAround;
-        var columns =
-            width <= 0f ? Math.Max(1, p.Columns)
-            : p.Columns > 0 ? p.Columns
-            : Math.Max(1, (int)MathF.Floor(width / MathF.Max(1f, p.ItemWidth + around)));
         var widens = p.Columns > 0 || p.FillWidth;
-        var itemWidth =
-            widens && width > 0f
-                ? MathF.Max(1f, MathF.Floor(width / columns) - around)
-                : p.ItemWidth;
-        var itemHeight =
-            widens && p.KeepAspect && p.ItemWidth > 0f
-                ? MathF.Round(itemWidth * p.ItemHeight / p.ItemWidth)
-                : p.ItemHeight;
-        return new GridFit(columns, itemWidth + around, MathF.Max(1f, itemHeight + around));
+        return new GridSlot(
+            Math.Max(0, p.Columns),
+            MathF.Max(1f, p.ItemWidth + around),
+            MathF.Max(1f, p.ItemHeight + around),
+            widens,
+            widens && p.KeepAspect && p.ItemWidth > 0f ? p.ItemHeight / p.ItemWidth : 0f
+        );
     }
 
     internal struct Values
@@ -594,8 +565,6 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
         public Host<ListBoxProps<TItem>> Host;
         public ItemRange Reported;
         public bool HasReported;
-        public int Columns;
-        public float RowHeight;
         public NodeRef Frame;
         public State<ReorderLine> Line;
         public bool Sideways;

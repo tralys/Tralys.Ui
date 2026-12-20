@@ -77,7 +77,9 @@ internal sealed class ListPayload<TItem>
 
     bool Horizontal => _props.Horizontal;
 
-    int Columns => _props.Columns;
+    int Columns => _window.Columns;
+
+    bool Grid => _props.Columns > 1 || _props.ColumnWidth > 0f;
 
     float Gap => ListNode.Layout.RowGap;
 
@@ -111,18 +113,13 @@ internal sealed class ListPayload<TItem>
         if (_props == props)
             return false;
         var old = _props;
-        var reshaped =
-            ReferenceEquals(old.Items, props.Items)
-            && (old.Columns != props.Columns || old.Horizontal != props.Horizontal);
-        if (reshaped)
+        if (ReferenceEquals(old.Items, props.Items) && old.Horizontal != props.Horizontal)
             Hold();
         _props = props;
         if (!ReferenceEquals(old.Items, props.Items))
             NewSource(props.Items);
         else if (old.ItemKey != props.ItemKey)
             Loosen(stale: true);
-        if (reshaped && _window.HeldLine >= 0)
-            _window.HeldLine = _window.HeldLine * old.Columns / props.Columns;
         if (
             old.Selection != props.Selection
             || old.SelectionMode != props.SelectionMode
@@ -231,29 +228,36 @@ internal sealed class ListPayload<TItem>
         var layout = ListNode.Layout;
         var pad = layout.Padding;
         var count = _props.Items.Count;
-        var columns = Columns;
+        var padV = Horizontal ? pad.Top : pad.Left;
+        var gap = Gap;
+        var shape = ListShape.Of(
+            _props.Columns,
+            _props.ColumnWidth,
+            _props.FillWidth,
+            _props.RowHeight,
+            _props.FixedRowHeight ? _props.RowGrowth : 0f,
+            MathF.Max(0f, viewportV - padV - (Horizontal ? pad.Bottom : pad.Right)),
+            gap
+        );
         var g = new Geometry
         {
             Horizontal = Horizontal,
-            Columns = columns,
+            Columns = shape.Columns,
             Count = count,
-            Lines = (count + columns - 1) / columns,
-            Gap = Gap,
+            Lines = (count + shape.Columns - 1) / shape.Columns,
+            Gap = gap,
             BorderU = Horizontal ? layout.Border.Left : layout.Border.Top,
             BorderV = Horizontal ? layout.Border.Top : layout.Border.Left,
             PadU = Horizontal ? pad.Left : pad.Top,
             PadEndU = Horizontal ? pad.Right : pad.Bottom,
-            PadV = Horizontal ? pad.Top : pad.Left,
+            PadV = padV,
             ViewportU = viewportU,
             ViewportV = viewportV,
             CrossExact = crossExact,
             Widest = widest,
+            CellV = shape.Cell,
+            Row = shape.Row,
         };
-        var innerV = MathF.Max(0f, viewportV - g.PadV - (Horizontal ? pad.Bottom : pad.Right));
-        g.CellV =
-            _props.ColumnWidth > 0f
-                ? _props.ColumnWidth
-                : MathF.Max(0f, (innerV - (columns - 1) * g.Gap) / columns);
         g.Bounded = !_props.RealizeAll && float.IsFinite(viewportU);
         g.Cache = g.Bounded ? MathF.Max(0f, _props.CacheLength ?? viewportU / 2f) : 0f;
         return g;
@@ -265,7 +269,8 @@ internal sealed class ListPayload<TItem>
         var main = horizontal ? width : height;
         var cross = horizontal ? height : width;
         var pbU = InsetU;
-        var pbV = InsetV + GutterV(ListNode.Gutter);
+        var gutterV = GutterOffered(main);
+        var pbV = InsetV + gutterV;
 
         float mainSize;
         float crossSize;
@@ -279,14 +284,16 @@ internal sealed class ListPayload<TItem>
         else
         {
             // Only the arranged rows set _window.Widest; setting it here flips it against the arrange every layout.
+            var across = cross.IsExact || (Grid && cross.IsBounded);
             var g = Measuring(
                 float.PositiveInfinity,
-                cross.IsExact ? cross.Value - BorderV : float.NaN,
-                cross.IsExact,
-                widest: !cross.IsExact
+                across ? cross.Value - BorderV - gutterV : float.NaN,
+                across,
+                widest: !across
             );
             mainSize = pbU;
             _window.NextWidest = 0f;
+            Reshape(g);
             if (g.Count > 0)
             {
                 Realize(ref g, anchor: 0, anchorU: 0d);
@@ -297,15 +304,38 @@ internal sealed class ListPayload<TItem>
         return horizontal ? new Size(mainSize, crossSize) : new Size(crossSize, mainSize);
     }
 
-    // A grid's columns share its width, so a width taken from its cells would feed back into them.
+    // Only the width a list fits its content in reads the rows shown; more from the last layout holds its last width.
     float Cross(Avail cross, float pbV, float widest)
     {
-        var columns = Columns;
-        var grid = columns > 1 || _props.ColumnWidth > 0f;
-        if (cross.IsExact || (grid && cross.IsBounded))
+        if (cross.IsExact || (Grid && cross.IsBounded))
             return cross.Value;
-        var cell = _props.ColumnWidth > 0f ? _props.ColumnWidth : widest;
+        var columns = Math.Max(1, _props.Columns);
+        var cell =
+            _props.ColumnWidth > 0f ? _props.ColumnWidth
+            : cross.Kind == AvailKind.MinContent ? 0f
+            : widest;
         return pbV + columns * cell + (columns - 1) * Gap;
+    }
+
+    // Never the last arrange's room; a list given no length is given one later, unless it builds every row.
+    float GutterOffered(Avail main)
+    {
+        var gutter = ListNode.Layout.Gutter;
+        var vertical = !Horizontal;
+        if (!gutter.Keeps(vertical))
+            return 0f;
+        if (gutter.Room(vertical) > 0f)
+            return gutter.Size;
+        if (!main.IsBounded)
+            return _props.RealizeAll ? 0f : gutter.Size;
+        var count = _props.Items.Count;
+        if (count == 0)
+            return 0f;
+        var columns = Math.Max(1, _props.Columns);
+        var lines = (count + columns - 1) / columns;
+        var row = _props.FixedRowHeight ? _props.RowHeight : Estimate();
+        var extent = InsetU + MathF.Max(0f, lines * (row + Gap) - Gap);
+        return ScrollGutter.Overflows(extent, main.Value) ? gutter.Size : 0f;
     }
 
     internal override bool Arrange(Size size)
@@ -346,6 +376,18 @@ internal sealed class ListPayload<TItem>
 
     float GutterV(Size gutter) => Horizontal ? gutter.Height : gutter.Width;
 
+    void Reshape(in Geometry g)
+    {
+        _window.Row = g.Row;
+        var old = _window.Columns;
+        if (g.Columns == old)
+            return;
+        Hold();
+        if (_window.HeldLine >= 0)
+            _window.HeldLine = _window.HeldLine * old / g.Columns;
+        _window.Columns = g.Columns;
+    }
+
     internal override void ForgetWidest()
     {
         _window.Widest = _window.NextWidest = 0f;
@@ -366,6 +408,7 @@ internal sealed class ListPayload<TItem>
             crossExact: true,
             widest: true
         );
+        Reshape(g);
         if (_selectionStale)
             TrackSelection();
         var cell = Cell;
@@ -448,10 +491,14 @@ internal sealed class ListPayload<TItem>
     // The rows in view measured across the whole room, whether or not the room is kept, so both ways decide alike.
     double ExtentWithout(in Geometry g, float roomV)
     {
-        if (_props.FixedRowHeight || _window.First < 0 || _sizes.Count == 0)
-            return ExtentU(g);
         var whole = Measuring(g.ViewportU, roomV, crossExact: true, widest: false);
-        var columns = whole.Columns;
+        if (_props.FixedRowHeight)
+            return whole.PadU
+                + Math.Max(0d, whole.Lines * (double)(whole.Row + whole.Gap) - whole.Gap)
+                + whole.PadEndU;
+        if (_window.First < 0 || _sizes.Count == 0)
+            return ExtentU(whole);
+        var columns = Columns;
         var shown = 0f;
         for (var line = 0; line < _sizes.Count; line++)
         {
@@ -469,7 +516,9 @@ internal sealed class ListPayload<TItem>
 
     float Estimate()
     {
-        if (_props.FixedRowHeight || _props.RowHeight > 0f)
+        if (_props.FixedRowHeight)
+            return float.IsNaN(_window.Row) ? _props.RowHeight : _window.Row;
+        if (_props.RowHeight > 0f)
             return _props.RowHeight;
         var total = 0f;
         var lines = 0;
@@ -704,7 +753,7 @@ internal sealed class ListPayload<TItem>
                 _nextCells.Insert(c, row);
         }
         if (_props.FixedRowHeight)
-            size = _props.RowHeight;
+            size = g.Row;
         if (append)
             _nextSizes.Add(size);
         else
@@ -794,7 +843,7 @@ internal sealed class ListPayload<TItem>
         var m = node.Place.Margin;
         marginU = horizontal ? m.Left + m.Right : m.Top + m.Bottom;
         marginV = horizontal ? m.Top + m.Bottom : m.Left + m.Right;
-        var fixedMain = _props.FixedRowHeight ? _props.RowHeight : float.NaN;
+        var fixedMain = _props.FixedRowHeight ? g.Row : float.NaN;
         var cellV = g.CrossExact ? MathF.Max(0f, g.CellV - marginV) : float.NaN;
         node.PctBasis = horizontal ? new Vector2(fixedMain, cellV) : new Vector2(cellV, fixedMain);
         var mainAvail = _props.FixedRowHeight
@@ -1851,6 +1900,8 @@ internal sealed class ListPayload<TItem>
     struct WindowState()
     {
         public int First = -1;
+        public int Columns = 1;
+        public float Row = float.NaN;
         public double StartU;
         public float Estimate = FirstEstimate;
         public float Widest;
@@ -1900,6 +1951,7 @@ internal sealed class ListPayload<TItem>
         public float ViewportU;
         public float ViewportV;
         public float CellV;
+        public float Row;
         public float Cache;
     }
 }

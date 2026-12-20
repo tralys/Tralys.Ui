@@ -236,6 +236,107 @@ public sealed class ListBoxGridTests
     }
 
     [Test]
+    public async Task A_grid_in_an_auto_column_narrows_with_its_panel_to_where_it_would_first_show_at_that_width()
+    {
+        var panel = 700f;
+        var many = ItemsSource.From(Words.Numbered(400));
+        UiDriver Render() =>
+            UiDriver.Render(
+                ui =>
+                {
+                    using (ui.Box(width: panel, height: 600, direction: Direction.Column))
+                    using (
+                        ui.Grid(
+                            rows: new GridTracks(Track.Auto, Track.Fr(1)),
+                            width: Length.Full,
+                            height: Length.Full
+                        )
+                    )
+                    {
+                        using (ui.Box(height: 20, row: 1, id: "header")) { }
+                        using (
+                            ui.Box(direction: Direction.Column, row: 2, minHeight: 0, id: "cell")
+                        )
+                            ui.ListBox(
+                                items: many,
+                                itemKey: Words.ByText,
+                                itemText: Words.Text,
+                                card: Card,
+                                layout: ListLayout.Grid,
+                                itemWidth: 96,
+                                itemHeight: 112,
+                                grow: 1,
+                                basis: 0
+                            );
+                    }
+                },
+                new Size(1200, 700)
+            );
+        using var narrowed = Render();
+        panel = 440f;
+        narrowed.Rerender();
+        narrowed.Settle();
+        using var fresh = Render();
+
+        await Assert
+            .That(
+                (
+                    narrowed.Get("header").ViewBounds.Width,
+                    narrowed.Get("cell").ViewBounds.Width,
+                    Shown(narrowed).Count
+                )
+            )
+            .IsEqualTo(
+                (
+                    fresh.Get("header").ViewBounds.Width,
+                    fresh.Get("cell").ViewBounds.Width,
+                    Shown(fresh).Count
+                )
+            );
+        await Assert.That(fresh.Get("cell").ViewBounds.Width).IsEqualTo(440f);
+    }
+
+    [Test]
+    public async Task A_grid_building_every_card_left_to_its_height_is_as_tall_as_the_columns_it_fits_beside_its_bar()
+    {
+        var nine = ItemsSource.From(Words.Numbered(9));
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll.Value = ui.ScrollHandle();
+                using (
+                    ui.Box(
+                        direction: Direction.Column,
+                        overflow: Overflow.ScrollY,
+                        width: 320,
+                        height: 400
+                    )
+                )
+                using (ui.Box(direction: Direction.Column, align: Align.Start))
+                    ui.ListBox(
+                        items: nine,
+                        itemKey: Words.ByText,
+                        itemText: Words.Text,
+                        card: Card,
+                        layout: ListLayout.Grid,
+                        itemWidth: 96,
+                        itemHeight: 50,
+                        realizeAll: true,
+                        verticalScrollbar: ScrollbarVisibility.Visible,
+                        scroll: scroll.Value
+                    );
+            },
+            new Size(600, 500)
+        );
+        driver.Settle();
+
+        await Assert
+            .That((scroll.Value.Viewport.Height, scroll.Value.Extent.Height))
+            .IsEqualTo((300d, 300d));
+    }
+
+    [Test]
     public async Task A_filled_grid_keeping_the_aspect_settles_at_every_height_as_its_bar_comes_and_goes()
     {
         var height = new Model { Count = 400 };

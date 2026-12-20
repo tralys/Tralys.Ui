@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `ui.VirtualList` takes `fillWidth`, which widens a grid's columns to whole-unit shares of its width, and
+  `rowGrowth`, which grows a fixed-height row by that much for each unit its column widens past `columnWidth`.
+
+### Changed
+
+- **Breaking:** `ui.VirtualList` given a `columnWidth` and no `columns` counts as many columns as its width holds as
+  it is laid out, where it laid out one.
+- **Breaking:** a horizontal virtual list, such as a `ListBox` strip, asks at its least for its padding and border
+  across, not for its tallest item, as a list of rows does for its width; a strip that must keep its items' height
+  in a column that shrinks gives itself one.
+
+### Fixed
+
+- A `ListBox` grid, and any virtual list, narrows with its container as it widens with it. A grid asked for the columns
+  it last fit, and a list of rows for the widest row it had shown, as their least width, so a parent that sized to
+  them, such as a grid's auto or `Fr` column, could grow but never shrink back.
+- A virtual list's width no longer depends on whether its last layout kept room for its bar: it counts the room when
+  its rows overflow the length it is offered, or when it is offered none and doesn't build every row.
+- A `ListBox` grid lays out its columns for the width it is given in the frame it is given it, where it laid them out
+  for its last width first, and keeps its bar's room as a list of rows does, clipping its cards short of the bar.
+
 ## [0.8.1] - 2026-12-19
 
 ### Changed

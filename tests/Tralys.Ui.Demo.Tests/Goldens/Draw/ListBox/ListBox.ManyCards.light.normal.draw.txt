@@ -1,5 +1,5 @@
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Text[0]: glyphs 79 in -0.78,1.64 633.56x16.07 #454c55
-RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ListBox[0]/Box[0]/VirtualList[0]: clip 0,0 400x300
+RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ListBox[0]/Box[0]/VirtualList[0]: clip 0,0 384x300
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[0]/Box[0]/Card[0]/Box[0]: box 0,0 88x74 radius 3,3,3,3 fill linear 0,0 0,1 0 #cad2de 1 #e0e9f4 border 1,1,1,1 #113478
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[0]/Box[0]/Card[0]/Box[0]/Box[0]/Icon[0]/Box[0]/Text[0]: glyphs 1 in 0.89,0.19 22.22x25.78 #2a313a
 RootComponent[0]/Box[0]/Captioned[0]/Box[0]/Fragment[1]/ListBox[0]/Box[0]/VirtualList[0]/VirtualListRow[0]/Box[0]/Card[0]/Box[0]/Box[0]/Text[1]: glyphs 5 in -0.22,1.85 34.32x10.89 #2a313a
