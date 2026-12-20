@@ -58,6 +58,20 @@ jobs:
           dotnet tool restore
           dotnet csharpier check .
 
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet build Tralys.Ui.slnx -c Release -p:TralysD3D11Shaders=false
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -72,10 +86,12 @@ jobs:
           global-json-file: global.json
 
       # wine runs shaderc's d3dcompiler for the D3D11 shaders; lavapipe is Tralys.Ui.Bgfx.Tests' Vulkan device.
-      - name: Install wine and lavapipe
+      - name: Restore, and install wine and lavapipe
         run: |
+          dotnet restore Tralys.Ui.slnx &
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends wine wine64 mesa-vulkan-drivers
+          wait $!
 
       - name: Version
         env:
@@ -87,17 +103,30 @@ jobs:
             echo "VERSION_ARGS=-p:VersionSuffix=ci.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           fi
 
-      - run: dotnet restore Tralys.Ui.slnx
+      - run: dotnet build Tralys.Ui.slnx -c Release --no-restore -p:RunAnalyzers=false "$VERSION_ARGS"
 
-      - run: dotnet build Tralys.Ui.slnx -c Release --no-restore "$VERSION_ARGS"
-
-      - name: Test
+      - &test
+        name: Test
         run: |
-          for project in tests/*.Tests; do
-            echo "::group::$project"
-            dotnet run --project "$project" -c Release --no-build -- --treenode-filter '/**[Category!=Sweep]'
+          mkdir -p artifacts/tests
+          projects=(tests/*.Tests)
+          runs=()
+          for project in "${projects[@]}"; do
+            dotnet run --project "$project" -c Release --no-build -- --treenode-filter '/**[Category!=Sweep]' --maximum-parallel-tests 4 \
+              > "artifacts/tests/$(basename "$project").log" 2>&1 &
+            runs+=($!)
+          done
+          failed=()
+          for i in "${!projects[@]}"; do
+            wait "${runs[$i]}" || failed+=("${projects[$i]}")
+            echo "::group::${projects[$i]}"
+            cat "artifacts/tests/$(basename "${projects[$i]}").log"
             echo "::endgroup::"
           done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "::error::Failed: ${failed[*]}"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -148,7 +177,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - run: dotnet build tests/Tralys.Ui.Demo.Tests -c Release -p:TralysD3D11Shaders=false
+      - run: dotnet build tests/Tralys.Ui.Demo.Tests -c Release -p:RunAnalyzers=false -p:TralysD3D11Shaders=false
 
       - name: Sweep
         env:
@@ -175,15 +204,9 @@ jobs:
           global-json-file: global.json
 
       - id: build
-        run: dotnet build Tralys.Ui.slnx -c Release
+        run: dotnet build Tralys.Ui.slnx -c Release -p:RunAnalyzers=false
 
-      - name: Test
-        run: |
-          for project in tests/*.Tests; do
-            echo "::group::$project"
-            dotnet run --project "$project" -c Release --no-build -- --treenode-filter '/**[Category!=Sweep]'
-            echo "::endgroup::"
-          done
+      - *test
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -195,7 +218,7 @@ jobs:
       - name: AOT smoke
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot
+          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot -p:RunAnalyzers=false
           artifacts/aot/Tralys.Ui.AotSmoke
 
   aot:
@@ -212,5 +235,5 @@ jobs:
 
       - name: AOT smoke
         run: |
-          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot -p:TralysD3D11Shaders=false
+          dotnet publish tests/Tralys.Ui.AotSmoke -c Release -o artifacts/aot -p:RunAnalyzers=false -p:TralysD3D11Shaders=false
           artifacts/aot/Tralys.Ui.AotSmoke

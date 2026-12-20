@@ -9,13 +9,15 @@ consumer-facing, and relative links break there. This file covers working in the
   `-p:TralysD3D11Shaders=false` skips them for a build that never packs or draws with D3D11.
 - Test projects are TUnit executables: `dotnet run --project tests/<Project>`, never `dotnet test`.
   Narrow with `-- --treenode-filter '/*/*/<Class>/<Test>'`.
-- The full suite is the `Test` loop in `.github/workflows/ci.yml` and its `sweep` job; a new test project joins
-  `Tralys.Ui.slnx`.
+- The full suite is the `Test` step in `.github/workflows/ci.yml`, which runs every test project at once, and its
+  `sweep` job; a new test project joins `Tralys.Ui.slnx`.
+- CI runs the analyzers in its `analyze` job alone, and its other jobs build with `-p:RunAnalyzers=false`: the trim
+  analyzer takes most of their time. `Tralys.Ui.PackageSmoke` keeps them on, to run the packed ones.
 - `rerun.yml` re-runs a `ci` run up to three times while all that failed is jobs that never got a runner, as macOS ones
   often don't; a test failure is never re-run.
 - A sweep of every story, as `StorySweepAllocationTests` and `PayloadWriteSweepTests` run, is
   `[Category(Shard.Category)]` and takes its stories from `Shard.Stories()`: the `sweep` job
-  splits those across runners by `TRALYS_SHARD=<i>/<n>`, and the `Test` loop leaves them out with
+  splits those across runners by `TRALYS_SHARD=<i>/<n>`, and the `Test` step leaves them out with
   `--treenode-filter '/**[Category!=Sweep]'`. Unset, `TRALYS_SHARD` runs every story.
 - `Tralys.Ui.Engine.Tests` pins the engine with nothing above it; `Tralys.Ui.Generators.Tests` pins the generators and
   analyzers, `Tralys.Ui.Mvvm`'s and the theme compiler's included.
