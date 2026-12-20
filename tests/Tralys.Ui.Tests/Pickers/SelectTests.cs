@@ -481,6 +481,24 @@ public sealed class SelectTests
     }
 
     [Test]
+    public async Task An_open_popup_whose_items_all_go_stands_as_tall_however_many_it_showed()
+    {
+        float Emptied(int shown)
+        {
+            var items = new ObservableList<string>();
+            items.AddRange(Greek.AsSpan(0, shown));
+            using var driver = Render(new Picked(), ItemsSource.From(items));
+            driver.Focus(Box(driver));
+            driver.Press(Key.F4);
+            items.Clear();
+            driver.Settle();
+            return UiDriver.RootOf(driver.Get<SelectPopup<string>>()).ViewBounds.Height;
+        }
+
+        await Assert.That(Emptied(8)).IsEqualTo(Emptied(2));
+    }
+
+    [Test]
     public async Task An_item_text_that_throws_as_the_items_change_under_a_search_shows_the_matches_found_before_it()
     {
         var picked = new Picked();

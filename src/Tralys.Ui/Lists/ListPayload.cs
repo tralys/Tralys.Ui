@@ -465,7 +465,7 @@ internal sealed class ListPayload<TItem>
                 (float)ExtentWithout(g, horizontal ? room.Height : room.Width),
                 g.ViewportU
             );
-        var extentU = g.Count == 0 ? g.ViewportU : ExtentU(g);
+        var extentU = ExtentU(g);
         cell.ViewportSize = viewport;
         cell.ExtentSize = horizontal
             ? new ScrollSize(extentU, viewport.Height)
