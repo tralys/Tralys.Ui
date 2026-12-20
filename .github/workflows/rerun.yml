@@ -1,0 +1,33 @@
+name: rerun
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  unstarted:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Re-run the failed jobs while all that failed is getting a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          attempts="repos/$GH_REPO/actions/runs/$RUN/attempts"
+          for attempt in 1 2 3; do
+            until [ "$(gh api "$attempts/$attempt" --jq .status)" = completed ]; do sleep 60; done
+            [ "$(gh api "$attempts/$attempt" --jq .conclusion)" = failure ] || break
+            unstarted=$(gh api "$attempts/$attempt/jobs?per_page=100" --jq '
+              [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+              | length > 0 and all(.runner_id == 0)')
+            echo "Attempt $attempt failed only for want of a runner: $unstarted"
+            [ "$unstarted" = true ] || break
+            gh run rerun "$RUN" --failed
+          done

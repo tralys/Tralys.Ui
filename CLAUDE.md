@@ -11,6 +11,8 @@ consumer-facing, and relative links break there. This file covers working in the
   Narrow with `-- --treenode-filter '/*/*/<Class>/<Test>'`.
 - The full suite is the `Test` loop in `.github/workflows/ci.yml` and its `sweep` job; a new test project joins
   `Tralys.Ui.slnx`.
+- `rerun.yml` re-runs a `ci` run up to three times while all that failed is jobs that never got a runner, as macOS ones
+  often don't; a test failure is never re-run.
 - A sweep of every story, as `StorySweepAllocationTests` and `PayloadWriteSweepTests` run, is
   `[Category(Shard.Category)]` and takes its stories from `Shard.Stories()`: the `sweep` job
   splits those across runners by `TRALYS_SHARD=<i>/<n>`, and the `Test` loop leaves them out with
