@@ -10,5 +10,10 @@
 
   <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
     <PackageReference Include="TUnit" />
+    <!-- Every newly jitted method restarts the default 100 ms delay, so a parallel run would stay in unoptimized code. -->
+    <RuntimeHostConfigurationOption
+      Include="System.Runtime.TieredCompilation.CallCountingDelayMs"
+      Value="0"
+    />
   </ItemGroup>
 </Project>
