@@ -31,6 +31,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   wider narrows with its container as a fresh one does. Cells wider than the column's share clip.
 - An empty virtual list's `ScrollHandle.Extent` is its padding, not its viewport, so `Select`, `MultiSelect` and
   `CollectionPicker` dropdowns whose items all go stand as tall as one opened with none.
+- An `Overlay` decides which view edges it keeps clear of from its container, and its offsets when placed
+  absolutely, not from its own last bounds, which take in the room it decides.
 - A `ListBox` grid lays out its columns for the width it is given in the frame it is given it, where it laid them out
   for its last width first, and keeps its bar's room as a list of rows does, clipping its cards short of the bar.
 

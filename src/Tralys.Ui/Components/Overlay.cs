@@ -31,8 +31,8 @@ public readonly record struct OverlayProps
     /// <see cref="OnOpenChange"/>(false).</summary>
     public bool ClosesOnScrimClick { get; init; }
 
-    /// <summary>The space the scrim keeps clear round the panel: 16 on each side by default. An overlay over the view's
-    /// edges adds <see cref="Ui.SafeInsets"/>, so its panel keeps clear of a cutout.</summary>
+    /// <summary>The space the scrim keeps clear round the panel: 16 on each side by default. An overlay in a container
+    /// over the view's edges adds <see cref="Ui.SafeInsets"/> along them, so its panel keeps clear of a cutout.</summary>
     public Thickness? Padding { get; init; }
 }
 
@@ -107,6 +107,9 @@ public sealed class Overlay : Component<OverlayProps>
             return padding;
         var view = ui.ViewSize;
         var at = scrim.Bounds;
+        // The scrim's own bounds take in the padding they decide, so its container and its offsets decide.
+        if (scrim.Node is { } node && Container(node) is { } container)
+            at = Reach(node, container);
         if (at == default)
             at = new Rect(view);
         return new Thickness(
@@ -116,6 +119,47 @@ public sealed class Overlay : Component<OverlayProps>
             padding.Bottom + (at.Bottom >= view.Height ? insets.Bottom : 0f)
         );
     }
+
+    [FramePath]
+    static Node? Container(Node scrim)
+    {
+        var node = scrim.Parent;
+        while (node is { IsTransparent: true })
+            node = node.Parent;
+        return node;
+    }
+
+    [FramePath]
+    static Rect Reach(Node scrim, Node container)
+    {
+        var at = container.ViewBounds;
+        var border = container.Layout.Border;
+        var inside = Rect.FromEdges(
+            at.X + border.Left,
+            at.Y + border.Top,
+            at.Right - border.Right,
+            at.Bottom - border.Bottom
+        );
+        ref readonly var place = ref scrim.Place;
+        if (place.Position != Position.Absolute)
+        {
+            var pad = container.Layout.Padding;
+            return Rect.FromEdges(
+                inside.X + pad.Left,
+                inside.Y + pad.Top,
+                inside.Right - pad.Right,
+                inside.Bottom - pad.Bottom
+            );
+        }
+        return Rect.FromEdges(
+            inside.X + Offset(place.Left, inside.Width),
+            inside.Y + Offset(place.Top, inside.Height),
+            inside.Right - Offset(place.Right, inside.Width),
+            inside.Bottom - Offset(place.Bottom, inside.Height)
+        );
+    }
+
+    static float Offset(Length side, float basis) => side.IsAuto ? 0f : side.Resolve(basis);
 
     /// <summary>The one surface everything floating is drawn on, a popover, a tooltip, a dropdown or a menu, so they
     /// share a fill, an edge, a shadow and an inset: the theme's overlay fill inside a 1-unit overlay edge, rounded to

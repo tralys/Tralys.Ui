@@ -354,6 +354,43 @@ public sealed partial class OverlayModalTests
         await Assert.That(Panel(driver).ViewBounds).IsEqualTo(new Rect(36, 56, 248, 218));
     }
 
+    [Test]
+    public async Task An_overlay_its_panel_sizes_keeps_clear_of_the_insets_alike_however_wide_its_panel_was()
+    {
+        var content = 400f;
+        UiDriver Render()
+        {
+            var driver = UiDriver.Render(
+                ui =>
+                {
+                    using (ui.Box(width: 200, height: 200, align: Align.Start))
+                    using (ui.Overlay(open: true))
+                    using (ui.Box(width: content, height: 20, shrink: 0)) { }
+                },
+                new Size(200, 200)
+            );
+            driver.View.SafeInsets = new Thickness(0f, 0f, 30f, 0f);
+            driver.Settle();
+            return driver;
+        }
+        var differ = new List<float>();
+        for (var c = 40f; c <= 220f; c += 10f)
+        {
+            content = 400f;
+            using var shrunk = Render();
+            content = c;
+            shrunk.Rerender();
+            shrunk.Settle();
+            using var fresh = Render();
+            if (Scrim(shrunk) != Scrim(fresh))
+                differ.Add(c);
+        }
+
+        await Assert.That(differ).IsEmpty();
+    }
+
+    static Rect Scrim(UiDriver driver) => UiDriver.RootOf(driver.Get<Overlay>()).ViewBounds;
+
     static Node Panel(UiDriver driver)
     {
         var edged = driver
