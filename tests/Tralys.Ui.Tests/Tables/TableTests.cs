@@ -12,6 +12,8 @@ public sealed class TableTests
 {
     static readonly IItemsSource<Member> Five = ItemsSource.From(Team.Five());
 
+    static readonly string Wide = new('W', 70);
+
     static UiDriver Render(
         TableState state,
         TableColumn<Member>[]? columns = null,
@@ -986,6 +988,50 @@ public sealed class TableTests
         await Assert.That(extent).IsEqualTo(viewport);
         await Assert.That(cells.All(c => c.Header == c.Cell)).IsTrue();
         await Assert.That((Width(driver, "Name"), Width(driver, "Role"))).IsEqualTo((120f, 80f));
+    }
+
+    [Test]
+    public async Task A_fill_column_wider_content_overflows_narrows_with_its_table_to_where_it_would_first_show()
+    {
+        var panel = 700f;
+        TableColumn<Member>[] columns =
+        [
+            new()
+            {
+                Header = "Name",
+                Fill = true,
+                Text = Query<Member, TextValue>.Of(static _ => Wide),
+            },
+            new()
+            {
+                Header = "Role",
+                Width = 80,
+                Text = Team.Role,
+            },
+        ];
+        UiDriver Render() =>
+            UiDriver.Render(
+                ui =>
+                {
+                    using (ui.Box(direction: Direction.Column, width: panel, height: 300))
+                        ui.Table(
+                            items: Five,
+                            itemKey: Team.ByName,
+                            columns: columns,
+                            grow: 1,
+                            basis: 0
+                        );
+                },
+                new Size(1200, 600)
+            );
+        using var narrowed = Render();
+        panel = 440f;
+        narrowed.Rerender();
+        narrowed.Settle();
+        using var fresh = Render();
+
+        await Assert.That(Width(narrowed, "Name")).IsEqualTo(Width(fresh, "Name"));
+        await Assert.That(Width(fresh, "Name")).IsLessThan(440f);
     }
 
     [Test]

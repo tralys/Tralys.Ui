@@ -27,6 +27,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   them, such as a grid's auto or `Fr` column, could grow but never shrink back.
 - A virtual list's width no longer depends on whether its last layout kept room for its bar: it counts the room when
   its rows overflow the length it is offered, or when it is offered none and doesn't build every row.
+- A `Table` fill column with no `Width` fits its header, not the cells it last grew to fit, so a table that was once
+  wider narrows with its container as a fresh one does. Cells wider than the column's share clip.
 - An empty virtual list's `ScrollHandle.Extent` is its padding, not its viewport, so `Select`, `MultiSelect` and
   `CollectionPicker` dropdowns whose items all go stand as tall as one opened with none.
 - A `ListBox` grid lays out its columns for the width it is given in the frame it is given it, where it laid them out

@@ -31,7 +31,7 @@ public sealed class TableColumn<TItem>
     public UiKey SortKey { get; init; }
 
     /// <summary>The width every row gives the column; null fits it to the widest header or cell shown so far, which it
-    /// never narrows from.</summary>
+    /// never narrows from, and a <see cref="Fill"/> column to its header.</summary>
     public float? Width { get; init; }
 
     /// <summary>Whether the column grows, sharing equally with the table's other fill columns the width the rest leave
@@ -323,7 +323,8 @@ public static partial class Table
                 var at = layout?.ColumnAt(shown) ?? shown;
                 var column = columns[at];
                 var size = TableLayout.SizeOf(layout, at, column.Width, column.Fill);
-                var measure = layout is not null && size.Measures ? ui.Ref(key: at) : default;
+                var measure =
+                    layout is not null && size.Measures && !column.Fill ? ui.Ref(key: at) : default;
                 using (
                     ui.Box(
                         direction: Direction.Column,
