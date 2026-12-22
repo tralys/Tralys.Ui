@@ -1205,6 +1205,7 @@ public sealed partial class UiView
             if (state.Pressing)
                 UpdatePressed(state);
             UpdateHover(state);
+            DragDropFollow(state);
         }
     }
 

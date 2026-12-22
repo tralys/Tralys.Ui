@@ -17,6 +17,7 @@ sealed class FilteredItems(IItemFilter filter, IItemsSource? source) : IItemsSou
     int _back;
     bool _all = true;
     ItemsSourceListeners _listeners;
+    HeldFault _held;
 
     public int Count
     {
@@ -115,6 +116,7 @@ sealed class FilteredItems(IItemFilter filter, IItemsSource? source) : IItemsSou
         if (_all && !filters)
             return;
 
+        _held = default;
         var source = _source;
         var count = source?.Count ?? 0;
         ValueList.EnsureCapacity(ref _map, count);
@@ -166,6 +168,7 @@ sealed class FilteredItems(IItemFilter filter, IItemsSource? source) : IItemsSou
         }
         Flush(runAt, ref run, adding);
         _all = !filters;
+        _held.Rethrow();
     }
 
     [FramePath]
@@ -205,10 +208,21 @@ sealed class FilteredItems(IItemFilter filter, IItemsSource? source) : IItemsSou
 
         var length = run;
         run = 0;
-        _listeners.Raise(
-            this,
-            adding ? ItemsChange.Added(at, length) : ItemsChange.Removed(at, length)
-        );
+        Tell(adding ? ItemsChange.Added(at, length) : ItemsChange.Removed(at, length));
+    }
+
+    // Held until the rest of the change is told, as a throw partway would leave the map and the listeners apart.
+    [FramePath]
+    void Tell(in ItemsChange change)
+    {
+        try
+        {
+            _listeners.Raise(this, change);
+        }
+        catch (Exception fault)
+        {
+            _held.Hold(fault);
+        }
     }
 
     [FramePath]
@@ -290,11 +304,12 @@ sealed class FilteredItems(IItemFilter filter, IItemsSource? source) : IItemsSou
         _front = shown - was + now;
         var kept = Math.Min(was, now);
         if (kept > 0)
-            _listeners.Raise(this, ItemsChange.Replaced(at, kept));
+            Tell(ItemsChange.Replaced(at, kept));
         if (was > kept)
-            _listeners.Raise(this, ItemsChange.Removed(at + kept, was - kept));
+            Tell(ItemsChange.Removed(at + kept, was - kept));
         else if (now > kept)
-            _listeners.Raise(this, ItemsChange.Added(at + kept, now - kept));
+            Tell(ItemsChange.Added(at + kept, now - kept));
+        _held.Rethrow();
     }
 
     [FramePath]

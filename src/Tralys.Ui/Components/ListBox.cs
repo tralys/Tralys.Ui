@@ -355,18 +355,19 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
             : sideways ? 0f
             : rowHeight;
         if (!p.OnVisibleRangeChange.IsEmpty)
-        {
-            var shape = grid
-                ? slot.Across((float)scroll.Viewport.Width)
-                : new ListShape(1, 0f, fixedHeight);
             ui.Effect(
                 model,
-                shape.Row > 0f
-                    ? ShownRange(scroll, shape.Row, shape.Columns, items.Count)
-                    : new ItemRange(0, -1),
-                static (m, range, _) => m.Report(range)
+                new ShownRows(
+                    scroll,
+                    scroll.Offset.Y,
+                    scroll.Viewport,
+                    items.Count,
+                    grid,
+                    slot,
+                    fixedHeight
+                ),
+                static (m, shown, _) => m.Report(shown.Range())
             );
-        }
         using (
             ui.Box(
                 direction: Direction.Column,
@@ -425,19 +426,33 @@ public sealed partial class ListBox<TItem> : Component<ListBoxProps<TItem>>
         }
     }
 
-    [FramePath]
-    static ItemRange ShownRange(ScrollHandle scroll, float slot, int columns, int count)
+    static ArgumentException Missing(string prop) => new($"A list box needs its {prop}.", prop);
+}
+
+[FramePath]
+internal readonly record struct ShownRows(
+    ScrollHandle Scroll,
+    double Offset,
+    ScrollSize Viewport,
+    int Count,
+    bool Grid,
+    GridSlot Slot,
+    float RowHeight
+)
+{
+    // Read from the scroll as the layout left it, which may have moved it since the render.
+    public ItemRange Range()
     {
-        var viewport = scroll.Viewport.Height;
-        if (count == 0 || viewport <= 0f)
+        var viewport = Scroll.Viewport;
+        var shape = Grid ? Slot.Across((float)viewport.Width) : new ListShape(1, 0f, RowHeight);
+        if (Count == 0 || viewport.Height <= 0d || !(shape.Row > 0f))
             return new ItemRange(0, -1);
-        var top = scroll.Offset.Y;
-        var first = Math.Max(0, (int)Math.Floor(top / slot)) * columns;
-        var last = Math.Min(count, (int)Math.Ceiling((top + viewport) / slot) * columns) - 1;
+        var top = Scroll.Offset.Y;
+        var first = Math.Max(0, (int)Math.Floor(top / shape.Row)) * shape.Columns;
+        var end = (int)Math.Ceiling((top + viewport.Height) / shape.Row) * shape.Columns;
+        var last = Math.Min(Count, end) - 1;
         return first > last ? new ItemRange(0, -1) : new ItemRange(first, last);
     }
-
-    static ArgumentException Missing(string prop) => new($"A list box needs its {prop}.", prop);
 }
 
 internal readonly record struct ListBoxRows<TItem>(
@@ -500,7 +515,12 @@ internal sealed partial class ListBoxModel<TItem> : UiModel<ListBoxModel<TItem>.
                         )
                     )
                     using (ui.Card(highlighted: ui.IsHovered, selected: ui.IsSelected, grow: 1f))
-                        c.Card.Render(ui, item, index);
+                    {
+                        if (!c.Card.IsEmpty)
+                            c.Card.Render(ui, item, index);
+                        else if (c.Text is { IsEmpty: false } label)
+                            ui.Text(label.Ask(item, default));
+                    }
                     return;
                 }
                 RowSpot? spot = null;

@@ -115,8 +115,14 @@ abstract class MatchingRows : IItemFilter, IItemsSourceListener, IObservable
     [FramePath]
     void IItemsSourceListener.OnItemsChanged(IItemsSource source, in ItemsChange change)
     {
-        _listeners.Raise((IItemsSource)this, change);
-        _observers.Notify(this, 0);
+        try
+        {
+            _listeners.Raise((IItemsSource)this, change);
+        }
+        finally
+        {
+            _observers.Notify(this, 0);
+        }
     }
 
     sealed class RowItems(IFilteredRows source) : IItemsSource

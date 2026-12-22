@@ -208,6 +208,7 @@ public sealed partial class UiView
         if (node.ScrollProps.Lead is { } lead && lead != cell)
             cell.Current = cell.Current with { X = lead.Current.X };
         cell.Current = Clamp(cell.Current, max);
+        cell.ToEndAsked = false;
         if (cell.Motion == ScrollMotion.Glide)
             cell.GlideTo = Clamp(cell.GlideTo, max);
         var snapped = SnapOffset(cell.Current);
@@ -617,6 +618,7 @@ public sealed partial class UiView
 
     void RevealNow(Node target, ScrollAlign align, bool animate)
     {
+        var list = target.RowFocusable ? ListOf(target) : null;
         for (var container = target._parent; container is not null; container = container._parent)
         {
             if (container.Kind == NodeKind.Layer)
@@ -624,6 +626,14 @@ public sealed partial class UiView
             if (container.ActiveScroller is not { } cell || !container.Arranged)
                 continue;
             var rect = DrawnIn(target, container);
+            // A row of one column fills its list across, the room its bar keeps included.
+            if (list?.Payload is ListPayload { IsGrid: false } && container != list)
+            {
+                var across = DrawnIn(list, container);
+                rect = list.ScrollsX
+                    ? new Rect(rect.X, across.Y, rect.Width, across.Height)
+                    : new Rect(across.X, rect.Y, across.Width, rect.Height);
+            }
             var border = container.Layout.Border;
             var viewport = cell.ViewportSize;
             var delta = new Vector2(
@@ -643,6 +653,14 @@ public sealed partial class UiView
         }
     }
 
+    static Node? ListOf(Node row)
+    {
+        var node = row._parent;
+        while (node is not null && node.Kind != NodeKind.VirtualList)
+            node = node._parent;
+        return node;
+    }
+
     internal static float Reach(
         float start,
         float end,
@@ -655,6 +673,7 @@ public sealed partial class UiView
             ScrollAlign.Start => start - viewStart,
             ScrollAlign.End => end - viewEnd,
             ScrollAlign.Center => (start + end - viewStart - viewEnd) / 2f,
+            _ when start <= viewStart && end >= viewEnd => 0f,
             _ => start < viewStart || end - start > viewEnd - viewStart ? start - viewStart
             : end > viewEnd ? end - viewEnd
             : 0f,

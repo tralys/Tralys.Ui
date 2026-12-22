@@ -171,7 +171,13 @@ public readonly record struct TableRowProps<TItem>
     public bool Disabled { get; init; }
 }
 
-internal readonly record struct TableContext(TableLayout? Layout, int Version, float Gutter);
+internal readonly record struct TableContext(
+    TableLayout? Layout,
+    int Version,
+    float Gutter,
+    bool Sorts,
+    bool Resizable
+);
 
 /// <summary>A <see cref="Table{TItem}"/>'s context key and parts.</summary>
 public static partial class Table
@@ -217,7 +223,6 @@ public static partial class Table
                 {
                     var at = layout?.ColumnAt(shown) ?? shown;
                     var column = columns[at];
-                    var sorts = layout is { Data.Sorts: true } && column.SortKey.IsKeyed;
                     var size = TableLayout.SizeOf(layout, at, column.Width, column.Fill);
                     ui.TableHeaderCell(
                         index: at,
@@ -225,10 +230,11 @@ public static partial class Table
                         headerContent: column.HeaderContent,
                         info: column.Info,
                         sortKey: column.SortKey,
-                        sorts: sorts,
-                        sorted: sorts && p.Sort.Key == column.SortKey
+                        sorts: c.Sorts && column.SortKey.IsKeyed,
+                        sorted: column.SortKey.IsKeyed && p.Sort.Key == column.SortKey
                             ? p.Sort.Direction
                             : SortDirection.None,
+                        resizable: c.Resizable,
                         width: size.Width,
                         minWidth: size.MinWidth,
                         measures: size.Measures,
@@ -236,7 +242,7 @@ public static partial class Table
                         grow: size.Grow,
                         shrink: 0f,
                         zIndex: count - shown,
-                        key: at
+                        key: layout?.IdOf(at) ?? at
                     );
                 }
                 if (line.Shown)
@@ -322,9 +328,10 @@ public static partial class Table
             {
                 var at = layout?.ColumnAt(shown) ?? shown;
                 var column = columns[at];
+                var id = layout?.IdOf(at) ?? at;
                 var size = TableLayout.SizeOf(layout, at, column.Width, column.Fill);
                 var measure =
-                    layout is not null && size.Measures && !column.Fill ? ui.Ref(key: at) : default;
+                    layout is not null && size.Measures && !column.Fill ? ui.Ref(key: id) : default;
                 using (
                     ui.Box(
                         direction: Direction.Column,
@@ -336,7 +343,7 @@ public static partial class Table
                         basis: size.Basis,
                         grow: size.Grow,
                         shrink: 0f,
-                        key: at
+                        key: id
                     )
                 )
                 {
@@ -357,7 +364,7 @@ public static partial class Table
                         layout,
                         new Grown(at, measure.Size.Width + CellPadding.Left + CellPadding.Right),
                         static (l, g, _) => l.Grow(g.Column, g.Width),
-                        key: at
+                        key: id
                     );
             }
         }
@@ -396,8 +403,8 @@ internal readonly record struct TableRowShape<TItem>(
 
 /// <summary>A scrolling table of <see cref="TableProps{TItem}.Items"/>, a row each, under a header row of its
 /// <see cref="TableProps{TItem}.Columns"/>. Given a height, or grown by its caller from <c>basis: 0</c>, it builds only
-/// the rows in view, reused as it scrolls; with neither it stands as tall as all its rows, and builds them all to
-/// measure itself.</summary>
+/// the rows in view, reused as it scrolls; under <see cref="TableProps{TItem}.RealizeAll"/> it can go without, standing
+/// as tall as all its rows.</summary>
 /// <remarks>Rows light under the pointer; while <see cref="TableProps{TItem}.Selectable"/>, a press or an arrow reports
 /// the row's key through <see cref="TableProps{TItem}.OnValueChange"/>, and the row whose key is
 /// <see cref="TableProps{TItem}.Value"/> shows selected. A click on a header with a sort key reports the next sort
@@ -433,7 +440,6 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
             sideways,
             headerRow,
             model.SortClicked,
-            sorts: !p.OnSortChange.IsEmpty,
             reorderable: p.Reorderable ?? true,
             resizable: p.Resizable,
             scrollsSideways: scrollsSideways
@@ -441,7 +447,16 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
         layout.Sync(columns);
         var sidewaysBar = scrollsSideways ? p.HorizontalScrollbar : ScrollbarVisibility.Disabled;
         var bars = ListBars.Of(rows, p.VerticalScrollbar, sideways, sidewaysBar);
-        ui.Provide(Table.Context, new TableContext(layout, version.Value, bars.Beside));
+        ui.Provide(
+            Table.Context,
+            new TableContext(
+                layout,
+                version.Value,
+                bars.Beside,
+                Sorts: !p.OnSortChange.IsEmpty,
+                Resizable: p.Resizable
+            )
+        );
         ui.Provide(
             TableModel<TItem>.Rows,
             new TableRowShape<TItem>(
@@ -496,6 +511,7 @@ public sealed partial class Table<TItem> : Component<TableProps<TItem>>
                     selection: model.Selection.Of(p.Selectable ? p.Value : default),
                     onSelectionChange: model.Selected,
                     onAction: p.OnRowActivate,
+                    itemDisabled: p.IsRowDisabled,
                     gutter: ListBarParts.GutterFor(p.VerticalScrollbar),
                     grow: 1f,
                     width: across,

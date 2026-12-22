@@ -2138,6 +2138,277 @@ public sealed class VirtualListTests
         await Assert.That(stacked.ViewBounds.Y).IsEqualTo(y + 20f);
     }
 
+    static UiDriver Boxes(
+        ObservableList<Line> lines,
+        Seen<ScrollHandle> scroll,
+        float gap = 0,
+        Action<UiContext>? context = null
+    ) =>
+        UiDriver.Render(
+            ui =>
+            {
+                scroll.Value = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    gap: gap,
+                    scroll: scroll.Value,
+                    height: 200
+                );
+            },
+            View,
+            context: context
+        );
+
+    static Line New(int id) => new() { Id = id, Name = "new " + id };
+
+    [Test]
+    public async Task An_item_replaced_under_its_key_leaves_the_focus_on_the_control_inside_its_row()
+    {
+        var lines = Line.Many(3);
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        lines,
+                        static (ui, lines, line, _) =>
+                        {
+                            using (ui.Box(height: 30))
+                                ui.Checkbox(
+                                    value: line.Name == "on",
+                                    onValueChange: Callback<bool>.Of(
+                                        lines,
+                                        line,
+                                        static (lines, line, on) =>
+                                            lines[line.Id] = new Line
+                                            {
+                                                Id = line.Id,
+                                                Name = on ? "on" : "off",
+                                            }
+                                    )
+                                );
+                        }
+                    ),
+                    height: 200
+                ),
+            View
+        );
+        Node Box() => UiDriver.RootOf(driver.All<Checkbox<bool>>()[1]);
+        driver.Click(Box());
+
+        driver.Press(Key.Space);
+        driver.Press(Key.Space);
+        driver.Press(Key.Space);
+
+        await Assert.That(lines[1].Name).IsEqualTo("off");
+        await Assert.That(driver.Focused).IsSameReferenceAs(Box());
+    }
+
+    [Test]
+    public async Task Cards_that_overflow_only_in_the_columns_beside_no_bar_settle_with_it_kept()
+    {
+        var lines = Line.Many(4, height: 10);
+        lines[3].Height = 100;
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    columnWidth: 50,
+                    gutter: new ScrollGutter(12),
+                    width: 205,
+                    height: 80
+                ),
+            View
+        );
+
+        await Assert.That(driver.Get("line 3").ViewBounds.X).IsEqualTo(0f);
+    }
+
+    [Test]
+    public async Task A_row_built_again_for_another_item_starts_unscrolled_and_with_no_cursor_in_the_list_it_holds()
+    {
+        var outer = Line.Many(100, height: 60);
+        var inner = Line.Many(20);
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll.Value = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: ItemsSource.From(outer),
+                    itemKey: Line.ById,
+                    item: Slot<Line>.Of(
+                        inner,
+                        static (ui, inner, line, _) =>
+                        {
+                            using (ui.Box(height: line.Height, id: line.Name))
+                                ui.VirtualList(
+                                    items: ItemsSource.From(inner),
+                                    itemKey: Line.ById,
+                                    item: LineSlots.Inner,
+                                    height: 60
+                                );
+                        }
+                    ),
+                    scroll: scroll.Value,
+                    height: 200
+                );
+            },
+            View
+        );
+        Node In(string name) => Nodes.Find(driver.Get(name), NodeKind.VirtualList);
+        foreach (var name in (string[])["line 0", "line 1", "line 2"])
+        {
+            driver.Focus(In(name));
+            for (var i = 0; i < 8; i++)
+                driver.Press(Key.Down);
+        }
+        var moved = driver.ScrollOf(In("line 1")).Offset.Y;
+
+        driver.View.ClearFocus();
+        foreach (var to in (double[])[3000, 2800, 2600])
+        {
+            scroll.Value.ScrollTo(null, to);
+            driver.Settle();
+        }
+        var offsets = new HashSet<double>();
+        foreach (var root in Rows.Roots(Nodes.Find(driver.Root, NodeKind.VirtualList)))
+            offsets.Add(driver.ScrollOf(In(root.Id ?? "")).Offset.Y);
+        var reused = In("line 45");
+        driver.Focus(reused);
+        driver.Press(Key.Down);
+
+        await Assert.That(moved).IsGreaterThan(0d);
+        await Assert.That(offsets).IsEquivalentTo([0d]);
+        await Assert.That(driver.ScrollOf(reused).Offset.Y).IsEqualTo(0d);
+    }
+
+    [Test]
+    public async Task An_offset_asked_for_before_the_first_layout_is_reached_among_rows_taller_than_the_estimate()
+    {
+        var lines = Line.Many(200, height: 60);
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                var handle = ui.ScrollHandle();
+                if (scroll.Value.IsNone)
+                {
+                    scroll.Value = handle;
+                    handle.ScrollTo(null, 9000);
+                }
+                ui.VirtualList(
+                    items: ItemsSource.From(lines),
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    scroll: handle,
+                    height: 200
+                );
+            },
+            View
+        );
+
+        await Assert.That(scroll.Value.Offset.Y).IsEqualTo(9000d);
+    }
+
+    [Test]
+    public async Task A_scroll_asked_for_as_the_items_are_swapped_is_theirs_while_one_an_arrow_made_goes_with_the_old()
+    {
+        var (first, second) = (Line.Many(100), Line.Many(200));
+        var items = first;
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll.Value = ui.ScrollHandle();
+                ui.VirtualList(
+                    items: ItemsSource.From(items),
+                    itemKey: Line.ById,
+                    item: LineSlots.Rows,
+                    scroll: scroll.Value,
+                    height: 200
+                );
+            },
+            View
+        );
+
+        items = second;
+        scroll.Value.ScrollToIndex(50, ScrollAlign.Start);
+        driver.Rerender();
+        var asked = scroll.Value.Offset.Y;
+        driver.Focus(driver.Get("line 50"));
+        driver.Press(Key.End, settle: false);
+        items = first;
+        driver.Rerender();
+
+        await Assert.That((asked, scroll.Value.Offset.Y)).IsEqualTo((1000d, 0d));
+    }
+
+    [Test]
+    public async Task Items_inserted_just_above_the_view_of_a_list_with_a_gap_leave_the_rows_in_view_still()
+    {
+        var lines = Line.Many(200);
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = Boxes(lines, scroll, gap: 8);
+        scroll.Value.ScrollTo(null, 1130);
+        driver.Settle();
+        var y = driver.Get("line 42").ViewBounds.Y;
+
+        lines.Insert(39, New(1000));
+        lines.Insert(39, New(1001));
+        driver.Settle();
+
+        await Assert.That(driver.Get("line 42").ViewBounds.Y).IsEqualTo(y);
+    }
+
+    [Test]
+    public async Task A_glide_to_an_item_lands_on_it_though_others_come_above_it_on_the_way()
+    {
+        var lines = Line.Many(1000);
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = Boxes(lines, scroll, context: static c => c.SmoothScrolling = true);
+        scroll.Value.ScrollToIndex(500, ScrollAlign.Start, animate: true);
+        driver.Frame();
+
+        for (var i = 0; i < 5; i++)
+            lines.Insert(0, New(2000 + i));
+        driver.Settle();
+
+        await Assert.That(driver.Get("line 500").ViewBounds.Y).IsEqualTo(0f);
+    }
+
+    [Test]
+    public async Task An_arrow_across_a_grid_wider_than_the_box_scrolling_it_brings_the_cell_into_view()
+    {
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Box(width: 300, height: 200, overflow: Overflow.ScrollX))
+                    ui.VirtualList(
+                        items: ItemsSource.From(Line.Many(12)),
+                        itemKey: Line.ById,
+                        item: LineSlots.Rows,
+                        columns: 6,
+                        width: 1200,
+                        shrink: 0,
+                        height: 200
+                    );
+            },
+            View
+        );
+        driver.Focus(driver.Get("line 0"));
+
+        for (var i = 0; i < 5; i++)
+            driver.Press(Key.Right);
+
+        await Assert.That(driver.Get("line 5").ViewBounds.Right).IsEqualTo(300f);
+    }
+
     static List<string> Selected(Node list)
     {
         var names = new List<string>();

@@ -66,6 +66,7 @@ public sealed class SuggestionList : IObservable
     int _count;
     int _matches;
     int _selected = -1;
+    int _moves;
     bool _open;
     int _more;
     UiContext? _shownIn;
@@ -163,6 +164,8 @@ public sealed class SuggestionList : IObservable
 
     internal int Matches => _matches;
 
+    internal int Moves => _moves;
+
     [FramePath]
     internal void Cut(int count, int matches)
     {
@@ -210,6 +213,7 @@ public sealed class SuggestionList : IObservable
         _open = _count > 0 || (final && OpenWhenEmpty);
         _more = _matches - _count;
         _selected = _count > 0 ? 0 : -1;
+        _moves++;
         Changed();
     }
 
@@ -220,17 +224,28 @@ public sealed class SuggestionList : IObservable
         if (!_open || _count == 0)
             return;
         _selected = ((_selected + direction) % _count + _count) % _count;
+        _moves++;
         Changed();
     }
 
     [FramePath]
     public void Select(SuggestionSlot slot)
     {
+        if (Light(slot))
+            _moves++;
+    }
+
+    // The pointer lights a row where it is: bringing it into view would move it from under the pointer.
+    [FramePath]
+    internal bool Light(SuggestionSlot slot)
+    {
         var index = Array.IndexOf(_slots, slot);
         if (index < 0 || index >= _count || index == _selected)
-            return;
+            return false;
         _selected = index;
+        _moves = 0;
         Changed();
+        return true;
     }
 
     /// <summary>Whether <paramref name="slot"/> is the lit row, which Enter takes.</summary>

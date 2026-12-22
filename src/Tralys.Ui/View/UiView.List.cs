@@ -74,6 +74,14 @@ public sealed partial class UiView
         node.Expire();
         node.MeasurePending = false;
         node.Payload?.Retired(this);
+        if (node.Scroller is { Implicit: true } cell)
+        {
+            cell.Rewind();
+            cell.ReportedOffset = default;
+            cell.ReportedExtent = default;
+            cell.ReportedViewport = default;
+            ForgetScroll(node);
+        }
         if (node.Host is { } host)
         {
             var caller = host.Caller;

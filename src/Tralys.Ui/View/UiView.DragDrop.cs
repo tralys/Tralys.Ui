@@ -3,6 +3,9 @@ using Tralys.Ui.Mvvm;
 
 namespace Tralys.Ui;
 
+// Drag data that moves a row among its list's own, so a disabled row still marks a place for it.
+internal interface IRowDrag;
+
 public sealed partial class UiView
 {
     const DragEffect AnyEffect = DragEffect.Copy | DragEffect.Move | DragEffect.Link;
@@ -79,6 +82,7 @@ public sealed partial class UiView
         }
         if (target is null)
             return;
+        session.TargetBounds = target.ViewBounds;
         var e = DropEventAt(target, session.Allowed);
         target.Interaction?.Props.OnDragOver.Invoke(ref e);
         if (!session.Active || !session.Target.Is(target))
@@ -87,13 +91,34 @@ public sealed partial class UiView
         Light(target, e.Effect != DragEffect.None);
     }
 
+    void DragDropFollow(PointerState state)
+    {
+        var session = _dragDrop;
+        if (!DragDropDrives(state))
+            return;
+        var target = DropTargetAt(session.Position);
+        if (
+            !session.Target.Holds(target)
+            || (target is not null && target.ViewBounds != session.TargetBounds)
+        )
+            DragDropMove(state);
+    }
+
     Node? DropTargetAt(Vector2 point)
     {
         for (var node = HitAt(point); node is not null; node = node._parent)
         {
             if (
-                (node._states & InputStates.Disabled) == 0
-                && node.Interaction?.Props.OnDrop.IsEmpty == false
+                node.Interaction?.Props.OnDrop.IsEmpty == false
+                && (
+                    (node._states & InputStates.Disabled) == 0
+                    || (
+                        node.RowFocusable
+                        && _dragDrop.Data is IRowDrag
+                        && ListOf(node) is { } list
+                        && (list._states & InputStates.Disabled) == 0
+                    )
+                )
             )
                 return node;
             if (KeepsPointer(node))
@@ -226,6 +251,7 @@ public sealed partial class UiView
         public DragEffect Allowed;
         public Slot Preview;
         public Held<Node> Target;
+        public Rect TargetBounds;
         public DragEffect Effect;
         public Vector2 Position;
         public ModifierKeys Modifiers;

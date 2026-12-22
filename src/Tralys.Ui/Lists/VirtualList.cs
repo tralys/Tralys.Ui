@@ -17,18 +17,33 @@ public enum SelectionAction : byte
     /// <summary>The key in or out.</summary>
     Toggle,
 
-    /// <summary>The keys from the anchor to the key.</summary>
+    /// <summary>The enabled items' keys from the anchor to the key.</summary>
     Range,
 
-    /// <summary>Every key.</summary>
+    /// <summary>Every enabled item's key.</summary>
     All,
 
     /// <summary>No key.</summary>
     Clear,
 }
 
-/// <summary>A selection a list asks for; the list never writes its selection.</summary>
-public readonly record struct SelectionChange(SelectionAction Action, UiKey Key, UiKey Anchor);
+/// <summary>A selection a list asks for; the list never writes its selection. A range, or every key, leaves out the
+/// items the list holds disabled, as <c>SelectionSet.Apply</c> does.</summary>
+public readonly record struct SelectionChange(SelectionAction Action, UiKey Key, UiKey Anchor)
+{
+    internal object? Enabled { get; init; }
+
+    public bool Equals(SelectionChange other) =>
+        Action == other.Action && Key == other.Key && Anchor == other.Anchor;
+
+    public override int GetHashCode() => HashCode.Combine(Action, Key, Anchor);
+}
+
+internal interface IEnabledItems<in TItem>
+{
+    [FramePath]
+    bool Enabled(TItem item);
+}
 
 /// <summary>The keys a list shows selected.</summary>
 public interface ISelection

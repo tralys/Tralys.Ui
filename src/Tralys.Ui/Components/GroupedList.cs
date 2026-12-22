@@ -74,15 +74,26 @@ public sealed partial class GroupedList<TGroup, TItem> : Component<GroupedListPr
         var model = ui.Model<GroupedListModel<TGroup, TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
-        d.Picked = ui.State(-1L);
+        d.Changes = ui.State(0);
         var folds = p.CollapsedGroups ?? model.OwnFolds;
         var rows = model.Rows;
-        rows.Bind(ui.Builder.View, groups, groupKey, groupItems, itemKey, folds, folds.Version);
-        rows.Select(p.Value, d.Picked.Value);
         var scroll = ui.ScrollHandle();
+        rows.Bind(
+            ui.Builder.View,
+            d.Changes,
+            scroll,
+            groups,
+            groupKey,
+            groupItems,
+            itemKey,
+            folds,
+            folds.Version
+        );
+        rows.Select(p.Value, model.PickedFor(p.Value));
+        var lost = rows.TakeLostScroll();
         if (rows.SelectedIndex < 0)
             d.Revealed = default;
-        else if (p.Value != d.Revealed)
+        else if (p.Value != d.Revealed || lost)
         {
             d.Revealed = p.Value;
             scroll.ScrollToIndex(rows.SelectedIndex);
@@ -181,7 +192,7 @@ internal sealed class GroupedListModel<TGroup, TItem>
                     {
                         if (!c.Header.IsEmpty)
                             using (ui.Box(grow: 1f))
-                                c.Header.Render(ui, entry.Group, 0);
+                                c.Header.Render(ui, entry.Group, entry.Index);
                         else if (c.GroupText is { IsEmpty: false } text)
                             ui.Text(text.Ask(entry.Group, default), grow: 1f);
                         var turn = ui.Animate(entry.Open ? 1f : 0f);
@@ -203,7 +214,7 @@ internal sealed class GroupedListModel<TGroup, TItem>
                 using (ui.ListBoxRow(size: c.Size))
                 {
                     if (!c.Item.IsEmpty)
-                        c.Item.Render(ui, entry.Item, 0);
+                        c.Item.Render(ui, entry.Item, entry.Index);
                     else if (c.ItemText is { IsEmpty: false } text)
                         ui.Text(text.Ask(entry.Item, default));
                 }
@@ -237,9 +248,21 @@ internal sealed class GroupedListModel<TGroup, TItem>
             || Rows.Find(change.Key) is not { IsHeader: false } entry
         )
             return;
-        Data.Picked.Value = entry.Id;
-        if (entry.ItemKey != Props.Value)
+        ref var d = ref Data;
+        d.Asked = entry;
+        if (entry.ItemKey == Props.Value)
+            d.Changes.Value = d.Changes.Peek + 1;
+        else
             Props.OnValueChange.Invoke(entry.ItemKey);
+    }
+
+    // A row pressed is the one shown selected only once the owner takes its item's key.
+    internal long PickedFor(UiKey value)
+    {
+        ref var d = ref Data;
+        if (d.Asked is { Released: false } asked && asked.ItemKey == value)
+            d.Picked = asked.Id;
+        return d.Picked;
     }
 
     void Activating(UiKey key)
@@ -288,7 +311,9 @@ internal sealed class GroupedListModel<TGroup, TItem>
     internal struct Values
     {
         public Host<GroupedListProps<TGroup, TItem>> Host;
-        public State<long> Picked;
+        public State<int> Changes;
+        public GroupedEntry<TGroup, TItem>? Asked;
+        public long Picked;
         public UiKey Revealed;
     }
 }
@@ -308,6 +333,7 @@ internal sealed class SelectedRow<TGroup, TItem>(GroupedRows<TGroup, TItem> rows
 internal sealed class GroupedEntry<TGroup, TItem>
 {
     internal long Id;
+    internal int Index;
     internal bool IsHeader;
     internal bool Open;
     internal bool Shown;
@@ -362,6 +388,10 @@ internal sealed class GroupedRows<TGroup, TItem>
     ISelection? _folds;
     int _foldVersion;
     bool _built;
+    bool _unseen;
+    bool _lostScroll;
+    State<int> _changes;
+    ScrollHandle _scroll;
     UiView? _view;
     long _nextId;
     int _stamp;
@@ -392,6 +422,8 @@ internal sealed class GroupedRows<TGroup, TItem>
 
     public void Bind(
         UiView view,
+        State<int> changes,
+        ScrollHandle scroll,
         IItemsSource<TGroup> groups,
         KeyOf<TGroup> groupKey,
         Query<TGroup, IItemsSource<TItem>?> groupItems,
@@ -401,6 +433,8 @@ internal sealed class GroupedRows<TGroup, TItem>
     )
     {
         _view = view;
+        _changes = changes;
+        _scroll = scroll;
         if (
             _built
             && ReferenceEquals(groups, _groups)
@@ -410,7 +444,10 @@ internal sealed class GroupedRows<TGroup, TItem>
             && ReferenceEquals(folds, _folds)
             && foldVersion == _foldVersion
         )
+        {
+            DropUnseen();
             return;
+        }
         if (!ReferenceEquals(groups, _groups))
         {
             _groups?.RemoveListener(this);
@@ -423,6 +460,7 @@ internal sealed class GroupedRows<TGroup, TItem>
         _folds = folds;
         _foldVersion = foldVersion;
         Rebuild();
+        DropUnseen();
     }
 
     public void Select(UiKey value, long picked)
@@ -511,6 +549,7 @@ internal sealed class GroupedRows<TGroup, TItem>
             var (group, key, open, items, first) = _readGroups[g];
             var header = Entry(key, default, header: true, group, default, shown: true);
             header.Open = open;
+            header.Index = g;
             _rows.Add(header);
             if (items is null)
                 continue;
@@ -521,6 +560,7 @@ internal sealed class GroupedRows<TGroup, TItem>
             {
                 var (item, itemKey) = _readItems[i];
                 var entry = Entry(key, itemKey, header: false, group, item, shown: open);
+                entry.Index = i - first;
                 if (open)
                     _rows.Add(entry);
             }
@@ -536,6 +576,32 @@ internal sealed class GroupedRows<TGroup, TItem>
                 _holding[i].AddListener(this);
         }
         (_held, _holding) = (_holding, _held);
+        foreach (var entry in _entries.Values)
+        {
+            if (entry.Seen == _stamp)
+                continue;
+            entry.Shown = false;
+            _unseen = true;
+        }
+        Choose();
+        // The reset drops a scroll the list has yet to make, as a collapsed one's waits until it shows.
+        _lostScroll |= _scroll.Cell is { ToIndex: >= 0 };
+        _listeners.Raise(this, ItemsChange.Reset);
+    }
+
+    public bool TakeLostScroll()
+    {
+        var lost = _lostScroll;
+        _lostScroll = false;
+        return lost;
+    }
+
+    // Only as the list renders, so items cleared and added back before it does keep their rows.
+    void DropUnseen()
+    {
+        if (!_unseen)
+            return;
+        _unseen = false;
         Release();
         foreach (var (key, entry) in _entries)
         {
@@ -546,8 +612,6 @@ internal sealed class GroupedRows<TGroup, TItem>
             if (_view is { } view)
                 _dropped.Enqueue((entry, view.UpdateStamp));
         }
-        Choose();
-        _listeners.Raise(this, ItemsChange.Reset);
     }
 
     GroupedEntry<TGroup, TItem> Entry(
@@ -601,8 +665,10 @@ internal sealed class GroupedRows<TGroup, TItem>
 
     void IItemsSourceListener.OnItemsChanged(IItemsSource source, in ItemsChange change)
     {
-        if (_groups is not null)
-            Rebuild();
+        if (_groups is null)
+            return;
+        Rebuild();
+        _changes.Value = _changes.Peek + 1;
     }
 
     public void Unbind()
@@ -615,6 +681,10 @@ internal sealed class GroupedRows<TGroup, TItem>
         _groupItems = default;
         _itemKey = default;
         _built = false;
+        _unseen = false;
+        _lostScroll = false;
+        _changes = default;
+        _scroll = default;
         _folds = null;
         _foldVersion = 0;
         _view = null;

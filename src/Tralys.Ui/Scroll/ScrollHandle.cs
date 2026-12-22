@@ -140,6 +140,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
     internal ScrollAlign ToIndexAlign;
     internal bool ToIndexAnimate;
     internal bool ToIndexShown;
+    internal int ToIndexAsked = -1;
+    internal bool ToEndAsked;
     internal ScrollMotion Motion;
     internal bool Moving;
     internal ScrollOffset GlideFrom;
@@ -205,7 +207,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
     public void ScrollToEnd()
     {
         ClearRequests();
-        ToEnd = true;
+        ToEnd = ToEndAsked = true;
         StopMotion();
         Invalidate();
     }
@@ -221,8 +223,12 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
 
     public void ScrollToIndex(int index, ScrollAlign align, bool animate)
     {
-        if (index >= 0)
-            ScrollToIndex(index, align, animate, shown: false);
+        if (index < 0)
+            return;
+        // Following the list's changes takes the index it shows the item at now, where it shows it.
+        var shown = Node?.Payload is ListPayload list ? list.ShownIndex(index) : -1;
+        ScrollToIndex(shown >= 0 ? shown : index, align, animate, shown: shown >= 0);
+        ToIndexAsked = index;
     }
 
     internal void ScrollToShown(int index, ScrollAlign align = default)
@@ -242,6 +248,22 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         if (!animate)
             StopMotion();
         Invalidate();
+    }
+
+    // What the app asked since the last layout is asked of the new items, by the index as given; what the list asked for
+    // itself was a row of the old ones.
+    internal void Restart(bool first)
+    {
+        if (ToIndex >= 0 && ToIndexAsked >= 0)
+        {
+            ToIndex = ToIndexAsked;
+            ToIndexShown = false;
+        }
+        else if (!first)
+            ToIndex = -1;
+        ToEnd &= ToEndAsked;
+        StopMotion();
+        Current = default;
     }
 
     internal void Rewind()
@@ -266,6 +288,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
             ToIndexAlign = ToIndexAlign,
             ToIndexAnimate = ToIndexAnimate,
             ToIndexShown = ToIndexShown,
+            ToIndexAsked = ToIndexAsked,
             Motion = Motion,
             GlideFrom = GlideFrom,
             GlideTo = GlideTo,
@@ -290,6 +313,7 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         ToIndexAlign = mark.ToIndexAlign;
         ToIndexAnimate = mark.ToIndexAnimate;
         ToIndexShown = mark.ToIndexShown;
+        ToIndexAsked = mark.ToIndexAsked;
         Motion = mark.Motion;
         GlideFrom = mark.GlideFrom;
         GlideTo = mark.GlideTo;
@@ -322,6 +346,8 @@ internal sealed class ScrollCell : Pooled, IObservable, ICell
         RequestAnimate = false;
         ToIndex = -1;
         ToIndexShown = false;
+        ToIndexAsked = -1;
+        ToEndAsked = false;
     }
 
     internal void Invalidate()
@@ -450,6 +476,7 @@ internal struct ScrollMark
     public ScrollAlign ToIndexAlign;
     public bool ToIndexAnimate;
     public bool ToIndexShown;
+    public int ToIndexAsked;
     public ScrollMotion Motion;
     public ScrollOffset GlideFrom;
     public ScrollOffset GlideTo;

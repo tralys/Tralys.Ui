@@ -170,8 +170,14 @@ abstract class ChangingItemsSource<T>(IReadOnlyList<T> items)
     [FramePath]
     protected void Raise(in ItemsChange change)
     {
-        _listeners.Raise(this, change);
-        _observers.Notify(this, 0);
+        try
+        {
+            _listeners.Raise(this, change);
+        }
+        finally
+        {
+            _observers.Notify(this, 0);
+        }
     }
 }
 

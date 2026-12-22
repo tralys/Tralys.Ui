@@ -22,7 +22,8 @@ internal static class ListEnds
             static (axes, ref e) =>
             {
                 if (
-                    e.Modifiers != ModifierKeys.None
+                    (e.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui))
+                        != 0
                     || !(
                         (axes.Vertical && e.Key is Key.Up or Key.Down)
                         || (axes.Horizontal && e.Key is Key.Left or Key.Right)
@@ -432,8 +433,14 @@ internal sealed class TextMatches<TItem> : IItemsSource<TItem>, IItemsSourceList
         finally
         {
             _count = shown;
-            _listeners.Raise(this, ItemsChange.Reset);
-            _observers.Notify(this, 0);
+            try
+            {
+                _listeners.Raise(this, ItemsChange.Reset);
+            }
+            finally
+            {
+                _observers.Notify(this, 0);
+            }
         }
     }
 

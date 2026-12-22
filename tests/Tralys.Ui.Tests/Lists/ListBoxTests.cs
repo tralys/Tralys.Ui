@@ -582,4 +582,102 @@ public sealed class ListBoxTests
         await Assert.That(swiped).IsEqualTo(0);
         await Assert.That(pick.Reports).IsEquivalentTo(["3"]);
     }
+
+    [Test]
+    public async Task A_range_and_every_row_leave_out_a_disabled_one()
+    {
+        var pick = new ListPick();
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.ListBox(
+                    items: pick.Items,
+                    itemKey: Words.ByText,
+                    itemText: Words.Text,
+                    itemDisabled: Query<string, bool>.Of(static text => text == "b"),
+                    selectionMode: SelectionMode.Multiple,
+                    selection: pick.Selection,
+                    onSelectionChange: pick.OnSelectionChange,
+                    width: 200
+                ),
+            new Size(400, 300)
+        );
+        driver.Click(Of(driver, "a"));
+
+        driver.Click(Of(driver, "c"), modifiers: ModifierKeys.Shift);
+        var range = pick.Selected();
+        driver.Press(Key.A, ModifierKeys.Control);
+
+        await Assert.That((range, pick.Selected())).IsEqualTo(("a c", "a c d"));
+    }
+
+    [Test]
+    public async Task Shift_with_an_arrow_at_its_end_keeps_the_focus_in_it()
+    {
+        var pick = new ListPick();
+        using var driver = UiDriver.Render(ui =>
+        {
+            using (ui.Box(direction: Direction.Column))
+            {
+                ui.ListBox(
+                    items: pick.Items,
+                    itemKey: Words.ByText,
+                    itemText: Words.Text,
+                    height: 150
+                );
+                using (ui.Box(width: 40, height: 20, focusable: true)) { }
+            }
+        });
+        driver.Focus(Of(driver, "d"));
+
+        driver.Press(Key.Down, ModifierKeys.Shift);
+
+        await Assert.That(driver.Focused).IsSameReferenceAs(Of(driver, "d"));
+    }
+
+    [Test]
+    public async Task A_space_goes_on_spelling_an_item_it_leads_to_and_otherwise_ticks_the_one_reached()
+    {
+        var pick = new ListPick { Items = Words.Of("Maine", "New Jersey", "New York") };
+        using var driver = Multiple(pick);
+        driver.Focus(Of(driver, "Maine"));
+
+        foreach (var key in (Key[])[Key.N, Key.E, Key.W, Key.Space, Key.Y])
+            driver.Press(key);
+        var spelled = driver.Focused == Of(driver, "New York");
+        driver.Press(Key.Space);
+
+        await Assert.That((spelled, pick.Selected())).IsEqualTo((true, "New York"));
+    }
+
+    [Test]
+    public async Task Rows_going_from_its_end_report_only_the_range_then_shown()
+    {
+        var items = Words.Numbered(20);
+        var ranges = new List<ItemRange>();
+        var scroll = new Seen<ScrollHandle>();
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                scroll.Value = ui.ScrollHandle();
+                ui.ListBox(
+                    items: ItemsSource.From(items),
+                    itemKey: Words.ByText,
+                    itemText: Words.Text,
+                    rowHeight: 40,
+                    onVisibleRangeChange: Callback<ItemRange>.Of(ranges, static (r, v) => r.Add(v)),
+                    scroll: scroll.Value,
+                    height: 120
+                );
+            },
+            new Size(400, 300)
+        );
+        scroll.Value.ScrollToEnd();
+        driver.Settle();
+        ranges.Clear();
+
+        items.RemoveRange(18, 2);
+        driver.Settle();
+
+        await Assert.That(ranges).IsEquivalentTo([new ItemRange(15, 17)]);
+    }
 }

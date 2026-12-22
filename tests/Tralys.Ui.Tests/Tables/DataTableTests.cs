@@ -323,6 +323,37 @@ public sealed partial class DataTableTests
         await Assert.That(EmptyText(driver)).IsEqualTo("Nobody");
     }
 
+    [Test]
+    public async Task A_page_asked_for_past_the_last_reports_the_last_and_one_its_app_pages_stays_while_it_loads()
+    {
+        var held = new DataTableState { Page = 3 };
+        using var driver = Render(held, ItemsSource.From(Team.Many(30)), pageSize: 10);
+        var paged = new DataTableState { Page = 3 };
+        var loading = true;
+        using var app = UiDriver.Render(ui =>
+            ui.DataTable(
+                items: ItemsSource.From<Member>([]),
+                itemKey: Team.ByName,
+                columns: Team.Columns(),
+                page: paged.Page,
+                onPageChange: paged.OnPageChange,
+                pageSize: 10,
+                totalItems: 0,
+                loading: loading,
+                height: 240
+            )
+        );
+        var stayed = paged.Page;
+
+        held.Page = 5;
+        driver.Settle();
+        loading = false;
+        app.Rerender();
+
+        await Assert.That(held.Pages).IsEquivalentTo([3]);
+        await Assert.That((stayed, paged.Page)).IsEqualTo((3, 1));
+    }
+
     sealed partial class Roles : ObservableObject
     {
         public Roles() => Shows = Query<Member, bool>.Of(Matches);

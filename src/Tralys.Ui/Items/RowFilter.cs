@@ -1,8 +1,7 @@
 namespace Tralys.Ui.Controls;
 
-/// <summary>Which rows a <c>DataTable</c> holding its rows, or a <see cref="TreeRows{T}"/>, shows. What it matches
-/// is the view model's to change, which then calls <see cref="Refresh"/> for every table or tree showing it to filter
-/// again.</summary>
+/// <summary>Which rows a <see cref="TreeRows{T}"/> shows. What it matches is the view model's to change, which then
+/// calls <see cref="Refresh"/> for every tree showing it to filter again.</summary>
 public abstract class RowFilter
 {
     internal event Action? Refreshed;
@@ -11,8 +10,7 @@ public abstract class RowFilter
     [UserCode]
     public abstract bool Matches(object? row);
 
-    /// <summary>Has every table in a view showing the filter filter its rows again, once its layout settles, and every
-    /// tree with listeners lay its rows out again at once.</summary>
+    /// <summary>Has every tree with listeners showing the filter lay its rows out again at once.</summary>
     [FramePath]
     public void Refresh()
     {

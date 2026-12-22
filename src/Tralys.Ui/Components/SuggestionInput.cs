@@ -19,7 +19,7 @@ public readonly record struct SuggestionInputProps
     /// <summary>Runs with the row taken by Enter, Tab or a click, in place of writing the row's text.</summary>
     public Callback<SuggestionSlot> OnAccept { get; init; }
 
-    /// <summary>Runs as the rows close on Escape, the text blanking or the focus leaving, for an owner of
+    /// <summary>Runs as the rows close on Escape, a submit, the text blanking or the focus leaving, for an owner of
     /// <see cref="Rows"/> to drop an answer still on its way.</summary>
     public Callback OnDismiss { get; init; }
 
@@ -220,6 +220,7 @@ public sealed class SuggestionRows : Component<SuggestionRowsProps>
                         item: p.Item,
                         index: i,
                         lit: open.IsLit(slot),
+                        reveal: open.IsLit(slot) ? open.Moves : 0,
                         rows: open,
                         onAccept: p.OnAccept,
                         key: i
@@ -286,6 +287,8 @@ internal readonly record struct SuggestionRowProps
 
     public bool Lit { get; init; }
 
+    public int Reveal { get; init; }
+
     public SuggestionList? Rows { get; init; }
 
     public Callback<SuggestionSlot> OnAccept { get; init; }
@@ -300,7 +303,17 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
         var t = ui.Theme;
         var m = t.Metrics(ComponentSize.Sm);
         var self = ui.Self(p);
-        using (ui.Box(direction: Direction.Column, fontSize: m.FontSize))
+        var root = ui.Ref();
+        ui.Effect(
+            root,
+            p.Reveal,
+            static (r, reveal, _) =>
+            {
+                if (reveal > 0)
+                    r.ScrollIntoView();
+            }
+        );
+        using (ui.Box(direction: Direction.Column, fontSize: m.FontSize, nodeRef: root))
         {
             if (!string.IsNullOrEmpty(p.Header))
                 ui.Text(
@@ -322,7 +335,7 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
                         static (h, ref e) =>
                         {
                             if (e.Phase == PointerPhase.Move && h.Props.Slot is { } slot)
-                                h.Props.Rows?.Select(slot);
+                                h.Props.Rows?.Light(slot);
                         }
                     )
                 )
@@ -360,7 +373,7 @@ internal sealed class SuggestionRow : Component<SuggestionRowProps>
         ref readonly var p = ref h.Props;
         if (p.Slot is not { } slot)
             return;
-        p.Rows?.Select(slot);
+        p.Rows?.Light(slot);
         p.OnAccept.Invoke(slot);
     }
 }
@@ -438,6 +451,7 @@ internal sealed class SuggestionInputModel : UiModel<SuggestionInputModel.Values
         }
         if (e.Key == Key.Enter && !Props.OnSubmit.IsEmpty)
         {
+            Dismiss();
             Props.OnSubmit.Invoke();
             e.Take();
         }
@@ -446,18 +460,19 @@ internal sealed class SuggestionInputModel : UiModel<SuggestionInputModel.Values
     bool AcceptLit()
     {
         var row = Rows.Selected;
-        Dismiss();
-        if (row is null)
-            return false;
-        if (!Props.OnAccept.IsEmpty)
+        if (row is null || !Props.OnAccept.IsEmpty)
         {
-            Props.OnAccept.Invoke(row);
-            return true;
+            Dismiss();
+            if (row is not null)
+                Props.OnAccept.Invoke(row);
+            return row is not null;
         }
-        if (Props.Text.Span.SequenceEqual(row.Text))
-            return false;
-        Props.Text.Set(row.Text, Index.End);
-        return true;
+        // An owner filling its rows as the text changes fills them for the text written, so they close after it.
+        var writes = !Props.Text.Span.SequenceEqual(row.Text);
+        if (writes)
+            Props.Text.Set(row.Text, Index.End);
+        Dismiss();
+        return writes;
     }
 
     void CancelSource()

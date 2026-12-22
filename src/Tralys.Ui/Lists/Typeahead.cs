@@ -19,6 +19,9 @@ internal struct Typeahead
     int _length;
     TimeSpan _at;
 
+    internal static bool Takes(Key key) =>
+        key is (>= Key.A and <= Key.Z) or (>= Key.D0 and <= Key.D9);
+
     internal bool Type(Key key, TimeSpan now)
     {
         char typed;
@@ -34,6 +37,26 @@ internal struct Typeahead
         if (_length < MaxTyped)
             _typed[_length++] = typed;
         return true;
+    }
+
+    // A space is typed only where it goes on spelling an item, as it otherwise presses or ticks the one reached.
+    internal int Space<TItem>(
+        IItemsSource<TItem> source,
+        Query<TItem, TextValue> text,
+        int from,
+        INavigableRows<TItem> rows,
+        TimeSpan now
+    )
+    {
+        if (_length is 0 or MaxTyped || now - _at > Pause)
+            return -1;
+        _typed[_length++] = ' ';
+        var found = Find(source, text, from, rows);
+        if (found >= 0)
+            _at = now;
+        else
+            _length--;
+        return found;
     }
 
     internal readonly int Find<TItem>(

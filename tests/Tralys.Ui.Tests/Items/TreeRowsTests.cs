@@ -57,6 +57,19 @@ public sealed class TreeRowsTests
     }
 
     [Test]
+    public async Task UnderAFilter_ARowAShutRowHides_StillShowsWhereAnOpenOneHoldsIt()
+    {
+        var shared = new Leaf(3, "Shared");
+        var grove = new Grove(new Leaf(1, "Shut", shared), new Leaf(2, "Open", shared).Open());
+
+        grove.Rows.Filter = new RowFilter<Leaf>(
+            Query<Leaf, bool>.Of(static leaf => leaf.Name == "Shared")
+        );
+
+        await Assert.That(Trees.Shown(grove)).IsEqualTo("Shut Open Shared");
+    }
+
+    [Test]
     public async Task AComparer_OrdersEachRowsChildren_BeneathTheirOwnRow()
     {
         var forest = Forest.Fleet();

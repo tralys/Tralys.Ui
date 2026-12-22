@@ -30,6 +30,7 @@ public sealed class RowList<T> : IItemsSource<T>, IReadOnlyList<T>, IObservable
     bool _runReplaces;
     int _removed;
     bool _applying;
+    HeldFault _held;
 
     enum Fate : byte
     {
@@ -130,6 +131,7 @@ public sealed class RowList<T> : IItemsSource<T>, IReadOnlyList<T>, IObservable
         }
 
         _applying = true;
+        _held = default;
         try
         {
             if (leaving == 0)
@@ -145,6 +147,7 @@ public sealed class RowList<T> : IItemsSource<T>, IReadOnlyList<T>, IObservable
             _places.Clear();
             _next.Clear();
         }
+        _held.Rethrow();
         return true;
     }
 
@@ -371,7 +374,14 @@ public sealed class RowList<T> : IItemsSource<T>, IReadOnlyList<T>, IObservable
     [FramePath]
     void Raise(in ItemsChange change)
     {
-        _listeners.Raise(this, change);
+        try
+        {
+            _listeners.Raise(this, change);
+        }
+        catch (Exception fault)
+        {
+            _held.Hold(fault);
+        }
         _observers.Notify(this, 0);
     }
 

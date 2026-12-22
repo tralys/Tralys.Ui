@@ -782,6 +782,65 @@ public sealed class SuggestionInputTests
         await Assert.That(Suggests.IsOpen(driver)).IsFalse();
     }
 
+    [Test]
+    public async Task A_submit_drops_the_answer_on_its_way()
+    {
+        var server = new FakeServer();
+        var owner = new SuggestOwner { Source = server.Source() };
+        using var driver = owner.Render();
+        driver.Focus(Suggests.Text(driver));
+        driver.Type("d", settle: false);
+        driver.Frame(0.3f);
+        driver.Frame(0f);
+
+        driver.Press(Key.Enter, settle: false);
+        server.Answer(0, "Dreamland");
+        driver.Frame(0f);
+
+        await Assert.That(owner.Submits).IsEquivalentTo(["d"]);
+        await Assert.That(Suggests.IsOpen(driver)).IsFalse();
+    }
+
+    [Test]
+    public async Task The_arrows_keep_the_lit_row_in_view_past_the_popups_height()
+    {
+        var names = new string[20];
+        for (var i = 0; i < names.Length; i++)
+            names[i] = "name " + i;
+        var owner = new SuggestOwner
+        {
+            Source = Local(names),
+            MaxSuggestions = 20,
+            MaxPopupHeight = 100,
+        };
+        using var driver = owner.Render();
+        driver.Focus(Suggests.Text(driver));
+        driver.Type("n");
+
+        for (var i = 0; i < 12; i++)
+            driver.Press(Key.Down);
+        var popup = Nodes.Find(driver.Get<SuggestionRows>(), NodeKind.Box).ViewBounds;
+        var row = Suggests.Row(driver, 12).ViewBounds;
+
+        await Assert.That(Suggests.Lit(driver)).IsEqualTo("name 12");
+        await Assert.That(row.Bottom).IsLessThanOrEqualTo(popup.Bottom);
+    }
+
+    [Test]
+    public async Task Taking_a_row_closes_rows_its_owner_fills_as_the_text_changes()
+    {
+        var owner = new SuggestOwner { Rows = new SuggestionList(5) };
+        owner.Text.Changed += () => Local(Projects).Suggest(owner.Text.Span, owner.Rows);
+        using var driver = owner.Render();
+        driver.Focus(Suggests.Text(driver));
+        driver.Type("d");
+
+        driver.Press(Key.Enter);
+
+        await Assert.That(owner.Text.ToString()).IsEqualTo("Dreamline");
+        await Assert.That(Suggests.IsOpen(driver)).IsFalse();
+    }
+
     static (string Text, object? Value, string Detail) Row(string name) => (name, null, "");
 
     sealed class OneName : ISuggestionSource

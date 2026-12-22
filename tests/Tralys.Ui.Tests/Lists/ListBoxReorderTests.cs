@@ -228,6 +228,59 @@ public sealed class ListBoxReorderTests
         await Assert.That(moves.Log).IsEquivalentTo(["a 0>2"]);
     }
 
+    [Test]
+    public async Task A_row_let_go_once_the_list_scrolled_under_a_still_pointer_lands_by_the_row_then_there()
+    {
+        var moves = new Reorders();
+        using var driver = Render(moves, ItemsSource.From(Words.Numbered(40)), height: 200);
+        var at = new Vector2(60, 190);
+        var mouse = driver.Hold(Of(driver, "0"), settle: false);
+        mouse.MoveBy(new Vector2(0, 10), settle: false);
+        mouse.MoveTo(at, settle: false);
+
+        for (var i = 0; i < 45; i++)
+            driver.Frame();
+        var under = Roots(List(driver)).FindIndex(row => row.ViewBounds.Contains(at));
+        var text = Nodes.Texts(Roots(List(driver))[under])[0];
+        mouse.Release();
+
+        await Assert.That(moves.Scroll.Offset.Y).IsGreaterThan(100d);
+        await Assert.That(moves.Log.Count).IsEqualTo(1);
+        var to = int.Parse(moves.Log[0].Split('>')[1], CultureInfo.InvariantCulture);
+        await Assert.That(int.Parse(text, CultureInfo.InvariantCulture) - to).IsBetween(0, 1);
+    }
+
+    [Test]
+    public async Task A_row_lands_past_a_disabled_last_one_but_nowhere_once_the_list_is_disabled()
+    {
+        var moves = new Reorders();
+        var disabled = false;
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.ListBox(
+                    items: Words.Of("a", "b", "c"),
+                    itemKey: Words.ByText,
+                    itemText: Words.Text,
+                    itemDisabled: Query<string, bool>.Of(static text => text == "c"),
+                    reorderable: true,
+                    onReorder: moves.OnReorder,
+                    disabled: disabled,
+                    width: 200
+                ),
+            new Size(400, 300)
+        );
+
+        DragRow(driver, "a", "c", 0.75f);
+        var mouse = driver.Hold(Of(driver, "a"));
+        mouse.MoveBy(new Vector2(0, 10));
+        disabled = true;
+        driver.Rerender();
+        MoveOnto(driver, mouse, "b", 0.75f);
+        mouse.Release();
+
+        await Assert.That(moves.Log).IsEquivalentTo(["a 0>2"]);
+    }
+
     internal sealed class Reorders
     {
         readonly ValueLog<(ListReorder? Move, UiKey Value)> _log = new(Spelled);

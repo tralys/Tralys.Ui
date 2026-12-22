@@ -439,7 +439,7 @@ public sealed class TableTests
     }
 
     [Test]
-    public async Task A_gripper_follows_the_pointers_whole_travel_clamps_at_zero_and_a_cancel_puts_the_width_back()
+    public async Task A_gripper_follows_the_pointers_whole_travel_stops_at_twice_its_own_width_and_a_cancel_puts_the_width_back()
     {
         var state = new TableState();
         using var driver = Render(state, resizable: true);
@@ -460,7 +460,7 @@ public sealed class TableTests
 
         await Assert.That(widened).IsEqualTo(320f);
         await Assert.That(cell).IsEqualTo(320f - 12f);
-        await Assert.That(clamped).IsEqualTo(0f);
+        await Assert.That(clamped).IsEqualTo(2f * TableGripper.Width);
         await Assert.That(UiDriver.RootOf(name).ViewBounds.Width).IsEqualTo(320f);
         await Assert
             .That(Headers(driver))
@@ -1281,4 +1281,103 @@ public sealed class TableTests
         TableColumn<Member>[] Columns,
         Dictionary<string, IItemsSource<Member>> Items
     );
+
+    [Test]
+    public async Task A_column_added_leaves_the_fitted_ones_in_line_and_one_swapped_in_starts_at_its_own_width()
+    {
+        var all = Team.Columns(name: null, role: null, level: null);
+        var columns = all[..2];
+        using var driver = UiDriver.Render(ui =>
+            ui.Table(
+                items: Five,
+                itemKey: Team.ByName,
+                columns: columns,
+                resizable: true,
+                realizeAll: true,
+                width: 600
+            )
+        );
+
+        columns = all;
+        driver.Rerender();
+        var header = UiDriver.RootOf(Header(driver, "Role")).ViewBounds.X;
+        var roles = Team.Five()
+            .Select(m => Cell(Row(driver, m.Name), m.Role).ViewBounds.X - header)
+            .Distinct()
+            .ToArray();
+        var held = driver.Hold(Gripper(driver, "Role"));
+        held.MoveBy(new Vector2(200f, 0f));
+        held.Release();
+        columns = [all[0], all[2]];
+        driver.Rerender();
+
+        await Assert.That(roles).IsEquivalentTo([6f]);
+        await Assert
+            .That(UiDriver.RootOf(Header(driver, "Level")).ViewBounds.Width)
+            .IsLessThan(100f);
+    }
+
+    [Test]
+    public async Task Down_in_a_table_scrolled_sideways_keeps_its_place_across()
+    {
+        using var driver = Render(
+            new TableState(),
+            Team.Columns(role: 600),
+            ItemsSource.From(Team.Many(40)),
+            selectable: true,
+            height: 200,
+            context: static c => c.SmoothScrolling = false
+        );
+        driver.Wheel(Header(driver, "Name"), new Vector2(100f, 0f));
+        var across = Sideways(driver).Offset.X;
+        var row = UiDriver.RootOf(Row(driver, "Member 00001")).ViewBounds;
+
+        driver.Click(new Vector2(200f, row.Y + 5f));
+        driver.Press(Key.Down);
+
+        await Assert.That(across).IsGreaterThan(0d);
+        await Assert.That(Sideways(driver).Offset.X).IsEqualTo(across);
+    }
+
+    [Test]
+    public async Task End_passes_over_a_disabled_last_row_never_built()
+    {
+        var state = new TableState();
+        using var driver = UiDriver.Render(ui =>
+            ui.Table(
+                items: ItemsSource.From(Team.Many(60)),
+                itemKey: Team.ByName,
+                columns: Team.Columns(),
+                value: state.Value,
+                onValueChange: state.OnValueChange,
+                selectable: true,
+                isRowDisabled: Query<Member, bool>.Of(static m => m.Name == "Member 00060"),
+                height: 200
+            )
+        );
+        driver.Click(UiDriver.RootOf(Row(driver, "Member 00001")));
+
+        driver.Press(Key.End);
+
+        await Assert.That(state.Value).IsEqualTo((UiKey)"Member 00059");
+    }
+
+    [Test]
+    public async Task Turned_on_later_resizing_shows_a_gripper_on_every_header()
+    {
+        var resizable = false;
+        using var driver = UiDriver.Render(ui =>
+            ui.Table(
+                items: Five,
+                itemKey: Team.ByName,
+                columns: Team.Columns(),
+                resizable: resizable
+            )
+        );
+
+        resizable = true;
+        driver.Rerender();
+
+        await Assert.That(driver.All<TableGripper>().Count).IsEqualTo(3);
+    }
 }

@@ -5,6 +5,72 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Tree` takes `itemDisabled`: its rows grey out, and the keys and typing pass over them, built or not. A row disabled
+  only through its `ui.TreeItem` was still selected by a key that reached it before it was built.
+
+### Changed
+
+- **Breaking:** `CollectionPicker` takes `items`, `itemKey` and `itemText` as required parameters, as `Combobox` does, in
+  place of throwing at render without them.
+- `Select`, `MultiSelect`, `Combobox` and `CollectionPicker` share one dropdown. When the lit row's item goes or is
+  disabled, the nearest enabled row is lit in its place, where the keys went dead or took a row none could see; a new
+  search shows its matches from the first; and a dropdown opens where its value is, not where it was last scrolled to.
+- A press on an open `PickerField` or `CollectionPicker` closes its popup as it is released, as a `Select` does.
+- A range, or every row, selected in a list leaves out the items it holds disabled, as `SelectionSet.Apply` applies it.
+- A reordered `ListBox` row can be dropped beside a disabled one.
+- A `Table` keeps each column's fitted or dragged width by the column, not by its place, as columns come and go, and a
+  gripper stops at 16 units wide, where a column dragged to nothing couldn't be opened again.
+- A `ScrollHandle` request made as a list is handed other items is kept for them, where it was dropped.
+- A `CollectionPicker` whose search matches nothing stands at its least height, where it stood at its tallest.
+- `SuggestionInput.OnDismiss` runs on a submit too, which drops an answer still on its way.
+- A `GroupedList`'s `item` and `header` slots get their index in the group and among the groups, where they got 0.
+
+### Fixed
+
+- A `Table` given another column left its fitted ones out of line with their headers and with each other.
+- Turning on a `Table`'s `resizable` or `onSortChange` while it showed left its headers as they were, `sort` with no
+  `onSortChange` showed no direction, and a header wider than its fill column pushed those after it off their cells.
+- Up and Down in a `Table` or `Tree` scrolled sideways went back to its left edge.
+- A row held at a list's edge while the list scrolled under a still pointer dropped on the row it was over before, or
+  nowhere.
+- Replacing an item took the focus from the control inside its row, as from a check box that a press replaces the item
+  of.
+- End, Home and the arrows selected a disabled `Table` row not yet built.
+- Tab into a `Tree` whose selected row is out of view selected the first row; it goes to the selected one.
+- An item under a shut and an open row showed under neither in a filtered `TreeRows`.
+- A `TreeItem`'s `depth`, `hasChildren` and `expanded` overrode those of the `Tree` row it stands for, drawing an arrow
+  that did nothing or a shut row as open.
+- `MultiSelect` could not be entered from the keyboard or a gamepad in touch density, or where its first enabled row was
+  far down.
+- A `Combobox` opened by its owner lit the row last lit, one whose owner refused to open kept the typed text, one whose
+  items arrived after the typing lit none, and Tab left the popup open where nothing else took the focus.
+- A `Select` opened before its items arrived never went to its value.
+- A press on the padding of a `CollectionPicker` row picked it and left the popup open.
+- A `VirtualList` whose rows overflow only beside its bar never settled, as its bar came and went.
+- A row built again for another item kept how far a box inside it was scrolled, and where the keys were in a list
+  inside it.
+- Items inserted above the view of a `VirtualList` with a `gap` moved the rows in view by it.
+- `ScrollTo` before a list's first layout stopped short among rows taller than its first estimate, an animated
+  `ScrollToIndex` landed on another item as items came above it, and one over `ItemsSource.Matching` did as items came
+  before the layout.
+- A list whose selection handler moves the item focused another row.
+- A `SuggestionInput`'s lit row stayed out of view past its `maxPopupHeight`, an answer opened its rows after a submit
+  that cleared the text, and taking a row of rows its owner fills opened them again.
+- A `GroupedList` refilled in one go lost its rows' focus and state, a value whose item came later wasn't scrolled to
+  until the pointer moved, one set while the list was collapsed wasn't either, and a pick its owner refused moved the
+  selected look to another group.
+- Shift with an arrow moved the focus out of a list at its ends, a space typed while finding an item by its text ended
+  the search, a grid `ListBox` with only `itemText` showed blank cards, and `onVisibleRangeChange` reported a range that
+  never showed as items went.
+- A `DataTable` its app pages went to its first page while it loaded, one asked for a page past its last didn't report
+  the last, and one sorted by text ordered rows that differ only in case.
+- A listener that threw as a `RowList` or a filtered source changed left the rest of the change undone, and one that
+  threw as any items source changed kept the renders reading it from rendering again.
+
 ## [0.9.0] - 2026-12-20
 
 ### Added

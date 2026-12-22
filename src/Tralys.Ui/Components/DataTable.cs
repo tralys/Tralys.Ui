@@ -99,7 +99,7 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
         var page = Math.Clamp(
             Math.Max(1, p.Page),
             1,
-            p.Loading && holds && p.PageSize > 0 ? int.MaxValue : pages
+            p.Loading && p.PageSize > 0 ? int.MaxValue : pages
         );
         if (holds)
         {
@@ -110,7 +110,7 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
         var query = model.Query(holds ? items : model, p.SearchText, p.Filter, p.Sort);
         ui.Effect(
             model,
-            new DataTablePage(query, page, p.PageSize, holds),
+            new DataTablePage(query, page, p.Page, p.PageSize, holds),
             static (m, d, _) => m.Settle(d)
         );
         var empty = !p.Loading && (holds ? total == 0 : items.Count == 0);
@@ -171,7 +171,13 @@ public sealed partial class DataTable<TItem> : Component<DataTableProps<TItem>>
     static ArgumentException Missing(string prop) => new($"A data table needs its {prop}.", prop);
 }
 
-internal readonly record struct DataTablePage(int Query, int Page, int PageSize, bool Holds);
+internal readonly record struct DataTablePage(
+    int Query,
+    int Page,
+    int Asked,
+    int PageSize,
+    bool Holds
+);
 
 [FramePath]
 internal sealed class DataTableModel<TItem>
@@ -434,8 +440,7 @@ internal sealed class DataTableRows<TItem> : IItemsSource<TItem>
         {
             var left = column.Text.Ask(a, default).Span;
             var right = column.Text.Ask(b, default).Span;
-            var folded = left.CompareTo(right, StringComparison.OrdinalIgnoreCase);
-            return folded != 0 ? folded : left.CompareTo(right, StringComparison.Ordinal);
+            return left.CompareTo(right, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

@@ -407,4 +407,68 @@ public sealed class TreeTests
             .That(LabelX(list, "Deepest") - list.Get("Deepest").ViewBounds.X)
             .IsEqualTo(LabelX(driver, "Third") - driver.Get("Third").ViewBounds.X);
     }
+
+    static Leaf[] Leaves(int count) =>
+        [.. Enumerable.Range(1, count).Select(static i => new Leaf(i, "leaf " + i))];
+
+    [Test]
+    public async Task Tab_goes_to_the_selected_row_out_of_view_unless_selection_is_off_reporting_nothing()
+    {
+        var landed = new List<string?>();
+        var grove = new Grove(Leaves(60));
+        grove.Value = grove.KeyOf("leaf 50");
+        foreach (var mode in (SelectionMode[])[SelectionMode.Single, SelectionMode.None])
+        {
+            using var driver = UiDriver.Render(
+                ui =>
+                {
+                    using (ui.Box(direction: Direction.Column))
+                    {
+                        using (ui.Box(width: 20, height: 20, focusable: true, id: "before")) { }
+                        ui.Tree(
+                            items: grove.Rows,
+                            itemKey: Leaf.Key,
+                            item: Leaf.Locking,
+                            value: grove.Value,
+                            onValueChange: grove.OnValueChange,
+                            selectionMode: mode,
+                            height: 200
+                        );
+                    }
+                },
+                context: TestIcons.Use
+            );
+            driver.Focus(driver.Get("before"));
+            driver.Tab();
+            landed.Add(Trees.Focused(driver));
+        }
+
+        await Assert.That(string.Join(", ", landed)).IsEqualTo("leaf 50, leaf 1");
+        await Assert.That(grove.Picks).IsEmpty();
+    }
+
+    [Test]
+    public async Task The_keys_pass_over_a_row_held_disabled_though_never_built()
+    {
+        var grove = new Grove(new Leaf(100, "top", Leaves(60)).Open());
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.Tree(
+                    items: grove.Rows,
+                    itemKey: Leaf.Key,
+                    itemText: Leaf.Named,
+                    itemDisabled: Query<Leaf, bool>.Of(static leaf => leaf.Id is 60 or 100),
+                    value: grove.Value,
+                    onValueChange: grove.OnValueChange,
+                    height: 200
+                ),
+            context: TestIcons.Use
+        );
+        driver.Click(driver.GetText("leaf 1"));
+
+        driver.Press(Key.End);
+        driver.Press(Key.Left);
+
+        await Assert.That(grove.Picks).IsEquivalentTo(["leaf 1", "leaf 59"]);
+    }
 }

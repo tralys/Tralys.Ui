@@ -19,9 +19,8 @@ public interface ITreeChildren<T>
     T ChildAt(T? parent, int index);
 }
 
-/// <summary>A tree's rows as one flat list, for a list that virtualizes them as a <c>TreeView</c> does not, a
-/// <c>ListBox</c> showing them taking a tree view's keys: each row at the tree's top and, beneath every expanded
-/// row, its children, depth first.</summary>
+/// <summary>A tree's rows as one flat list, which a <c>Tree</c> shows and virtualizes: each row at the tree's top and,
+/// beneath every expanded row, its children, depth first.</summary>
 /// <remarks>The rows are the <see cref="TreeRow"/>s <see cref="ITreeChildren{T}"/> hands, each told its depth and
 /// whether it has children as it is laid out, and kept by reference through a <see cref="RowList{T}"/>, so a row keeps
 /// its container as rows around it come and go. A row reached twice shows once, where it is first reached. The tree
@@ -36,6 +35,7 @@ public sealed class TreeRows<T>
     readonly ITreeChildren<T> _children;
     readonly RowList<T> _rows = new();
     readonly HashSet<T> _reached = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<T, bool> _hidden = new(ReferenceEqualityComparer.Instance);
     readonly List<Sibling> _siblings = [];
     readonly Comparison<Sibling> _bySibling;
     readonly Action _refilter;
@@ -240,6 +240,7 @@ public sealed class TreeRows<T>
             Array.Clear(_steps, 0, _stepCount);
             _stepCount = 0;
             _reached.Clear();
+            _hidden.Clear();
             _siblings.Clear();
         }
         return _rows.Apply();
@@ -274,19 +275,46 @@ public sealed class TreeRows<T>
             Row = row,
             Parent = parentStep,
             Depth = depth,
-            Matched =
-                _filter is not { } filter
-                || UserCode.Run(filter, row, static (f, r) => f.Matches(r), false),
+            Matched = Matches(row),
         };
 
-        if (_filter is not null || row.PeekExpanded)
+        if (row.PeekExpanded)
         {
             _steps[index].ChildrenWalked = true;
             WalkChildren(row, index, depth + 1);
         }
+        else if (_filter is not null)
+        {
+            _steps[index].ChildrenWalked = true;
+            _steps[index].ShownChild = HidesMatch(row);
+        }
         else
             _steps[index].HasChildren = _children.ChildCount(row) > 0;
         _steps[index].End = _stepCount;
+    }
+
+    [FramePath]
+    bool Matches(T row) =>
+        _filter is not { } filter
+        || UserCode.Run(filter, row, static (f, r) => f.Matches(r), false);
+
+    // Reaches no row, so one a shut row hides still shows where another holds it in the open.
+    [FramePath]
+    bool HidesMatch(T parent)
+    {
+        for (var i = 0; i < _children.ChildCount(parent); i++)
+        {
+            var child = _children.ChildAt(parent, i);
+            if (!_hidden.TryGetValue(child, out var found))
+            {
+                _hidden.Add(child, false);
+                found = Matches(child) || HidesMatch(child);
+                _hidden[child] = found;
+            }
+            if (found)
+                return true;
+        }
+        return false;
     }
 
     [FramePath]

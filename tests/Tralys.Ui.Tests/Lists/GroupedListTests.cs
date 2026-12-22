@@ -525,6 +525,118 @@ public sealed class GroupedListTests
         return string.Join(" ", selected);
     }
 
+    static string[] Many(int count) => [.. Enumerable.Range(0, count).Select(static i => "r" + i)];
+
+    [Test]
+    public async Task A_group_cleared_and_filled_again_at_once_keeps_its_rows_and_the_focus_on_one()
+    {
+        var pick = new ListPick();
+        var people = Words.List("a", "b", "c", "d");
+        var groups = ItemsSource.From(new[] { new Crew("one", people) });
+        using var driver = Render(pick, groups);
+        driver.Click(Of(driver, "c"));
+        var row = Of(driver, "c");
+
+        people.Clear();
+        people.AddRange(["a", "b", "c", "d"]);
+        driver.Settle();
+        driver.Press(Key.Down);
+
+        await Assert.That(Of(driver, "c")).IsSameReferenceAs(row);
+        await Assert.That(pick.Value.ToString()).IsEqualTo("d");
+    }
+
+    [Test]
+    public async Task A_value_whose_item_comes_after_another_shows_as_it_comes()
+    {
+        var pick = new ListPick { Value = "late" };
+        var people = Words.List(Many(30));
+        var groups = ItemsSource.From(new[] { new Crew("one", people) });
+        using var driver = Render(pick, groups, height: 100);
+
+        people.Add("other");
+        driver.Settle();
+        people.Add("late");
+        driver.Settle();
+
+        await Assert.That(driver.Shows("late")).IsTrue();
+        await Assert.That(Of(driver, "late").ViewBounds.Bottom).IsLessThanOrEqualTo(100f);
+    }
+
+    [Test]
+    public async Task A_value_set_while_it_is_collapsed_shows_once_opened_though_an_item_came_meanwhile()
+    {
+        var pick = new ListPick { Open = true };
+        var people = Words.List(Many(60));
+        var groups = ItemsSource.From(new[] { new Crew("one", people) });
+        using var driver = UiDriver.Render(
+            ui =>
+            {
+                using (ui.Collapsible(header: "section", open: pick.Open))
+                    ui.GroupedList(
+                        groups: groups,
+                        groupKey: Crew.ByName,
+                        groupItems: Crew.Members,
+                        groupText: Crew.Named,
+                        itemKey: Words.ByText,
+                        itemText: Words.Text,
+                        value: pick.Value,
+                        height: 200
+                    );
+            },
+            new Size(400, 400)
+        );
+        pick.Open = false;
+        driver.Settle();
+
+        pick.Value = "r50";
+        driver.Settle();
+        people.Add("other");
+        driver.Settle();
+        pick.Open = true;
+        driver.Settle();
+
+        await Assert.That(driver.Shows("r50")).IsTrue();
+    }
+
+    [Test]
+    public async Task A_pick_its_owner_refuses_leaves_the_selected_look_on_the_row_picked_before()
+    {
+        var pick = new ListPick();
+        var refuses = false;
+        var groups = ItemsSource.From(
+            new[]
+            {
+                new Crew("first", "Shared", "Only first"),
+                new Crew("second", "Shared", "Only second"),
+            }
+        );
+        using var driver = UiDriver.Render(
+            ui =>
+                ui.GroupedList(
+                    groups: groups,
+                    groupKey: Crew.ByName,
+                    groupItems: Crew.Members,
+                    groupText: Crew.Named,
+                    itemKey: Words.ByText,
+                    itemText: Words.Text,
+                    value: pick.Value,
+                    onValueChange: Callback<UiKey>.Of(key =>
+                    {
+                        if (!refuses)
+                            pick.Value = key;
+                    })
+                ),
+            new Size(400, 400)
+        );
+        driver.Click(SecondShared(driver));
+
+        refuses = true;
+        driver.Click(Of(driver, "Only first"));
+
+        await Assert.That(Selected(driver)).IsEqualTo("4");
+    }
+
     static HashSet<Node> Descendants(Node node)
     {
         var all = new HashSet<Node>();

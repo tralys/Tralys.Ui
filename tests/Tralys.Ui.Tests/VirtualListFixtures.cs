@@ -69,6 +69,13 @@ public static class LineSlots
         static (ui, line, _) => ui.LineRow(item: line, id: line.Name)
     );
 
+    public static readonly Slot<Line> Inner = Slot<Line>.Of(
+        static (ui, line, _) =>
+        {
+            using (ui.Box(height: line.Height)) { }
+        }
+    );
+
     public static Slot<Line> Seen(HashSet<int> seen) =>
         Slot<Line>.Of(
             seen,

@@ -232,6 +232,48 @@ public sealed class ItemsTests
         }
     }
 
+    [Test]
+    public async Task A_listener_that_throws_leaves_the_whole_change_made_and_told_to_the_rest()
+    {
+        var rows = new RowList<string>();
+        foreach (var row in (string[])["a", "b", "c", "d"])
+            rows.Add(row);
+        rows.Apply();
+        rows.AddListener(new Thrower());
+        foreach (var row in (string[])["new", "b", "x", "d", "y"])
+            rows.Add(row);
+        var flags = new ObservableList<Flag>();
+        foreach (var on in (bool[])[true, false, true, false])
+            flags.Add(new Flag { On = on });
+        using var view = flags.ToView().Filter(Query<Flag, bool>.Of(static flag => flag.On));
+        var shown = ItemsSource.Matching<Flag>(view);
+        var thrower = new Thrower();
+        shown.AddListener(thrower);
+        var render = new Counter();
+        using var watch = Observation.Watch(
+            Query<int>.Of(shown, static s => s.Count),
+            Callback<int>.Of(render, static (r, count) => r.Value = count)
+        );
+
+        await Assert.That(() => rows.Apply()).Throws<InvalidOperationException>();
+        await Assert
+            .That(() => view.Filter(Query<Flag, bool>.Of(static _ => true)))
+            .Throws<InvalidOperationException>();
+        shown.RemoveListener(thrower);
+
+        await Assert
+            .That(rows)
+            .IsEquivalentTo(["new", "b", "x", "d", "y"], CollectionOrdering.Matching);
+        await Assert.That(Shown(shown)).IsEquivalentTo(flags, CollectionOrdering.Matching);
+        await Assert.That(render.Value).IsEqualTo(4);
+    }
+
+    sealed class Thrower : IItemsSourceListener
+    {
+        public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
+            throw new InvalidOperationException("told");
+    }
+
     sealed class Recorder : IItemsSourceListener
     {
         public List<(ItemsChangeKind, int)> Changes { get; } = [];

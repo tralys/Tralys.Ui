@@ -33,7 +33,7 @@ internal readonly record struct ReorderLineLook(ReorderLine Line, Color Color)
 }
 
 /// <summary>A list whose rows drag to new places, as its rows reach it.</summary>
-internal interface IRowReorder
+internal interface IRowReorder : IRowDrag
 {
     [FramePath]
     Callback Leave { get; }

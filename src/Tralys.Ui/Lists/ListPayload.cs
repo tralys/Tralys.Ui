@@ -13,6 +13,10 @@ internal abstract class ListPayload : NodePayload
     internal abstract void UnmountRows();
 
     internal abstract void ForgetWidest();
+
+    internal abstract int ShownIndex(int index);
+
+    internal abstract bool IsGrid { get; }
 }
 
 [FramePath]
@@ -20,7 +24,8 @@ internal sealed class ListPayload<TItem>
     : ListPayload,
         IItemsSourceListener,
         IChangeObserver,
-        INavigableRows<TItem>
+        INavigableRows<TItem>,
+        IEnabledItems<TItem>
 {
     const float FirstEstimate = 25f;
 
@@ -79,7 +84,7 @@ internal sealed class ListPayload<TItem>
 
     int Columns => _window.Columns;
 
-    bool Grid => _props.Columns > 1 || _props.ColumnWidth > 0f;
+    internal override bool IsGrid => _props.Columns > 1 || _props.ColumnWidth > 0f;
 
     float Gap => ListNode.Layout.RowGap;
 
@@ -132,13 +137,14 @@ internal sealed class ListPayload<TItem>
 
     void NewSource(IItemsSource<TItem> items)
     {
+        var first = _listening is null;
         _listening?.RemoveListener(this);
         _listening = items;
         items.AddListener(this);
         Loosen(stale: true);
         _window.HeldLine = -1;
         _window.Widest = 0f;
-        ListNode.Scroller?.Rewind();
+        ListNode.Scroller?.Restart(first);
     }
 
     void Loosen(bool stale)
@@ -284,7 +290,7 @@ internal sealed class ListPayload<TItem>
         else
         {
             // Only the arranged rows set _window.Widest; setting it here flips it against the arrange every layout.
-            var across = cross.IsExact || (Grid && cross.IsBounded);
+            var across = cross.IsExact || (IsGrid && cross.IsBounded);
             var g = Measuring(
                 float.PositiveInfinity,
                 across ? cross.Value - BorderV - gutterV : float.NaN,
@@ -307,7 +313,7 @@ internal sealed class ListPayload<TItem>
     // Only the width a list fits its content in reads the rows shown; more from the last layout holds its last width.
     float Cross(Avail cross, float pbV, float widest)
     {
-        if (cross.IsExact || (Grid && cross.IsBounded))
+        if (cross.IsExact || (IsGrid && cross.IsBounded))
             return cross.Value;
         var columns = Math.Max(1, _props.Columns);
         var cell =
@@ -370,8 +376,12 @@ internal sealed class ListPayload<TItem>
         if (!probes || overflows == kept)
             return remeasure;
         Cell.Restore(before);
-        ArrangeIn(room, overflows ? gutter.Size : 0f, out _);
-        return true;
+        ArrangeIn(room, overflows ? gutter.Size : 0f, out var still);
+        if (overflows || !still)
+            return true;
+        // Beside the room other rows are built, or in other columns, so only the rows laid out without it can end it.
+        Cell.Restore(before);
+        return ArrangeIn(room, gutter.Size, out _);
     }
 
     float GutterV(Size gutter) => Horizontal ? gutter.Height : gutter.Width;
@@ -428,6 +438,9 @@ internal sealed class ListPayload<TItem>
         else
         {
             HideEmpty();
+            // Only rows measured say how far down the content a request reaches.
+            if (cell.HasRequest && _sizes.Count == 0 && _props.RowHeight <= 0f)
+                Realize(ref g);
             View.ResolveRequests(
                 ListNode,
                 cell,
@@ -990,8 +1003,8 @@ internal sealed class ListPayload<TItem>
         var align = cell.ToIndexAlign;
         var animate = cell.ToIndexAnimate && View.Context.SmoothScrolling;
         cell.ToIndex = -1;
-        if (!cell.ToIndexShown && _props.Items is IShownIndexes shown)
-            index = shown.ShownIndex(index);
+        if (!cell.ToIndexShown)
+            index = ShownIndex(index);
         cell.ToIndexShown = false;
         if ((uint)index >= (uint)g.Count)
             return false;
@@ -1179,7 +1192,11 @@ internal sealed class ListPayload<TItem>
         }
         if (_focus.Handoff)
             target ??= Keep(key);
-        if (target is null || HostOf(target).Root is not { } root)
+        if (
+            target is null
+            || HostOf(target).Root is not { } root
+            || (_focus.Handoff && View.FocusInside(target))
+        )
             return;
         if (_focus.Handoff)
             View.HandFocus(root, _focus.PendingVisible);
@@ -1398,17 +1415,19 @@ internal sealed class ListPayload<TItem>
                 Retire(kept);
             }
         }
-        if (ListNode.Scroller is { } cell && cell.ToIndex >= 0)
-        {
-            if (change.Kind == ItemsChangeKind.Reset)
-                cell.ToIndex = -1;
-            else if (
-                change.Kind != ItemsChangeKind.Replace
-                && (cell.ToIndexShown || _props.Items is not IShownIndexes)
-            )
-                cell.ToIndex = Math.Max(-1, change.Follow(cell.ToIndex));
-        }
+        if (ListNode.Scroller is not { } cell || change.Kind == ItemsChangeKind.Replace)
+            return;
+        cell.GlideIndex = change.Follow(cell.GlideIndex);
+        if (
+            change.Kind == ItemsChangeKind.Reset
+            || cell.ToIndexShown
+            || _props.Items is not IShownIndexes
+        )
+            cell.ToIndex = change.Follow(cell.ToIndex);
     }
+
+    internal override int ShownIndex(int index) =>
+        _props.Items is IShownIndexes shown ? shown.ShownIndex(index) : index;
 
     static void FollowRow(Node row, in ItemsChange change)
     {
@@ -1493,9 +1512,11 @@ internal sealed class ListPayload<TItem>
             ShiftOffset(moved);
             return;
         }
+        // Taking back the gap after it, a line yet to be built moves none, and the view then moves by all it takes.
+        var none = -Gap;
         for (var i = 0; i < count; i++)
         {
-            _sizes.Insert(at, 0f);
+            _sizes.Insert(at, none);
             _cells.Insert(at, null);
         }
     }
@@ -1646,7 +1667,12 @@ internal sealed class ListPayload<TItem>
             if (same)
                 return;
         }
-        _props.OnSelectionChange.Invoke(new SelectionChange(action, key, anchor));
+        _props.OnSelectionChange.Invoke(
+            new SelectionChange(action, key, anchor)
+            {
+                Enabled = _props.ItemDisabled.IsEmpty ? null : this,
+            }
+        );
     }
 
     void KeyDown(ref KeyEvent e)
@@ -1713,6 +1739,8 @@ internal sealed class ListPayload<TItem>
                 break;
             }
             case Key.Space when !control && !other:
+                if ((target = TypedSpace(current)) >= 0)
+                    break;
                 if (
                     _props.SelectionMode != SelectionMode.Multiple
                     || current < 0
@@ -1784,7 +1812,7 @@ internal sealed class ListPayload<TItem>
     bool INavigableRows<TItem>.Navigable(TItem item, int index) =>
         Enabled(item) && Reachable(index);
 
-    bool Enabled(TItem item) => !_props.ItemDisabled.Disables(item);
+    public bool Enabled(TItem item) => !_props.ItemDisabled.Disables(item);
 
     bool Reachable(int index) =>
         RealizedRoot(index) is not { } root
@@ -1841,6 +1869,11 @@ internal sealed class ListPayload<TItem>
             ? _typeahead.Find(_props.Items, _props.Typeahead, current, this)
             : -1;
 
+    int TypedSpace(int current) =>
+        !_props.Typeahead.IsEmpty && !FocusedPressablePresses(byKeyboardEnter: false)
+            ? _typeahead.Space(_props.Items, _props.Typeahead, current, this, View.Context.Now)
+            : -1;
+
     void MoveTo(int target, bool rowFocused)
     {
         var key = KeyAt(target);
@@ -1849,6 +1882,10 @@ internal sealed class ListPayload<TItem>
         {
             Report(SelectionAction.Replace, key, key);
             _focus.Anchor = key;
+            if (target >= _props.Items.Count || KeyAt(target) != key)
+                target = IndexOfKey(key);
+            if (target < 0)
+                return;
         }
         Cell.ScrollToShown(target);
         if (!rowFocused)
@@ -1870,6 +1907,13 @@ internal sealed class ListPayload<TItem>
     {
         while (ListNode._first is { } row)
             View.Unmount(row);
+    }
+
+    public override void Retired(UiView view)
+    {
+        _focus = default;
+        _tap = default;
+        _typeahead = default;
     }
 
     public override void Release(UiView view)
