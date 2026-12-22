@@ -1,5 +1,4 @@
 using Tralys.Ui.Fonts;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Components;
@@ -82,18 +81,11 @@ internal readonly record struct SelectContext(
     UiKey Value,
     UiKey Target,
     Callback<UiKey> Pick,
-    Callback<UiKey> Focused,
+    IDropdownRows? Rows,
     ComponentSize Size
 );
 
 internal readonly record struct SelectRowContext(bool Disabled, bool Face);
-
-internal readonly record struct SelectRows<TItem>(
-    Slot<TItem> Item,
-    KeyOf<TItem> Key,
-    Query<TItem, TextValue> Text,
-    Query<TItem, bool> Disabled
-);
 
 /// <summary>A <see cref="Select{TItem}"/>'s parts.</summary>
 public static partial class Select
@@ -121,52 +113,28 @@ public static partial class Select
                 return;
             }
             var c = ui.Use(Context);
-            var self = ui.Self(p);
-            var root = ui.Ref();
-            ui.Effect(
-                root,
-                c.Target.IsKeyed && c.Target == p.Value,
-                static (r, target, _) =>
-                {
-                    if (target)
-                        r.Focus();
-                }
-            );
-            using (
-                ui.Box(
-                    direction: Direction.Column,
-                    disabled: row.Disabled,
-                    onPointerMove: Handler<PointerEvent>.Of(
-                        root,
-                        static (r, ref e) => ListBox.Row.Moved(r, ref e)
-                    ),
-                    onClick: Callback.Of(
-                        self,
-                        static h => h.Use(Context).Pick.Invoke(h.Props.Value)
-                    ),
-                    onFocusChange: Callback<FocusChange>.Of(
-                        self,
-                        static (h, change) =>
-                            h.Use(Context).Focused.Invoke(change.Focused ? h.Props.Value : default)
-                    ),
-                    nodeRef: root
-                )
-            )
             using (
                 ui.ListBoxRow(
-                    size: c.Size,
-                    selected: c.Value.IsKeyed && c.Value == p.Value,
-                    lit: ui.IsFocused,
-                    minHeight: 0f,
-                    disabled: row.Disabled
+                    new ListBoxRowProps
+                    {
+                        Size = c.Size,
+                        Light = RowLight.Focus,
+                        Selected = c.Value.IsKeyed && c.Value == p.Value,
+                        MinHeight = 0f,
+                        Disabled = row.Disabled,
+                        OnClick = Callback.Of(
+                            ui.Self(p),
+                            static h => h.Use(Context).Pick.Invoke(h.Props.Value)
+                        ),
+                        Spot = new DropdownSpot(
+                            c.Rows,
+                            p.Value,
+                            c.Target.IsKeyed && c.Target == p.Value
+                        ),
+                    }
                 )
             )
-            {
-                if (p.Text.IsNull)
-                    p.Content.Render(ui);
-                else
-                    ui.Text(p.Text, grow: 1f, trimming: TextTrimming.CharacterEllipsis);
-            }
+                ui.RowContent(p.Text, p.Content);
         }
     }
 }
@@ -201,24 +169,37 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         var disclosure = ui.Model<Disclosure>();
         var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
         ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
+        var list = ui.Model<DropdownModel<TItem>>();
+        list.Bind(
+            ui.State(0),
+            items,
+            p.ItemKey,
+            p.ItemText,
+            p.ItemDisabled,
+            searches: p.Searchable,
+            focuses: true
+        );
+        list.Follow(open, p.Value, lights: !p.Searchable);
         var model = ui.Model<SelectModel<TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
         d.Open = disclosure;
-        d.Changes = ui.State(0);
-        d.Scroll = ui.ScrollHandle();
-        d.Items.Switch(items, model);
-        model.Shown.Bind(items, p.ItemText);
+        d.List = list;
+        d.SearchText = ui.Ref();
         model.Follow(open);
         var selected = model.SelectedIndex();
-        ui.Provide(
-            Select.Context,
-            new SelectContext(p.Value, d.Target, model.Pick, model.Focused, size)
-        );
+        ui.Provide(Select.Context, new SelectContext(p.Value, list.Target, model.Pick, list, size));
         ui.Provide(Select.RowContext, new SelectRowContext(Disabled: false, Face: true));
         ui.Provide(
-            SelectModel<TItem>.Rows,
-            new SelectRows<TItem>(p.Item, p.ItemKey, p.ItemText, p.ItemDisabled)
+            DropdownModel<TItem>.Rows,
+            new DropdownRow<TItem>(
+                p.Item,
+                default,
+                p.ItemKey,
+                p.ItemText,
+                p.ItemDisabled,
+                list.Target
+            )
         );
         var face = selected >= 0 && !(p.ValueContent.IsEmpty && p.Item.IsEmpty);
         var field = ui.Ref();
@@ -241,121 +222,45 @@ public sealed partial class Select<TItem> : Component<SelectProps<TItem>>
         );
         if (!open)
             return;
+        var listed = p.Searchable ? list.Matches : items;
         using (
             ui.PickerDropdown(field: field, minWidth: p.PopupMinWidth, onDismiss: disclosure.Close)
         )
-            ui.SelectPopup<TItem>(
-                model: model,
-                items: p.Searchable ? model.Shown : items,
-                itemKey: p.ItemKey,
+            ui.DropdownPopup<TItem>(
+                model: list,
+                items: listed,
+                count: listed.Count,
+                template: SelectModel<TItem>.Row,
                 size: size,
-                searchable: p.Searchable,
+                columns: p.Columns,
                 realizeAll: p.RealizeAll,
-                columns: Math.Max(1, p.Columns)
+                search: d.SearchText,
+                onSearchKey: p.Searchable ? model.SearchKey : default,
+                onKeyDown: model.PopupKey,
+                typeahead: p.Searchable ? default : p.ItemText
             );
-    }
-}
-
-internal readonly record struct SelectPopupProps<TItem>
-{
-    public required SelectModel<TItem> Model { get; init; }
-
-    public required IItemsSource<TItem> Items { get; init; }
-
-    public required KeyOf<TItem> ItemKey { get; init; }
-
-    public ComponentSize Size { get; init; }
-
-    public bool Searchable { get; init; }
-
-    public bool RealizeAll { get; init; }
-
-    public int Columns { get; init; }
-}
-
-internal sealed partial class SelectPopup<TItem> : Component<SelectPopupProps<TItem>>
-{
-    protected override void Render(Ui ui, in SelectPopupProps<TItem> p)
-    {
-        var model = p.Model;
-        var m = ui.Theme.Metrics(p.Size);
-        var searchText = ui.Ref();
-        model.Data.SearchText = searchText;
-        var scroll = model.Data.Scroll;
-        var count = p.Searchable ? model.Shown.ShownCount : p.Items.Count;
-        var extent = (float)scroll.Extent.Height;
-        var most =
-            PickerParts.MaxDropdownHeight
-            - Overlay.Frame.ListChrome
-            - (p.Searchable ? m.Height : 0f);
-        var rows = (count + p.Columns - 1) / p.Columns;
-        var height = MathF.Min(extent > 0f ? extent : rows * m.Height, most);
-        using (ui.Box(direction: Direction.Column, onKeyDown: model.PopupKey))
-        using (ui.OverlayFrame(size: p.Size))
-        {
-            if (p.Searchable)
-                using (ui.Box(direction: Direction.Column, onKeyDown: model.SearchKey))
-                {
-                    model.Query.Set(model.Shown.Query);
-                    ui.SearchInput(
-                        text: model.Query,
-                        onEdit: model.Typed,
-                        onClear: model.Typed,
-                        placeholder: "Search…",
-                        variant: FieldVariant.Flush,
-                        size: p.Size,
-                        autoFocus: true,
-                        nodeRef: searchText
-                    );
-                }
-            if (count == 0 && model.Shown.Query.Length > 0)
-                ui.EmptyState(text: "No results");
-            else
-                using (ui.Box(direction: Direction.Column, height: height))
-                {
-                    ui.VirtualList(
-                        items: p.Items,
-                        itemKey: p.ItemKey,
-                        item: SelectModel<TItem>.Row,
-                        columns: p.Columns,
-                        gutter: ListBarParts.Gutter,
-                        scroll: scroll,
-                        realizeAll: p.RealizeAll,
-                        itemDisabled: ui.Use(SelectModel<TItem>.Rows).Disabled,
-                        grow: 1f
-                    );
-                    ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
-                }
-        }
     }
 }
 
 [FramePath]
-internal sealed class SelectModel<TItem>
-    : UiModel<SelectModel<TItem>.Values>,
-        INavigableRows<TItem>,
-        IItemsSourceListener
+internal sealed class SelectModel<TItem> : UiModel<SelectModel<TItem>.Values>
 {
     const int NotTyped = -2;
-
-    internal static readonly ContextKey<SelectRows<TItem>> Rows = new("Select.Rows", default);
 
     internal static readonly Slot<TItem> Row = Slot<TItem>.Of(
         static (ui, item, index) =>
         {
-            var rows = ui.Use(Rows);
+            var row = ui.Use(DropdownModel<TItem>.Rows);
             ui.Provide(
                 Select.RowContext,
-                new SelectRowContext(rows.Disabled.Disables(item), Face: false)
+                new SelectRowContext(row.Disabled.Disables(item), Face: false)
             );
-            if (!rows.Item.IsEmpty)
-                rows.Item.Render(ui, item, index);
-            else if (rows.Text is { IsEmpty: false } text)
-                ui.SelectItem(value: rows.Key.Read(item), text: text.Ask(item, default));
+            if (!row.Item.IsEmpty)
+                row.Item.Render(ui, item, index);
+            else if (row.Text is { IsEmpty: false } text)
+                ui.SelectItem(value: row.Key.Read(item), text: text.Ask(item, default));
         }
     );
-
-    internal readonly TextMatches<TItem> Shown = new();
 
     internal Callback<UiKey> Pick =>
         Callback<UiKey>.Of(
@@ -366,10 +271,6 @@ internal sealed class SelectModel<TItem>
                 m.SetOpen(false);
             }
         );
-
-    internal Callback<UiKey> Focused => Callback<UiKey>.Of(this, static (m, key) => m.Arrived(key));
-
-    internal Callback Typed => Callback.Of(this, static m => m.Shown.Match(m.Query.Span));
 
     internal Handler<KeyEvent> BoxKey =>
         Handler<KeyEvent>.Of(this, static (m, ref e) => m.OnBox(ref e));
@@ -382,7 +283,6 @@ internal sealed class SelectModel<TItem>
 
     internal Slot Face => Slot.Of(this, static (ui, m) => m.RenderFace(ui));
 
-    internal readonly ObservableText Query = new(pooled: true);
     Typeahead _typeahead;
 
     ref readonly SelectProps<TItem> Props => ref Data.Host.Props;
@@ -391,8 +291,6 @@ internal sealed class SelectModel<TItem>
 
     bool IsOpen => Data.Open?.IsOpen ?? false;
 
-    IItemsSource<TItem>? Listed => Props.Searchable ? Shown : Props.Items;
-
     internal void Follow(bool open)
     {
         ref var d = ref Data;
@@ -400,27 +298,12 @@ internal sealed class SelectModel<TItem>
             return;
         d.WasOpen = open;
         _typeahead = default;
-        d.Lit = default;
-        d.Target = default;
-        if (!open)
-            return;
-        Shown.Match("");
-        if (Props.Searchable || Listed is not { } listed)
-            return;
-        var at = IndexOf(listed, Props.Value, -1);
-        if (at < 0 || !Enabled(listed.ItemAt(at)))
-            at = Navigable(listed, 0, 1);
-        if (at < 0)
-            return;
-        d.Target = Props.ItemKey.Read(listed.ItemAt(at));
-        d.Scroll.ScrollToShown(at);
     }
 
     internal int SelectedIndex() =>
-        Data.Selected = Props.Items is { } items ? IndexOf(items, Props.Value, Data.Selected) : -1;
-
-    int IndexOf(IItemsSource<TItem> source, UiKey key, int hint) =>
-        source.IndexOfKey(key, Props.ItemKey, hint);
+        Data.Selected = Props.Items is { } items
+            ? items.IndexOfKey(Props.Value, Props.ItemKey, Data.Selected)
+            : -1;
 
     void RenderFace(Ui ui)
     {
@@ -452,12 +335,12 @@ internal sealed class SelectModel<TItem>
             OnOpen(ref e);
             return;
         }
-        if (Props.Items is not { } items)
+        if (Props.Items is not { } items || Data.List is not { } list)
             return;
         var from = SelectedIndex();
-        var to = Step(e.Key, items, from);
+        var to = Step(e.Key, list, items, from);
         if (to == NotTyped)
-            to = Typeahead(e.Key, items, from);
+            to = Typeahead(e.Key, list, items, from);
         if (to == NotTyped)
             return;
         if (to >= 0 && to != from)
@@ -482,51 +365,38 @@ internal sealed class SelectModel<TItem>
 
     void OnOpen(ref KeyEvent e)
     {
-        if (Listed is not { } listed)
+        if (Data.List is not { Listed: { } listed } list)
             return;
-        var lit = LitIndex();
+        var lit = list.LitIndex();
         switch (e.Key)
         {
             case Key.Tab:
                 if (lit < 0)
                     return;
                 var back = (e.Modifiers & ModifierKeys.Shift) != 0;
-                var next = Navigable(listed, lit + (back ? -1 : 1), back ? -1 : 1);
+                var next = list.Navigable(listed, lit + (back ? -1 : 1), back ? -1 : 1);
                 if (next >= 0)
-                    Light(next);
+                    list.Light(next);
                 else if (back && Props.Searchable)
                     Data.SearchText.Focus(visible: true);
                 break;
             case Key.Down or Key.Up or Key.Home or Key.End or Key.PageDown or Key.PageUp:
                 if (lit < 0)
                 {
-                    var from = IndexOf(listed, Props.Value, -1);
-                    var to = Step(
-                        e.Key switch
-                        {
-                            Key.PageDown => Key.Down,
-                            Key.PageUp => Key.Up,
-                            _ => e.Key,
-                        },
-                        listed,
-                        from
-                    );
+                    var key = e.Key switch
+                    {
+                        Key.PageDown => Key.Down,
+                        Key.PageUp => Key.Up,
+                        _ => e.Key,
+                    };
+                    var to = Step(key, list, listed, list.IndexOf(listed, Props.Value));
                     if (to >= 0)
-                        Light(to);
+                        list.Light(to);
                 }
                 break;
             default:
-                if (Props.Searchable)
+                if (Props.Searchable || !Tralys.Ui.Typeahead.Takes(e.Key))
                     return;
-                var found = Typeahead(
-                    e.Key,
-                    listed,
-                    lit >= 0 ? lit : IndexOf(listed, Props.Value, -1)
-                );
-                if (found == NotTyped)
-                    return;
-                if (found >= 0)
-                    Light(found);
                 break;
         }
         e.Take();
@@ -543,9 +413,12 @@ internal sealed class SelectModel<TItem>
             {
                 case Key.Down:
                 case Key.Tab when (modifiers & ModifierKeys.Shift) == 0:
-                    var first = Navigable(Shown, 0, 1);
-                    if (first >= 0)
-                        Light(first);
+                    if (Data.List is { Listed: { } listed } list)
+                    {
+                        var first = list.Navigable(listed, 0, 1);
+                        if (first >= 0)
+                            list.Light(first);
+                    }
                     e.Take();
                     return;
                 case Key.Tab or Key.Up or Key.PageUp or Key.PageDown:
@@ -562,15 +435,17 @@ internal sealed class SelectModel<TItem>
 
     void Submit()
     {
-        if (IndexOf(Shown, Props.Value, -1) >= 0)
+        if (Data.List is not { Listed: { } listed } list)
+            return;
+        if (list.IndexOf(listed, Props.Value) >= 0)
         {
             SetOpen(false);
             return;
         }
-        var only = Navigable(Shown, 0, 1);
-        if (only >= 0 && Navigable(Shown, only + 1, 1) < 0)
+        var only = list.Navigable(listed, 0, 1);
+        if (only >= 0 && list.Navigable(listed, only + 1, 1) < 0)
         {
-            Choose(Props.ItemKey.Read(Shown.ItemAt(only)));
+            Choose(Props.ItemKey.Read(listed.ItemAt(only)));
             SetOpen(false);
         }
     }
@@ -578,74 +453,33 @@ internal sealed class SelectModel<TItem>
     static bool Toggles(Key key, ModifierKeys modifiers) =>
         (modifiers & ModifierKeys.Alt) != 0 ? key is Key.Up or Key.Down : key == Key.F4;
 
-    int Step(Key key, IItemsSource<TItem> source, int from) =>
+    static int Step(Key key, DropdownModel<TItem> list, IItemsSource<TItem> source, int from) =>
         key switch
         {
-            Key.Down => Navigable(source, from + 1, 1),
-            Key.Up => from < 0 ? -1 : Navigable(source, from - 1, -1),
-            Key.Home => Navigable(source, 0, 1),
-            Key.End => Navigable(source, source.Count - 1, -1),
+            Key.Down => list.Navigable(source, from + 1, 1),
+            Key.Up => from < 0 ? -1 : list.Navigable(source, from - 1, -1),
+            Key.Home => list.Navigable(source, 0, 1),
+            Key.End => list.Navigable(source, source.Count - 1, -1),
             _ => NotTyped,
         };
 
-    int Navigable(IItemsSource<TItem> source, int index, int step)
+    int Typeahead(Key key, DropdownModel<TItem> list, IItemsSource<TItem> source, int from)
     {
-        for (var count = source.Count; index >= 0 && index < count; index += step)
-        {
-            if (Enabled(source.ItemAt(index)))
-                return index;
-        }
-        return -1;
-    }
-
-    bool Enabled(TItem item) => item is not null && !Props.ItemDisabled.Disables(item);
-
-    bool INavigableRows<TItem>.Navigable(TItem item, int index) => Enabled(item);
-
-    int Typeahead(Key key, IItemsSource<TItem> source, int from)
-    {
-        if (!_typeahead.Type(key, View?.Context.Now ?? default))
+        var now = View?.Context.Now ?? default;
+        var text = Props.ItemText;
+        if (key == Key.Space && !text.IsEmpty)
+            return _typeahead.Space(source, text, from, list, now) is >= 0 and var spelled
+                ? spelled
+                : NotTyped;
+        if (!_typeahead.Type(key, now))
             return NotTyped;
-        return Props.ItemText is { IsEmpty: false } text
-            ? _typeahead.Find(source, text, from, this)
-            : -1;
+        return text.IsEmpty ? -1 : _typeahead.Find(source, text, from, list);
     }
-
-    int LitIndex() =>
-        Data.LitAt = Listed is { } listed ? IndexOf(listed, Data.Lit, Data.LitAt) : -1;
-
-    void Light(int index)
-    {
-        if (Listed is not { } listed)
-            return;
-        ref var d = ref Data;
-        d.Scroll.ScrollToShown(index, ScrollAlign.Nearest);
-        var key = Props.ItemKey.Read(listed.ItemAt(index));
-        if (key == d.Lit)
-            return;
-        d.Target = key;
-        d.LitAt = index;
-        Changed();
-    }
-
-    void Arrived(UiKey key)
-    {
-        ref var d = ref Data;
-        d.Lit = key;
-        if (!key.IsKeyed || key != d.Target)
-            return;
-        d.Target = default;
-        Changed();
-    }
-
-    void Changed() => Data.Changes.Value = Data.Changes.Peek + 1;
-
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Changed();
 
     void PickLit()
     {
-        if (LitIndex() >= 0)
-            Choose(Data.Lit);
+        if (Data.List is { } list && list.LitIndex() >= 0)
+            Choose(list.Lit);
         SetOpen(false);
     }
 
@@ -657,25 +491,14 @@ internal sealed class SelectModel<TItem>
 
     void SetOpen(bool open) => Data.Open?.Set(open);
 
-    internal override void LetGo()
-    {
-        Data.Items.Switch(null, this);
-        Shown.Release();
-        Query.Release();
-        _typeahead = default;
-    }
+    internal override void LetGo() => _typeahead = default;
 
     internal struct Values
     {
         public Host<SelectProps<TItem>> Host;
         public Disclosure? Open;
-        public State<int> Changes;
-        public ItemsSubscription Items;
-        public ScrollHandle Scroll;
+        public DropdownModel<TItem>? List;
         public NodeRef SearchText;
-        public UiKey Target;
-        public UiKey Lit;
-        public int LitAt;
         public int Selected;
         public bool WasOpen;
     }

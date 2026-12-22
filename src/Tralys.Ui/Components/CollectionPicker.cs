@@ -1,18 +1,18 @@
+using System.Runtime.CompilerServices;
 using Tralys.Ui.Fonts;
-using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Components;
 
 public readonly record struct CollectionPickerProps<TItem>
 {
-    public IItemsSource<TItem>? Items { get; init; }
+    public required IItemsSource<TItem> Items { get; init; }
 
-    public KeyOf<TItem> ItemKey { get; init; }
+    public required KeyOf<TItem> ItemKey { get; init; }
 
     /// <summary>What the field shows of the picked item, what the search matches, and what a row or tile shows while
     /// its slot is empty; an item it throws for has none.</summary>
-    public Query<TItem, TextValue> ItemText { get; init; }
+    public required Query<TItem, TextValue> ItemText { get; init; }
 
     /// <summary>What a row of the <see cref="ListLayout.Rows"/> layout shows inside the row's look.</summary>
     public Slot<TItem> Item { get; init; }
@@ -77,29 +77,41 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
 {
     protected override void Render(Ui ui, in CollectionPickerProps<TItem> p)
     {
-        var items = p.Items ?? throw Missing(nameof(p.Items));
-        var itemKey = p.ItemKey.IsEmpty ? throw Missing(nameof(p.ItemKey)) : p.ItemKey;
-        var itemText = p.ItemText.IsEmpty ? throw Missing(nameof(p.ItemText)) : p.ItemText;
+        var items = p.Items;
+        var itemKey = p.ItemKey.IsEmpty
+            ? throw new ArgumentException(
+                "A collection picker needs its ItemKey.",
+                nameof(p.ItemKey)
+            )
+            : p.ItemKey;
+        var itemText = p.ItemText;
         var disabled = ui.IsDisabled;
         var disclosure = ui.Model<Disclosure>();
         var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
+        ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
+        var list = ui.Model<DropdownModel<TItem>>();
+        list.Bind(
+            ui.State(0),
+            items,
+            itemKey,
+            itemText,
+            itemDisabled: default,
+            searches: true,
+            focuses: true
+        );
+        list.Follow(open, p.Value, lights: false);
         var model = ui.Model<CollectionPickerModel<TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
         d.Open = disclosure;
+        d.List = list;
         d.OwnLayout = ui.State(p.DefaultLayout ?? ListLayout.Grid);
-        d.Changes = ui.State(0);
-        d.Scroll = ui.ScrollHandle();
-        d.List = ui.Ref();
-        d.Search = ui.Ref();
-        d.Items.Switch(items, model);
-        model.Shown.Bind(items, itemText);
+        d.Rows = ui.Ref();
         ui.Provide(
-            CollectionPickerModel<TItem>.Entries,
-            new CollectionPickerEntries<TItem>(p.Item, p.Card, itemText)
+            DropdownModel<TItem>.Rows,
+            new DropdownRow<TItem>(p.Item, p.Card, itemKey, itemText, default, default)
         );
         var size = p.Size ?? ComponentSize.Md;
-        ui.Effect(model, disabled, CollectionPickerModel<TItem>.ShutWhenDisabled);
         var field = ui.Ref();
         ui.PickerBox(
             open: open,
@@ -110,27 +122,23 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
             variant: p.Variant,
             size: size,
             width: p.Width,
-            onClick: model.Toggle,
+            onClick: disclosure.Toggle,
             field: field
         );
         if (!open)
-        {
-            model.Shown.Match("");
             return;
-        }
         using (
-            ui.Positioner(
-                anchor: field,
-                matchAnchorWidth: true,
-                restoreFocus: true,
-                dismissOn: Dismiss.Escape | Dismiss.OutsidePress,
-                direction: Direction.Column,
+            ui.PickerDropdown(
+                field: field,
                 minWidth: p.PopupMinWidth ?? 360f,
-                onDismiss: model.Close
+                onDismiss: disclosure.Close,
+                closesOnBlur: false
             )
         )
             ui.CollectionPickerPopup<TItem>(
                 model: model,
+                list: list,
+                count: list.Matches.Count,
                 itemKey: itemKey,
                 itemText: itemText,
                 value: p.Value,
@@ -141,14 +149,15 @@ public sealed partial class CollectionPicker<TItem> : Component<CollectionPicker
                 size: size
             );
     }
-
-    static ArgumentException Missing(string prop) =>
-        new($"A collection picker needs its {prop}.", prop);
 }
 
 internal readonly record struct CollectionPickerPopupProps<TItem>
 {
     public required CollectionPickerModel<TItem> Model { get; init; }
+
+    public required DropdownModel<TItem> List { get; init; }
+
+    public int Count { get; init; }
 
     public required KeyOf<TItem> ItemKey { get; init; }
 
@@ -167,12 +176,6 @@ internal readonly record struct CollectionPickerPopupProps<TItem>
     public ComponentSize Size { get; init; }
 }
 
-internal readonly record struct CollectionPickerEntries<TItem>(
-    Slot<TItem> Item,
-    Slot<TItem> Card,
-    Query<TItem, TextValue> Text
-);
-
 internal sealed partial class CollectionPickerPopup<TItem>
     : Component<CollectionPickerPopupProps<TItem>>
 {
@@ -183,27 +186,19 @@ internal sealed partial class CollectionPickerPopup<TItem>
         var t = ui.Theme;
         var m = t.Metrics(p.Size);
         var grid = p.Layout == ListLayout.Grid;
-        var extent = (float)d.Scroll.Extent.Height;
-        var most = PickerParts.MaxDropdownHeight - m.Height - Overlay.Frame.ListChrome;
-        var height = Math.Clamp(extent > 0f ? extent : most, 80f, most);
+        var scroll = ui.ScrollHandle();
+        p.List.Scrolls(scroll);
+        var height = PickerParts.ListHeight(
+            scroll,
+            estimate: p.Count == 0 ? 0f : PickerParts.MaxDropdownHeight,
+            header: m.Height,
+            least: 80f
+        );
         using (ui.OverlayFrame(size: p.Size))
         {
             using (ui.Box(align: Align.Center))
             {
-                using (ui.Box(direction: Direction.Column, grow: 1f, onKeyDown: model.SearchKey))
-                {
-                    model.Query.Set(model.Shown.Query);
-                    ui.SearchInput(
-                        text: model.Query,
-                        onEdit: model.Typed,
-                        onClear: model.Typed,
-                        placeholder: "Search…",
-                        variant: FieldVariant.Flush,
-                        size: p.Size,
-                        autoFocus: true,
-                        nodeRef: d.Search
-                    );
-                }
+                ui.PickerSearch(model: p.List, size: p.Size, onKeyDown: model.SearchKey, grow: 1f);
                 using (
                     ui.Box(
                         width: 1f,
@@ -221,7 +216,7 @@ internal sealed partial class CollectionPickerPopup<TItem>
                     );
             }
             ui.ListBox(
-                items: model.Shown,
+                items: p.List.Matches,
                 itemKey: p.ItemKey,
                 itemText: p.ItemText,
                 item: model.Row,
@@ -232,9 +227,9 @@ internal sealed partial class CollectionPickerPopup<TItem>
                 layout: p.Layout,
                 itemWidth: p.ItemWidth,
                 itemHeight: p.ItemHeight,
-                emptyText: "No results",
-                scroll: d.Scroll,
-                nodeRef: d.List,
+                emptyText: PickerParts.NoResults,
+                scroll: scroll,
+                nodeRef: d.Rows,
                 size: p.Size,
                 height: height
             );
@@ -251,6 +246,8 @@ internal readonly record struct CollectionPickerEntryProps<TItem>
     public int Index { get; init; }
 
     public bool Tile { get; init; }
+
+    public Thickness Around { get; init; }
 }
 
 /// <summary>An item's row or tile content, pressable so a click picks it while a pressable inside keeps its own
@@ -260,11 +257,12 @@ internal sealed partial class CollectionPickerEntry<TItem>
 {
     protected override void Render(Ui ui, in CollectionPickerEntryProps<TItem> p)
     {
-        var entries = ui.Use(CollectionPickerModel<TItem>.Entries);
+        var entries = ui.Use(DropdownModel<TItem>.Rows);
         var slot = p.Tile && !entries.Card.IsEmpty ? entries.Card : entries.Item;
         using (
             ui.Box(
                 direction: p.Tile ? Direction.Column : Direction.Row,
+                padding: p.Around,
                 align: Align.Center,
                 justify: p.Tile ? Justify.Center : default,
                 focusable: false,
@@ -286,31 +284,8 @@ internal sealed partial class CollectionPickerEntry<TItem>
 }
 
 [FramePath]
-internal sealed class CollectionPickerModel<TItem>
-    : UiModel<CollectionPickerModel<TItem>.Values>,
-        IItemsSourceListener
+internal sealed class CollectionPickerModel<TItem> : UiModel<CollectionPickerModel<TItem>.Values>
 {
-    internal static readonly ContextKey<CollectionPickerEntries<TItem>> Entries = new(
-        "CollectionPicker.Entries",
-        default
-    );
-
-    internal readonly TextMatches<TItem> Shown = new();
-    internal readonly ObservableText Query = new(pooled: true);
-
-    internal static EffectFn<CollectionPickerModel<TItem>, bool> ShutWhenDisabled =>
-        static (m, disabled, _) =>
-        {
-            if (disabled)
-                m.SetOpen(false);
-        };
-
-    internal Callback Toggle => Callback.Of(this, static m => m.SetOpen(!m.IsOpen));
-
-    internal Callback Close => Callback.Of(this, static m => m.SetOpen(false));
-
-    internal Callback Typed => Callback.Of(this, static m => m.Shown.Match(m.Query.Span));
-
     internal Callback<bool> LayoutToggled =>
         Callback<bool>.Of(
             this,
@@ -324,34 +299,39 @@ internal sealed class CollectionPickerModel<TItem>
         Handler<KeyEvent>.Of(this, static (m, ref e) => m.Searched(ref e));
 
     internal Slot<TItem> Row =>
-        Slot<TItem>.Of(
-            this,
-            static (ui, m, item, index) =>
-                ui.CollectionPickerEntry<TItem>(
-                    model: m,
-                    item: item,
-                    index: index,
-                    tile: false,
-                    grow: 1f
-                )
-        );
+        Slot<TItem>.Of(this, static (ui, m, item, index) => m.RenderEntry(ui, item, index, false));
 
     internal Slot<TItem> Tile =>
-        Slot<TItem>.Of(
-            this,
-            static (ui, m, item, index) =>
-                ui.CollectionPickerEntry<TItem>(
-                    model: m,
-                    item: item,
-                    index: index,
-                    tile: true,
-                    grow: 1f
-                )
+        Slot<TItem>.Of(this, static (ui, m, item, index) => m.RenderEntry(ui, item, index, true));
+
+    // The list picks from anywhere on the row or tile, so the entry, whose click closes, reaches its edges too.
+    void RenderEntry(
+        Ui ui,
+        TItem item,
+        int index,
+        bool tile,
+        [CallerFilePath] string file = "",
+        [CallerLineNumber] int line = 0
+    )
+    {
+        var around = tile
+            ? new Thickness(1f)
+            : ui.Theme.Metrics(ui.Use(Overlay.Frame.Context).Size).Padding;
+        ui.CollectionPickerEntry<TItem>(
+            model: this,
+            item: item,
+            index: index,
+            tile: tile,
+            around: around,
+            grow: 1f,
+            alignSelf: AlignSelf.Stretch,
+            margin: new Thickness(-around.Left, -around.Top, -around.Right, -around.Bottom),
+            file: file,
+            line: line
         );
+    }
 
     ref readonly CollectionPickerProps<TItem> Props => ref Data.Host.Props;
-
-    bool IsOpen => Data.Open?.IsOpen ?? false;
 
     internal TextValue PickedText()
     {
@@ -381,10 +361,10 @@ internal sealed class CollectionPickerModel<TItem>
         switch (e.Key)
         {
             case Key.Down:
-                Data.List.Focus(visible: true);
+                Data.Rows.Focus(visible: true);
                 break;
-            case Key.Enter when Shown.Count == 1:
-                Pick(Shown.ItemAt(0));
+            case Key.Enter when Data.List is { Matches: { Count: 1 } only }:
+                Pick(only.ItemAt(0));
                 break;
             default:
                 return;
@@ -404,26 +384,13 @@ internal sealed class CollectionPickerModel<TItem>
 
     void SetOpen(bool open) => Data.Open?.Set(open);
 
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change) =>
-        Data.Changes.Value = Data.Changes.Peek + 1;
-
-    internal override void LetGo()
-    {
-        Data.Items.Switch(null, this);
-        Shown.Release();
-        Query.Release();
-    }
-
     internal struct Values
     {
         public Host<CollectionPickerProps<TItem>> Host;
         public Disclosure? Open;
+        public DropdownModel<TItem>? List;
         public State<ListLayout> OwnLayout;
-        public State<int> Changes;
-        public ItemsSubscription Items;
-        public ScrollHandle Scroll;
-        public NodeRef List;
-        public NodeRef Search;
+        public NodeRef Rows;
         public int Picked;
     }
 }

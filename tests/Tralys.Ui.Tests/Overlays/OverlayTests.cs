@@ -367,7 +367,7 @@ public sealed class OverlayTests
         open.A = true;
         driver.Frame();
         var field = driver.BoxOf<Combobox<string>>().ViewBounds;
-        var list = driver.BoxOf<ComboboxPopup<string>>().ViewBounds;
+        var list = driver.BoxOf<DropdownPopup<string>>().ViewBounds;
 
         await Assert.That(driver.Get("popover").ViewBounds).IsEqualTo(new Rect(100, 214, 80, 50));
         await Assert.That(driver.Get("hint").ViewBounds).IsEqualTo(new Rect(360, 24, 40, 20));

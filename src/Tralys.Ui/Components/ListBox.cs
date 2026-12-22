@@ -175,6 +175,8 @@ public readonly record struct ListBoxRowProps
     public Handler<KeyEvent> OnKeyDown { get; init; }
 
     internal RowSpot? Reorder { get; init; }
+
+    internal DropdownSpot Spot { get; init; }
 }
 
 /// <summary>What a <see cref="ListBox.Row"/> tells what it holds: whether it shows selected and lit, as its own
@@ -231,6 +233,17 @@ public static partial class ListBox
             var root = ui.Ref();
             if (spot is not null)
                 spot.Root = root;
+            var dropdown = p.Spot.Rows;
+            if (dropdown is not null)
+                ui.Effect(
+                    root,
+                    p.Spot.Targeted,
+                    static (r, targeted, _) =>
+                    {
+                        if (targeted)
+                            r.Focus();
+                    }
+                );
             using (
                 ui.Box(
                     align: Align.Center,
@@ -252,6 +265,13 @@ public static partial class ListBox
                         : default,
                     onClick: p.OnClick,
                     onKeyDown: p.OnKeyDown,
+                    onFocusChange: dropdown is null
+                        ? default
+                        : Callback<FocusChange>.Of(
+                            ui.Self(p),
+                            static (h, change) =>
+                                h.Props.Spot.Rows?.Focused(h.Props.Spot.Key, change.Focused)
+                        ),
                     autoFocus: p.AutoFocus,
                     dragData: list,
                     dragEffects: list is null ? default : DragEffect.Move,
@@ -268,7 +288,7 @@ public static partial class ListBox
 
         // A row the list scrolls under a resting pointer isn't the pointer moving, so only a move focuses it.
         [FramePath]
-        internal static void Moved(NodeRef root, ref PointerEvent e)
+        static void Moved(NodeRef root, ref PointerEvent e)
         {
             if (
                 e.Phase == PointerPhase.Move

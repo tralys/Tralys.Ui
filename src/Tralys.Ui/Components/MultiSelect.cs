@@ -75,21 +75,33 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         var disclosure = ui.Model<Disclosure>();
         var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
         ui.Effect(disclosure, disabled, Disclosure.ShutWhenDisabled);
+        var list = ui.Model<DropdownModel<TItem>>();
+        list.Bind(
+            ui.State(0),
+            items,
+            itemKey,
+            p.ItemText,
+            p.ItemDisabled,
+            searches: false,
+            focuses: true
+        );
+        list.Follow(open, value: default);
         var model = ui.Model<MultiSelectModel<TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
         d.Open = disclosure;
-        d.Changes = ui.State(0);
-        d.Items.Switch(items, model);
+        d.List = list;
         ui.Provide(
-            MultiSelectModel<TItem>.Rows,
-            new MultiSelectRows<TItem>(p.Item, p.ItemText, p.ItemDisabled)
+            DropdownModel<TItem>.Rows,
+            new DropdownRow<TItem>(
+                p.Item,
+                default,
+                itemKey,
+                p.ItemText,
+                p.ItemDisabled,
+                list.Target
+            )
         );
-        if (open != d.WasOpen)
-        {
-            d.WasOpen = open;
-            d.Opening = open;
-        }
         var first = -1;
         var ticked = 0;
         if (p.Value is { } value)
@@ -126,96 +138,25 @@ public sealed partial class MultiSelect<TItem> : Component<MultiSelectProps<TIte
         using (
             ui.PickerDropdown(field: field, minWidth: p.PopupMinWidth, onDismiss: disclosure.Close)
         )
-            ui.MultiSelectPopup<TItem>(
-                model: model,
-                value: p.Value,
+            ui.DropdownPopup<TItem>(
+                model: list,
                 items: items,
-                itemKey: itemKey,
-                size: size
-            );
-    }
-}
-
-internal readonly record struct MultiSelectRows<TItem>(
-    Slot<TItem> Item,
-    Query<TItem, TextValue> Text,
-    Query<TItem, bool> Disabled
-);
-
-internal readonly record struct MultiSelectPopupProps<TItem>
-{
-    public required MultiSelectModel<TItem> Model { get; init; }
-
-    public ISelection? Value { get; init; }
-
-    public required IItemsSource<TItem> Items { get; init; }
-
-    public required KeyOf<TItem> ItemKey { get; init; }
-
-    public ComponentSize Size { get; init; }
-}
-
-internal sealed partial class MultiSelectPopup<TItem> : Component<MultiSelectPopupProps<TItem>>
-{
-    protected override void Render(Ui ui, in MultiSelectPopupProps<TItem> p)
-    {
-        var model = p.Model;
-        var items = p.Items;
-        var t = ui.Theme;
-        var scroll = ui.ScrollHandle();
-        ref var d = ref model.Data;
-        var rows = ui.Use(MultiSelectModel<TItem>.Rows);
-        d.FirstEnabled = -1;
-        for (var i = 0; i < items.Count && d.FirstEnabled < 0; i++)
-        {
-            if (!rows.Disabled.Disables(items.ItemAt(i)))
-                d.FirstEnabled = i;
-        }
-        if (ui.IsFocusWithin)
-            d.Opening = false;
-        var most = PickerParts.MaxDropdownHeight - Overlay.Frame.ListChrome;
-        var extent = (float)scroll.Extent.Height;
-        var height = MathF.Min(extent > 0f ? extent : items.Count * t.Metrics(p.Size).Height, most);
-        d.List = ui.Ref();
-        using (
-            ui.Box(
-                direction: Direction.Column,
+                count: items.Count,
+                template: model.Row,
+                size: size,
+                onKeyDown: model.PopupKey,
                 tabNavigation: Navigation.Contained,
-                onKeyDown: model.PopupKey
-            )
-        )
-        using (ui.OverlayFrame(size: p.Size))
-        using (ui.Box(direction: Direction.Column, height: height))
-        {
-            ui.VirtualList(
-                items: items,
-                itemKey: p.ItemKey,
-                item: model.Row,
-                gutter: ListBarParts.Gutter,
-                scroll: scroll,
+                typeahead: p.ItemText,
                 selectionMode: SelectionMode.Multiple,
                 selection: model.Ticks.Of(p.Value),
-                onSelectionChange: model.Picked,
-                typeahead: rows.Text,
-                itemDisabled: rows.Disabled,
-                grow: 1f,
-                nodeRef: d.List
+                onSelectionChange: model.Picked
             );
-            ui.ListBar(scroll: scroll, visibility: ScrollbarVisibility.Auto);
-        }
     }
 }
 
 [FramePath]
-internal sealed class MultiSelectModel<TItem>
-    : UiModel<MultiSelectModel<TItem>.Values>,
-        IItemsSourceListener
+internal sealed class MultiSelectModel<TItem> : UiModel<MultiSelectModel<TItem>.Values>
 {
-    internal static readonly ContextKey<MultiSelectRows<TItem>> Rows = new(
-        "MultiSelect.Rows",
-        default
-    );
-
     internal readonly ShownSelection Ticks = new();
 
     internal Slot<TItem> Row =>
@@ -223,15 +164,22 @@ internal sealed class MultiSelectModel<TItem>
             this,
             static (ui, m, item, index) =>
             {
-                ref readonly var d = ref m.Data;
-                var c = ui.Use(Rows);
+                var row = ui.Use(DropdownModel<TItem>.Rows);
+                var key = row.Key.Read(item);
                 using (
                     ui.ListBoxRow(
-                        size: ui.Use(Overlay.Frame.Context).Size,
-                        light: RowLight.Focus,
-                        minHeight: 0f,
-                        autoFocus: d.Opening && index == d.FirstEnabled,
-                        disabled: c.Disabled.Disables(item)
+                        new ListBoxRowProps
+                        {
+                            Size = ui.Use(Overlay.Frame.Context).Size,
+                            Light = RowLight.Focus,
+                            MinHeight = 0f,
+                            Disabled = row.Disabled.Disables(item),
+                            Spot = new DropdownSpot(
+                                m.Data.List,
+                                key,
+                                row.Target.IsKeyed && row.Target == key
+                            ),
+                        }
                     )
                 )
                 {
@@ -245,10 +193,10 @@ internal sealed class MultiSelectModel<TItem>
                         )
                     )
                         ui.Icon(glyph: IconGlyph.Of(IconRole.Check), size: 14f);
-                    if (!c.Item.IsEmpty)
+                    if (!row.Item.IsEmpty)
                         using (ui.Box(align: Align.Center, grow: 1f))
-                            c.Item.Render(ui, item, index);
-                    else if (c.Text is { IsEmpty: false } text)
+                            row.Item.Render(ui, item, index);
+                    else if (row.Text is { IsEmpty: false } text)
                         ui.Text(
                             text.Ask(item, default),
                             grow: 1f,
@@ -308,16 +256,13 @@ internal sealed class MultiSelectModel<TItem>
             case Key.Enter:
                 var chord =
                     e.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Gui);
-                if (chord != 0 || FocusedRow() is not { IsKeyed: true } key)
+                if (chord != 0 || Data.List is not { } list || list.LitIndex() < 0)
                     return;
-                Tick(key);
+                Tick(list.Lit);
                 e.Take();
                 break;
         }
     }
-
-    UiKey FocusedRow() =>
-        Data.Host.View is { } view && Data.List.Node is { } list ? view.FocusedRow(list) : default;
 
     void Field(ref KeyEvent e)
     {
@@ -351,25 +296,14 @@ internal sealed class MultiSelectModel<TItem>
     void Tick(UiKey key) =>
         Props.OnValueChange.Invoke(new SelectionChange(SelectionAction.Toggle, key, key));
 
-    public void OnItemsChanged(IItemsSource source, in ItemsChange change) => Data.Changes.Value++;
-
-    internal override void LetGo()
-    {
-        Data.Items.Switch(null, this);
-        Ticks.Clear();
-    }
+    internal override void LetGo() => Ticks.Clear();
 
     internal struct Values
     {
         public Host<MultiSelectProps<TItem>> Host;
         public Disclosure? Open;
-        public State<int> Changes;
-        public ItemsSubscription Items;
-        public NodeRef List;
-        public int FirstEnabled;
+        public DropdownModel<TItem>? List;
         public int First;
         public int Ticked;
-        public bool WasOpen;
-        public bool Opening;
     }
 }

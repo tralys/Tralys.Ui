@@ -1,6 +1,3 @@
-using System.Runtime.CompilerServices;
-using Tralys.Ui.Fonts;
-using Tralys.Ui.Rendering;
 using Tralys.Ui.Theming;
 
 namespace Tralys.Ui.Components;
@@ -74,160 +71,15 @@ public sealed class PickerField : Component<PickerFieldProps>
         if (!open || p.Content.IsEmpty)
             return;
         using (
-            ui.Positioner(
-                anchor: field,
-                placement: p.Placement,
-                matchAnchorWidth: true,
-                restoreFocus: true,
-                dismissOn: Dismiss.Escape | Dismiss.OutsidePress,
-                direction: Direction.Column,
+            ui.PickerDropdown(
+                field: field,
                 minWidth: p.PopupMinWidth,
-                onDismiss: disclosure.Close
+                onDismiss: disclosure.Close,
+                placement: p.Placement,
+                closesOnBlur: false
             )
         )
         using (ui.OverlayFrame(size: p.Size, inset: OverlayInset.Block))
             p.Content.Render(ui);
-    }
-}
-
-[FramePath]
-internal static class PickerParts
-{
-    public const float MaxDropdownHeight = 400f;
-
-    public static Scope PickerDropdown(
-        this Ui ui,
-        NodeRef field,
-        float minWidth,
-        Callback onDismiss,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    ) =>
-        ui.Positioner(
-            anchor: field,
-            matchAnchorWidth: true,
-            restoreFocus: true,
-            dismissOn: Dismiss.Escape | Dismiss.OutsidePress | Dismiss.FocusOutside,
-            dismissExempt: field,
-            direction: Direction.Column,
-            minWidth: minWidth,
-            onDismiss: onDismiss,
-            key: key,
-            file: file,
-            line: line
-        );
-
-    /// <summary>The closed box a picker opens from: a muted sublabel, the value in the strong foreground (its text, or
-    /// what <paramref name="value"/> draws) or the placeholder, the sublabel and placeholder at the body size whatever
-    /// the field's, and a chevron turned while open, on an input's fill and
-    /// border, the border lit while open; <paramref name="valueColor"/> colours the value in place of the strong
-    /// foreground.</summary>
-    public static void PickerBox(
-        this Ui ui,
-        bool open,
-        TextValue text,
-        TextValue placeholder,
-        TextValue sublabel,
-        bool hasArrow,
-        FieldVariant variant,
-        ComponentSize size,
-        Length width,
-        Callback onClick,
-        NodeRef field,
-        Slot value = default,
-        Handler<KeyEvent> onKeyDown = default,
-        Paint? valueColor = null,
-        UiKey key = default,
-        [CallerFilePath] string file = "",
-        [CallerLineNumber] int line = 0
-    )
-    {
-        var t = ui.Theme;
-        var m = t.Metrics(size);
-        var disabled = ui.IsDisabled;
-        var flush = variant == FieldVariant.Flush;
-        var palette = t.Field(variant, ui.FieldState);
-        var radius = flush ? default : t.Radius(RadiusToken.Md);
-        var shownColor =
-            valueColor ?? t.Color(disabled ? ColorToken.FgDisabled : ColorToken.FgStrong);
-        using (
-            ui.Box(
-                align: Align.Center,
-                width: width,
-                minHeight: m.Height,
-                padding: m.FieldPaddingX,
-                background: palette.Background,
-                border: new Border(
-                    flush ? new Thickness(0f, 0f, 0f, 1f) : new Thickness(1f),
-                    open && !flush ? t.Color(ColorToken.BorderFocus) : palette.Border
-                ),
-                radius: radius,
-                color: palette.Foreground,
-                fontSize: m.FontSize,
-                fontWeight: t.Weight(WeightToken.Interface),
-                cursor: Cursors.Hand,
-                onClick: onClick,
-                onKeyDown: onKeyDown,
-                nodeRef: field,
-                key: key,
-                file: file,
-                line: line
-            )
-        )
-        {
-            using (ui.Box(grow: 1f, minWidth: 0f))
-            {
-                if (!sublabel.IsNull)
-                    ui.Text(
-                        sublabel,
-                        color: t.Color(disabled ? ColorToken.FgDisabled : ColorToken.FgMuted),
-                        variant: TextVariant.Body,
-                        shrink: 0f,
-                        margin: new Thickness(0f, 0f, 4f, 0f)
-                    );
-                if (!value.IsEmpty)
-                    using (
-                        ui.Box(
-                            align: Align.Center,
-                            grow: 1f,
-                            minWidth: 0f,
-                            overflow: Overflow.Clip,
-                            color: shownColor
-                        )
-                    )
-                        value.Render(ui);
-                else if (text.IsNull)
-                    ui.Text(
-                        placeholder,
-                        color: t.Color(disabled ? ColorToken.FgDisabled : ColorToken.FgPlaceholder),
-                        variant: TextVariant.Body,
-                        grow: 1f,
-                        trimming: TextTrimming.CharacterEllipsis
-                    );
-                else
-                    ui.Text(
-                        text,
-                        color: shownColor,
-                        grow: 1f,
-                        trimming: TextTrimming.CharacterEllipsis
-                    );
-                if (hasArrow)
-                    using (
-                        ui.Box(
-                            shrink: 0f,
-                            alignSelf: AlignSelf.Center,
-                            margin: new Thickness(4f, 0f, 0f, 0f)
-                        )
-                    )
-                        ui.Chevron(
-                            color: t.Color(disabled ? ColorToken.IconDisabled : ColorToken.Icon),
-                            size: m.IconSize,
-                            open: open
-                        );
-            }
-            if (ui.IsFocusVisible)
-                ui.FocusRing(radius: radius);
-        }
     }
 }

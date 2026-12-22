@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Tralys.Ui.Fonts;
 using Tralys.Ui.Mvvm;
 using Tralys.Ui.Theming;
 
@@ -110,12 +109,7 @@ public static partial class Combobox
                     grow: 1f
                 )
             )
-            {
-                if (p.Text.IsNull)
-                    p.Content.Render(ui);
-                else
-                    ui.Text(p.Text, grow: 1f, trimming: TextTrimming.CharacterEllipsis);
-            }
+                ui.RowContent(p.Text, p.Content);
         }
 
         [FramePath]
@@ -148,28 +142,37 @@ public sealed partial class Combobox<TItem> : Component<ComboboxProps<TItem>>
         if (p.ItemKey.IsEmpty)
             throw new ArgumentException("A combobox needs its ItemKey.", nameof(p.ItemKey));
         var size = p.Size ?? ComponentSize.Md;
-        var m = ui.Theme.Metrics(size);
         var disabled = ui.IsDisabled;
         var disclosure = ui.Model<Disclosure>();
         var open = disclosure.Bind(ui.State(p.DefaultOpen), p.Open, p.OnOpenChange) && !disabled;
+        var list = ui.Model<DropdownModel<TItem>>();
+        list.Bind(
+            ui.State(0),
+            p.Items,
+            p.ItemKey,
+            p.ItemText,
+            itemDisabled: default,
+            searches: true,
+            focuses: false
+        );
+        list.Follow(open, p.Value);
         var model = ui.Model<ComboboxModel<TItem>>();
         ref var d = ref model.Data;
         d.Host = ui.Self(p);
         d.Open = disclosure;
+        d.List = list;
         d.Filtering = ui.State(false);
-        d.Active = ui.State<UiKey>(default);
-        d.Scroll = ui.ScrollHandle();
         d.Text = ui.Ref();
-        ui.Effect(model, open, ComboboxModel<TItem>.ShutWhenClosed);
-        model.Shown.Bind(p.Items, p.ItemText);
-        var field = ui.Ref();
         var filtering = d.Filtering.Value;
-        if (open && !filtering)
-            model.Shown.Match("");
-        var count = model.Shown.ShownCount;
+        ui.Effect(model, (open, filtering), ComboboxModel<TItem>.ShutWhenClosed);
+        var field = ui.Ref();
         ui.Provide(
             Combobox.Context,
-            new ComboboxContext(p.Value, d.Active.Value, model.Select, model.Activate, size)
+            new ComboboxContext(p.Value, list.Lit, model.Select, model.Activate, size)
+        );
+        ui.Provide(
+            DropdownModel<TItem>.Rows,
+            new DropdownRow<TItem>(p.Item, default, p.ItemKey, p.ItemText, default, default)
         );
         if (!filtering)
             model.Search.Set(model.SelectedText().Span);
@@ -199,68 +202,18 @@ public sealed partial class Combobox<TItem> : Component<ComboboxProps<TItem>>
         if (!open)
             return;
         using (ui.PickerDropdown(field: field, minWidth: p.PopupMinWidth, onDismiss: model.Dismiss))
-            ui.ComboboxPopup<TItem>(
-                model: model,
-                item: p.Item.IsEmpty ? model.DefaultRow : p.Item,
-                itemKey: p.ItemKey,
+            ui.DropdownPopup<TItem>(
+                model: list,
+                items: list.Matches,
+                count: list.Matches.Count,
+                template: p.Item.IsEmpty ? ComboboxModel<TItem>.DefaultRow : p.Item,
                 size: size,
-                rowHeight: m.Height,
-                listHeight: Math.Min(count, ComboboxModel<TItem>.Rows) * m.Height,
-                empty: count == 0
-            );
-    }
-}
-
-internal readonly record struct ComboboxPopupProps<TItem>
-{
-    public required ComboboxModel<TItem> Model { get; init; }
-
-    public Slot<TItem> Item { get; init; }
-
-    public required KeyOf<TItem> ItemKey { get; init; }
-
-    public ComponentSize Size { get; init; }
-
-    public float RowHeight { get; init; }
-
-    public float ListHeight { get; init; }
-
-    public bool Empty { get; init; }
-}
-
-internal sealed partial class ComboboxPopup<TItem> : Component<ComboboxPopupProps<TItem>>
-{
-    protected override void Render(Ui ui, in ComboboxPopupProps<TItem> p)
-    {
-        var model = p.Model;
-        using (
-            ui.Box(
-                direction: Direction.Column,
+                mostRows: ComboboxModel<TItem>.Rows,
+                saysEmpty: true,
                 tabNavigation: Navigation.None,
-                arrowNavigation: Navigation.None
-            )
-        )
-        using (ui.OverlayFrame(size: p.Size))
-        {
-            if (p.Empty)
-                ui.EmptyState(text: "No results");
-            else
-                using (ui.Box(direction: Direction.Column, height: p.ListHeight))
-                {
-                    ui.VirtualList(
-                        items: model.Shown,
-                        itemKey: p.ItemKey,
-                        item: p.Item,
-                        rowHeight: p.RowHeight,
-                        fixedRowHeight: true,
-                        gutter: ListBarParts.Gutter,
-                        scroll: model.Data.Scroll,
-                        tabIndex: -1,
-                        grow: 1f
-                    );
-                    ui.ListBar(scroll: model.Data.Scroll, visibility: ScrollbarVisibility.Auto);
-                }
-        }
+                arrowNavigation: Navigation.None,
+                tabIndex: -1
+            );
     }
 }
 
@@ -269,20 +222,20 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
 {
     internal const int Rows = 8;
 
-    internal readonly TextMatches<TItem> Shown = new();
     internal readonly ObservableText Search = new(pooled: true);
 
-    internal static EffectFn<ComboboxModel<TItem>, bool> ShutWhenClosed =>
-        static (m, open, _) =>
+    // Typing while the owner refuses to open leaves it shut and filtering, which closing it puts right too.
+    internal static EffectFn<ComboboxModel<TItem>, (bool Open, bool Filtering)> ShutWhenClosed =>
+        static (m, shown, _) =>
         {
-            if (!open)
+            if (!shown.Open)
                 m.Close();
         };
 
-    internal Callback<UiKey> Select =>
-        Callback<UiKey>.Of(this, static (m, key) => m.Pick(key, close: true));
+    internal Callback<UiKey> Select => Callback<UiKey>.Of(this, static (m, key) => m.Pick(key));
 
-    internal Callback<UiKey> Activate => Callback<UiKey>.Of(this, static (m, key) => m.Light(key));
+    internal Callback<UiKey> Activate =>
+        Callback<UiKey>.Of(this, static (m, key) => m.Data.List?.Light(key));
 
     internal Callback Typed => Callback.Of(this, static m => m.Type());
 
@@ -293,15 +246,13 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
     internal Handler<KeyEvent> KeyDown =>
         Handler<KeyEvent>.Of(this, static (m, ref e) => m.Pressed(ref e));
 
-    internal Slot<TItem> DefaultRow =>
-        Slot<TItem>.Of(
-            this,
-            static (ui, m, item, _) =>
-            {
-                ref readonly var p = ref m.Props;
-                ui.ComboboxItem(value: p.ItemKey.Read(item), text: p.ItemText.Ask(item, default));
-            }
-        );
+    internal static readonly Slot<TItem> DefaultRow = Slot<TItem>.Of(
+        static (ui, item, _) =>
+        {
+            var row = ui.Use(DropdownModel<TItem>.Rows);
+            ui.ComboboxItem(value: row.Key.Read(item), text: row.Text.Ask(item, default));
+        }
+    );
 
     internal Slot Chevron(bool open) =>
         open
@@ -353,8 +304,7 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
     void Type()
     {
         Data.Filtering.Value = true;
-        Shown.Match(Search.Span);
-        LightAt(Shown.Count > 0 ? 0 : -1);
+        Data.List?.Search(Search.Span);
         SetOpen(true);
     }
 
@@ -380,11 +330,12 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
             case Key.PageDown or Key.PageUp when open && !alt:
                 Move(e.Key == Key.PageDown ? Rows - 1 : 1 - Rows);
                 break;
-            case Key.Enter when open && LitIndex() >= 0:
-                Pick(Data.Active.Peek, close: true);
+            case Key.Enter when open && IsLit(out var lit):
+                Pick(lit);
                 break;
-            case Key.Tab when open && (modifiers & ModifierKeys.Shift) == 0 && LitIndex() >= 0:
-                Pick(Data.Active.Peek, close: false);
+            case Key.Tab
+                when open && (modifiers & ModifierKeys.Shift) == 0 && IsLit(out var tabbed):
+                Pick(tabbed);
                 return;
             default:
                 return;
@@ -406,81 +357,50 @@ internal sealed class ComboboxModel<TItem> : UiModel<ComboboxModel<TItem>.Values
     void OpenOn(bool down)
     {
         Data.Filtering.Value = false;
-        Shown.Match("");
-        var at = Shown.IndexOfKey(Props.Value, Props.ItemKey);
-        var count = Shown.Count;
-        LightAt(
-            at >= 0 ? at
-            : count == 0 ? -1
-            : down ? 0
-            : count - 1
-        );
+        Data.List?.Open(Props.Value, fromEnd: !down);
         SetOpen(true);
     }
 
     void Move(int by)
     {
-        var count = Shown.Count;
-        if (count == 0)
+        if (Data.List is not { Matches: { Count: > 0 and var count } } list)
             return;
-        var at = LitIndex();
-        LightAt(at < 0 ? (by > 0 ? 0 : count - 1) : Math.Clamp(at + by, 0, count - 1));
+        var at = list.LitIndex();
+        list.Light(at < 0 ? (by > 0 ? 0 : count - 1) : Math.Clamp(at + by, 0, count - 1));
     }
 
-    void Light(UiKey key)
+    bool IsLit(out UiKey key)
     {
-        ref var d = ref Data;
-        d.Lit = -1;
-        d.Active.Value = key;
+        key = Data.List?.Lit ?? default;
+        return Data.List?.LitIndex() >= 0;
     }
 
-    void LightAt(int index)
-    {
-        ref var d = ref Data;
-        d.Lit = index;
-        d.Active.Value = index >= 0 ? Props.ItemKey.Read(Shown.ItemAt(index)) : default;
-        if (index >= 0)
-            d.Scroll.ScrollToIndex(index);
-    }
-
-    int LitIndex()
-    {
-        ref var d = ref Data;
-        return d.Lit = Shown.IndexOfKey(d.Active.Peek, Props.ItemKey, d.Lit);
-    }
-
-    void Pick(UiKey key, bool close)
+    void Pick(UiKey key)
     {
         Data.Filtering.Value = false;
         if (key != Props.Value)
             Props.OnValueChange.Invoke(key);
-        if (close)
-            Close();
+        Close();
     }
 
     void Close()
     {
         Data.Filtering.Value = false;
+        Data.List?.Matches.Match("");
         SetOpen(false);
     }
 
     void SetOpen(bool open) => Data.Open?.Set(open);
 
-    internal override void LetGo()
-    {
-        Shown.Release();
-        Search.Release();
-    }
+    internal override void LetGo() => Search.Release();
 
     internal struct Values
     {
         public Host<ComboboxProps<TItem>> Host;
         public Disclosure? Open;
+        public DropdownModel<TItem>? List;
         public State<bool> Filtering;
-        public State<UiKey> Active;
-        public ScrollHandle Scroll;
         public NodeRef Text;
         public int Selected;
-        public int Lit;
     }
 }

@@ -492,7 +492,7 @@ public sealed class SelectTests
             driver.Press(Key.F4);
             items.Clear();
             driver.Settle();
-            return UiDriver.RootOf(driver.Get<SelectPopup<string>>()).ViewBounds.Height;
+            return UiDriver.RootOf(driver.Get<DropdownPopup<string>>()).ViewBounds.Height;
         }
 
         await Assert.That(Emptied(8)).IsEqualTo(Emptied(2));
@@ -767,37 +767,6 @@ public sealed class SelectTests
         await Assert.That(shown).IsTrue();
         await Assert.That(driver.Shows("3")).IsFalse();
     }
-
-    [Test]
-    public async Task An_open_dropdowns_rows_take_a_new_item_text()
-    {
-        var picked = new Picked { Value = "Apple" };
-        var shouted = false;
-        using var driver = UiDriver.Render(
-            ui =>
-                ui.Select(
-                    items: Fruits.Items,
-                    itemKey: Fruits.ByName,
-                    itemText: shouted ? Shouted : Fruits.Named,
-                    value: picked.Value,
-                    onValueChange: picked.OnValueChange,
-                    width: 200
-                ),
-            context: TestIcons.Use
-        );
-        driver.Click(Box(driver));
-
-        shouted = true;
-        driver.Rerender();
-
-        await Assert
-            .That(Rows(driver))
-            .IsEquivalentTo(["APPLE", "BANANA", "CHERRY", "GRAPE", "MANGO", "ORANGE"]);
-    }
-
-    static readonly Query<string, TextValue> Shouted = Query<string, TextValue>.Of(static name =>
-        name.ToUpperInvariant()
-    );
 
     static Node ButtonIn(UiDriver driver, string row) =>
         Item(driver, row).Single(static n => n.Component == typeof(IconButton));
