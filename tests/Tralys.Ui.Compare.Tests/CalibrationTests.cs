@@ -30,7 +30,13 @@ public sealed class CalibrationTests
     }
 
     [Test]
-    public async Task Calibration_tints_a_thin_bar_past_driver_noise_and_moves_only_what_draws()
+    [Arguments((byte)0, (byte)120, (byte)255)]
+    [Arguments((byte)0, (byte)0, (byte)0)]
+    public async Task Calibration_tints_a_thin_bar_or_past_a_black_one_and_moves_only_what_draws(
+        byte barR,
+        byte barG,
+        byte barB
+    )
     {
         using var staged = new Scratch();
         var (width, height) = (120, 80);
@@ -46,7 +52,7 @@ public sealed class CalibrationTests
         }
         Fill(0, 0, width, height, 30, 30, 34);
         Fill(63, 13, 8, 8, 230, 230, 230);
-        Fill(10, 60, 40, 2, 0, 120, 255);
+        Fill(10, 60, 40, 2, barR, barG, barB);
         new Frame(width, height, rgb).SavePng(staged.Path("bar.png"));
         File.WriteAllText(
             staged.Path("bar" + Captures.LayoutExtension),

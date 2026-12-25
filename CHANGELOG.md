@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `tralys-ui-compare calibrate` paints its faint tint on an element the tint changes. On one that is nearly black it
+  changed nothing, and the comparer was reported to have missed it.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

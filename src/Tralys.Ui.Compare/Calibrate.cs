@@ -166,24 +166,28 @@ internal static class Calibrate
         foreach (var node in layout.Root.Drawn().Where(static n => n.IsText))
             Fill(text, frame, placed.ToPixels(node.Visible), PixelScore.MaskMargin);
 
+        var tints = new List<(int X, int Y, (byte R, byte G, byte B) Tint)>();
         foreach (var node in layout.Root.Drawn().OrderByDescending(Depth))
         {
             if (node.IsText || node.Parent is null)
                 continue;
 
             var (left, top, right, bottom) = Clipped(placed.ToPixels(node.Visible), frame);
-            var tinted = 0;
+            // Near black a faint tint rounds back to the colour it left, which no comparer can flag.
+            tints.Clear();
             for (var y = top; y < bottom; y++)
             for (var x = left; x < right; x++)
-                if (!text[y * frame.Width + x])
-                    tinted++;
-            if (tinted < MinimumTintPixels)
+                if (
+                    !text[y * frame.Width + x]
+                    && Tinted(frame, x, y, (float)deltaE) is var tint
+                    && tint != Pixel(frame, x, y)
+                )
+                    tints.Add((x, y, tint));
+            if (tints.Count < MinimumTintPixels)
                 continue;
 
-            for (var y = top; y < bottom; y++)
-            for (var x = left; x < right; x++)
-                if (!text[y * frame.Width + x])
-                    Tint(frame, x, y, (float)deltaE);
+            foreach (var (x, y, tint) in tints)
+                Write(frame, x, y, tint);
             return new Target(node.Path, node.Visible);
         }
         return null;
@@ -200,7 +204,7 @@ internal static class Calibrate
     ];
 
     // sRGB's edges clip some ways short of the distance, so the first that reaches it wins, else the farthest.
-    static void Tint(Frame frame, int x, int y, float deltaE)
+    static (byte R, byte G, byte B) Tinted(Frame frame, int x, int y, float deltaE)
     {
         var from = OkLab.At(frame.Rgb, y * frame.Width + x);
         var (best, reach) = (Pixel(frame, x, y), 0f);
@@ -215,7 +219,7 @@ internal static class Calibrate
             if (moved >= deltaE)
                 break;
         }
-        Write(frame, x, y, best);
+        return best;
     }
 
     static int Depth(Node node)
